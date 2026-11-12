@@ -3,7 +3,9 @@ import type {
   CameraConfig, CameraConfigInput, CameraPatch, LookName, PersonFlag, PropConfig, Scenario, TerrainConfig,
   TimelineAction, TimelineEntry,
 } from '../scenario/schema.ts'
-import { advanceMover, createPerson, createVehicle, vehicleMoving } from './actors.ts'
+import { advanceMover, angleDiff, createPerson, createVehicle, vehicleMoving } from './actors.ts'
+import { FOLLOW_DISTANCE_M, LoadingCycle, swingPose } from './loading.ts'
+import { groundHeight } from './terrain.ts'
 import { formatSimTime, parseStartTime } from './clock.ts'
 import type { SimClock } from './clock.ts'
 import { createRng, deriveSeed, RNG_STREAM } from './rng.ts'
@@ -17,6 +19,21 @@ import type { Zone } from './zones.ts'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 const MAX_PTZ_TIMEOUT_SEC = 600
+/** Highest turn rate of a vehicle body, degrees per second. The drawn heading follows the path smoothly. */
+const VEHICLE_TURN_DEG_PER_SEC = 90
+/** Wet road: capacity of the trail, sample period and drying time. */
+export const WET_CAPACITY = 512
+const WET_EVERY_TICKS = 8
+export const WET_DRY_SEC = 150
+
+/** Wet patches left by water trucks: x, y, heading (degrees) and world time (s) per patch, in a ring. */
+export interface WetTrail {
+  readonly data: Float64Array
+  /** Number of valid patches (at most `WET_CAPACITY`). */
+  count: number
+  /** Next slot to write. */
+  head: number
+}
 
 function requireFinite(name: string, value: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new WorldError('invalid_argument', `${name} must be a finite number`)
@@ -71,6 +88,8 @@ export class World {
   #look: LookState
   readonly #timeline: TimelineEntry[]
   #timelineIndex = 0
+  readonly #cycles: LoadingCycle[]
+  readonly #wet: WetTrail = { data: new Float64Array(WET_CAPACITY * 4), count: 0, head: 0 }
 
   constructor(scenario: Scenario, seed: number) {
     this.scenario = scenario
@@ -88,6 +107,13 @@ export class World {
     }
     // Stable sort: entries with the same time keep the scenario order.
     this.#timeline = scenario.timeline.map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i).map(x => x.e)
+    const byId = new Map(this.#vehicles.map(v => [v.id, v]))
+    this.#cycles = scenario.loading.map(c => {
+      const excavator = byId.get(c.excavator)
+      const trucks = c.trucks.map(id => byId.get(id))
+      if (!excavator || trucks.some(t => t === undefined)) throw new WorldError('invalid_argument', 'loading cycle with unknown vehicle')
+      return new LoadingCycle(c, excavator, trucks as Vehicle[])
+    })
     this.#updateSwing()
     this.#applyTimeline()
   }
@@ -105,6 +131,12 @@ export class World {
   get vehicles(): readonly Readonly<Vehicle>[] { return this.#vehicles }
   get zones(): readonly Zone[] { return this.#zones }
   get cameras(): readonly Readonly<Camera>[] { return [...this.#cameras.values()] }
+  get loadingCycles(): readonly LoadingCycle[] { return this.#cycles }
+  /** Wet patches of the water trucks. Read only. */
+  get wetTrail(): Readonly<WetTrail> { return this.#wet }
+
+  /** Ground height (meters) at (x, y): platform, bench level or ramp. */
+  heightAt(x: number, y: number): number { return groundHeight(this.scenario.terrain, x, y) }
   /** Simulated wall time, ISO 8601 with the scenario offset. */
   get simTime(): string { return formatSimTime(this.clock, this.timeSec) }
 
@@ -113,11 +145,20 @@ export class World {
   /** Advances the world by one tick (1 / TICK_HZ s), then applies the timeline entries due at the new time. */
   step(): void {
     for (const p of this.#persons) advanceMover(p, TICK_SEC, this.#motionRng)
-    for (const v of this.#vehicles) advanceMover(v, TICK_SEC, this.#motionRng)
+    for (const v of this.#vehicles) {
+      const before = v.heading
+      if (this.#cycles.some(c => c.holds(v, this.#vehicles)) || this.#blocked(v)) v.moved = false
+      else advanceMover(v, TICK_SEC, this.#motionRng)
+      const turn = angleDiff(before, v.heading)
+      const max = VEHICLE_TURN_DEG_PER_SEC * TICK_SEC
+      if (Math.abs(turn) > max) v.heading = before + Math.sign(turn) * max
+    }
     for (const c of this.#cameras.values()) this.#integratePtz(c)
     this.#tick++
     this.#revision++
+    for (const c of this.#cycles) c.step(this.#tick)
     this.#updateSwing()
+    this.#updateWet()
     this.#applyTimeline()
   }
 
@@ -143,7 +184,14 @@ export class World {
 
   /** The vehicle leaves the route, drives to (x, y) at its speed and stops there. */
   sendVehicleTo(id: number, x: number, y: number): void {
-    this.#sendTo(this.#vehicle(id), x, y)
+    const v = this.#vehicle(id)
+    // A command takes a truck out of its loading cycle; an excavator in a cycle keeps its place.
+    for (const c of this.#cycles) {
+      if (!c.has(id)) continue
+      if (c.config.excavator === id) throw new WorldError('conflict', 'the excavator is loading trucks')
+      c.detach(id)
+    }
+    this.#sendTo(v, x, y)
   }
 
   setLook(name: LookName, visibilityM?: number): void {
@@ -239,6 +287,7 @@ export class World {
       })),
       vehicles: this.#vehicles.map(v => ({
         id: v.id, kind: v.kind, x: v.x, y: v.y, heading: v.heading, moving: vehicleMoving(v), swingDeg: v.swingDeg,
+        phase: v.cyclePhase, load: v.load,
       })),
       zones: this.#zones.map(z => ({
         id: z.id, kind: z.kind, label: z.label ?? null, polygon: z.polygon.map(([x, y]): [number, number] => [x, y]),
@@ -306,8 +355,66 @@ export class World {
   #updateSwing(): void {
     const t = this.timeSec
     for (const v of this.#vehicles) {
-      if (v.swingAmplitudeDeg > 0) v.swingDeg = v.swingCenterDeg + v.swingAmplitudeDeg * Math.sin((2 * Math.PI * t) / v.swingPeriodSec)
+      if (v.swingAmplitudeDeg <= 0 || this.#cycles.some(c => c.config.excavator === v.id)) continue
+      v.swingDeg = v.swingCenterDeg + v.swingAmplitudeDeg * Math.sin((2 * Math.PI * t) / v.swingPeriodSec)
+      const pose = swingPose(v, t)
+      v.boomDeg = pose.boom
+      v.stickDeg = pose.stick
+      v.bucketDeg = pose.bucket
     }
+  }
+
+  /**
+   * A vehicle outside a loading cycle waits while another vehicle that goes the same way (or stands) is close
+   * ahead in its lane. Vehicles that meet head-on do not wait (no deadlock).
+   */
+  #blocked(v: Vehicle): boolean {
+    if (v.kind === 'excavator' || v.cyclePhase !== null || v.speed <= 0) return false
+    const target = v.goal ?? (v.nextIndex >= 0 ? v.route[v.nextIndex] : null)
+    if (!target || v.waitTicks > 0) return false
+    const tx = target[0] - v.x, ty = target[1] - v.y
+    const len = Math.hypot(tx, ty)
+    if (len < 1e-6) return false
+    const fx = tx / len, fy = ty / len
+    for (const o of this.#vehicles) {
+      if (o === v || o.kind === 'excavator') continue
+      const dx = o.x - v.x, dy = o.y - v.y
+      const ahead = dx * fx + dy * fy
+      if (ahead <= 0 || ahead >= FOLLOW_DISTANCE_M || Math.abs(dx * fy - dy * fx) >= 6) continue
+      const oh = (o.heading * Math.PI) / 180
+      if (Math.sin(oh) * fx + Math.cos(oh) * fy > 0.3) return true
+    }
+    return false
+  }
+
+  /** A water truck that sprays and travels leaves a wet patch behind it every few ticks. */
+  #updateWet(): void {
+    if (this.#tick % WET_EVERY_TICKS !== 0) return
+    const w = this.#wet
+    for (const v of this.#vehicles) {
+      if (v.kind !== 'water_truck' || !v.spray || !v.moved) continue
+      const h = (v.heading * Math.PI) / 180
+      const o = w.head * 4
+      w.data[o] = v.x - Math.sin(h) * 5.5
+      w.data[o + 1] = v.y - Math.cos(h) * 5.5
+      w.data[o + 2] = v.heading
+      w.data[o + 3] = this.timeSec
+      w.head = (w.head + 1) % WET_CAPACITY
+      w.count = Math.min(WET_CAPACITY, w.count + 1)
+    }
+  }
+
+  /** True when (x, y) is on a wet patch that has not dried yet. */
+  isWet(x: number, y: number): boolean {
+    const w = this.#wet
+    const now = this.timeSec
+    for (let i = 0; i < w.count; i++) {
+      const o = i * 4
+      if (now - w.data[o + 3] > WET_DRY_SEC) continue
+      const dx = x - w.data[o], dy = y - w.data[o + 1]
+      if (dx * dx + dy * dy < 36) return true
+    }
+    return false
   }
 
   #applyTimeline(): void {

@@ -43,11 +43,11 @@ Límites de la medición:
 - En la prueba, x264 `ultrafast` generó entre 0,9 y 2,1 Mbit/s por cámara. El control de tasa queda por ajustar.
 - 1 de 150 ciclos empezó tarde en la prueba de 4 cámaras.
 
-Prototipo (imágenes generadas por el código, sin retoque):
+Mundo actual después de la Fase 9 (imágenes generadas por el código, sin retoque):
 
-![Prototipo: vista de día](img/prototipo_dia.png)
+![Frente de carguío de día, cámara PTZ-3](img/mundo_dia.png)
 
-![Prototipo: cámara superior con zoom y polvo](img/prototipo_polvo_zoom.png)
+![Cámara superior con zoom: la excavadora carga un camión](img/mundo_carguio_zoom.png)
 
 ## 3. Modelo del mundo
 
@@ -56,12 +56,15 @@ El mundo es datos y reglas. No depende del render.
 | Elemento | Contenido |
 | --- | --- |
 | Coordenadas | Metros. X al este, Y al norte, Z arriba. Igual que el generador actual. |
-| Terreno | Cuadrícula de baldosas de 4 m, caminos, bermas y acopios. |
+| Terreno | Plataforma en Z = 0, caminos con huellas, bermas, bancos, rampas, pilas y horizonte (sección 4.1). |
+| Altura del suelo | `World.heightAt(x, y)`: rampa, nivel de banco, pila o plataforma. Personas y vehículos se apoyan en ella. |
 | Zonas | Polígonos en el suelo: exclusión, tránsito y zona sin celular. |
-| Actores | Personas (casco, chaleco y celular como estados) y vehículos (camión, excavadora y camioneta). |
-| Objetos | Conos, contenedores, torres de iluminación y letreros. |
+| Personas | Casco, chaleco y celular como estados. Rol de dibujo: `worker`, `flagger` (paleta), `surveyor` (trípode) y `rodman` (jalón). |
+| Vehículos | 11 tipos (sección 4.1). Estado de brazo, tolva, carga y fase del ciclo de carguío. |
+| Ciclo de carguío | Una excavadora carga una flota de camiones: espera, posición, retroceso, carga, salida, descarga y regreso. |
+| Objetos | Conos, delineadores, barreras, calzos, señales, torres de iluminación, contenedores, baños, generadores y rocas. |
 | Cámaras | Posición, altura, paneo, inclinación, campo visual y límites de movimiento. |
-| Ambiente | Día, atardecer, noche y polvo (visibilidad en metros). |
+| Ambiente | Día, atardecer, noche y polvo (visibilidad en metros). Camino mojado detrás del aljibe. |
 
 Reglas del modelo:
 
@@ -69,25 +72,135 @@ Reglas del modelo:
 - La misma semilla y el mismo escenario producen los mismos cuadros y los mismos eventos. Un test lo comprueba con la suma de un cuadro.
 - Las personas son cajas sin rasgos. No tienen nombre ni identificador estable entre escenarios (PR-1, PR-6).
 - Un actor sigue una ruta de puntos, o recibe una acción: "quita el casco", "entra a la zona" o "usa el celular".
+- Un vehículo fuera de un ciclo espera si otro vehículo que va en su sentido está a menos de 20 m adelante, en su carril.
+- Una orden "acercar vehículo" saca a un camión de su ciclo de carguío. La excavadora de un ciclo no acepta la orden.
+- La baliza parpadea según el tick del mundo (1,5 Hz). El render no lee el reloj del equipo.
+
+### 3.1 Ciclo de carguío
+
+El escenario declara el ciclo en `loading` (esquema estricto, máximo 4 ciclos y 8 camiones por ciclo).
+
+| Fase del camión | Qué hace |
+| --- | --- |
+| `approach` | Sigue su ruta del escenario hasta el punto de espera. |
+| `queued` | Espera hasta que la posición de carga queda libre. Sale el primero que llegó. |
+| `positioning` | Avanza al punto de giro, 20 m delante de la posición de carga. |
+| `reversing` | Retrocede a la posición de carga. El rumbo es opuesto al avance. |
+| `loading` | La excavadora hace `passes` pasadas: cava en el frente, gira, descarga el balde y vuelve. Cada pasada suma 1/`passes` de carga. |
+| `leaving` | Sigue la ruta de salida. |
+| `backing` | Retrocede el último tramo de la salida hasta el borde del botadero (si `dumpAtExitEnd`). |
+| `dumping` | Levanta la tolva hasta 50°, la carga baja a 0 y la tolva vuelve. |
+| `returning` | Sigue el circuito de regreso al punto de espera. |
+
+La posición queda ocupada hasta que el camión que sale está a más de 38 m. Así el siguiente camión no cruza al que sale.
 
 ## 4. Renderizador
 
-Técnica: rasterizador por software con búfer de profundidad (z-buffer).
+Técnica: rasterizador por software con búfer de profundidad (z-buffer). Código: `apps/simulator/src/render/`.
 
-1. Cada objeto es un conjunto de cajas. Cada caja tiene 6 caras planas.
-2. El renderizador descarta las caras que no miran a la cámara y recorta las que cruzan el plano cercano.
-3. Proyecta cada cara con la posición, el paneo, la inclinación y el campo visual de la cámara.
-4. Pinta cada cara con un color plano: color base, luz del sol y niebla según la distancia.
+1. Cada objeto es un conjunto de polígonos convexos planos de 3 o 4 vértices: cajas, cajas con pendiente, prismas de 5 a 16 lados (ruedas, estanques, baldes, bermas) y troncos de cono (conos, pilas, volcán).
+2. Las caras se agrupan. Cada grupo tiene una esfera envolvente: el renderizador descarta el grupo que la cámara no ve y dibuja los grupos de cerca a lejos.
+3. El renderizador descarta las caras que no miran a la cámara y recorta las que cruzan el plano cercano.
+4. Cada polígono se rellena por filas, con una fila por línea de pantalla. La profundidad se interpola como 1/z.
 5. Escribe 3 búferes por cámara: color, profundidad e **identificador del actor en cada píxel**.
+6. Después de lo opaco, aplica las calcomanías (sombras, camino mojado y charcos de luz), los volúmenes translúcidos (polvo y agua) y los halos de las lámparas. Ninguno escribe profundidad ni identificador.
 
 | Dibuja | No dibuja |
 | --- | --- |
-| Cajas y planos con color plano | Texturas |
-| Luz direccional y luz ambiente | Sombras proyectadas (solo una mancha bajo cada actor) |
-| Niebla por distancia (polvo) y tinte de noche | Suavizado de bordes |
-| Texto de cámara, hora y "SIMULADO" sobre la imagen | Rasgos de personas |
+| Polígonos con color plano por cara | Imágenes o texturas de archivo |
+| Grano del suelo anclado al mundo (procedural, sin archivos) | Suavizado de bordes |
+| Luz del sol con color, luz del cielo, torres de iluminación y faros | Sombras sobre otros objetos (solo sobre el suelo) |
+| Sombras proyectadas sobre el suelo (sol de día; torres de noche) | Reflejos y transparencia real |
+| Cielo en degradé, sol con halo y contraluz al atardecer | Rasgos de personas |
+| Niebla por distancia (polvo) y montañas con aire claro | Nubes |
+| Texto de cámara, hora y "SIMULADO" sobre la imagen | |
 
 El búfer de identificadores es la razón principal para un renderizador propio. Entrega, sin costo extra, el recuadro exacto de cada actor y cuántos píxeles suyos ve la cámara.
+
+### 4.1 Fase 9: realismo del mundo
+
+Fuente de medidas y colores: `06_investigacion_faena.md`. Comandos: `pnpm --filter simulator bench`, `bench-all`, `realtime` y `faces` (`src/cli.ts`).
+
+**Paisaje.**
+
+| Elemento | Modelo | Valor |
+| --- | --- | --- |
+| Plataforma | Baldosas de 8 m con color de ruido suave (ocre, gris y rojizo). 4 m a menos de 50 m de una cámara. 2 m a menos de 30 m de una torre. | Sin vegetación |
+| Camino de acarreo | Franja sin solapes, con 2 huellas oscuras por carril | 28 m de ancho en `p01-frente-carguio` (más de 3 veces el camión de 8,6 m) |
+| Berma | Sección trapecio con talud de 37°, altura variable a lo largo | 2,4 m: 2/3 de la rueda de 3,6 m (DS 132) |
+| Bancos | Cara inclinada en 2 estratos, berma y plataforma superior. Pie y cresta con desvío de 1 m | 2 bancos de 10 m, berma de 8 m, cara de 65° |
+| Rampa | Superficie inclinada con huellas, taludes de 37° y bermas | 6 m en 52 m (11,5 %, máximo 15 %) |
+| Pilas y botaderos | Polígono de 12 lados (o estirado), talud de 37°, cima plana, rocas al pie | Material estéril, mineral o tronado |
+| Horizonte | Anillos de suelo hasta 2,5 km, 30 cordones de cerros a 1,1 a 2,4 km y volcán con cima clara a 3,2 km | La niebla de lo lejano usa 42 % de la distancia de día |
+
+**Grano del suelo (textura sin archivos).** Opciones medidas (cámara PTZ-3, 1280 × 720):
+
+| Opción | Costo | Resultado |
+| --- | --- | --- |
+| Hash por píxel (2 octavas, `Math.imul`) | +3,4 ms por cuadro | Rechazada: demasiado lenta |
+| Tabla de 256 × 256 niveles (fina + gruesa) indexada por la celda del mundo | +1,1 ms por cuadro | **Elegida** |
+| Tabla con índice de punto fijo entero | 3,3 ns por píxel contra 2,5 ns (prueba de 1 millón de píxeles) | Rechazada: más lenta en V8 |
+| Baldosas de 4 m en todo el suelo, sin grano | 4 veces más caras y sin detalle a menos de 20 m | Rechazada. Baldosas finas solo cerca de torres y cámaras |
+
+El punto del suelo bajo cada píxel avanza en línea recta a lo largo de una fila (la cámara no tiene giro lateral). El costo es 2 sumas y 1 consulta por píxel. La celda se elige por la distancia de la cámara a la cara: no cambia con el paneo ni con la inclinación, así que un punto del suelo conserva su color (test `models.spec.ts`). De noche el grano se apaga: el suelo oscuro no lo muestra.
+
+**Luz.** Luz del cielo mayor en caras horizontales, sol con color por ambiente, torres con caída cuadrática y límite suave (charco de luz), faros con charco de luz de noche, halo de lámparas, contraluz al atardecer (más niebla del color del sol al mirar hacia él) y niebla parda en el ambiente de polvo. La niebla usa la distancia a la cara, no la profundidad: tampoco cambia con el paneo.
+
+**Sombras.** Cada modelo declara de 1 a 8 cajas que proyectan sombra. El renderizador proyecta las 8 esquinas sobre el suelo en la dirección del sol, calcula la envolvente convexa y la dibuja como calcomanía. Un píxel en dos sombras se oscurece una sola vez. De noche, las torres proyectan las sombras de personas y vehículos bajos (hasta 3,2 m), con largo máximo de 1,8 veces la distancia a la torre.
+
+**Vehículos y objetos** (medidas de la investigación, colores genéricos sin marcas):
+
+| Modelo | Largo × ancho × alto (m) | Caras |
+| --- | --- | --- |
+| Camión de extracción (clase 230 t): visera, 6 ruedas de 3,6 m, tolva que se levanta, carga visible | 13,6 × 8,6 × 6,6 | 194 |
+| Camión articulado (36 a 41 t), 3 ejes | 10,9 × 3,4 × 3,75 | 192 |
+| Excavadora (clase 200 t): orugas, contrapeso, cabina elevada, pluma de 2 tramos, brazo y balde articulados, giro | 17 × 7,2 × 7 | 135 |
+| Cargador frontal: chasis articulado, brazos y balde de 5,7 m | 15,5 × 5,7 × 7,1 | 170 |
+| Tractor de orugas: rueda motriz elevada, hoja SU, desgarrador | 9,2 × 4,8 × 4,1 | 117 |
+| Motoniveladora: hoja de 4,9 m girada 32°, ejes en tándem | 11 × 4,9 × 3,7 | 195 |
+| Camión aljibe: estanque, barra de riego, abanicos de agua y camino mojado que seca en 150 s | 11,5 × 6,4 × 5,4 | 172 |
+| Rodillo compactador: tambor, ROPS | 6,2 × 2,4 × 3,1 | 132 |
+| Camioneta: franja reflectante, pértiga de 3,2 m con bandera, baliza que parpadea | 5,3 × 1,9 × 4,6 (con pértiga) | 150 |
+| Bus de personal | 12 × 2,5 × 3,3 | 122 |
+| Camión de combustible y lubricantes | 9 × 2,5 × 3,5 | 176 |
+| Persona (casco, chaleco con 2 bandas, piernas y brazos que oscilan al caminar) | 1,85 de alto | 78 (98 a 108 con paleta, trípode o jalón) |
+| Torre de iluminación (remolque, mástil, 4 lámparas) | 2,4 × 3,6 × 9 | 122 |
+| Contenedor oficina, baño, generador, barrera New Jersey, cono, delineador, calzo, señal, señal de velocidad, roca | Ver `PROP_DIMENSIONS` en `props.ts` | 5 a 39 |
+
+Un camión rápido en un camino seco levanta polvo (3 volúmenes translúcidos detrás). Sobre camino mojado no levanta polvo.
+
+**Rendimiento** (equipo de desarrollo de 20 núcleos con otros procesos activos, Node 24.22.3, 1280 × 720; total = paso del mundo + dibujo + verdad-terreno):
+
+Antes (renderizador de cajas, `bench`, promedio por cuadro): `p01-turno-normal` de 4,9 a 6,2 ms en los 4 ambientes; `p01-demo-guiado` de día de 5,2 a 6,0 ms.
+
+Después (`bench-all`, 120 cuadros por cámara; mediana y percentil 95):
+
+| Escenario | Ambiente | PTZ-1 | PTZ-2 | PTZ-3 | TOP |
+| --- | --- | --- | --- | --- | --- |
+| `p01-turno-normal` | día | 6,3 (8,3) | 6,7 (8,2) | 7,8 (9,4) | 7,4 (9,0) |
+| `p01-turno-normal` | atardecer | 6,5 (9,2) | 6,9 (9,0) | 7,7 (8,4) | 7,6 (8,3) |
+| `p01-turno-normal` | noche | 5,4 (6,0) | 5,7 (6,1) | 6,6 (7,1) | 6,3 (7,1) |
+| `p01-turno-normal` | polvo | 6,1 (7,2) | 6,5 (7,7) | 7,4 (8,4) | 7,3 (10,2) |
+| `p01-demo-guiado` | día | 6,4 (7,0) | 6,3 (6,6) | 7,5 (8,9) | 7,4 (8,1) |
+| `p01-frente-carguio` | día | 6,3 (8,4) | 6,6 (7,7) | 8,0 (11,5) | 6,8 (8,0) |
+| `p01-frente-carguio` | atardecer | 6,6 (7,7) | 7,2 (9,6) | 8,6 (10,6) | 7,2 (10,6) |
+| `p01-frente-carguio` | noche | 6,0 (7,6) | 6,1 (6,3) | 7,0 (7,2) | 6,2 (6,8) |
+| `p01-frente-carguio` | polvo | 6,2 (6,6) | 6,5 (6,9) | 7,6 (7,9) | 6,6 (7,0) |
+| `p01-noche-polvo` | noche | 5,6 (6,1) | 6,0 (6,2) | 7,0 (8,3) | 6,6 (8,9) |
+
+Todas las medianas quedan en 8,6 ms o menos (presupuesto: 9 ms). Los percentiles 95 sobre 9 ms cambian de una corrida a otra: el equipo tenía otros procesos con 2 a 3 núcleos ocupados durante la medición.
+
+| Medida | Antes | Después |
+| --- | --- | --- |
+| Pasada del detector (480 × 270, sin OSD), mediana por cámara | 0,8 a 1,2 ms | 0,8 a 1,5 ms (`p01-turno-normal`); 1,4 a 1,9 ms (`p01-frente-carguio`) |
+| Caras de la escena `p01-turno-normal` (estática + actores) | cerca de 4.800 | 5.720 + 1.259 |
+| Caras de la escena `p01-frente-carguio` | — | 7.431 + 3.192 |
+| 60 s en tiempo real, 4 cámaras a 15 fps, con x264 `ultrafast` (`realtime --ffmpeg`) | — | 0 ticks perdidos de 899. Trabajo por tick: 31 ms promedio, 48 ms máximo (el período es 66,7 ms). Node 0,56 núcleos; cada ffmpeg 0,13 núcleos |
+| 60 s de noche (`p01-noche-polvo`, sin ffmpeg) | — | 0 ticks perdidos de 899. 26 ms promedio, 43 ms máximo. Node 0,40 núcleos |
+
+Medidas que hicieron posible el presupuesto: relleno por polígono (una fila por línea, no 2 triángulos), grupos con esfera envolvente y orden de cerca a lejos, baldosas de 8 m, sin baldosas bajo los caminos, filas cubiertas que el paisaje lejano salta, prueba de calcomanía sin división por píxel y verdad-terreno solo dentro del recuadro de identificadores, por tramos.
+
+Memoria por cámara: los 3 búferes y 20 bytes del recuadro de identificadores. El búfer de sellos de las calcomanías (1 byte por píxel) es uno solo para todas las cámaras.
 
 ## 5. Cámaras virtuales y PTZ
 

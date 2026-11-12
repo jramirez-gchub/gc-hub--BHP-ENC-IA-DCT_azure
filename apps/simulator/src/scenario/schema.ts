@@ -5,10 +5,21 @@
 import { z } from 'zod'
 
 export const LOOK_NAMES = ['day', 'dusk', 'night', 'dust'] as const
-export const VEHICLE_KINDS = ['haul_truck', 'excavator', 'pickup'] as const
+export const VEHICLE_KINDS = [
+  'haul_truck', 'excavator', 'pickup', 'articulated_truck', 'wheel_loader', 'dozer', 'grader', 'water_truck', 'roller',
+  'bus', 'fuel_truck',
+] as const
+/** Vehicles with a dump body: they can take part in a loading cycle. */
+export const TRUCK_KINDS = ['haul_truck', 'articulated_truck'] as const
 export const ZONE_KINDS = ['exclusion', 'transit', 'no_phone'] as const
 export const PERSON_FLAGS = ['helmet', 'vest', 'phone'] as const
-export const PROP_KINDS = ['cone', 'container', 'light_tower', 'sign'] as const
+export const PROP_KINDS = [
+  'cone', 'container', 'light_tower', 'sign', 'speed_sign', 'delineator', 'barrier', 'wheel_chock', 'toilet', 'generator',
+  'boulder',
+] as const
+/** What a person carries. It changes only the drawing, never the detector rules. */
+export const PERSON_ROLES = ['worker', 'flagger', 'surveyor', 'rodman'] as const
+export const PILE_MATERIALS = ['waste', 'ore', 'muck'] as const
 
 /** Limits shared with the world commands. */
 export const LIMITS = {
@@ -23,6 +34,8 @@ export const LIMITS = {
   maxPolygonPoints: 64,
   maxActorId: 4000,
   maxTerrainSide: 480,
+  maxLoadingCycles: 4,
+  maxCycleTrucks: 8,
   minVisibilityM: 10,
   maxVisibilityM: 10000,
 } as const
@@ -61,6 +74,7 @@ export const personSchema = z.strictObject({
   helmet: z.boolean().default(true),
   vest: z.boolean().default(true),
   phone: z.boolean().default(false),
+  role: z.enum(PERSON_ROLES).default('worker'),
   colors: z.strictObject({
     helmet: rgbSchema.optional(),
     vest: rgbSchema.optional(),
@@ -83,7 +97,16 @@ export const vehicleSchema = z.strictObject({
     amplitudeDeg: z.number().min(0).max(180),
     periodSec: z.number().min(1).max(600),
   }).optional(),
+  /** Trucks only: initial fill of the dump body, 0 to 1. */
+  load: z.number().min(0).max(1).optional(),
+  /** Pickup only: whip pole (3 m or more) with a flag. */
+  whip: z.boolean().default(true),
+  /** Water truck only: the spray is on while the truck travels. */
+  spray: z.boolean().default(true),
+  /** Grader and dozer: the blade is down while the vehicle travels. */
+  bladeDown: z.boolean().default(true),
 }).refine(v => v.swing === undefined || v.kind === 'excavator', { message: 'swing is only valid for an excavator', path: ['swing'] })
+  .refine(v => v.load === undefined || (TRUCK_KINDS as readonly string[]).includes(v.kind), { message: 'load is only valid for a truck', path: ['load'] })
 
 export const zoneSchema = z.strictObject({
   id: objectIdSchema,
@@ -166,6 +189,7 @@ export const terrainSchema = z.strictObject({
     height: z.number().min(0.3).max(10),
     width: z.number().min(1).max(20).default(2.5),
   })).max(32).default([]),
+  /** Random piles inside a box (legacy form). They are drawn with the angle of repose. */
   stockpiles: z.array(z.strictObject({
     minX: coord,
     maxX: coord,
@@ -174,6 +198,47 @@ export const terrainSchema = z.strictObject({
     count: z.number().int().min(0).max(64),
     maxHeight: z.number().min(1).max(30).default(16),
   })).max(8).default([]),
+  /**
+   * Bench walls of the pit. `from` -> `to` is the toe line of the lowest bench; the benches rise on the left side
+   * of that direction. The top level continues as a flat plateau of `topDepth` meters.
+   */
+  benches: z.array(z.strictObject({
+    from: point2Schema,
+    to: point2Schema,
+    height: z.number().min(3).max(20).default(12),
+    bermWidth: z.number().min(2).max(40).default(7),
+    faceAngleDeg: z.number().min(35).max(85).default(68),
+    count: z.number().int().min(1).max(6).default(3),
+    topDepth: z.number().min(0).max(1000).default(150),
+  })).max(8).default([]),
+  /** Straight haul ramps from `from` (at `fromZ`) to `to` (at `toZ`), with a safety berm on both edges. */
+  ramps: z.array(z.strictObject({
+    from: point2Schema,
+    to: point2Schema,
+    fromZ: z.number().min(0).max(120).default(0),
+    toZ: z.number().min(0).max(120),
+    width: z.number().min(4).max(60).default(26),
+    bermHeight: z.number().min(0).max(4).default(2.4),
+  }).refine(r => Math.abs(r.toZ - r.fromZ) <= 0.15 * Math.hypot(r.to[0] - r.from[0], r.to[1] - r.from[1]), { message: 'ramp grade must be at most 15 %' })).max(8).default([]),
+  /**
+   * Piles of loose material with the angle of repose: a cone, or an elongated dump when `length` > 0.
+   * The top is flat when the slope from `radius` at `slopeDeg` reaches `height` before the center.
+   */
+  piles: z.array(z.strictObject({
+    x: coord,
+    y: coord,
+    radius: z.number().min(1).max(150),
+    height: z.number().min(0.5).max(60),
+    length: z.number().min(0).max(400).default(0),
+    rotationDeg: degrees.default(0),
+    slopeDeg: z.number().min(25).max(45).default(37),
+    material: z.enum(PILE_MATERIALS).default('waste'),
+  })).max(32).default([]),
+  /** Scenery beyond the terrain: a ring of distant ridges and an optional volcano at a bearing. */
+  horizon: z.strictObject({
+    mountains: z.boolean().default(true),
+    volcanoBearingDeg: degrees.optional(),
+  }).optional(),
 })
 
 export const propSchema = z.strictObject({
@@ -182,6 +247,31 @@ export const propSchema = z.strictObject({
   y: coord,
   rotationDeg: degrees.default(0),
   color: rgbSchema.optional(),
+})
+
+const spotSchema = z.strictObject({ x: coord, y: coord, headingDeg: degrees })
+
+/**
+ * Loading cycle: the trucks queue at `queue`, back into `spot`, get `passes` bucket loads from the excavator,
+ * leave along `exit`, dump at its last point when `dumpAtExitEnd`, and return along `circuit` to the queue.
+ * A truck first follows its own scenario route, then joins the cycle at the start of `circuit`.
+ * A `send_vehicle_to` command takes a truck out of the cycle for the rest of the run.
+ */
+export const loadingCycleSchema = z.strictObject({
+  id: objectIdSchema,
+  excavator: actorIdSchema,
+  trucks: z.array(actorIdSchema).min(1).max(LIMITS.maxCycleTrucks),
+  spot: spotSchema,
+  queue: point2Schema,
+  exit: z.array(point2Schema).min(1).max(32),
+  circuit: z.array(point2Schema).min(1).max(32),
+  dumpAtExitEnd: z.boolean().default(false),
+  passes: z.number().int().min(1).max(8).default(4),
+  passSec: z.number().min(6).max(90).default(16),
+  dumpSec: z.number().min(6).max(120).default(24),
+  /** Bearing of the digging face from the excavator, degrees from north. */
+  faceBearingDeg: degrees,
+  reverseSpeed: z.number().min(0.5).max(6).default(2.2),
 })
 
 export const lookSchema = z.strictObject({
@@ -221,6 +311,7 @@ export const scenarioSchema = z.strictObject({
   vehicles: z.array(vehicleSchema).max(LIMITS.maxVehicles).default([]),
   cameras: z.array(cameraSchema).min(1).max(LIMITS.maxCameras),
   timeline: z.array(timelineEntrySchema).max(LIMITS.maxTimeline).default([]),
+  loading: z.array(loadingCycleSchema).max(LIMITS.maxLoadingCycles).default([]),
 }).superRefine((s, ctx) => {
   const personIds = new Set<number>()
   const vehicleIds = new Set<number>()
@@ -251,6 +342,20 @@ export const scenarioSchema = z.strictObject({
     if (a.type === 'send_vehicle_to' && !vehicleIds.has(a.actor)) ctx.addIssue({ code: 'custom', message: 'unknown vehicle', path })
     if (a.type === 'ptz_absolute' && !cameraIds.has(a.camera)) ctx.addIssue({ code: 'custom', message: 'unknown camera', path })
   })
+  const kindOf = new Map(s.vehicles.map(v => [v.id, v.kind]))
+  const cycled = new Set<number>()
+  const excavators = new Set<number>()
+  s.loading.forEach((cycle, i) => {
+    if (kindOf.get(cycle.excavator) !== 'excavator') ctx.addIssue({ code: 'custom', message: 'loading cycle needs an excavator', path: ['loading', i, 'excavator'] })
+    if (excavators.has(cycle.excavator)) ctx.addIssue({ code: 'custom', message: 'excavator already in a loading cycle', path: ['loading', i, 'excavator'] })
+    excavators.add(cycle.excavator)
+    cycle.trucks.forEach((id, k) => {
+      const kind = kindOf.get(id)
+      if (kind === undefined || !(TRUCK_KINDS as readonly string[]).includes(kind)) ctx.addIssue({ code: 'custom', message: 'loading cycle needs a truck', path: ['loading', i, 'trucks', k] })
+      if (cycled.has(id)) ctx.addIssue({ code: 'custom', message: 'truck already in a loading cycle', path: ['loading', i, 'trucks', k] })
+      cycled.add(id)
+    })
+  })
 })
 
 export type Scenario = z.output<typeof scenarioSchema>
@@ -265,6 +370,9 @@ export type VehicleConfig = z.output<typeof vehicleSchema>
 export type ZoneConfig = z.output<typeof zoneSchema>
 export type PropConfig = z.output<typeof propSchema>
 export type TerrainConfig = z.output<typeof terrainSchema>
+export type LoadingCycleConfig = z.output<typeof loadingCycleSchema>
+export type PersonRole = (typeof PERSON_ROLES)[number]
+export type PileMaterial = (typeof PILE_MATERIALS)[number]
 export type TimelineAction = z.output<typeof timelineActionSchema>
 export type TimelineEntry = z.output<typeof timelineEntrySchema>
 export type Point2 = z.output<typeof point2Schema>

@@ -2,7 +2,7 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **borrador v0**. No es una decisión. La Fase 1 del plan la convierte en un ADR y en un contrato versionado. La evidencia está en `01_bap.md`.
+Estado: **borrador histórico**. La decisión vigente está en el [ADR 0018](../adr/0018-protocolo-borde-nube.md) y en `packages/edge-contract`. Si este archivo y el código difieren, vale el código. La última sección lista las diferencias. La evidencia está en `01_bap.md`.
 
 ## 1. Alcance
 
@@ -149,3 +149,29 @@ La elección depende de la red de BHP. El simulador prueba las 3 rutas. El contr
 | SIM-D6 | Tamaño de la cola del borde y qué se descarta primero | GC-HUB | Guardar y reenviar |
 | SIM-D7 | Seguir el Perfil V de ONVIF cuando sea final | GC-HUB | Posible reemplazo de partes de I2 por la norma |
 | SIM-D8 | Nivel de seguridad objetivo de IEC 62443 y modelo de zonas | BHP + GC-HUB | Controles obligatorios |
+
+## 10. Diferencias entre el borrador y lo construido
+
+Fecha de la comparación: 2026-11-12. Fuente: código de `packages/edge-contract`, `apps/simulator/src/edge` y `apps/web/layers/ola1/server/edge`.
+
+| Tema | Borrador | Construido |
+| --- | --- | --- |
+| Puerto del broker | 8883, o 443 si la red lo exige | Solo 8883. El puerto 443 no se probó. |
+| Temas | `…/state`, `…/evt/finding`, `…/evt/health`, `…/tel`, `…/cmd`, `…/cfg` | Agrega `…/evt/evidence` (manifiesto) y `…/cfg/ack` (confirmación de la configuración) |
+| Confirmación de la configuración | El borde confirma en `…/state` | El borde confirma en `…/cfg/ack` |
+| Subida del clip | HTTPS con reanudación (tus 1.0.0) | `PUT` simple con token bearer. Sin reanudación. 8 intentos con espera exponencial. |
+| Manifiesto de evidencia | Firmado | Sin firma. Lo protegen mTLS y la ACL. |
+| Autenticación de la subida | mTLS, o token ligado al certificado | Token bearer compartido (`NUXT_OLA1_EDGE_UPLOAD_TOKEN`) |
+| Miniatura del hallazgo | Viaja con el hallazgo | Viaja como archivo, con descriptores en el hallazgo y manifiesto aparte |
+| Vencimiento del comando | No fijado | 30 s en la nube. El contrato admite 300 s como máximo. Message Expiry de 10 s. |
+| Presencia | 2 latidos perdidos o Will | Will, o más de 2 × 30 s sin un mensaje válido (`NUXT_OLA1_EDGE_HEARTBEAT_SECONDS`). Cualquier mensaje cuenta. |
+| Cola del borde | Descarta primero la telemetría. Nunca los hallazgos críticos. | Descarta primero la telemetría y después cualquier clase, excepto hallazgos. Ningún hallazgo se descarta. Límite de 5000 eventos. |
+| Video en vivo | WHIP del borde al relé (primera opción) | RTSP por TCP del borde al relé, WHEP al navegador (ADR 0019). WHIP, SRT y RTSPS no se probaron. |
+| Snapshots | No previstos | Comando `snapshot` cada 30 s y subida `PUT` (ADR 0019) |
+| `config.apply` | Comando de configuración | Existe en el contrato. El borde responde `unsupported`. La configuración viaja por `cfg/zones` retenido. |
+| Reglas (`cfg/rules`) | Configuración deseada | Existe en el contrato. El borde simulado no la aplica. |
+| Certificados | CA privada, TPM, EST, revocación | CA de desarrollo, curva `prime256v1`, 30 días. Sin TPM, sin EST y sin revocación. |
+| TLS | TLS 1.3 | TLS 1.3 solamente en el broker y en los 2 clientes |
+| Límites de mensajes | Tamaño, tasa por punto y cola | Tamaño (64 KiB) y cola. No hay tasa por punto en el código. |
+| Excepciones de máquina en la app | No previstas | 3 rutas exactas: subida de evidencia, subida de snapshots y hook del relé |
+| Hora autenticada | NTS | No implementado |

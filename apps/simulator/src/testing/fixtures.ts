@@ -21,6 +21,13 @@ export function p01Demo(): Scenario {
   return parseScenario(JSON.parse(readFileSync(P01_DEMO_PATH, 'utf8')))
 }
 
+export const SCENARIO_FILES = ['p01-demo-guiado', 'p01-frente-carguio', 'p01-noche-polvo', 'p01-turno-normal'] as const
+
+/** Any shipped scenario by its file name (without `.json`). */
+export function shippedScenario(name: (typeof SCENARIO_FILES)[number]): Scenario {
+  return parseScenario(JSON.parse(readFileSync(fileURLToPath(new URL(`../../scenarios/${name}.json`, import.meta.url)), 'utf8')))
+}
+
 export function testCamera(overrides: Partial<CameraConfigInput> = {}): CameraConfigInput {
   return {
     id: 'cam',

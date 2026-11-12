@@ -304,6 +304,30 @@ Esta lista es una propuesta. No asume que se construirá.
 - No agregues marcas, logos ni nombres de clientes en equipos. Usa colores genéricos.
 - No uses estas cifras para decidir lente o distancia de detección.
 
+### 6.6 Estado después de la Fase 9 (2026-11-12)
+
+Detalle de lo construido: `04_mundo_3d.md`, sección 4.1.
+
+| Propuesta | Estado | Motivo |
+| --- | --- | --- |
+| Camión rígido grande, camión articulado, excavadora, camioneta con pértiga y baliza, aljibe | Hecho | Prioridad alta |
+| Motoniveladora, tractor de orugas, cargador frontal, rodillo, bus, camión de combustible | Hecho | Prioridad media |
+| Barreras New Jersey, delineadores, calzos, señales de velocidad y de exclusión | Hecho | Prioridad media |
+| Baños, generador, contenedor oficina, torre de iluminación con 4 lámparas | Hecho | Prioridad baja, costo bajo |
+| Perforadora | Postergado | Prioridad baja. No aparece en un frente de carguío |
+| Ciclo de carguío (espera, retroceso, pasadas, salida, descarga en botadero) | Hecho | Escenario `p01-frente-carguio` |
+| Aljibe en el camino | Hecho | Camino mojado que seca en 150 s. Un camión sobre camino mojado no levanta polvo |
+| Motoniveladora en el camino | Hecho | 2,2 m/s (8 km/h) en la berma del camino |
+| Charla de 5 minutos | Hecho | 6 personas en semicírculo y 1 supervisor |
+| Señalero en el cruce | Hecho | Persona con paleta que levanta el brazo |
+| Topógrafo con trípode y ayudante con jalón | Hecho | Roles de dibujo `surveyor` y `rodman` |
+| Vehículo detenido con calzos | Hecho | Camionetas estacionadas con calzos |
+| Camioneta sin pértiga, cambio de turno, camión en botadero con colero | Postergado | Necesitan reglas o hallazgos nuevos. Quedan como propuesta |
+| Hallazgos propuestos P1 a P9 | Rechazado en esta fase | La fase no cambia el contrato ni las reglas del detector |
+| Relieve con bancos, cerros lejanos y volcán, color del suelo, huellas, cielo en degradé, sol y sombra, pilas con ángulo de reposo | Hecho | Sección 6.4 |
+| Bermas según la rueda del camión mayor | Hecho | 2,4 m (2/3 de la rueda) en los caminos |
+| Texturas o imágenes de sitios reales | Rechazado | Sección 6.5. El grano del suelo es procedural |
+
 ## 7. No verificado
 
 - Dimensiones exactas de aljibe 777, motoniveladora (largo), cargador 994K y articulado 740. Las fuentes dan unidades dudosas en pies.

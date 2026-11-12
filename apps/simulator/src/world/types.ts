@@ -1,12 +1,12 @@
 /** Runtime state types of the world. Configuration types come from the scenario schema. */
 import type {
-  CameraLimits, CameraMaxSpeed, LookName, Point2, Rgb, VehicleKind, ZoneKind,
+  CameraLimits, CameraMaxSpeed, LookName, PersonRole, Point2, Rgb, VehicleKind, ZoneKind,
 } from '../scenario/schema.ts'
 
 export type {
-  CameraConfig, CameraConfigInput, CameraLimits, CameraMaxSpeed, CameraPatch, LookName, PersonFlag, Point2,
-  PropConfig, PropKind, Rgb, Scenario, ScenarioInput, TerrainConfig, TimelineAction, TimelineEntry, VehicleKind,
-  ZoneKind,
+  CameraConfig, CameraConfigInput, CameraLimits, CameraMaxSpeed, CameraPatch, LoadingCycleConfig, LookName, PersonFlag,
+  PersonRole, Point2, PropConfig, PropKind, Rgb, Scenario, ScenarioInput, TerrainConfig, TimelineAction, TimelineEntry,
+  VehicleKind, ZoneKind,
 } from '../scenario/schema.ts'
 
 /** Fixed simulation rate. One `World.step()` advances 1 / TICK_HZ seconds. */
@@ -46,6 +46,8 @@ export interface Mover {
   moved: boolean
   /** Total distance walked or driven, in meters. Drives the walking animation. */
   distance: number
+  /** The actor travels backwards: the heading is opposite to the direction of travel. */
+  reverse: boolean
 }
 
 export interface PersonColors {
@@ -61,8 +63,13 @@ export interface Person extends Mover {
   helmet: boolean
   vest: boolean
   phone: boolean
+  /** What the person carries (paddle, tripod, pole). Only the drawing uses it. */
+  readonly role: PersonRole
   readonly colors: PersonColors
 }
+
+/** Phase of a truck in a loading cycle. */
+export type CyclePhase = 'approach' | 'queued' | 'positioning' | 'reversing' | 'loading' | 'leaving' | 'backing' | 'dumping' | 'returning'
 
 export interface Vehicle extends Mover {
   readonly id: number
@@ -73,6 +80,24 @@ export interface Vehicle extends Mover {
   readonly swingPeriodSec: number
   /** Cab angle relative to the tracks (excavator), degrees. */
   swingDeg: number
+  /** Excavator: boom angle above horizontal, stick angle from the boom, bucket curl. Loader: lift arm and bucket. Degrees. */
+  boomDeg: number
+  stickDeg: number
+  bucketDeg: number
+  /** Dump body tilt, degrees (0 = down). */
+  bodyTiltDeg: number
+  /** Fill of the dump body, 0 to 1. */
+  load: number
+  /** The excavator digs, swings or dumps (loading cycle or swing). */
+  working: boolean
+  /** Pickup: whip pole with a flag. */
+  readonly whip: boolean
+  /** Water truck: sprays while it travels. */
+  readonly spray: boolean
+  /** Grader and dozer: blade down while traveling. */
+  readonly bladeDown: boolean
+  /** Phase in a loading cycle, or null when the vehicle is not in one. */
+  cyclePhase: CyclePhase | null
 }
 
 export type PtzMotion =
@@ -125,6 +150,10 @@ export interface VehicleSnapshot {
   heading: number
   moving: boolean
   swingDeg: number
+  /** Phase in a loading cycle, or null. */
+  phase: CyclePhase | null
+  /** Fill of the dump body (trucks), 0 to 1. */
+  load: number
 }
 
 export interface ZoneSnapshot {

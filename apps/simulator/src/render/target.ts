@@ -11,6 +11,11 @@ export interface RenderTarget {
   readonly zbuf: Float32Array
   /** Actor id per pixel (persons and vehicles), 0 elsewhere. */
   readonly ids: Uint16Array
+  /**
+   * Box of the pixels with a non-zero id, kept by the renderer: [valid, minX, minY, maxX, maxY]. `valid` = 1 when
+   * the renderer wrote the ids; 0 means unknown (for example after a manual write) and readers scan everything.
+   */
+  readonly idBox: Int32Array
 }
 
 const MAX_SIDE = 4096
@@ -29,6 +34,7 @@ export function createRenderTarget(width: number, height: number): RenderTarget 
     px: new Uint32Array(rgba.buffer),
     zbuf: new Float32Array(width * height),
     ids: new Uint16Array(width * height),
+    idBox: new Int32Array(5),
   }
 }
 
