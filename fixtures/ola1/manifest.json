@@ -1,0 +1,359 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "seed": 20270211,
+  "simulated": true,
+  "stats": {
+    "findings": 2673,
+    "published": 2670,
+    "queuedNow": 3,
+    "observationBuckets": 4473,
+    "points": 4,
+    "zones": 9
+  },
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/ola1/summary",
+      "file": "api/summary.json",
+      "screens": "P1"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/findings",
+      "file": "api/findings.list.json",
+      "screens": "P2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/findings/:id",
+      "file": "api/findings.detail.pending.json",
+      "screens": "P2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ola1/findings/:id/decision",
+      "file": "api/findings.decision.response.json",
+      "screens": "P2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/stream",
+      "file": "api/stream.sample.ndjson",
+      "screens": "P1 P2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/spatial?pointId=P-01",
+      "file": "api/spatial.P-01.json",
+      "screens": "P3"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/points",
+      "file": "api/points.list.json",
+      "screens": "P4"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/points/:id",
+      "file": "api/points.detail.P-01.json",
+      "screens": "P5"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/points/:id/telemetry",
+      "file": "api/points.telemetry.P-01.json",
+      "screens": "P5"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/incidents",
+      "file": "api/incidents.json",
+      "screens": "P4"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/maintenance",
+      "file": "api/maintenance.json",
+      "screens": "P4"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/analytics/compliance?period=7d",
+      "file": "api/analytics.compliance.7d.json",
+      "screens": "P6"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/analytics/compliance?period=30d",
+      "file": "api/analytics.compliance.30d.json",
+      "screens": "P6"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/kpis?month=2027-02",
+      "file": "api/kpis.2027-02.json",
+      "screens": "P7"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/kpis?month=2027-01",
+      "file": "api/kpis.2027-01.json",
+      "screens": "P7"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/reports",
+      "file": "api/reports.list.json",
+      "screens": "P8"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/reports/:id",
+      "file": "api/reports.detail.daily.json",
+      "screens": "P8"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/report-schedules",
+      "file": "api/report-schedules.json",
+      "screens": "P8"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/zones",
+      "file": "api/zones.list.json",
+      "screens": "P9"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/zones/versions?pointId=P-01",
+      "file": "api/zones.versions.P-01.json",
+      "screens": "P9"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/event-rules",
+      "file": "api/event-rules.json",
+      "screens": "P9"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/models",
+      "file": "api/models.json",
+      "screens": "P9"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/users",
+      "file": "api/users.json",
+      "screens": "P9"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ola1/audit",
+      "file": "api/audit.json",
+      "screens": "P9"
+    },
+    {
+      "method": "*",
+      "path": "errores",
+      "file": "api/errors.json",
+      "screens": "Todas"
+    }
+  ],
+  "files": [
+    {
+      "rel": "dataset/meta.json",
+      "bytes": 554
+    },
+    {
+      "rel": "dataset/event-types.json",
+      "bytes": 2026
+    },
+    {
+      "rel": "dataset/points.json",
+      "bytes": 3123
+    },
+    {
+      "rel": "dataset/cameras.json",
+      "bytes": 3947
+    },
+    {
+      "rel": "dataset/zones.json",
+      "bytes": 5441
+    },
+    {
+      "rel": "dataset/outages.json",
+      "bytes": 1354
+    },
+    {
+      "rel": "dataset/observation-buckets.json",
+      "bytes": 836488
+    },
+    {
+      "rel": "dataset/findings.json",
+      "bytes": 3323930
+    },
+    {
+      "rel": "dataset/incidents.json",
+      "bytes": 6510
+    },
+    {
+      "rel": "dataset/maintenance.json",
+      "bytes": 1294
+    },
+    {
+      "rel": "dataset/users.json",
+      "bytes": 945
+    },
+    {
+      "rel": "api/findings.list.json",
+      "bytes": 17750
+    },
+    {
+      "rel": "api/findings.detail.pending.json",
+      "bytes": 3010
+    },
+    {
+      "rel": "api/findings.detail.escalated.json",
+      "bytes": 4271
+    },
+    {
+      "rel": "api/findings.detail.dismissed.json",
+      "bytes": 3399
+    },
+    {
+      "rel": "api/findings.decision.response.json",
+      "bytes": 3384
+    },
+    {
+      "rel": "api/summary.json",
+      "bytes": 22661
+    },
+    {
+      "rel": "api/points.list.json",
+      "bytes": 8349
+    },
+    {
+      "rel": "api/points.detail.P-01.json",
+      "bytes": 12580
+    },
+    {
+      "rel": "api/points.telemetry.P-01.json",
+      "bytes": 80245
+    },
+    {
+      "rel": "api/points.detail.P-02.json",
+      "bytes": 12295
+    },
+    {
+      "rel": "api/points.telemetry.P-02.json",
+      "bytes": 80224
+    },
+    {
+      "rel": "api/points.detail.P-03.json",
+      "bytes": 12255
+    },
+    {
+      "rel": "api/points.telemetry.P-03.json",
+      "bytes": 80190
+    },
+    {
+      "rel": "api/points.detail.P-04.json",
+      "bytes": 11943
+    },
+    {
+      "rel": "api/points.telemetry.P-04.json",
+      "bytes": 80352
+    },
+    {
+      "rel": "api/incidents.json",
+      "bytes": 7124
+    },
+    {
+      "rel": "api/maintenance.json",
+      "bytes": 1507
+    },
+    {
+      "rel": "api/spatial.P-01.json",
+      "bytes": 12984
+    },
+    {
+      "rel": "api/spatial.P-02.json",
+      "bytes": 7262
+    },
+    {
+      "rel": "api/spatial.P-03.json",
+      "bytes": 10835
+    },
+    {
+      "rel": "api/spatial.P-04.json",
+      "bytes": 10829
+    },
+    {
+      "rel": "api/analytics.compliance.7d.json",
+      "bytes": 24616
+    },
+    {
+      "rel": "api/analytics.compliance.30d.json",
+      "bytes": 27652
+    },
+    {
+      "rel": "api/kpis.2027-01.json",
+      "bytes": 6162
+    },
+    {
+      "rel": "api/kpis.2027-02.json",
+      "bytes": 6364
+    },
+    {
+      "rel": "api/reports.list.json",
+      "bytes": 20213
+    },
+    {
+      "rel": "api/reports.detail.daily.json",
+      "bytes": 1546
+    },
+    {
+      "rel": "api/report-schedules.json",
+      "bytes": 1209
+    },
+    {
+      "rel": "api/zones.list.json",
+      "bytes": 7226
+    },
+    {
+      "rel": "api/zones.versions.P-01.json",
+      "bytes": 1600
+    },
+    {
+      "rel": "api/event-rules.json",
+      "bytes": 2166
+    },
+    {
+      "rel": "api/models.json",
+      "bytes": 1155
+    },
+    {
+      "rel": "api/users.json",
+      "bytes": 1278
+    },
+    {
+      "rel": "api/audit.json",
+      "bytes": 25230
+    },
+    {
+      "rel": "dataset/audit.json",
+      "bytes": 74866
+    },
+    {
+      "rel": "api/stream.sample.ndjson",
+      "bytes": 1144
+    },
+    {
+      "rel": "api/errors.json",
+      "bytes": 1090
+    }
+  ]
+}

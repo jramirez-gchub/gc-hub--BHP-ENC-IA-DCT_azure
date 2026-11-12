@@ -1,0 +1,26 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "simulated": true,
+  "seed": 20270211,
+  "timeZone": "America/Santiago",
+  "now": "2027-02-11T17:36:00.000Z",
+  "window": {
+    "from": "2027-01-13T03:00:00.000Z",
+    "to": "2027-02-11T17:36:00.000Z"
+  },
+  "shifts": [
+    {
+      "id": "day",
+      "label": "Día",
+      "start": "08:00",
+      "end": "20:00"
+    },
+    {
+      "id": "night",
+      "label": "Noche",
+      "start": "20:00",
+      "end": "08:00"
+    }
+  ],
+  "notes": "Datos simulados. No representan datos reales del proyecto ENC."
+}

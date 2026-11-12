@@ -1,0 +1,106 @@
+// Tests of the base API (`/api/me`, `/api/health`) behind the real auth middleware (ADR 0014).
+// The session cookie (nuxt-auth-utils) and the server session (Valkey) are simulated.
+import { fileURLToPath } from 'node:url'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { permissionsFor } from '#shared/auth/permissions'
+import authMiddleware from '../middleware/01.auth'
+import { ensureFreshSession } from '../utils/session-refresh'
+import { getServerSession } from '../utils/session-store'
+import type { ServerSession } from '../utils/session-store'
+import type { TestFetch } from './harness'
+import { createHandlerApp, handlerFiles, request } from './harness'
+
+const ping = vi.fn()
+vi.mock('../utils/valkey', () => ({ valkey: () => ({ ping }) }))
+vi.mock('../utils/session-store', () => ({ getServerSession: vi.fn() }))
+vi.mock('../utils/session-refresh', () => ({ ensureFreshSession: vi.fn() }))
+
+const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
+const getUserSession = vi.fn()
+const clearUserSession = vi.fn()
+const cookieUser = { sub: 'u-test-01', name: 'Usuario de prueba', email: 'u-test-01@test.invalid', roles: ['admin'] }
+const serverSession = (patch: Partial<ServerSession> = {}): ServerSession => ({
+  sub: cookieUser.sub, roles: ['viewer'], accessToken: 'test-access-token', accessExpiresAt: Date.now() + 60_000, createdAt: Date.now(), ...patch,
+})
+
+let fetch: TestFetch
+
+beforeAll(async () => {
+  vi.spyOn(console, 'info').mockImplementation(() => undefined)
+  // Auto-imports of nuxt-auth-utils: the session cookie.
+  vi.stubGlobal('getUserSession', getUserSession)
+  vi.stubGlobal('clearUserSession', clearUserSession)
+  fetch = (await createHandlerApp(API_DIR, [authMiddleware])).fetch
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  getUserSession.mockResolvedValue({ user: cookieUser, secure: { sid: 'sid-1' } })
+  vi.mocked(getServerSession).mockResolvedValue(serverSession())
+  vi.mocked(ensureFreshSession).mockImplementation(async (_sid, session) => session)
+  ping.mockResolvedValue('PONG')
+})
+
+describe('base API handlers', () => {
+  it('has a test for every handler file', () => {
+    expect(handlerFiles(API_DIR)).toEqual(['health.get.ts', 'me.get.ts'])
+  })
+
+  it.each(['/api/me', '/api/health'])('%s answers 401 without a session cookie', async (path) => {
+    getUserSession.mockResolvedValue({})
+    expect((await request(fetch, { path })).status).toBe(401)
+    expect(getServerSession).not.toHaveBeenCalled()
+  })
+
+  it.each(['/api/me', '/api/health'])('%s answers 401 when the server session is revoked or expired', async (path) => {
+    vi.mocked(getServerSession).mockResolvedValue(null)
+    expect((await request(fetch, { path })).status).toBe(401)
+    expect(clearUserSession).toHaveBeenCalledOnce()
+  })
+
+  it('answers 401 when the server session belongs to another user', async () => {
+    vi.mocked(getServerSession).mockResolvedValue(serverSession({ sub: 'u-test-02' }))
+    expect((await request(fetch, { path: '/api/me' })).status).toBe(401)
+    expect(ensureFreshSession).not.toHaveBeenCalled()
+  })
+
+  it('answers 401 when the token refresh fails', async () => {
+    vi.mocked(ensureFreshSession).mockResolvedValue(null)
+    expect((await request(fetch, { path: '/api/me' })).status).toBe(401)
+    expect(clearUserSession).toHaveBeenCalledOnce()
+  })
+
+  it('/api/me gives the roles of the server session, not the roles of the cookie', async () => {
+    const res = await request(fetch, { path: '/api/me' })
+    expect(res.status).toBe(200)
+    expect(res.json).toEqual({
+      user: { sub: cookieUser.sub, name: cookieUser.name, email: cookieUser.email, roles: ['viewer'] },
+      permissions: permissionsFor(['viewer']),
+    })
+    // No token and no session id in the response.
+    expect(res.text).not.toContain('test-access-token')
+    expect(res.text).not.toContain('sid-1')
+  })
+
+  it('/api/me gives no permissions to a user with an unknown role', async () => {
+    vi.mocked(getServerSession).mockResolvedValue(serverSession({ roles: ['superuser'] }))
+    expect((await request(fetch, { path: '/api/me' })).json).toMatchObject({ permissions: [] })
+  })
+
+  it('/api/health gives the status of each dependency without internal details', async () => {
+    expect((await request(fetch, { path: '/api/health' })).json).toEqual({ web: 'ok', cache: 'ok' })
+    ping.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:6379'))
+    const down = await request(fetch, { path: '/api/health' })
+    expect(down.status).toBe(200)
+    expect(down.json).toEqual({ web: 'ok', cache: 'error' })
+    expect(down.text).not.toContain('ECONNREFUSED')
+  })
+
+  it('does not ask for a session on the public session route or outside /api', async () => {
+    getUserSession.mockResolvedValue({})
+    // No handler in this test app: 404 means that the middleware let the request pass.
+    expect((await request(fetch, { path: '/api/_auth/session' })).status).toBe(404)
+    expect((await request(fetch, { path: '/login' })).status).toBe(404)
+    expect((await request(fetch, { path: '/api/_auth/session/extra' })).status).toBe(401)
+  })
+})

@@ -1,0 +1,591 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "pointId": "P-03",
+  "period": {
+    "from": "2027-02-11T11:00:00.000Z",
+    "to": "2027-02-11T17:36:00.000Z"
+  },
+  "plan": {
+    "units": "m",
+    "extent": {
+      "xMin": -50,
+      "xMax": 50,
+      "yMin": -50,
+      "yMax": 50
+    },
+    "origin": {
+      "lat": -24.2853,
+      "lon": -69.0497
+    },
+    "referenceAreaM": 100,
+    "background": "schematic"
+  },
+  "point": {
+    "x": 0,
+    "y": 0
+  },
+  "zones": [
+    {
+      "id": "Z-P03-ACO",
+      "name": "Z-Acopio Sur",
+      "kind": "monitoring",
+      "polygon": [
+        [
+          -46,
+          40
+        ],
+        [
+          20,
+          44
+        ],
+        [
+          24,
+          -10
+        ],
+        [
+          -42,
+          -14
+        ]
+      ]
+    },
+    {
+      "id": "Z-P03-CAR",
+      "name": "Z-Carguío",
+      "kind": "exclusion",
+      "polygon": [
+        [
+          26,
+          30
+        ],
+        [
+          48,
+          30
+        ],
+        [
+          48,
+          6
+        ],
+        [
+          26,
+          6
+        ]
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "cameraId": "P-03-PTZ-1",
+      "panDeg": 210,
+      "fovDeg": 60,
+      "rangeM": 60
+    },
+    {
+      "cameraId": "P-03-PTZ-2",
+      "panDeg": 330,
+      "fovDeg": 60,
+      "rangeM": 60
+    },
+    {
+      "cameraId": "P-03-PTZ-3",
+      "panDeg": 90,
+      "fovDeg": 60,
+      "rangeM": 60
+    }
+  ],
+  "equipment": [],
+  "events": [
+    {
+      "id": "6c7143dd-ce1e-4247-8bf6-f9ef4f84336a",
+      "code": "H-02634",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:41:03.000Z",
+      "x": 14.7,
+      "y": 8.6,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "8b5eba28-39bd-467c-8450-e606382f6315",
+      "code": "H-02635",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:43:44.000Z",
+      "x": -36.5,
+      "y": 30.4,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "7a1ea657-db64-4112-9aa6-8de45f7017eb",
+      "code": "H-02636",
+      "typeId": "person_vehicle_proximity",
+      "typeLabel": "Persona a menos de 12 m de equipo móvil",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:43:47.000Z",
+      "x": 37.2,
+      "y": 19.6,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "23f7a67b-3bc7-46ae-8cd2-9cc06ebb976a",
+      "code": "H-02639",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T12:07:27.000Z",
+      "x": -23.4,
+      "y": 31.8,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "eda9bbcb-f96a-41c5-902f-d74a110a0e4d",
+      "code": "H-02640",
+      "typeId": "restricted_zone_entry",
+      "typeLabel": "Ingreso a zona restringida",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T12:07:43.000Z",
+      "x": 35.3,
+      "y": 19.4,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "efe85937-af8f-4789-a549-9db00e4dd4a5",
+      "code": "H-02642",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T12:38:40.000Z",
+      "x": 11.3,
+      "y": 27.3,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "93ea315b-1e14-4457-9e27-419ce6ac8630",
+      "code": "H-02644",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T12:58:25.000Z",
+      "x": 7.2,
+      "y": 1.7,
+      "reviewStatus": "dismissed"
+    },
+    {
+      "id": "d7bc002b-756a-4860-9806-5ed4c9498914",
+      "code": "H-02650",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T13:22:39.000Z",
+      "x": -42.7,
+      "y": -2.6,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "ef4aa638-c3eb-4c6d-8082-b63b72c79d6a",
+      "code": "H-02651",
+      "typeId": "phone_use",
+      "typeLabel": "Uso de celular",
+      "severity": "non_critical",
+      "capturedAt": "2027-02-11T13:31:11.000Z",
+      "x": 16.1,
+      "y": 39.7,
+      "reviewStatus": "pending"
+    },
+    {
+      "id": "74b65ab1-e15c-44c9-bbd4-edc335e28f8d",
+      "code": "H-02654",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T14:39:14.000Z",
+      "x": -35.1,
+      "y": 36.3,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "64ea0ed0-9444-4d9d-a495-261b64e02e05",
+      "code": "H-02659",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T15:24:00.000Z",
+      "x": -33.3,
+      "y": -11.2,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "d1541986-85a4-4b2d-98e7-ce335f9ad376",
+      "code": "H-02665",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T16:13:57.000Z",
+      "x": 1.1,
+      "y": 11.7,
+      "reviewStatus": "pending"
+    },
+    {
+      "id": "655c088a-91c9-44ee-91e2-9b43e71c3fb8",
+      "code": "H-02669",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T16:46:20.000Z",
+      "x": -22.9,
+      "y": 11.2,
+      "reviewStatus": "pending"
+    }
+  ],
+  "heatmap": {
+    "period": "30d",
+    "cellM": 10,
+    "cells": [
+      {
+        "x": -50,
+        "y": -20,
+        "size": 10,
+        "count": 1
+      },
+      {
+        "x": -50,
+        "y": -10,
+        "size": 10,
+        "count": 7
+      },
+      {
+        "x": -50,
+        "y": 0,
+        "size": 10,
+        "count": 1
+      },
+      {
+        "x": -50,
+        "y": 10,
+        "size": 10,
+        "count": 7
+      },
+      {
+        "x": -50,
+        "y": 20,
+        "size": 10,
+        "count": 7
+      },
+      {
+        "x": -50,
+        "y": 30,
+        "size": 10,
+        "count": 10
+      },
+      {
+        "x": -40,
+        "y": -20,
+        "size": 10,
+        "count": 4
+      },
+      {
+        "x": -40,
+        "y": -10,
+        "size": 10,
+        "count": 13
+      },
+      {
+        "x": -40,
+        "y": 0,
+        "size": 10,
+        "count": 16
+      },
+      {
+        "x": -40,
+        "y": 10,
+        "size": 10,
+        "count": 21
+      },
+      {
+        "x": -40,
+        "y": 20,
+        "size": 10,
+        "count": 12
+      },
+      {
+        "x": -40,
+        "y": 30,
+        "size": 10,
+        "count": 16
+      },
+      {
+        "x": -40,
+        "y": 40,
+        "size": 10,
+        "count": 2
+      },
+      {
+        "x": -30,
+        "y": -20,
+        "size": 10,
+        "count": 2
+      },
+      {
+        "x": -30,
+        "y": -10,
+        "size": 10,
+        "count": 17
+      },
+      {
+        "x": -30,
+        "y": 0,
+        "size": 10,
+        "count": 15
+      },
+      {
+        "x": -30,
+        "y": 10,
+        "size": 10,
+        "count": 12
+      },
+      {
+        "x": -30,
+        "y": 20,
+        "size": 10,
+        "count": 15
+      },
+      {
+        "x": -30,
+        "y": 30,
+        "size": 10,
+        "count": 21
+      },
+      {
+        "x": -30,
+        "y": 40,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": -20,
+        "y": -20,
+        "size": 10,
+        "count": 1
+      },
+      {
+        "x": -20,
+        "y": -10,
+        "size": 10,
+        "count": 14
+      },
+      {
+        "x": -20,
+        "y": 0,
+        "size": 10,
+        "count": 20
+      },
+      {
+        "x": -20,
+        "y": 10,
+        "size": 10,
+        "count": 19
+      },
+      {
+        "x": -20,
+        "y": 20,
+        "size": 10,
+        "count": 12
+      },
+      {
+        "x": -20,
+        "y": 30,
+        "size": 10,
+        "count": 13
+      },
+      {
+        "x": -20,
+        "y": 40,
+        "size": 10,
+        "count": 2
+      },
+      {
+        "x": -10,
+        "y": -20,
+        "size": 10,
+        "count": 2
+      },
+      {
+        "x": -10,
+        "y": -10,
+        "size": 10,
+        "count": 13
+      },
+      {
+        "x": -10,
+        "y": 0,
+        "size": 10,
+        "count": 19
+      },
+      {
+        "x": -10,
+        "y": 10,
+        "size": 10,
+        "count": 13
+      },
+      {
+        "x": -10,
+        "y": 20,
+        "size": 10,
+        "count": 8
+      },
+      {
+        "x": -10,
+        "y": 30,
+        "size": 10,
+        "count": 23
+      },
+      {
+        "x": -10,
+        "y": 40,
+        "size": 10,
+        "count": 5
+      },
+      {
+        "x": 0,
+        "y": -20,
+        "size": 10,
+        "count": 2
+      },
+      {
+        "x": 0,
+        "y": -10,
+        "size": 10,
+        "count": 16
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "size": 10,
+        "count": 12
+      },
+      {
+        "x": 0,
+        "y": 10,
+        "size": 10,
+        "count": 18
+      },
+      {
+        "x": 0,
+        "y": 20,
+        "size": 10,
+        "count": 13
+      },
+      {
+        "x": 0,
+        "y": 30,
+        "size": 10,
+        "count": 9
+      },
+      {
+        "x": 0,
+        "y": 40,
+        "size": 10,
+        "count": 9
+      },
+      {
+        "x": 10,
+        "y": -10,
+        "size": 10,
+        "count": 16
+      },
+      {
+        "x": 10,
+        "y": 0,
+        "size": 10,
+        "count": 22
+      },
+      {
+        "x": 10,
+        "y": 10,
+        "size": 10,
+        "count": 11
+      },
+      {
+        "x": 10,
+        "y": 20,
+        "size": 10,
+        "count": 14
+      },
+      {
+        "x": 10,
+        "y": 30,
+        "size": 10,
+        "count": 14
+      },
+      {
+        "x": 10,
+        "y": 40,
+        "size": 10,
+        "count": 10
+      },
+      {
+        "x": 20,
+        "y": -10,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": 20,
+        "y": 0,
+        "size": 10,
+        "count": 5
+      },
+      {
+        "x": 20,
+        "y": 10,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": 20,
+        "y": 20,
+        "size": 10,
+        "count": 4
+      },
+      {
+        "x": 30,
+        "y": 0,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": 30,
+        "y": 10,
+        "size": 10,
+        "count": 5
+      },
+      {
+        "x": 30,
+        "y": 20,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": 40,
+        "y": 0,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": 40,
+        "y": 10,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": 40,
+        "y": 20,
+        "size": 10,
+        "count": 6
+      }
+    ]
+  }
+}

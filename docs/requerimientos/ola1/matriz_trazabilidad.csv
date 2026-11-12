@@ -1,0 +1,342 @@
+id,grupo,requerimiento,origen,fuente,estado,archivo
+ALC-01,Alcance,"La Ola 1 se ejecuta bajo la autorización LNTP 1, de enero a septiembre de 2027.",SoW,"p.10, §7.5",Definido,01_alcance_y_contexto.md
+ALC-02,Alcance,El alcance firme es 1 punto de monitoreo. Este punto se prueba off-site en H0 y luego se instala en terreno al inicio de LNTP 1. Es el mismo punto en dos momentos.,SoW,"p.10, §7.4; p.35, §9.13",Definido,01_alcance_y_contexto.md
+ALC-03,Alcance,BHP puede activar hasta 9 puntos adicionales. El tope total es 10 puntos en terreno.,SoW,"p.10, §7.4; p.14, §7.5.2",Definido,01_alcance_y_contexto.md
+ALC-04,Alcance,"Cada punto adicional es una orden con Go/No-Go de BHP. El gatillo combina desempeño de la solución, apertura del frente ENC y requerimiento formal de BHP.",SoW,"p.14, §7.5.2",Definido,01_alcance_y_contexto.md
+ALC-05,Alcance,Cada punto activado cumple las mismas actividades y entregables que el punto firme.,SoW,"p.14, §7.5.2",Definido,01_alcance_y_contexto.md
+ALC-06,Alcance,Los puntos se instalan en Faena Escondida y sectores aledaños. Solo monitorean espacios exteriores.,SoW,"p.35, §9.13",Definido,01_alcance_y_contexto.md
+ALC-07,Alcance,GC-HUB propone la ubicación de cada punto según el programa ENC y los frentes de mayor actividad. BHP aprueba la ubicación.,SoW,"p.13, §7.5.1; p.35",Definido,01_alcance_y_contexto.md
+ALC-08,Alcance,La solución integra los resultados de la Ola 1 en la Plataforma de Visualización Centralizada – Torre de Control.,SoW,"p.5, §6.2.3; p.22, §7.5.5",Definido,01_alcance_y_contexto.md
+ALC-09,Alcance,"La solución sigue el principio pilot-first. La solución es simple, modular, flexible y escalable. No sobrediseñe.",SoW,"p.3, §5.1; p.4, §6.1",Definido,01_alcance_y_contexto.md
+ALC-10,Alcance,La solución queda preparada para una integración futura con el paquete Gestión Inteligente. Esta integración no es parte del alcance.,SoW,"p.3, §5.1; p.5, §6.2.3",Definido,01_alcance_y_contexto.md
+ALC-11,Alcance,"Si BHP no continúa la Ola 1, GC-HUB retira solo sus activos propios. GC-HUB mantiene la solución disponible hasta que BHP confirme el cierre o la transferencia.",SoW,"p.15, §7.5.2; p.32, §9.9",Definido,01_alcance_y_contexto.md
+ALC-20,Alcance,"GC-HUB no ejecuta obras: fundaciones, preparación de suelos, instalación física, SAT, comisionamiento, reubicación ni retiro de los puntos. El contratista de construcción ejecuta estas tareas.",SoW,"SoW p.6, §6.4.2",Exclusión,01_alcance_y_contexto.md
+ALC-21,Alcance,"GC-HUB no supervisa cuadrillas, contratistas ni equipos móviles. Excepción: la supervisión técnica de los trabajos en los puntos de monitoreo.",SoW,"SoW p.6, §6.4.2",Exclusión,01_alcance_y_contexto.md
+ALC-22,Alcance,La solución no identifica personas por nombre. La solución no se usa con fines disciplinarios.,SoW,"SoW p.7, §6.4.2",Exclusión,01_alcance_y_contexto.md
+ALC-23,Alcance,"GC-HUB no toma decisiones HSS, contractuales ni legales por BHP.",SoW,"SoW p.6, §6.4.1",Exclusión,01_alcance_y_contexto.md
+ALC-24,Alcance,"No se monitorean oficinas, salas, comedores, campamentos ni otros recintos interiores.",SoW,"SoW p.35, §9.13",Exclusión,01_alcance_y_contexto.md
+ALC-25,Alcance,No se requiere vigilancia humana continua 24x7. GC-HUB puede ofrecerla como capacidad adicional con costo aparte.,SoW,"SoW p.5, §6.2.1; p.36",Exclusión,01_alcance_y_contexto.md
+ALC-26,Alcance,La instalación física de un videowall en Santiago está fuera de alcance.,SoW,"SoW p.37, §9.13",Exclusión,01_alcance_y_contexto.md
+ALC-27,Alcance,"No se implementan infraestructura, cloud, modelos de IA ni integraciones que BHP no autoriza.",SoW,"SoW p.7, §6.4.2",Exclusión,01_alcance_y_contexto.md
+ALC-28,Alcance,Las funciones del paquete Gestión Inteligente están fuera de alcance.,SoW,"SoW p.6, §6.4.1",Exclusión,01_alcance_y_contexto.md
+ALC-29,Alcance,Los datos GPS de camiones (sistema Dispatch) son de la Ola 2. No son parte de la Ola 1.,SoW,"SoW p.5, §6.2.2",Exclusión,01_alcance_y_contexto.md
+ALC-30,Alcance,El Módulo de Polvo es un alcance adicional opcional (Adenda N°01). No modifica el alcance base.,SoW,KOM L.30,Exclusión,01_alcance_y_contexto.md
+DET-01,Detección,La IA detecta el uso y el no uso de EPP.,SoW,"p.4, §6.2.1; p.36",Definido,02_requerimientos_funcionales.md
+DET-02,Detección,La IA detecta casco y chaleco reflectante. Estos dos elementos tienen meta de detección (ver KPI-05).,SoW,"p.43, §13.2",Definido,02_requerimientos_funcionales.md
+DET-03,Detección,"La IA detecta ""otros elementos pequeños"" de EPP. BHP y GC-HUB definen la lista y la meta.",SoW,"p.43, §13.2",Por definir (TBD-01),02_requerimientos_funcionales.md
+DET-04,Detección,"El usuario define polígonos para delimitar zonas de monitoreo, áreas críticas, zonas restringidas y límites operacionales.",SoW,"p.4, §6.2.1",Definido,02_requerimientos_funcionales.md
+DET-05,Detección,El usuario configura polígonos y geocercas por software. No se necesita intervención en terreno.,KOM,L.25,Definido,02_requerimientos_funcionales.md
+DET-06,Detección,El sistema genera una alerta cuando una persona o un vehículo transgrede un límite.,SoW,"p.4, §6.2.1",Definido,02_requerimientos_funcionales.md
+DET-07,Detección,El sistema identifica la interacción de personas y vehículos en zonas críticas.,SoW,"p.4, §6.2.1",Por definir (TBD-03),02_requerimientos_funcionales.md
+DET-08,Detección,"La IA detecta conductas inseguras visibles. Ejemplos del SoW: uso de celular en zonas no permitidas, exposición a condiciones de riesgo y vandalismo.",SoW,"p.4, §6.2.1",Por definir (TBD-03),02_requerimientos_funcionales.md
+DET-09,Detección,"El sistema permite agregar nuevos casos de uso de forma progresiva, según las prioridades de BHP.",SoW,"p.4–5, §6.2.1",Definido,02_requerimientos_funcionales.md
+DET-10,Detección,El sistema clasifica cada hallazgo como crítico o no crítico. BHP y GC-HUB acuerdan la lista de eventos críticos en H0.,SoW,"p.5, §6.2.1",Por definir (TBD-02),02_requerimientos_funcionales.md
+DET-11,Detección,La analítica es no nominativa. El sistema no identifica a la persona.,SoW,"p.3, §5.2; p.5",Definido,02_requerimientos_funcionales.md
+DET-12,Detección,"El sistema opera de día y de noche cuando el frente trabaja de noche. GC-HUB declara la luz mínima, el desempeño nocturno y la necesidad de iluminación adicional.",SoW,"p.35–36, §9.13",Por definir (TBD-07),02_requerimientos_funcionales.md
+DET-13,Detección,La inferencia IA se ejecuta en el borde. La detección no depende del enlace.,KOM,L.26,Definido,02_requerimientos_funcionales.md
+DET-14,Detección,"El sistema genera alertas preventivas y análisis de tendencias HSS por zona, turno y actividad.",SoW,"p.3, §5.2",Definido,02_requerimientos_funcionales.md
+DET-15,Detección,"GC-HUB propone el set de eventos, las reglas de detección, la precisión esperada, las limitaciones y las condiciones de funcionamiento.",SoW,"p.36, §9.13",Por definir (TBD-02),02_requerimientos_funcionales.md
+DET-16,Detección,"La detección funciona en las condiciones de faena: polvo, sol fuerte, sombras duras, contraluz y viento.",SoW,"p.34–35, §9.13",Definido,02_requerimientos_funcionales.md
+PUB-01,Publicación,El sistema publica en la plataforma al menos el 95 % de los hallazgos críticos en 0 a 2 minutos desde la captura.,SoW,"p.3, §5.2; p.5, §6.2.1; p.16; p.43",Definido,02_requerimientos_funcionales.md
+PUB-02,Publicación,El sistema publica los hallazgos críticos de forma automática. No depende de una persona que mire las cámaras.,SoW,"p.5, §6.2.1",Definido,02_requerimientos_funcionales.md
+PUB-03,Publicación,El reporte diario incluye los hallazgos no críticos.,SoW,"p.5, §6.2.1",Definido,02_requerimientos_funcionales.md
+PUB-04,Publicación,Cada hallazgo tiene evidencia visual asociada (imagen o clip). La evidencia es georreferenciada y trazable.,SoW,"p.4, §6.1; p.16, §7.5.2",Definido,02_requerimientos_funcionales.md
+PUB-05,Publicación,"Cada hallazgo tiene metadatos: tipo de evento, zona, fecha y hora, condición observada, alerta y variables operacionales.",SoW,"p.5, §6.2.3",Definido,02_requerimientos_funcionales.md
+PUB-06,Publicación,"GC-HUB explica cómo asegura el plazo de publicación, con sus restricciones e impacto en la infraestructura.",SoW,"p.36, §9.13",Por definir (TBD-10),02_requerimientos_funcionales.md
+PUB-07,Publicación,"En régimen normal, el enlace transmite eventos, metadatos y evidencia configurada. El video se transmite bajo demanda.",KOM,L.26,Diferencia (DIF-02),02_requerimientos_funcionales.md
+PUB-08,Publicación,La alerta es un insumo para la decisión humana. La IA no toma decisiones HSS ni disciplinarias.,SoW,"p.25, §8.3; p.30, §9.4",Definido,02_requerimientos_funcionales.md
+PUB-09,Publicación,"El sistema registra la trazabilidad de cada alerta: dato fuente, procesamiento, resultado, alerta y acciones derivadas.",SoW,"p.33, §9.11",Definido,02_requerimientos_funcionales.md
+VIS-01,Torre de Control y reportes,La Torre de Control integra de forma nativa los resultados de la Ola 1 con las otras Olas. Evite silos de información.,SoW,"p.5, §6.2.3; p.22, §7.5.5",Definido,02_requerimientos_funcionales.md
+VIS-02,Torre de Control y reportes,La plataforma muestra una cuadrícula configurable de cámaras en la nube.,SoW,"p.5, §6.2.3; p.16",Diferencia (DIF-02),02_requerimientos_funcionales.md
+VIS-03,Torre de Control y reportes,La plataforma transmite y muestra imágenes y video de las cámaras de los frentes.,SoW,"p.4, §5.2",Diferencia (DIF-02),02_requerimientos_funcionales.md
+VIS-04,Torre de Control y reportes,El usuario autorizado controla la cámara superior a distancia (PTZ y zoom) para inspección visual bajo demanda.,SoW,"p.35, §9.13",Definido,02_requerimientos_funcionales.md
+VIS-05,Torre de Control y reportes,"La plataforma muestra eventos, evidencia y reportes de condiciones HSS.",SoW,"p.4, §6.2.1",Definido,02_requerimientos_funcionales.md
+VIS-06,Torre de Control y reportes,"La plataforma tiene dashboards operacionales y ejecutivos en Power BI, con KPI HSS por frente de trabajo.",SoW,"p.4, §5.2; p.5, §6.2.3",Definido,02_requerimientos_funcionales.md
+VIS-07,Torre de Control y reportes,Los dashboards se actualizan cada 30 minutos como máximo.,SoW+KOM,"p.43, §13.2; KOM L.10",Definido,02_requerimientos_funcionales.md
+VIS-08,Torre de Control y reportes,"La plataforma tiene visualizaciones analíticas: mapas de calor, tendencias y comparaciones por zona o caso de uso.",SoW,"p.5, §6.2.3",Definido,02_requerimientos_funcionales.md
+VIS-09,Torre de Control y reportes,"El sistema genera reportes automáticos diarios, semanales y mensuales. El reporte diario incluye las alertas y los eventos de seguridad y productividad.",SoW,"p.4; p.16; p.36, §9.13",Definido,02_requerimientos_funcionales.md
+VIS-10,Torre de Control y reportes,El sistema genera reportes en formato video. Incluye un time-lapse por paquete de construcción y uno general del proyecto.,SoW,"p.4, §5.2; p.5, §6.2.3",Por definir (TBD-14),02_requerimientos_funcionales.md
+VIS-11,Torre de Control y reportes,El sistema genera un reporte periódico de eventos HSS con evidencia visual.,SoW,"p.16, §7.5.2",Definido,02_requerimientos_funcionales.md
+VIS-12,Torre de Control y reportes,"El sistema genera un reporte de disponibilidad de cámaras: estado, caídas, calidad de transmisión, accesos, incidencias y acciones correctivas.",SoW,"p.22, §7.5.5",Definido,02_requerimientos_funcionales.md
+VIS-13,Torre de Control y reportes,"El usuario accede desde oficinas BHP, dispositivos móviles y estaciones de trabajo, según su perfil.",SoW,"p.37, §9.13",Definido,02_requerimientos_funcionales.md
+VIS-14,Torre de Control y reportes,"La plataforma tiene usuarios, perfiles y niveles de visualización configurados para la Ola 1.",SoW,"p.15–16, §7.5.2; p.29, §9.3",Definido,02_requerimientos_funcionales.md
+VIS-15,Torre de Control y reportes,"Los reportes, dashboards y el soporte están disponibles en español y en inglés cuando BHP lo pide.",SoW,"p.37, §9.13",Por definir (TBD-15),02_requerimientos_funcionales.md
+VIS-16,Torre de Control y reportes,"La plataforma entrega datos estructurados e interoperables, listos para una integración futura con Gestión Inteligente.",SoW,"p.5, §6.2.3; p.29, §9.3",Definido,02_requerimientos_funcionales.md
+VIS-17,Torre de Control y reportes,El repositorio maestro de documentos es SharePoint. La documentación de ingeniería de la Ola 1 se carga también en Aconex.,SoW+KOM,"p.27, §9.1; KOM L.10",Definido,02_requerimientos_funcionales.md
+HW-01,Punto de monitoreo,Cada punto tiene 4 cámaras en total.,SoW,"p.35, §9.13",Definido,03_punto_de_monitoreo.md
+HW-02,Punto de monitoreo,"3 cámaras son PTZ con analítica IA. Las 3 cámaras aseguran la cobertura, la orientación y el campo visual.",SoW,"p.35, §9.13",Definido,03_punto_de_monitoreo.md
+HW-03,Punto de monitoreo,"1 cámara superior está en la parte alta de la estructura. Tiene control remoto, movimiento PTZ y zoom óptico. Sirve para inspección visual bajo demanda.",SoW,"p.13, §7.5.1; p.35",Diferencia (DIF-01),03_punto_de_monitoreo.md
+HW-04,Punto de monitoreo,Las cámaras usan protocolos abiertos: ONVIF y RTSP.,SoW,"p.28, §9.2; p.36",Definido,03_punto_de_monitoreo.md
+HW-05,Punto de monitoreo,GC-HUB puede proponer cámaras y VMS propios. BHP aprueba.,SoW,"p.29, §9.2.1",Definido,03_punto_de_monitoreo.md
+HW-06,Punto de monitoreo,"La ingeniería define la disposición física de las cámaras: altura, orientación, línea de vista, campo visual y cobertura.",SoW,"p.13, §7.5.1",Definido,03_punto_de_monitoreo.md
+HW-10,Punto de monitoreo,"La estructura puede ser carro autónomo, poste fijo, poste móvil, monoposte, mástil u otra opción justificada.",SoW,"p.35, §9.13",Definido,03_punto_de_monitoreo.md
+HW-11,Punto de monitoreo,"Si la estructura es un monoposte, el mástil tiene 6 m de altura.",SoW,"p.35, §9.13",Definido,03_punto_de_monitoreo.md
+HW-12,Punto de monitoreo,GC-HUB propone un carro autónomo. El carro no necesita obra civil permanente. Es desmontable y reubicable.,KOM,L.6; L.24,Por definir (TBD-08),03_punto_de_monitoreo.md
+HW-13,Punto de monitoreo,El punto es reubicable. El punto sigue el avance del frente sin rehacer la configuración.,SoW+KOM,"p.35, §9.13; KOM L.25",Definido,03_punto_de_monitoreo.md
+HW-14,Punto de monitoreo,El diseño usa un área de referencia de 100 x 100 m por zona piloto.,SoW,"p.35, §9.13",Por definir (TBD-06),03_punto_de_monitoreo.md
+HW-15,Punto de monitoreo,"La ingeniería define estructuras de soporte, bases, anclajes y requerimientos de fundaciones y suelos. El contratista ejecuta las fundaciones.",SoW,"p.13, §7.5.1",Definido,03_punto_de_monitoreo.md
+HW-16,Punto de monitoreo,La ingeniería incluye acceso seguro para mantenimiento.,SoW,"p.13, §7.5.1",Definido,03_punto_de_monitoreo.md
+HW-20,Punto de monitoreo,"Cada punto tiene cómputo de borde para la inferencia IA, con unidades de respaldo.",SoW+KOM,"p.41, §12.2.3; KOM L.24",Definido,03_punto_de_monitoreo.md
+HW-21,Punto de monitoreo,"El gabinete de borde contiene inferencia, almacenamiento local y comunicaciones en un solo envolvente.",KOM,L.24,Definido,03_punto_de_monitoreo.md
+HW-22,Punto de monitoreo,"El borde ejecuta inferencia, anonimización, buffer local, reglas y geocercas.",KOM,L.26,Definido,03_punto_de_monitoreo.md
+HW-23,Punto de monitoreo,El cómputo de borde tiene capacidad para procesar las 3 cámaras IA y cumplir la latencia de PUB-01.,KOM,L.27,Por definir (TBD-11),03_punto_de_monitoreo.md
+HW-30,Punto de monitoreo,"GC-HUB provee la energía del punto: paneles solares, baterías, UPS u otra fuente. El punto no depende de la red de faena.",SoW,"p.31, §9.6; p.41, §12.2.5",Definido,03_punto_de_monitoreo.md
+HW-31,Punto de monitoreo,"GC-HUB declara la autonomía esperada, el respaldo, las limitaciones y las condiciones mínimas de operación.",SoW,"p.35, §9.13",Por definir (TBD-05),03_punto_de_monitoreo.md
+HW-32,Punto de monitoreo,"La ingeniería eléctrica define autonomía, paneles, baterías, respaldo, distribución, puesta a tierra y protecciones.",SoW,"p.13, §7.5.1",Definido,03_punto_de_monitoreo.md
+HW-33,Punto de monitoreo,"Propuesta: bus DC de 48 V, 3 paneles FV, controlador MPPT, banco LiFePO4 48 V / 110 Ah (≈ 5,3 kWh). Consumo estimado 149 W (3,58 kWh/día).",KOM,L.27,Por definir (TBD-05),03_punto_de_monitoreo.md
+HW-34,Punto de monitoreo,La autonomía sin sol cubre la ventana de mantenimiento.,KOM,L.27,Por definir (TBD-05),03_punto_de_monitoreo.md
+HW-40,Punto de monitoreo,"GC-HUB provee, opera y mantiene la conectividad del punto. BHP no garantiza cobertura.",SoW,"p.31, §9.6; p.36, §9.13; p.40",Definido,03_punto_de_monitoreo.md
+HW-41,Punto de monitoreo,El punto resuelve su conectividad con sus propios componentes. No usa repetidores ni antenas fuera del punto.,SoW,"p.40–41, §12.2.2",Definido,03_punto_de_monitoreo.md
+HW-42,Punto de monitoreo,"GC-HUB define ancho de banda, latencia, disponibilidad y respaldo del enlace.",SoW,"p.12, §7.5.1; p.31, §9.6",Por definir (TBD-09),03_punto_de_monitoreo.md
+HW-43,Punto de monitoreo,"Propuesta: enlace satelital (Starlink) como principal, respaldo celular (5G) donde exista cobertura, túnel cifrado y failover automático.",KOM,L.26; L.27,Diferencia (DIF-05),03_punto_de_monitoreo.md
+HW-44,Punto de monitoreo,La red del punto está separada de la red de operación de la faena.,SoW+KOM,"p.28, §9.2; KOM L.28",Definido,03_punto_de_monitoreo.md
+HW-45,Punto de monitoreo,"Los dispositivos tienen configuración segura de base: sistema operativo, cámaras, gateways y conectores.",SoW,"p.28, §9.2",Definido,03_punto_de_monitoreo.md
+HW-50,Punto de monitoreo,"El punto resiste las condiciones de faena: grado IP, polvo, vibración, temperatura, viento y operación día/noche.",SoW,"p.13, §7.5.1",Definido,03_punto_de_monitoreo.md
+HW-51,Punto de monitoreo,"El diseño considera un entorno greenfield, terreno irregular, frentes dinámicos y operación potencialmente 24/7.",SoW,"p.34–35, §9.13",Definido,03_punto_de_monitoreo.md
+HW-52,Punto de monitoreo,"La solución no genera riesgos nuevos para trabajadores, tránsito o equipos móviles.",SoW,"p.33, §9.10",Definido,03_punto_de_monitoreo.md
+HW-60,Punto de monitoreo,"GC-HUB provee la señalética informativa de captura de imágenes, según la ley. El contratista la instala. Sin señalética, el punto no puede operar.",SoW,"p.15, §7.5.2",Definido,03_punto_de_monitoreo.md
+HW-61,Punto de monitoreo,Los equipos de la Ola 1 quedan en propiedad de BHP.,SoW,"p.11, §7.5.1; p.32, §9.9; p.41",Definido,03_punto_de_monitoreo.md
+HW-62,Punto de monitoreo,GC-HUB mantiene un stock de repuestos y consumibles. El tiempo de reposición cumple los niveles de servicio.,SoW,"p.41, §12.2.6",Definido,03_punto_de_monitoreo.md
+HW-63,Punto de monitoreo,"GC-HUB provee los equipos, materiales de montaje y herramientas. El contratista aporta la mano de obra.",SoW,"p.24, §8.2; p.40, §12.2",Definido,03_punto_de_monitoreo.md
+HW-64,Punto de monitoreo,Los equipos pasan una prueba de fábrica (FAT) antes del despacho a faena.,SoW,"p.12, §7.5.1",Definido,03_punto_de_monitoreo.md
+HW-70,Punto de monitoreo,El diseño permite replicar el punto hasta 10 puntos sin rediseño.,SoW,"p.31, §9.7",Definido,03_punto_de_monitoreo.md
+HW-71,Punto de monitoreo,GC-HUB entrega un flujo documentado para activar nuevos puntos.,SoW,"p.13, §7.5.1; KOM L.21",Definido,03_punto_de_monitoreo.md
+HW-72,Punto de monitoreo,Plazo de entrega propuesto: 2 semanas desde la orden con aviso previo firme; 6 semanas sin aviso firme.,KOM,L.7,Diferencia (DIF-06),03_punto_de_monitoreo.md
+HW-73,Punto de monitoreo,Cada punto activado tiene un precio unitario. Cada reubicación se valoriza como evento.,KOM,L.7,Diferencia (DIF-07),03_punto_de_monitoreo.md
+ARQ-01,Arquitectura,"La arquitectura es modular. Puede agregar, cambiar o escalar componentes sin afectar al resto.",SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+ARQ-02,Arquitectura,"La arquitectura separa las capas de captura, conectividad, procesamiento, almacenamiento, analítica, visualización, reportes y administración.",SoW+KOM,"p.28, §9.2; KOM L.26",Definido,04_plataforma_datos_integraciones.md
+ARQ-03,Arquitectura,"La tenencia (tenancy), los datos, las configuraciones y los accesos de la plataforma son propiedad de BHP y están bajo su control durante todo el servicio.",SoW+KOM,"p.22, §7.5.5; KOM L.10; L.31",Definido,04_plataforma_datos_integraciones.md
+ARQ-04,Arquitectura,GC-HUB opera la plataforma con accesos administrativos y de desarrollo que BHP delega. No hay un tenant transitorio de GC-HUB.,KOM,L.31,Definido,04_plataforma_datos_integraciones.md
+ARQ-05,Arquitectura,La nube puede ser AWS o Azure. BHP valida la opción.,SoW,"p.36, §9.13",Por definir (TBD-12),04_plataforma_datos_integraciones.md
+ARQ-06,Arquitectura,GC-HUB declara la ubicación de los servidores. Todo procesamiento fuera de Chile necesita aprobación previa de BHP.,SoW,"p.4, §4.2; p.27–28, §9.1; p.37",Definido,04_plataforma_datos_integraciones.md
+ARQ-07,Arquitectura,Propuesta: los datos residen en Chile.,KOM,L.26,Definido,04_plataforma_datos_integraciones.md
+ARQ-08,Arquitectura,"BHP aprueba antes de usar: cuadrícula cloud, dashboards, repositorios, APIs, almacenamiento, procesamiento, modelos de IA y reportes. GC-HUB informa ubicación de datos, accesos, retención, respaldo y dependencias.",SoW,"p.29, §9.2.1",Definido,04_plataforma_datos_integraciones.md
+ARQ-09,Arquitectura,"GC-HUB, BHP y EPCM revisan y acuerdan la selección del software en H0.",SoW,"p.13, §7.5.1; p.28, §9.2.1",Por definir (TBD-12),04_plataforma_datos_integraciones.md
+ARQ-10,Arquitectura,"La plataforma tiene ambientes separados de desarrollo, pruebas, piloto y producción.",SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+ARQ-11,Arquitectura,"La plataforma tiene un registro central y auditable de eventos, métricas, salud de integraciones, fallas, cambios y eventos de seguridad (observabilidad).",SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+ARQ-12,Arquitectura,"Los componentes críticos tienen tolerancia a fallas, respaldo y recuperación. Evite puntos únicos de falla.",SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+ARQ-13,Arquitectura,"GC-HUB gestiona secretos, certificados, tokens y llaves de forma segura.",SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+ARQ-14,Arquitectura,"GC-HUB controla formalmente los cambios de arquitectura, versiones, modelos, reglas y conectores.",SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+ARQ-15,Arquitectura,"GC-HUB declara las dependencias críticas: terceros, open source, librerías, modelos base, servicios cloud y conectividad.",SoW,"p.28, §9.2; p.32, §9.8",Definido,04_plataforma_datos_integraciones.md
+ARQ-16,Arquitectura,Evite diseños cerrados o muy dependientes de componentes propietarios.,SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+ARQ-17,Arquitectura,La solución opera de forma autónoma (stand-alone). No depende de infraestructura de BHP no confirmada. GC-HUB declara qué componentes dependen de BHP.,SoW,"p.37, §9.13",Definido,04_plataforma_datos_integraciones.md
+ARQ-18,Arquitectura,"La plataforma escala en cámaras, puntos, usuarios, casos de uso y volumen de datos sin rediseño estructural.",SoW,"p.31, §9.7",Definido,04_plataforma_datos_integraciones.md
+ARQ-19,Arquitectura,"La plataforma usa interfaces abiertas: MQTT, HTTPS, TLS 1.2+ y API REST.",SoW,"p.28, §9.2; p.36",Definido,04_plataforma_datos_integraciones.md
+ARQ-20,Arquitectura,Los objetivos de recuperación son RTO de 48 horas y RPO de 24 horas.,SoW,"p.29, §9.4",Definido,04_plataforma_datos_integraciones.md
+DAT-01,Datos,"El sistema usa un modelo común de datos para información visual, georreferenciada, operacional, eventos, alertas, evidencia, reportes y videos.",SoW,"p.28, §9.2; p.29, §9.3",Por definir (TBD-13),04_plataforma_datos_integraciones.md
+DAT-02,Datos,"Cada dato registra origen, fecha, hora, ubicación, usuario, sistema fuente, versión y estado.",SoW,"p.33, §9.11",Definido,04_plataforma_datos_integraciones.md
+DAT-03,Datos,"El sistema mantiene la trazabilidad entre dato fuente, procesamiento, resultado analítico, alerta, reporte y visualización.",SoW,"p.33, §9.11; p.22, §7.5.5",Definido,04_plataforma_datos_integraciones.md
+DAT-04,Datos,El sistema guarda videos e imágenes por 60 días. Este plazo define el tamaño del almacenamiento. BHP puede fijar otro plazo por escrito.,SoW+KOM,"p.27, §9.1; p.36; KOM L.26",Definido,04_plataforma_datos_integraciones.md
+DAT-05,Datos,"El sistema preserva la evidencia ante incidentes, investigaciones autorizadas, requerimientos legales o solicitudes de BHP. Esta evidencia no se elimina a los 60 días.",SoW,"p.27, §9.1; p.33, §9.11",Definido,04_plataforma_datos_integraciones.md
+DAT-06,Datos,El sistema elimina datos con reglas auditables. Nadie elimina o modifica evidencia sin trazabilidad y autorización.,SoW,"p.4, §5.2; p.7, §6.4.2",Definido,04_plataforma_datos_integraciones.md
+DAT-07,Datos,"GC-HUB define criterios de calidad, completitud, oportunidad y consistencia de los datos.",SoW,"p.33, §9.11",Definido,04_plataforma_datos_integraciones.md
+DAT-08,Datos,"El sistema gestiona errores, datos incompletos, duplicados, baja calidad e interrupciones.",SoW,"p.33, §9.11",Definido,04_plataforma_datos_integraciones.md
+DAT-09,Datos,"Todos los datos, imágenes, videos, alertas, reportes, configuraciones y modelos ajustados para ENC son propiedad de BHP.",SoW,"p.31–32, §9.8",Definido,04_plataforma_datos_integraciones.md
+DAT-10,Datos,"GC-HUB entrega los activos digitales en formatos abiertos y documentados, con índice verificable. No los retiene por controversias comerciales.",SoW,"p.32, §9.9",Definido,04_plataforma_datos_integraciones.md
+DAT-11,Datos,"El sistema registra el uso de la información: accesos, consultas, exportaciones, descargas y eliminaciones.",SoW,"p.27, §9.1; p.33, §9.11",Definido,04_plataforma_datos_integraciones.md
+DAT-12,Datos,GC-HUB entrega a BHP la información de desempeño en formatos y frecuencias que permiten a BHP evaluar de forma independiente.,SoW,"p.6, §6.3",Definido,04_plataforma_datos_integraciones.md
+INT-01,Integraciones,La solución se integra solo con fuentes y sistemas que BHP autoriza. No asuma integraciones automáticas con sistemas BHP.,SoW,"p.15, §7.5.2; p.28, §9.2; p.37",Definido,04_plataforma_datos_integraciones.md
+INT-02,Integraciones,Las integraciones usan APIs y mecanismos que BHP Technology aprueba.,SoW,"p.28, §9.2",Definido,04_plataforma_datos_integraciones.md
+INT-03,Integraciones,"La autenticación usa la identidad corporativa de BHP cuando aplica: Active Directory / Azure AD, SSO, MFA y federación.",SoW,"p.28, §9.2; p.36",Por definir (TBD-12),04_plataforma_datos_integraciones.md
+INT-04,Integraciones,GC-HUB carga la documentación de ingeniería de la Ola 1 en Aconex con la cuenta que BHP habilita. No hay integración sistema a sistema con Aconex.,SoW,"p.12–13, §7.5.1; p.15; p.40",Definido,04_plataforma_datos_integraciones.md
+INT-05,Integraciones,SharePoint de BHP es el repositorio maestro de documentos y versiones.,SoW,"p.27, §9.1",Definido,04_plataforma_datos_integraciones.md
+INT-06,Integraciones,"GC-HUB documenta las integraciones: técnica, funcional y operativa.",SoW,"p.29, §9.3",Definido,04_plataforma_datos_integraciones.md
+INT-07,Integraciones,La Ola 1 comparte la Torre de Control con las Olas 2 y 3. Los datos de la Ola 1 usan el mismo modelo común de datos.,SoW,"p.22, §7.5.5; p.29, §9.3",Definido,04_plataforma_datos_integraciones.md
+PRI-01,Privacidad,El sistema anonimiza las imágenes de forma irreversible en el origen. El sistema no identifica personas.,SoW,"p.4, §5.2",Por definir (TBD-04),05_privacidad_seguridad_ia.md
+PRI-02,Privacidad,"GC-HUB declara el método, el alcance, las limitaciones y si la anonimización es reversible o irreversible.",SoW,"p.36, §9.13",Por definir (TBD-04),05_privacidad_seguridad_ia.md
+PRI-03,Privacidad,La anonimización se aplica en el borde.,KOM,L.15; L.26,Definido,05_privacidad_seguridad_ia.md
+PRI-04,Privacidad,"El sistema no identifica personas por nombre, salvo definición formal y aprobada de BHP.",SoW,"p.7, §6.4.2",Definido,05_privacidad_seguridad_ia.md
+PRI-05,Privacidad,"La información se usa solo con fines preventivos, operacionales y de mejora continua. No se usa con fines disciplinarios ni para evaluar a una persona.",SoW,"p.4, §5.2; p.7; p.27; p.33",Definido,05_privacidad_seguridad_ia.md
+PRI-06,Privacidad,GC-HUB ejecuta una DPIA (evaluación de impacto en privacidad).,SoW,"p.4, §5.2; p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+PRI-07,Privacidad,"El tratamiento de datos cumple el GDPR (Reglamento UE 2016/679) y la Ley chilena N° 21.719. GC-HUB acredita el cumplimiento en diseño, implementación y operación.",SoW,"p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+PRI-08,Privacidad,GC-HUB no comparte información del proyecto con terceros no autorizados.,SoW,"p.7, §6.4.2",Definido,05_privacidad_seguridad_ia.md
+PRI-09,Privacidad,GC-HUB no procesa ni guarda información fuera de los ambientes que BHP autoriza.,SoW,"p.7, §6.4.2; p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+PRI-10,Privacidad,El punto tiene señalética informativa de captura de imágenes (ver HW-60).,SoW,"p.15, §7.5.2",Definido,05_privacidad_seguridad_ia.md
+SEG-01,Ciberseguridad,"La solución cumple los estándares de BHP Technology para IA, visión computacional, datos y plataformas digitales.",SoW,"p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+SEG-02,Ciberseguridad,"El acceso usa MFA, control por roles (RBAC), segregación de perfiles y mínimo privilegio.",SoW,"p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+SEG-03,Ciberseguridad,Los datos se cifran en tránsito (TLS 1.2 o superior) y en reposo (AES-256).,SoW,"p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+SEG-04,Ciberseguridad,"El sistema tiene un registro auditable de accesos, consultas, descargas, modificaciones, eliminaciones, alertas y eventos.",SoW,"p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+SEG-05,Ciberseguridad,"GC-HUB, sus subcontratistas y sus servicios cloud pasan el proceso TPCRM de BHP.",SoW,"p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+SEG-06,Ciberseguridad,La red del punto está segmentada y separada de las otras zonas de red (ver HW-44).,SoW,"p.28, §9.2",Definido,05_privacidad_seguridad_ia.md
+SEG-07,Ciberseguridad,"Los componentes out-house se declaran y BHP los aprueba. Cumplen los controles de ciberseguridad, privacidad y uso responsable de IA.",SoW,"p.28, §9.1; p.28, §9.2.1",Definido,05_privacidad_seguridad_ia.md
+SEG-08,Ciberseguridad,"GC-HUB entrega en H0 los estándares de accesos, privacidad, ciberseguridad e IA.",SoW+KOM,"p.12, §7.5.1; KOM L.21",Definido,05_privacidad_seguridad_ia.md
+IA-01,IA,GC-HUB usa solo modelos de IA que BHP valida o aprueba.,SoW,"p.7, §6.4.2; p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+IA-02,IA,GC-HUB somete la solución a un AI Risk Assessment antes y después del diseño.,SoW,"p.27, §9.1",Definido,05_privacidad_seguridad_ia.md
+IA-03,IA,"Se aceptan modelos propios, de código abierto o comerciales. GC-HUB declara el enfoque, el tipo de modelo, la licencia, la validación, la explicabilidad y las restricciones de uso.",SoW,"p.36, §9.13",Por definir (TBD-12),05_privacidad_seguridad_ia.md
+IA-04,IA,"BHP no entrega datos históricos para entrenar. GC-HUB declara si usa modelos preentrenados, datos genéricos o datos del piloto.",SoW,"p.36, §9.13",Definido,05_privacidad_seguridad_ia.md
+IA-05,IA,"Prohibido el entrenamiento cross-cliente. GC-HUB no usa datos, imágenes, etiquetas ni resultados del proyecto para modelos de otros clientes.",SoW,"p.28, §9.1; p.32, §9.8",Definido,05_privacidad_seguridad_ia.md
+IA-06,IA,"En el primer mes de operación piloto, GC-HUB hace el ajuste fino (fine-tuning) de los modelos con datos reales del terreno.",SoW,"p.15, §7.5.2",Definido,05_privacidad_seguridad_ia.md
+IA-07,IA,"Al final del ajuste fino, GC-HUB compara la precisión con un benchmark de mercado. GC-HUB entrega un informe y propone la confiabilidad mínima. BHP confirma los umbrales.",SoW,"p.15–16, §7.5.2",Por definir (TBD-17),05_privacidad_seguridad_ia.md
+IA-08,IA,La confiabilidad acordada no puede ser menor que 90 % de precisión y 85 % de detección de cascos y chalecos.,SoW,"p.15; p.43, §13.2",Definido,05_privacidad_seguridad_ia.md
+IA-09,IA,"GC-HUB documenta modelos, configuraciones, reglas y parámetros: propósito, alcance, fuentes, restricciones, criterios de uso y condiciones de actualización.",SoW,"p.23, §7.6",Definido,05_privacidad_seguridad_ia.md
+IA-10,IA,"Una célula única de desarrollo mejora los modelos y las reglas para todas las Olas: reentrenamiento, ajuste, nuevos casos de uso, evaluación y ciclo de vida.",SoW,"p.15, §7.5.2; p.30, §9.5",Definido,05_privacidad_seguridad_ia.md
+IA-11,IA,GC-HUB controla las versiones de los modelos y de las reglas analíticas (ver ARQ-14).,SoW,"p.28, §9.2; p.33, §9.11",Definido,05_privacidad_seguridad_ia.md
+IA-12,IA,Los modelos ajustados para ENC son transferibles a BHP según el contrato.,SoW,"p.32, §9.8",Definido,05_privacidad_seguridad_ia.md
+IA-13,IA,Los resultados de IA son insumos para decisiones humanas. No son decisiones automáticas ni vinculantes.,SoW,"p.25, §8.3; p.30, §9.4",Definido,05_privacidad_seguridad_ia.md
+OPS-01,Operación y soporte,GC-HUB opera los puntos de monitoreo en los frentes habilitados.,SoW,"p.16, §7.5.2",Definido,06_operacion_soporte_calidad_hss.md
+OPS-02,Operación y soporte,"GC-HUB monitorea la disponibilidad, la estabilidad, la precisión de detección y la calidad de imagen de cada punto.",SoW,"p.16, §7.5.2",Definido,06_operacion_soporte_calidad_hss.md
+OPS-03,Operación y soporte,"GC-HUB monitorea de forma proactiva la salud de cámaras, enlaces, plataforma, dashboards, analítica y almacenamiento.",SoW,"p.29, §9.4; p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-04,Operación y soporte,"GC-HUB define SLA por componente, con tiempos de respuesta y de resolución.",SoW,"p.29, §9.4",Por definir (TBD-18),06_operacion_soporte_calidad_hss.md
+OPS-05,Operación y soporte,"GC-HUB tiene un modelo de soporte con flujo de escalamiento, responsables y tiempos. BHP valida el modelo en H0.",SoW,"p.12, §7.5.1; p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-06,Operación y soporte,"GC-HUB da soporte lógico: fallas de plataforma, modelos de IA, analítica, integraciones, dashboards y configuraciones.",SoW,"p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-07,Operación y soporte,GC-HUB hace mantenimiento correctivo en sitio de las fallas de hardware.,SoW,"p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-08,Operación y soporte,"GC-HUB entrega un plan de mantenimiento preventivo antes de la operación piloto. El plan define frecuencia por componente, tareas, calendario y criterios de verificación. BHP aprueba el plan.",SoW,"p.15, §7.5.2; p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-09,Operación y soporte,"GC-HUB ejecuta el mantenimiento preventivo: inspección, limpieza, calibración, ajuste y reemplazo planificado. GC-HUB registra la evidencia por componente.",SoW,"p.16, §7.5.2",Definido,06_operacion_soporte_calidad_hss.md
+OPS-10,Operación y soporte,"Cuando BHP pide una reubicación, GC-HUB supervisa al contratista, recalibra las cámaras y revalida cobertura, campo visual y desempeño.",SoW,"p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-11,Operación y soporte,"GC-HUB gestiona incidentes, brechas, restricciones y acciones correctivas. GC-HUB los registra.",SoW,"p.16, §7.5.2",Definido,06_operacion_soporte_calidad_hss.md
+OPS-12,Operación y soporte,GC-HUB hace ajustes menores de configuración y de reglas para estabilizar la operación.,SoW,"p.16, §7.5.2",Definido,06_operacion_soporte_calidad_hss.md
+OPS-13,Operación y soporte,GC-HUB comunica las ventanas de mantención y las indisponibilidades programadas.,SoW,"p.30, §9.4",Definido,06_operacion_soporte_calidad_hss.md
+OPS-14,Operación y soporte,"GC-HUB reporta disponibilidad, incidentes, tiempos de respuesta, causas raíz y acciones correctivas.",SoW,"p.30, §9.4",Definido,06_operacion_soporte_calidad_hss.md
+OPS-15,Operación y soporte,"GC-HUB documenta procesos actuales y procesos objetivo: SIPOC, flujogramas, matrices RACI, procedimientos y reglas de uso.",SoW,"p.12, §7.5.1; p.30–31, §9.5.1",Definido,06_operacion_soporte_calidad_hss.md
+OPS-16,Operación y soporte,"GC-HUB entrega manuales de usuario, guías rápidas y protocolos de soporte.",SoW,"p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-17,Operación y soporte,GC-HUB capacita a los usuarios clave de BHP y EPCM y transfiere el conocimiento.,SoW,"p.4, §6.1; p.23, §7.6; p.30",Definido,06_operacion_soporte_calidad_hss.md
+OPS-18,Operación y soporte,GC-HUB captura aprendizajes y recomienda mejoras de reglas y modelos.,SoW,"p.16, §7.5.2",Definido,06_operacion_soporte_calidad_hss.md
+OPS-19,Operación y soporte,El equipo de terreno trabaja en turno 4x3 durante la instalación y 5x2 durante la operación.,SoW,"p.36; p.38, §11.1",Definido,06_operacion_soporte_calidad_hss.md
+OPS-20,Operación y soporte,"El equipo mínimo es de 9 FTE: Project Manager, Líder Técnico, Arquitecto de Solución, Desarrollador Fullstack, Especialista IA y Power BI, Supervisor de Terreno, Especialista HSS y 2 Técnicos de Terreno.",SoW+KOM,"p.38, §11; KOM L.11",Definido,06_operacion_soporte_calidad_hss.md
+OPS-21,Operación y soporte,Los roles de diseño tienen acreditación para visitas a faena.,SoW,"p.38, §11",Definido,06_operacion_soporte_calidad_hss.md
+OPS-22,Operación y soporte,"GC-HUB coordina con BHP, EPCM y contratistas para no interferir con construcción, tránsito o seguridad.",SoW,"p.25, §8.3; p.30, §9.5",Definido,06_operacion_soporte_calidad_hss.md
+OPS-23,Operación y soporte,"GC-HUB mantiene un plan de continuidad del servicio: soporte, recuperación, respaldo y escalamiento.",SoW,"p.23, §7.6",Definido,06_operacion_soporte_calidad_hss.md
+OPS-24,Operación y soporte,"GC-HUB mantiene el Exit Plan de la Ola 1. La transición dura 90 días como máximo, sin bajar el nivel de servicio.",SoW,"p.32, §9.9",Definido,06_operacion_soporte_calidad_hss.md
+OPS-25,Operación y soporte,"Las rutinas de coordinación siguen el estándar CPMF de BHP: reunión de inicio, riesgo y pre-movilización, Good-to-Go y reunión de desempeño mensual.",SoW+KOM,"p.25–26, §8.4; KOM L.13",Definido,06_operacion_soporte_calidad_hss.md
+CAL-01,Calidad,GC-HUB implementa un sistema de calidad alineado con ISO 9001 y con el estándar MAM-PRJ00-TD-GDL-00024.,SoW,"p.34, §9.12",Definido,06_operacion_soporte_calidad_hss.md
+CAL-02,Calidad,GC-HUB entrega el Plan de Calidad antes de los trabajos de campo de LNTP 1. BHP aprueba el plan.,SoW,"p.13, §7.5.1; p.34, §9.12.1",Definido,06_operacion_soporte_calidad_hss.md
+CAL-03,Calidad,"GC-HUB entrega el PIE de la instalación de LNTP 1, con puntos de verificación (witness) y puntos de espera (hold) acordados con BHP.",SoW,"p.13, §7.5.1; p.17",Definido,06_operacion_soporte_calidad_hss.md
+CAL-04,Calidad,"GC-HUB aplica el PIE en la instalación, el comisionamiento y la configuración. GC-HUB registra la evidencia.",SoW,"p.17, §7.5.2; p.34, §9.12.2",Definido,06_operacion_soporte_calidad_hss.md
+CAL-05,Calidad,"GC-HUB mantiene un sistema y un LOG de no conformidades, con causa raíz y acción correctiva.",SoW,"p.13; p.34, §9.12.3",Definido,06_operacion_soporte_calidad_hss.md
+CAL-06,Calidad,"GC-HUB paga el re-trabajo atribuible a sus equipos, procedimientos o supervisión.",SoW,"p.17; p.34, §9.12.3",Definido,06_operacion_soporte_calidad_hss.md
+CAL-07,Calidad,GC-HUB ejecuta una auditoría de calidad de la instalación y puesta en marcha de la Ola 1 (referencia: 25 % del avance).,SoW,"p.17; p.23, §7.6; p.34, §9.12.4",Definido,06_operacion_soporte_calidad_hss.md
+CAL-08,Calidad,GC-HUB entrega el reporte de calidad de la instalación y puesta en marcha de la Ola 1.,SoW,"p.17, §7.5.2",Definido,06_operacion_soporte_calidad_hss.md
+CAL-09,Calidad,El Jefe de Calidad reporta al Project Manager. No reporta a la línea técnica.,KOM,L.12,Definido,06_operacion_soporte_calidad_hss.md
+CAL-10,Calidad,GC-HUB verifica y certifica cada instalación contra protocolo. Propuesta: 75 protocolos de comisionamiento en el alcance base y 40 por cada punto activado.,KOM,L.14,Definido,06_operacion_soporte_calidad_hss.md
+HSS-01,HSS en terreno,GC-HUB entrega los procedimientos de seguridad antes de iniciar trabajos en faena.,SoW,"p.33, §9.10",Definido,06_operacion_soporte_calidad_hss.md
+HSS-02,HSS en terreno,"GC-HUB gestiona permisos de trabajo, análisis de riesgos, inducciones y acreditaciones. Un retraso en la acreditación no justifica un retraso del servicio.",SoW,"p.33, §9.10; p.41, §12.2.7",Definido,06_operacion_soporte_calidad_hss.md
+HSS-03,HSS en terreno,El personal de GC-HUB en terreno trabaja bajo supervisión directa de personal BHP.,SoW,"p.33, §9.10",Definido,06_operacion_soporte_calidad_hss.md
+HSS-04,HSS en terreno,"GC-HUB controla los riesgos de fatalidad del servicio: izaje, caída de altura, ruta, energía eléctrica, equipo móvil, caída de objetos, drones, riesgo psicosocial y volcamiento.",SoW+KOM,"p.43, §15.1; KOM L.15",Definido,06_operacion_soporte_calidad_hss.md
+HSS-05,HSS en terreno,"GC-HUB reporta incidentes, casi incidentes y condiciones inseguras.",SoW,"p.33, §9.10",Definido,06_operacion_soporte_calidad_hss.md
+HSS-06,HSS en terreno,El personal de GC-HUB usa EPP completo según estándar BHP.,SoW,"p.41, §12.2.4",Definido,06_operacion_soporte_calidad_hss.md
+HSS-07,HSS en terreno,GC-HUB tiene un Especialista HSS dedicado y usa procedimientos de trabajo seguro y MIPER.,KOM,L.15,Definido,06_operacion_soporte_calidad_hss.md
+KPI-01,Indicadores,Cumplimiento de entregables. Meta: 100 % en plazo. Fórmula: Entregables aceptados / comprometidos × 100. Frecuencia: Por fase y mensual.,SoW,"SoW p.42, §13.1",Definido,07_kpi_y_aceptacion.md
+KPI-02,Indicadores,"Cumplimiento de hitos de fase (SAT, UAT, FWP, Exit Plan). Meta: 100 %. Fórmula: Hitos cumplidos en fecha / planificados × 100. Frecuencia: Por hito y mensual.",SoW,"SoW p.42, §13.1",Definido,07_kpi_y_aceptacion.md
+KPI-03,Indicadores,"Cumplimiento de controles de monitoreo visual (privacidad, anonimización, uso no disciplinario, RRLL/HSS). Meta: 100 %. Fórmula: Controles conformes / requeridos × 100. Frecuencia: Mensual y por auditoría.",SoW,"SoW p.42, §13.1",Definido,07_kpi_y_aceptacion.md
+KPI-04,Indicadores,Cobertura de puntos de monitoreo. Meta: 100 %. Fórmula: Puntos operativos / comprometidos × 100. Frecuencia: Por fase.,SoW,"SoW p.42, §13.1",Definido,07_kpi_y_aceptacion.md
+KPI-05,Indicadores,"Reportes en plazo (diarios, semanales, mensuales y videos). Meta: ≥ 95 %. Fórmula: Reportes en plazo / comprometidos × 100. Frecuencia: Semanal y mensual.",SoW,"SoW p.42, §13.1",Definido,07_kpi_y_aceptacion.md
+KPI-06,Indicadores,Recuperación ante incidentes. Meta: RTO 48 h; RPO 24 h. Fórmula: Tiempo real vs. RTO; datos perdidos vs. RPO. Frecuencia: Por incidente.,SoW,"SoW p.29, §9.4; p.42",Definido,07_kpi_y_aceptacion.md
+KPI-07,Indicadores,Cumplimiento de SLA de soporte. Meta: ≥ 95 %. Fórmula: Incidentes resueltos en SLA / total × 100. Frecuencia: Mensual.,SoW,"SoW p.42, §13.1",Definido,07_kpi_y_aceptacion.md
+KPI-10,Indicadores,"Disponibilidad de plataforma (plataforma, dashboards y servicios, sin mantenciones planificadas). Meta: ≥ 95 %. Fórmula: Tiempo disponible / comprometido × 100. Frecuencia: Mensual.",SoW,"SoW p.42, §13.2",Definido,07_kpi_y_aceptacion.md
+KPI-11,Indicadores,"Disponibilidad de puntos de captura. Meta: ≥ 95 % por punto; ≥ 97 % agregado. Fórmula: Horas operativas / comprometidas × 100, por punto. Frecuencia: Mensual.",SoW,"SoW p.43, §13.2",Definido,07_kpi_y_aceptacion.md
+KPI-12,Indicadores,"Precisión de alertas. Meta: 90 % (preliminar, piso). Fórmula: Alertas correctas / alertas emitidas × 100. Frecuencia: Por campaña de validación.",SoW,"SoW p.43, §13.2",Por definir (TBD-17),07_kpi_y_aceptacion.md
+KPI-13,Indicadores,"Detección de cascos y chalecos. Meta: 85 % (± 3 %) (preliminar, piso). Fórmula: Incumplimientos detectados / incumplimientos reales × 100. Frecuencia: Por campaña de validación.",SoW,"SoW p.43, §13.2",Por definir (TBD-17),07_kpi_y_aceptacion.md
+KPI-14,Indicadores,Detección de otros elementos pequeños de EPP. Meta: Por definir. Fórmula: Por definir. Frecuencia: Por campaña de validación.,SoW,"SoW p.43, §13.2",Por definir (TBD-01),07_kpi_y_aceptacion.md
+KPI-15,Indicadores,Latencia de hallazgos críticos. Meta: ≥ 95 % en 0 a 2 min desde la captura. Fórmula: Eventos publicados en plazo / total de eventos × 100. Frecuencia: Mensual.,SoW,"SoW p.43, §13.2",Por definir (TBD-10),07_kpi_y_aceptacion.md
+KPI-16,Indicadores,Dashboards. Meta: ≥ 95 % disponible; refresco 30 min. Fórmula: Disponibilidad y tasa de refresco. Frecuencia: Mensual.,SoW,"SoW p.43, §13.2",Definido,07_kpi_y_aceptacion.md
+KPI-17,Indicadores,Calidad y completitud de evidencia. Meta: ≥ 95 %. Fórmula: Evidencias válidas y trazables / generadas × 100. Frecuencia: Mensual.,SoW,"SoW p.43, §13.2",Definido,07_kpi_y_aceptacion.md
+ACE-01,Aceptación,"BHP acepta cada entregable con criterios objetivos, trazables y acordados antes. La aceptación considera utilidad práctica, no solo la entrega del documento.",SoW,"p.23, §7.7",Definido,07_kpi_y_aceptacion.md
+ACE-02,Aceptación,"Cada entregable tiene trazabilidad a los requerimientos funcionales, técnicos, HSS, privacidad, ciberseguridad y datos.",SoW,"p.23, §7.7",Definido,07_kpi_y_aceptacion.md
+ACE-03,Aceptación,"Cada entregable tiene evidencia de pruebas, revisión o demostración, y un registro de observaciones y aprobación formal.",SoW,"p.23–24, §7.7",Definido,07_kpi_y_aceptacion.md
+ACE-04,Aceptación,"La aceptación de Visión Inteligente incluye evidencia de funcionamiento de cámaras y validación de visualización, disponibilidad, cobertura, calidad de imagen, trazabilidad y almacenamiento.",SoW,"p.24, §7.7",Definido,07_kpi_y_aceptacion.md
+ACE-05,Aceptación,"La aceptación incluye validación de dashboard, cuadrícula cloud, reportes, videos, alertas y evidencia georreferenciada.",SoW,"p.24, §7.7",Definido,07_kpi_y_aceptacion.md
+ACE-06,Aceptación,"La aceptación incluye cumplimiento de privacidad, anonimización, uso no disciplinario y restricciones laborales.",SoW,"p.24, §7.7",Definido,07_kpi_y_aceptacion.md
+ACE-07,Aceptación,"La aceptación incluye evidencia de que la solución no interfiere con construcción, operación, HSS o logística.",SoW,"p.24, §7.7",Definido,07_kpi_y_aceptacion.md
+ACE-08,Aceptación,"El contratista ejecuta la SAT bajo supervisión de GC-HUB. La SAT valida instalación, configuración, integración, conectividad, visualización, analítica, reportes, alertas, almacenamiento, seguridad y trazabilidad.",SoW,"p.15–16, §7.5.2",Definido,07_kpi_y_aceptacion.md
+ACE-09,Aceptación,"La UAT se ejecuta con usuarios de BHP. La UAT valida usabilidad, utilidad y adopción en condiciones reales.",SoW,"p.16, §7.5.2",Definido,07_kpi_y_aceptacion.md
+ACE-10,Aceptación,La aceptación de cada punto queda en un acta.,KOM,L.14,Definido,07_kpi_y_aceptacion.md
+ACE-11,Aceptación,"GC-HUB mantiene una matriz de cumplimiento de requerimientos de la Ola 1, con trazabilidad entre requerimientos funcionales y no funcionales.",SoW,"p.22, §7.5.5",Definido,07_kpi_y_aceptacion.md
+ENT-01,Entregables,Modelo de equipamiento por Ola (los equipos de la Ola 1 quedan para BHP) (fecha KOM: 13-nov-2026),SoW+KOM,SoW p.12; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-02,Entregables,"Plan de Calidad del servicio, aprobado por BHP (fecha KOM: 13-nov-2026)",SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-03,Entregables,Sistema y LOG de no conformidades habilitado (fecha KOM: 13-nov-2026),SoW+KOM,SoW p.14; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-04,Entregables,Levantamiento de procesos actuales y objetivo (SIPOC) (fecha KOM: 20-nov-2026),SoW+KOM,SoW p.12; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-05,Entregables,"Registro de selección de software (GC-HUB, BHP, EPCM) (fecha KOM: 20-nov-2026)",SoW+KOM,SoW p.12; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-06,Entregables,Procedimiento de carga de documentación en Aconex (fecha KOM: 20-nov-2026),SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-07,Entregables,"Emplazamiento: ubicación, líneas de vista y cobertura (fecha KOM: 20-nov-2026)",SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-08,Entregables,Diseño funcional y técnico preliminar (fecha KOM: 27-nov-2026),SoW+KOM,SoW p.12; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-09,Entregables,Arquitectura técnica y lógica (fecha KOM: 27-nov-2026),SoW+KOM,SoW p.12; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-10,Entregables,"Requerimientos de energía y conectividad (potencia, ancho de banda, latencia, disponibilidad, respaldo) (fecha KOM: 27-nov-2026)",SoW+KOM,SoW p.12; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-11,Entregables,Estructuras de soporte y requerimientos de fundaciones (fecha KOM: 27-nov-2026),SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-12,Entregables,Disposición de cámaras por punto de monitoreo (fecha KOM: 27-nov-2026),SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-13,Entregables,"Ingeniería eléctrica y de energía (autonomía, paneles, baterías, tierras) (fecha KOM: 27-nov-2026)",SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-14,Entregables,"Conectividad física (antenas, enlaces, routers, gabinetes) (fecha KOM: 27-nov-2026)",SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-15,Entregables,Especificaciones de equipamiento y BOM (fecha KOM: 27-nov-2026),SoW+KOM,SoW p.13; KOM L.20,Definido,08_entregables_y_plazos.md
+ENT-16,Entregables,"Plan preliminar de instalación, conectividad, operación y soporte (fecha KOM: 4-dic-2026)",SoW+KOM,SoW p.12; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-17,Entregables,Modelo de soporte del servicio validado con BHP (fecha KOM: 4-dic-2026),SoW+KOM,SoW p.12; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-18,Entregables,"Estándares de accesos, privacidad, ciberseguridad e IA (fecha KOM: 4-dic-2026)",SoW+KOM,SoW p.12; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-19,Entregables,"Protección ambiental (IP, polvo, vibración, temperatura) (fecha KOM: 4-dic-2026)",SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-20,Entregables,Plan de selección de puntos e informe de inspección en terreno (fecha KOM: 4-dic-2026),SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-21,Entregables,"Planos de emplazamiento, montaje, detalles y unifilares (fecha KOM: 11-dic-2026)",SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-22,Entregables,"Procedimientos de instalación, reubicación, comisionamiento y retiro, aprobados por BHP (fecha KOM: 11-dic-2026)",SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-23,Entregables,Flujos para activar nuevos puntos de monitoreo (fecha KOM: 11-dic-2026),SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-24,Entregables,"PIE de instalación de LNTP 1, aprobado por BHP (fecha KOM: 11-dic-2026)",SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-25,Entregables,Registro de acreditaciones del personal (fecha KOM: 18-dic-2026),SoW+KOM,SoW p.12; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-26,Entregables,Acta de pruebas FAT (fecha KOM: 18-dic-2026),SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-27,Entregables,Protocolos de pruebas SAT de la Ola 1 (fecha KOM: 18-dic-2026),SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-28,Entregables,Protocolos de pruebas UAT de la Ola 1 (fecha KOM: 24-dic-2026),SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-29,Entregables,FWP preliminar (fecha KOM: 24-dic-2026),SoW+KOM,SoW p.13; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-30,Entregables,"Exit Plan inicial, aprobado por BHP (fecha KOM: 24-dic-2026)",SoW+KOM,SoW p.14; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-31,Entregables,Borrador de la pauta de evaluación de desempeño de la Ola 1 (fecha KOM: 24-dic-2026),SoW+KOM,SoW p.14; KOM L.21,Definido,08_entregables_y_plazos.md
+ENT-40,Entregables,Reporte de readiness para iniciar la operación piloto,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-41,Entregables,FWP actualizado (≤ 20-ene-2027),SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-42,Entregables,Plan de trabajo actualizado cada semana,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-43,Entregables,Reporte de seguimiento de avance (mensual),SoW+KOM,SoW p.16; KOM L.22,Definido,08_entregables_y_plazos.md
+ENT-44,Entregables,Dashboards habilitados,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-45,Entregables,Usuarios y accesos configurados para la Ola 1,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-46,Entregables,Informe de procesos operacionales ajustado con aprendizajes,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-47,Entregables,Documentación de desarrollos de la célula de mejora continua,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-48,Entregables,"Acta SAT, con hallazgos y cierre de brechas",SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-49,Entregables,"Acta UAT, con hallazgos y cierre de brechas",SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-50,Entregables,Cuadrícula cloud de cámaras habilitada,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-51,Entregables,"Informe de precisión de los modelos IA después del ajuste fino, con benchmark y propuesta de confiabilidad mínima",SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-52,Entregables,Puntos de monitoreo instalados y configurados en terreno,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-53,Entregables,"Evidencia de instalación, configuración, calibración y puesta en marcha",SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-54,Entregables,"Plan de mantenimiento preventivo, aprobado por BHP",SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-55,Entregables,Acta de retiro de activos propios de GC-HUB (solo si BHP no continúa la Ola 1),SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-56,Entregables,Dashboards operativos HSS y reportes del piloto,SoW,SoW p.16,Definido,08_entregables_y_plazos.md
+ENT-57,Entregables,Cuadrícula cloud y puntos de monitoreo operativos,SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-58,Entregables,Reporte periódico de eventos HSS con evidencia visual,SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-59,Entregables,"Evidencias visuales, georreferenciadas y operacionales procesadas",SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-60,Entregables,"Reportes operacionales diarios, semanales y mensuales",SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-61,Entregables,"Registro de incidentes, brechas y acciones correctivas",SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-62,Entregables,Medición de KPI de desempeño del piloto,SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-63,Entregables,Recomendaciones de ajustes y continuidad,SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-64,Entregables,"Registro del mantenimiento preventivo, con evidencias por componente",SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-65,Entregables,Registros de inspección y evidencias del PIE,SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-66,Entregables,"LOG de no conformidades de la instalación, con acciones cerradas",SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-67,Entregables,Acta de auditoría de calidad de la Ola 1,SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-68,Entregables,Reporte de calidad de la instalación y puesta en marcha,SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-69,Entregables,"Exit Plan actualizado al cierre de la instalación, aprobado por BHP",SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-70,Entregables,"Exit Plan final de la Ola 1 (septiembre 2027), listo para ejecución inmediata",SoW,SoW p.17; p.23,Definido,08_entregables_y_plazos.md
+ENT-71,Entregables,"Paquete de información para la evaluación de desempeño de la Ola 1: KPI, registros, pruebas, no conformidades y evidencias",SoW,SoW p.17,Definido,08_entregables_y_plazos.md
+ENT-80,Entregables,"Torre de Control habilitada con tenancy, datos y accesos de BHP",SoW,"SoW p.22, §7.5.5",Definido,08_entregables_y_plazos.md
+ENT-81,Entregables,Reporte de disponibilidad de cámaras,SoW,"SoW p.22, §7.5.5",Definido,08_entregables_y_plazos.md
+ENT-82,Entregables,Reporte consolidado de KPI y desempeño del piloto,SoW,"SoW p.22, §7.5.5",Definido,08_entregables_y_plazos.md
+ENT-83,Entregables,Registro de evidencias y trazabilidad,SoW,"SoW p.22, §7.5.5",Definido,08_entregables_y_plazos.md
+ENT-84,Entregables,Matriz de cumplimiento de requerimientos por solución (Ola 1 – HSS),SoW,"SoW p.22, §7.5.5",Definido,08_entregables_y_plazos.md
+ENT-85,Entregables,Registro RAID del servicio,SoW,"SoW p.22, §7.6",Definido,08_entregables_y_plazos.md
+ENT-86,Entregables,"Modelos, configuraciones, reglas y parámetros documentados",SoW,"SoW p.23, §7.6",Definido,08_entregables_y_plazos.md
+ENT-87,Entregables,Reportes y videos de riesgos HSS,SoW,"SoW p.23, §7.6",Definido,08_entregables_y_plazos.md
+ENT-88,Entregables,Plan de capacitación y transferencia de conocimiento,SoW,"SoW p.23, §7.6",Definido,08_entregables_y_plazos.md
+ENT-89,Entregables,Plan de continuidad del servicio,SoW,"SoW p.23, §7.6",Definido,08_entregables_y_plazos.md
+ENT-90,Entregables,Documento de lecciones aprendidas (cierre de Early Works),SoW,"SoW p.23, §7.6",Definido,08_entregables_y_plazos.md
+TBD-01,Por definir,"EPP pequeño: El SoW dice ""otros elementos pequeños, por definir"" (p.43). Proponga una lista y una meta. Base posible: lentes, protección auditiva, guantes, respirador (SoW p.41). Estos elementos no se ven a más de 15–20 m. Decide: BHP + GC-HUB. Plazo: H0. Afecta: DET-03, KPI-14.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-02,Por definir,"Eventos críticos: BHP y GC-HUB acuerdan la lista de eventos críticos en H0 (p.5). No hay borrador. Proponga la lista con severidad y regla de detección. Decide: BHP + GC-HUB. Plazo: H0. Afecta: DET-10, DET-15, PUB-01.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-03,Por definir,"Conductas inseguras e interacción persona-vehículo: El SoW da ejemplos (p.4). Falta definir qué eventos entran al piloto, con qué regla (distancia, tiempo, zona) y con qué meta. Decide: BHP + GC-HUB. Plazo: H0. Afecta: DET-07, DET-08.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-04,Por definir,"Anonimización: El SoW pide anonimización irreversible en origen (p.4). El KOM dice ""anonimización"" en el borde, sin decir si es irreversible (L.26). Falta definir también si el video en vivo de la cámara superior se anonimiza. Decide: GC-HUB propone; BHP Data Privacy aprueba. Plazo: H0 (estándares, 4-dic). Afecta: PRI-01, PRI-02.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-05,Por definir,"Autonomía de energía: El SoW pide un valor declarado (p.35). El KOM da un banco de ≈ 5,3 kWh y un consumo de 3,58 kWh/día (L.27). Cálculo propio: el banco cubre unos 1,5 días sin sol, antes de descontar la profundidad de descarga. Defina la autonomía en días y valide que cubre la ventana de mantenimiento. Decide: GC-HUB. Plazo: H0 (ingeniería eléctrica, 27-nov). Afecta: HW-31, HW-33, HW-34.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-06,Por definir,"Cobertura y distancia de detección: El SoW usa 100 x 100 m por zona (p.35). El KOM dice ""radio útil según altura y polvo"" sin un número (L.25). Con 60° de campo visual, un casco a 100 m mide unos 3 px. Defina la distancia máxima de detección y el uso del zoom óptico. Decide: GC-HUB. Plazo: H0 (emplazamiento, 20-nov). Afecta: HW-14, DET-02.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-07,Por definir,"Operación nocturna: El SoW pide operar de noche y declarar la luz mínima (p.35–36). El KOM no trata la noche. Defina la luz mínima, el uso de IR y la necesidad de torres de iluminación. Decide: GC-HUB. Plazo: H0. Afecta: DET-12.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-08,Por definir,"Dimensiones del carro: El dibujo dice ""altura por definir"", ""largo por confirmar"" y ""ancho por confirmar en H0"" (L.24). El SoW pide 6 m solo para monoposte (p.35). Decide: GC-HUB. Plazo: H0 (estructuras, 27-nov). Afecta: HW-11, HW-12.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-09,Por definir,"Ancho de banda del enlace: El SoW pide ancho de banda, latencia, disponibilidad y respaldo (p.12). El KOM no da valores. El valor depende de DIF-02. Decide: GC-HUB. Plazo: H0 (energía y conectividad, 27-nov). Afecta: HW-42.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-10,Por definir,"Medición de la latencia: La detección no depende del enlace (L.26). Pero la publicación sí depende del enlace. Defina cómo se mide la meta de 0 a 2 minutos cuando el enlace falla. Defina dónde se registra la hora de captura. Decide: BHP + GC-HUB. Plazo: H0. Afecta: PUB-01, PUB-06, KPI-15.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-11,Por definir,"Capacidad del cómputo de borde: El KOM indica un módulo ""CM5 / EDGE"" de 5 W (L.27). Valide que procesa 3 cámaras con IA, anonimización y reglas dentro de la latencia exigida. Decide: GC-HUB. Plazo: H0 (BOM, 27-nov; FAT, 18-dic). Afecta: HW-20, HW-23.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-12,Por definir,"Software, nube, modelos e identidad: Falta elegir proveedor cloud (AWS o Azure), VMS, modelo de IA y su licencia, y mecanismo de identidad (Azure AD / SSO). GC-HUB, BHP y EPCM acuerdan la selección. Decide: GC-HUB + BHP + EPCM. Plazo: H0 (registro de software, 20-nov). Afecta: ARQ-05, ARQ-09, IA-03, INT-03.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-13,Por definir,"Modelo común de datos: El SoW pide un modelo común para las tres Olas (p.28–29). No existe un borrador. Decide: GC-HUB. Plazo: H0 (arquitectura, 27-nov). Afecta: DAT-01, INT-07.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-14,Por definir,Reportes en video (time-lapse): El SoW pide time-lapse por paquete de construcción (p.4). Un time-lapse necesita imágenes periódicas en la nube. Defina la frecuencia de captura y el tamaño de datos. Decide: GC-HUB + BHP. Plazo: H0. Afecta: VIS-10.,—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-15,Por definir,"Idioma: El SoW pide español e inglés ""cuando sea requerido"" (p.37). Defina qué reportes y dashboards necesitan inglés. Decide: BHP. Plazo: H0. Afecta: VIS-15.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-16,Por definir,"Inspección visual 3D: El SoW pide ""inspecciones visuales 3D bajo demanda"" (p.4). El SoW no asigna esta capacidad a una Ola. Confirme si es parte de la Ola 1. Decide: BHP. Plazo: H0. Afecta: VIS-04.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-17,Por definir,"Validación de la IA: El SoW no define el tamaño de la muestra, quién etiqueta, cuántas campañas hay ni qué benchmark se usa (p.15; p.43). Decide: BHP + GC-HUB. Plazo: Antes de la operación piloto. Afecta: IA-07, KPI-12, KPI-13.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+TBD-18,Por definir,"Valores de SLA: El SoW pide SLA por componente (p.29). No da los tiempos de respuesta ni de resolución. Decide: GC-HUB propone; BHP aprueba. Plazo: H0 (modelo de soporte, 4-dic). Afecta: OPS-04, KPI-07.",—,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+DIF-01,Diferencias,"Cámara superior. SoW: 1 cámara PTZ con control remoto y zoom óptico (p.13; p.35). KOM: El dibujo muestra 3 PTZ + 1 cámara 360° (L.24, L.26). El texto de L.24 dice ""cuatro cámaras PTZ y unidad de inspección superior"". El balance de L.27 dice ""4 × PTZ"". Acción: Use 4 cámaras PTZ (3 IA + 1 superior PTZ). Corrija el dibujo y el texto del KOM.",SoW vs KOM,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+DIF-02,Diferencias,"Video a la nube. SoW: Cuadrícula cloud de cámaras, transmisión de video, time-lapse y 60 días de retención (p.4; p.5; p.27). KOM: Solo eventos y metadatos en régimen normal. Video bajo demanda. ""No video continuo"" (L.26). Acción: Defina dónde se guardan los 60 días de video (borde o nube). Defina qué muestra la cuadrícula cloud (vivo bajo demanda o snapshots). Valide el ancho de banda (TBD-09).",SoW vs KOM,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+DIF-03,Diferencias,Operación nocturna. SoW: Obligatoria cuando el frente trabaja de noche (p.35–36). KOM: No se menciona. Acción: Agregue supuestos de iluminación al diseño (TBD-07).,SoW vs KOM,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+DIF-04,Diferencias,LiDAR 360°. SoW: No se pide. KOM: LiDAR OS1-32 en la captura (L.26; L.27). Acción: Justifique el uso o elimínelo. BHP aprueba todo componente no declarado (p.7).,SoW vs KOM,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+DIF-05,Diferencias,"Respaldo del enlace. SoW: Sin tecnología definida. GC-HUB asegura la conectividad (p.31). KOM: L.26 dice ""5G de respaldo"". L.27 dice ""respaldo celular donde exista cobertura"". Acción: Confirme la cobertura celular en cada ubicación. Use un solo texto.",SoW vs KOM,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+DIF-06,Diferencias,Plazo para puntos nuevos. SoW: No fija plazo (p.14). KOM: 2 semanas con aviso firme; 6 semanas sin aviso (L.7). Acción: Acuerde el plazo con BHP por escrito.,SoW vs KOM,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md
+DIF-07,Diferencias,Costo de reubicación. SoW: La recalibración y la revalidación son parte del soporte (p.30). KOM: Cada traslado se valoriza como evento. Lote de recalibración por punto (L.7). Acción: Confirme qué parte se cobra aparte según las Bases de Medición y Pago.,SoW vs KOM,Ver archivo 10,Abierto,10_por_definir_y_diferencias.md

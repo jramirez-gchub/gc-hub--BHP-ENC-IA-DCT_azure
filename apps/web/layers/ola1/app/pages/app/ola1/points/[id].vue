@@ -1,0 +1,263 @@
+<script setup lang="ts">
+import { Grid2x2, Radio, Square, TriangleAlert } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import type { CameraDetail, LiveSession, PointDetail, PointStatus, TelemetryResponse } from '../../../../../shared/ola1'
+import { POINT_STATUS_LABELS, REVIEW_LABELS, ZONE_KIND_LABELS } from '../../../../../shared/ola1'
+import { fmtDateTime, fmtLatency, fmtPct, fmtTime } from '../../../../utils/ola1-format'
+
+definePageMeta({ title: 'Ola 1 · Punto y cámaras', permission: 'ola1:read' })
+
+const route = useRoute()
+const { can } = useCan()
+const { $api } = useNuxtApp()
+const id = computed(() => String(route.params.id))
+
+const { data, status, error, refresh } = useApi<PointDetail>(() => `/api/ola1/points/${id.value}`)
+const { data: telemetry, refresh: refreshTelemetry } = useApi<TelemetryResponse>(() => `/api/ola1/points/${id.value}/telemetry`, { query: { hours: 24 } })
+const { stale } = useStaleData(computed(() => data.value))
+
+// Snapshots every 30 s (DIF-02). The query parameter avoids the browser cache.
+const snapshotTick = ref(0)
+let snapTimer: ReturnType<typeof setInterval> | undefined
+let teleTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  snapTimer = setInterval(() => snapshotTick.value++, 30_000)
+  teleTimer = setInterval(() => void refreshTelemetry(), 5 * 60_000)
+})
+onBeforeUnmount(() => {
+  clearInterval(snapTimer)
+  clearInterval(teleTimer)
+  for (const cameraId of Object.keys(live.value)) void stopLive(cameraId, false)
+})
+
+// ---- P5-2 camera grid
+const layout = ref<'2x2' | '1x1'>('2x2')
+const focused = ref<string | null>(null)
+const cameras = computed(() => {
+  const list = data.value?.cameras ?? []
+  return layout.value === '1x1' ? list.filter(c => c.id === (focused.value ?? list[0]?.id)) : list
+})
+function focus(camera: CameraDetail) {
+  focused.value = camera.id
+  layout.value = '1x1'
+}
+
+const live = ref<Record<string, LiveSession>>({})
+const liveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+async function startLive(camera: CameraDetail) {
+  try {
+    const session = await $api<LiveSession>(`/api/ola1/cameras/${camera.id}/live-session`, { method: 'POST' })
+    live.value = { ...live.value, [camera.id]: session }
+    liveTimers.set(camera.id, setTimeout(() => void stopLive(camera.id, true), Date.parse(session.expiresAt) - Date.now()))
+    toast.success(`Video en vivo de ${camera.code} por 5 min · ${camera.live.estimatedMbps} Mbps`)
+  }
+  catch {
+    toast.error('No se pudo abrir el video en vivo.')
+  }
+}
+async function stopLive(cameraId: string, expired: boolean) {
+  clearTimeout(liveTimers.get(cameraId))
+  liveTimers.delete(cameraId)
+  live.value = Object.fromEntries(Object.entries(live.value).filter(([key]) => key !== cameraId))
+  try {
+    await $api(`/api/ola1/cameras/${cameraId}/live-session`, { method: 'DELETE' })
+  }
+  catch {
+    // The session expires on the server anyway.
+  }
+  if (expired) toast.info('La sesión de 5 min terminó. La cámara vuelve a snapshot.')
+}
+const snapshotUrl = (c: CameraDetail) => `${c.snapshot.url}?t=${snapshotTick.value}`
+
+// ---- P5-4 telemetry
+const series = computed(() => {
+  const s = telemetry.value?.samples ?? []
+  return {
+    battery: s.map(x => ({ at: x.at, value: x.batterySocPct })),
+    solar: s.map(x => ({ at: x.at, value: x.solarW })),
+    latency: s.map(x => ({ at: x.at, value: x.linkLatencyMs })),
+    temp: s.map(x => ({ at: x.at, value: x.edgeTempC })),
+  }
+})
+
+const tone = (s: PointStatus) => ({ operating: 'ok', attention: 'warning', offline: 'critical', maintenance: 'warning', relocating: 'muted', not_activated: 'muted' } as const)[s]
+const top = computed(() => data.value?.cameras.find(c => c.kind === 'top_ptz'))
+const incidentOpen = ref(false)
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <Ola1TopBar :page="`Punto ${id}`" :envelope="data" :periods="[]" :show-shift="false" :stale="stale" :loading="status === 'pending'" @refresh="refresh(); refreshTelemetry()" />
+
+    <p v-if="error" class="py-10 text-center text-sm text-muted-foreground">
+      El punto no existe, no está activado o no está en tu alcance.
+      <NuxtLink to="/app/ola1/points" class="underline">
+        Volver a la flota
+      </NuxtLink>
+    </p>
+
+    <template v-else-if="data">
+      <Ola1StaleBanner v-if="stale" :data-as-of="data.dataAsOf" />
+      <!-- P5-1 header -->
+      <Card class="gap-2 shadow-none">
+        <CardContent class="flex flex-wrap items-start gap-x-6 gap-y-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-xl font-semibold">
+                {{ data.id }} · {{ data.name }}
+              </h2>
+              <Ola1StatusBadge :tone="tone(data.status)" :label="POINT_STATUS_LABELS[data.status]" />
+            </div>
+            <p v-if="data.statusReason" class="text-sm text-muted-foreground">
+              {{ data.statusReason }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground tabular-nums">
+              Activado {{ fmtDateTime(data.activatedAt) }} · modelo {{ data.edge?.modelVersion }} · reglas {{ data.edge?.rulesVersion }}
+              · {{ data.location?.lat }}, {{ data.location?.lon }} · disponibilidad del mes {{ fmtPct(data.availabilityMonthPct) }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground">
+              Zonas: {{ data.zones.map(z => `${z.name} (${ZONE_KIND_LABELS[z.kind].toLowerCase()})`).join(' · ') }}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" as-child>
+              <NuxtLink :to="{ path: '/app/ola1/config/zones', query: { pointId: data.id } }">
+                Ver zonas del punto
+              </NuxtLink>
+            </Button>
+            <Button v-if="can('ola1-incidents:write')" variant="outline" size="sm" @click="incidentOpen = true">
+              <TriangleAlert class="size-4" /> Reportar falla
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div class="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <!-- P5-2 cameras -->
+        <Card class="gap-3 shadow-none">
+          <CardHeader class="flex flex-row items-center justify-between">
+            <CardTitle class="text-base">
+              Cámaras
+            </CardTitle>
+            <ToggleGroup v-model="layout" type="single" variant="outline" size="sm" aria-label="Disposición">
+              <ToggleGroupItem value="1x1" aria-label="1 × 1">
+                <Square class="size-4" /> 1 × 1
+              </ToggleGroupItem>
+              <ToggleGroupItem value="2x2" aria-label="2 × 2">
+                <Grid2x2 class="size-4" /> 2 × 2
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </CardHeader>
+          <CardContent class="grid gap-3" :class="layout === '2x2' ? 'sm:grid-cols-2' : ''">
+            <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :data-testid="`camera-${c.code}`">
+              <div class="relative bg-muted">
+                <video v-if="live[c.id]" :src="live[c.id]!.streamUrl" autoplay muted playsinline controls class="aspect-video w-full bg-black" />
+                <button v-else type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
+                  <img :src="snapshotUrl(c)" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
+                </button>
+                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : `snapshot ${fmtTime(c.snapshot.at)}` }}</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                <span class="text-muted-foreground">{{ c.label }} · pan {{ c.panDeg }}° · {{ c.rangeM }} m</span>
+                <template v-if="can('ola1-cameras:live')">
+                  <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
+                    Volver a snapshot
+                  </Button>
+                  <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? `Consumo estimado ${c.live.estimatedMbps} Mbps`" @click="startLive(c)">
+                    <Radio class="size-3" /> En vivo
+                  </Button>
+                </template>
+              </div>
+            </div>
+          </CardContent>
+          <p class="px-6 text-xs text-muted-foreground">
+            El video en vivo también llega anonimizado (TBD-04). Máximo 5 min por sesión.
+          </p>
+        </Card>
+
+        <div class="flex flex-col gap-4">
+          <!-- P5-3 PTZ -->
+          <Card v-if="top?.ptz && can('ola1-cameras:ptz')" class="gap-3 shadow-none">
+            <CardHeader>
+              <CardTitle class="text-base">
+                Control de la cámara superior
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Ola1PtzPad v-if="top.online" :camera-id="top.id" :ptz="top.ptz" />
+              <p v-else class="text-sm text-muted-foreground">
+                Sin enlace. El control no está disponible.
+              </p>
+            </CardContent>
+          </Card>
+
+          <!-- P5-5 recent findings -->
+          <Card class="gap-2 shadow-none">
+            <CardHeader class="flex flex-row items-center justify-between">
+              <CardTitle class="text-base">
+                Hallazgos recientes
+              </CardTitle>
+              <Button variant="outline" size="sm" as-child>
+                <NuxtLink :to="{ path: '/app/ola1/alerts', query: { pointIds: data.id } }">
+                  Ver en Alertas
+                </NuxtLink>
+              </Button>
+            </CardHeader>
+            <CardContent class="px-0">
+              <ul class="divide-y">
+                <li v-for="f in data.recentFindings" :key="f.id">
+                  <NuxtLink :to="`/app/ola1/alerts/${f.id}`" class="flex items-center gap-3 px-4 py-2 text-sm hover:bg-muted/50">
+                    <span class="w-24 font-mono text-xs tabular-nums">{{ fmtDateTime(f.capturedAt) }}</span>
+                    <span class="min-w-0 flex-1 truncate">{{ f.typeLabel }} · {{ f.zoneName }}</span>
+                    <span class="text-xs text-muted-foreground tabular-nums">{{ fmtLatency(f.latencySeconds) }}</span>
+                    <Ola1StatusBadge :tone="f.reviewStatus === 'pending' ? 'warning' : f.reviewStatus === 'dismissed' ? 'muted' : 'ok'" :label="REVIEW_LABELS[f.reviewStatus]" />
+                  </NuxtLink>
+                </li>
+              </ul>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <!-- P5-4 telemetry -->
+      <Card class="gap-3 shadow-none">
+        <CardHeader class="flex flex-row items-center justify-between">
+          <CardTitle class="text-base">
+            Telemetría 24 h
+          </CardTitle>
+          <span class="text-xs text-muted-foreground">cada 5 min · las franjas rojas son intervalos sin datos</span>
+        </CardHeader>
+        <CardContent v-if="telemetry" class="grid gap-4 md:grid-cols-2">
+          <Ola1LineChart title="Batería" unit="%" :points="series.battery" :min="0" :max="100" :limit="{ value: telemetry.limits.batteryLowPct, label: `Bajo ${telemetry.limits.batteryLowPct} %` }" />
+          <Ola1LineChart title="Generación solar" unit="W" :points="series.solar" :min="0" />
+          <Ola1LineChart title="Latencia del enlace" unit="ms" :points="series.latency" :min="0" />
+          <Ola1LineChart title="Temperatura del borde" unit="°C" :points="series.temp" :limit="{ value: telemetry.limits.edgeTempMaxC, label: `Máx. ${telemetry.limits.edgeTempMaxC} °C` }" />
+        </CardContent>
+        <CardContent v-else>
+          <Skeleton class="h-56 w-full" />
+        </CardContent>
+      </Card>
+
+      <Card v-if="data.maintenance.length" class="gap-2 shadow-none">
+        <CardHeader>
+          <CardTitle class="text-base">
+            Mantenciones del punto
+          </CardTitle>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-1 text-sm">
+          <p v-for="m in data.maintenance" :key="m.id">
+            <span class="tabular-nums">{{ fmtDateTime(m.start) }} – {{ fmtTime(m.end) }}</span> · {{ m.title }}
+            <span class="text-muted-foreground">· {{ m.impact }}</span>
+          </p>
+        </CardContent>
+      </Card>
+
+      <Ola1IncidentDialog v-model:open="incidentOpen" :points="[{ id: data.id, name: data.name }]" :point-id="data.id" />
+    </template>
+    <Skeleton v-else class="h-96 w-full" />
+  </div>
+</template>

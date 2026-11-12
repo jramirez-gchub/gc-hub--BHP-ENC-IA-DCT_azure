@@ -1,0 +1,67 @@
+{
+  "generatedAt": "2027-02-11T09:00:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "id": "RPT-D-2027-02-10",
+  "type": "daily",
+  "periodFrom": "2027-02-10T03:00:00.000Z",
+  "periodTo": "2027-02-11T03:00:00.000Z",
+  "label": "Reporte diario 2027-02-10",
+  "dueAt": "2027-02-11T09:30:00.000Z",
+  "delivery": "on_time",
+  "languages": [
+    "es"
+  ],
+  "formats": [
+    "pdf",
+    "xlsx"
+  ],
+  "summary": {
+    "critical": 125,
+    "nonCritical": 12,
+    "complianceRate": 91
+  },
+  "sharepoint": true,
+  "sections": [
+    {
+      "id": "summary",
+      "title": "Resumen del día",
+      "text": "125 críticos · 12 no críticos · cumplimiento 91 %"
+    },
+    {
+      "id": "critical",
+      "title": "Hallazgos críticos",
+      "text": "Lista con evidencia anonimizada y decisión humana."
+    },
+    {
+      "id": "non_critical",
+      "title": "Hallazgos no críticos",
+      "text": "Requerido por PUB-03."
+    },
+    {
+      "id": "trends",
+      "title": "Tendencias",
+      "text": "Por zona, turno y hora."
+    },
+    {
+      "id": "points",
+      "title": "Estado de puntos y cámaras",
+      "text": "Disponibilidad, caídas e incidentes."
+    },
+    {
+      "id": "pending",
+      "title": "Pendientes",
+      "text": "Hallazgos sin revisión al cierre."
+    }
+  ],
+  "downloads": [
+    {
+      "format": "pdf",
+      "url": "/api/ola1/reports/RPT-D-2027-02-10/download?format=pdf"
+    },
+    {
+      "format": "xlsx",
+      "url": "/api/ola1/reports/RPT-D-2027-02-10/download?format=xlsx"
+    }
+  ]
+}

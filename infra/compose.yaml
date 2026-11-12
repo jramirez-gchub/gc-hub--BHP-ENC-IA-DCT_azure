@@ -1,0 +1,46 @@
+# Local development stack. Ports bind to 127.0.0.1 only.
+# Production uses Docker Hardened Images and the cloud platform (see docs/adr).
+name: gchub
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+
+services:
+  valkey:
+    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    command: ["sh", "-c", "exec valkey-server --requirepass \"$$VALKEY_PASSWORD\" --appendonly yes"]
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?}
+      REDISCLI_AUTH: ${VALKEY_PASSWORD:?}
+    volumes: ["valkeydata:/data"]
+    ports: ["127.0.0.1:56379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    <<: *hardening
+
+  # Development identity provider (OIDC). Replace with the corporate IdP in other environments.
+  # The issuer is http://idp.localhost:8090/gchub for the browser, the host and the containers:
+  # browsers resolve *.localhost to 127.0.0.1, and containers resolve the network alias (ADR 0010).
+  idp:
+    image: ghcr.io/navikt/mock-oauth2-server:6.1.4@sha256:647dd8c78a54f0e6fcd58d79c884e612f8f998a0662276f3e1db22e464a50192
+    environment:
+      SERVER_PORT: "8090"
+      JSON_CONFIG_PATH: /config/config.json
+    volumes:
+      - ./idp/config.json:/config/config.json:ro
+      - ./idp/login.html:/config/login.html:ro
+    ports: ["127.0.0.1:8090:8090"]
+    networks:
+      default:
+        aliases: [idp.localhost]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  valkeydata:

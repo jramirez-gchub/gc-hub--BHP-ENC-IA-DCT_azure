@@ -1,0 +1,977 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "items": [
+    {
+      "id": "5b2eedc3-e30b-4c6b-8b62-66841565bb59",
+      "at": "2027-02-11T17:29:16.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-viewer-02",
+        "name": "Evaluador BHP 01",
+        "initials": "EV"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "finding",
+        "id": "7f741f8a-0ccd-44ff-abe7-0962af4607ac",
+        "code": "H-02291"
+      },
+      "reason": null,
+      "ip": "10.20.9.208",
+      "result": "ok"
+    },
+    {
+      "id": "6e2c51b1-cf29-4616-b071-b159cf9f6c87",
+      "at": "2027-02-11T15:22:00.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "0a91d362-3dab-4c50-b76a-c433b81b50b8",
+        "code": "H-02605"
+      },
+      "reason": null,
+      "ip": "10.20.3.191",
+      "result": "ok"
+    },
+    {
+      "id": "09931cbe-893e-4848-9a4e-819e41fec089",
+      "at": "2027-02-11T14:53:46.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "finding",
+        "id": "705848d4-d799-414e-a91f-b2c274df6af0",
+        "code": "H-02561"
+      },
+      "reason": null,
+      "ip": "10.20.1.33",
+      "result": "ok"
+    },
+    {
+      "id": "7dd10c8e-b1c6-45c7-be2b-f0d866445bff",
+      "at": "2027-02-11T14:46:14.000Z",
+      "action": "zone.publish",
+      "actionLabel": "Publicar versión de zonas",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "zones",
+        "id": "P-01",
+        "version": 13
+      },
+      "reason": null,
+      "ip": "10.20.3.142",
+      "result": "ok"
+    },
+    {
+      "id": "fce71426-ade3-4b05-8d1d-cac893290f2b",
+      "at": "2027-02-11T14:13:40.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-viewer-01",
+        "name": "Ejecutivo BHP 01",
+        "initials": "EB"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "finding",
+        "id": "a1ff165e-d2c7-4e2e-89bb-71996dbb573b",
+        "code": "H-02479"
+      },
+      "reason": null,
+      "ip": "10.20.2.167",
+      "result": "ok"
+    },
+    {
+      "id": "f43fa5d2-3e07-42fb-b5c2-2095f6f0b9a9",
+      "at": "2027-02-11T13:25:10.000Z",
+      "action": "finding.decide",
+      "actionLabel": "Decisión sobre hallazgo",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "05c6221f-ca29-4784-a904-d2fe3e3a30fb",
+        "code": "H-02590"
+      },
+      "reason": null,
+      "ip": "10.20.5.17",
+      "result": "ok"
+    },
+    {
+      "id": "bb454f15-eabb-4ffc-b5e1-2d66536a396b",
+      "at": "2027-02-11T12:56:59.000Z",
+      "action": "camera.live.start",
+      "actionLabel": "Iniciar video en vivo",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "camera",
+        "id": "P-04-PTZ-3"
+      },
+      "reason": null,
+      "ip": "10.20.1.143",
+      "result": "ok"
+    },
+    {
+      "id": "6c95f584-1ced-41e5-b802-90d6ea2dd3bd",
+      "at": "2027-02-11T12:11:29.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-viewer-02",
+        "name": "Evaluador BHP 01",
+        "initials": "EV"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "finding",
+        "id": "5611fe66-5b7e-4f01-93ed-ed64d6847a16",
+        "code": "H-02529"
+      },
+      "reason": null,
+      "ip": "10.20.5.137",
+      "result": "ok"
+    },
+    {
+      "id": "370dc23c-445f-4f74-afe6-7196fce75d28",
+      "at": "2027-02-11T12:09:43.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "c03f7236-33c3-4f6e-aa43-64f29431b952",
+        "code": "H-02498"
+      },
+      "reason": null,
+      "ip": "10.20.7.45",
+      "result": "ok"
+    },
+    {
+      "id": "a79dc0ba-fd64-4265-838d-0634cecde9c2",
+      "at": "2027-02-11T11:50:20.000Z",
+      "action": "zone.publish",
+      "actionLabel": "Publicar versión de zonas",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "zones",
+        "id": "P-01",
+        "version": 13
+      },
+      "reason": null,
+      "ip": "10.20.1.111",
+      "result": "ok"
+    },
+    {
+      "id": "7e651924-ad9d-4363-a543-a3dbe9b6fc3d",
+      "at": "2027-02-11T11:44:36.000Z",
+      "action": "login",
+      "actionLabel": "Inicio de sesión",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": null,
+      "reason": null,
+      "ip": "10.20.4.249",
+      "result": "ok"
+    },
+    {
+      "id": "0826f753-da95-4286-abec-87655bebb784",
+      "at": "2027-02-11T11:26:21.000Z",
+      "action": "fleet.export",
+      "actionLabel": "Exportar flota CSV",
+      "user": {
+        "sub": "u-viewer-01",
+        "name": "Ejecutivo BHP 01",
+        "initials": "EB"
+      },
+      "role": "viewer",
+      "target": null,
+      "reason": null,
+      "ip": "10.20.5.147",
+      "result": "ok"
+    },
+    {
+      "id": "6c35a9e2-8109-4c52-93a8-70d4faa72182",
+      "at": "2027-02-11T11:12:41.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "ef4aa638-c3eb-4c6d-8082-b63b72c79d6a",
+        "code": "H-02651"
+      },
+      "reason": null,
+      "ip": "10.20.5.215",
+      "result": "ok"
+    },
+    {
+      "id": "d85fe934-6285-4699-806b-1d77754a0e33",
+      "at": "2027-02-11T10:33:49.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "4f44010f-6d49-414f-b751-62307a708eb5",
+        "code": "H-02448"
+      },
+      "reason": null,
+      "ip": "10.20.2.224",
+      "result": "ok"
+    },
+    {
+      "id": "ec64f7fc-623d-46b6-970b-8e13d698b142",
+      "at": "2027-02-11T10:11:29.000Z",
+      "action": "camera.ptz.lock",
+      "actionLabel": "Tomar control PTZ",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "camera",
+        "id": "P-01-TOP"
+      },
+      "reason": null,
+      "ip": "10.20.7.196",
+      "result": "ok"
+    },
+    {
+      "id": "8103ba33-5bc5-4960-9204-3aaf37b20006",
+      "at": "2027-02-11T09:56:10.000Z",
+      "action": "finding.preserve",
+      "actionLabel": "Preservar evidencia",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "finding",
+        "id": "34a9636f-53f5-41fb-9b9d-9352d46f676e",
+        "code": "H-02534"
+      },
+      "reason": "Charla preventiva",
+      "ip": "10.20.3.118",
+      "result": "ok"
+    },
+    {
+      "id": "8987b9a6-c6a1-4b60-861b-8e8d0a5e65d0",
+      "at": "2027-02-11T09:29:43.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "4c9b880e-d9fa-4e8e-b28a-66bdecacc95a",
+        "code": "H-02569"
+      },
+      "reason": null,
+      "ip": "10.20.2.107",
+      "result": "ok"
+    },
+    {
+      "id": "71c6cac2-501a-4f66-85ca-b4ca54a0bc3b",
+      "at": "2027-02-11T09:27:53.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-viewer-02",
+        "name": "Evaluador BHP 01",
+        "initials": "EV"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "finding",
+        "id": "99f80c44-f4da-4d7c-aff3-0598a25ef61d",
+        "code": "H-02342"
+      },
+      "reason": null,
+      "ip": "10.20.4.183",
+      "result": "ok"
+    },
+    {
+      "id": "4a72b337-e549-48e8-91b7-0c92d619d9f6",
+      "at": "2027-02-11T09:19:54.000Z",
+      "action": "login",
+      "actionLabel": "Inicio de sesión",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": null,
+      "reason": null,
+      "ip": "10.20.9.198",
+      "result": "ok"
+    },
+    {
+      "id": "66160ef6-dbc2-40b7-8e4e-09e0476a0abc",
+      "at": "2027-02-11T08:43:43.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "finding",
+        "id": "b01bd3b5-1fde-4a51-bfca-a7e283e0a394",
+        "code": "H-02352"
+      },
+      "reason": null,
+      "ip": "10.20.8.107",
+      "result": "ok"
+    },
+    {
+      "id": "d11d8b5e-f498-45af-8d83-10c64372f51e",
+      "at": "2027-02-11T08:20:42.000Z",
+      "action": "camera.live.start",
+      "actionLabel": "Iniciar video en vivo",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "camera",
+        "id": "P-02-PTZ-3"
+      },
+      "reason": null,
+      "ip": "10.20.2.208",
+      "result": "ok"
+    },
+    {
+      "id": "6bbae282-ce11-48e9-8dea-585b9fc081e4",
+      "at": "2027-02-11T07:48:31.000Z",
+      "action": "finding.decide",
+      "actionLabel": "Decisión sobre hallazgo",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "7d1d849d-0ddb-4fa4-a760-2b1378c760d1",
+        "code": "H-02313"
+      },
+      "reason": null,
+      "ip": "10.20.6.175",
+      "result": "ok"
+    },
+    {
+      "id": "2979231a-f35c-4240-b7b9-2ea96a7b3ff8",
+      "at": "2027-02-11T07:36:52.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "8ed5795e-3461-4e29-a8e4-e6ad07ece0a5",
+        "code": "H-02341"
+      },
+      "reason": null,
+      "ip": "10.20.8.123",
+      "result": "ok"
+    },
+    {
+      "id": "50592e46-d16c-4f23-9037-deedc58ee2fa",
+      "at": "2027-02-11T05:47:40.000Z",
+      "action": "camera.live.start",
+      "actionLabel": "Iniciar video en vivo",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "camera",
+        "id": "P-04-PTZ-2"
+      },
+      "reason": null,
+      "ip": "10.20.4.143",
+      "result": "ok"
+    },
+    {
+      "id": "f066e59f-b594-44ed-8d69-2617eefacd7e",
+      "at": "2027-02-11T05:38:13.000Z",
+      "action": "camera.ptz.lock",
+      "actionLabel": "Tomar control PTZ",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "camera",
+        "id": "P-01-PTZ-1"
+      },
+      "reason": null,
+      "ip": "10.20.3.146",
+      "result": "ok"
+    },
+    {
+      "id": "5ce9c2c7-74b6-401d-8d56-2d6b193f4c25",
+      "at": "2027-02-11T05:15:06.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "a4d87410-8c2a-4c30-b3dd-f51d5444c139",
+        "code": "H-02494"
+      },
+      "reason": null,
+      "ip": "10.20.3.85",
+      "result": "ok"
+    },
+    {
+      "id": "848104fc-4868-401a-a324-49ef3d799bb1",
+      "at": "2027-02-11T04:59:34.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-viewer-02",
+        "name": "Evaluador BHP 01",
+        "initials": "EV"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "finding",
+        "id": "a51d5f29-c65f-4ff8-8857-9ab2df61be71",
+        "code": "H-02406"
+      },
+      "reason": null,
+      "ip": "10.20.9.53",
+      "result": "ok"
+    },
+    {
+      "id": "9dec0b7f-fd80-40cc-be2b-539a1bc6d3c7",
+      "at": "2027-02-11T04:56:22.000Z",
+      "action": "camera.ptz.lock",
+      "actionLabel": "Tomar control PTZ",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "camera",
+        "id": "P-04-TOP"
+      },
+      "reason": null,
+      "ip": "10.20.8.115",
+      "result": "ok"
+    },
+    {
+      "id": "7387ef48-76ad-451b-8a65-d501a728540a",
+      "at": "2027-02-11T04:00:26.000Z",
+      "action": "login",
+      "actionLabel": "Inicio de sesión",
+      "user": {
+        "sub": "u-viewer-02",
+        "name": "Evaluador BHP 01",
+        "initials": "EV"
+      },
+      "role": "viewer",
+      "target": null,
+      "reason": null,
+      "ip": "10.20.7.112",
+      "result": "ok"
+    },
+    {
+      "id": "fa965b67-3609-45a8-ab70-37a3acb12153",
+      "at": "2027-02-11T03:58:27.000Z",
+      "action": "login",
+      "actionLabel": "Inicio de sesión",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": null,
+      "reason": null,
+      "ip": "10.20.7.197",
+      "result": "ok"
+    },
+    {
+      "id": "71b8e746-5efa-4aa6-8310-50307b89a40c",
+      "at": "2027-02-11T03:40:59.000Z",
+      "action": "report.download",
+      "actionLabel": "Descargar reporte",
+      "user": {
+        "sub": "u-viewer-01",
+        "name": "Ejecutivo BHP 01",
+        "initials": "EB"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "report",
+        "id": "RPT-D-2027-02-02"
+      },
+      "reason": null,
+      "ip": "10.20.3.83",
+      "result": "ok"
+    },
+    {
+      "id": "dcf6c448-c6d2-4dc0-bc4f-bc1b4a26bd56",
+      "at": "2027-02-11T03:20:01.000Z",
+      "action": "finding.decide",
+      "actionLabel": "Decisión sobre hallazgo",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "ba04d47c-fad6-436b-a181-18dc12aa90d0",
+        "code": "H-02318"
+      },
+      "reason": null,
+      "ip": "10.20.6.241",
+      "result": "ok"
+    },
+    {
+      "id": "2652394d-afd9-470e-a0d3-dd0e99ca3d32",
+      "at": "2027-02-11T03:08:41.000Z",
+      "action": "finding.decide",
+      "actionLabel": "Decisión sobre hallazgo",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "2e15b877-7886-4841-8211-e0366c71b36d",
+        "code": "H-02531"
+      },
+      "reason": null,
+      "ip": "10.20.5.16",
+      "result": "ok"
+    },
+    {
+      "id": "e01dff69-3f99-4de1-8669-5f1a2a2b2373",
+      "at": "2027-02-11T02:59:43.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "0d00fa90-cfb4-408c-8594-56fffc589737",
+        "code": "H-02435"
+      },
+      "reason": null,
+      "ip": "10.20.4.157",
+      "result": "ok"
+    },
+    {
+      "id": "88f9e160-9a06-4216-a9dd-69a844700376",
+      "at": "2027-02-11T01:59:01.000Z",
+      "action": "zone.publish",
+      "actionLabel": "Publicar versión de zonas",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "zones",
+        "id": "P-01",
+        "version": 13
+      },
+      "reason": null,
+      "ip": "10.20.3.197",
+      "result": "ok"
+    },
+    {
+      "id": "94a553aa-ab04-412f-bf4f-db5311da17af",
+      "at": "2027-02-11T01:44:21.000Z",
+      "action": "fleet.export",
+      "actionLabel": "Exportar flota CSV",
+      "user": {
+        "sub": "u-viewer-02",
+        "name": "Evaluador BHP 01",
+        "initials": "EV"
+      },
+      "role": "viewer",
+      "target": null,
+      "reason": null,
+      "ip": "10.20.6.177",
+      "result": "ok"
+    },
+    {
+      "id": "1426555d-6a5f-42af-a1f0-8457b416d8e7",
+      "at": "2027-02-11T01:27:57.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "5ab83114-0287-466a-9113-592710d67e72",
+        "code": "H-02374"
+      },
+      "reason": null,
+      "ip": "10.20.6.155",
+      "result": "ok"
+    },
+    {
+      "id": "f6fab4b2-265f-4308-9556-bb71d507c7c0",
+      "at": "2027-02-11T00:36:36.000Z",
+      "action": "finding.decide",
+      "actionLabel": "Decisión sobre hallazgo",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "e06df172-6887-4483-afdf-7901ccd19534",
+        "code": "H-02397"
+      },
+      "reason": null,
+      "ip": "10.20.4.183",
+      "result": "ok"
+    },
+    {
+      "id": "1ab41eef-6af2-411b-9c36-2273f97dcee3",
+      "at": "2027-02-11T00:18:14.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-viewer-01",
+        "name": "Ejecutivo BHP 01",
+        "initials": "EB"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "finding",
+        "id": "24bd1245-d81f-419b-8b49-952d00eb3620",
+        "code": "H-02346"
+      },
+      "reason": null,
+      "ip": "10.20.9.155",
+      "result": "ok"
+    },
+    {
+      "id": "496c68c4-d5da-48d4-ab30-a745424bfb5c",
+      "at": "2027-02-10T23:15:04.000Z",
+      "action": "finding.preserve",
+      "actionLabel": "Preservar evidencia",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "finding",
+        "id": "e4186df3-d68b-446f-b9b1-c4ca5f645b6f",
+        "code": "H-02495"
+      },
+      "reason": "Investigación de incidente",
+      "ip": "10.20.3.11",
+      "result": "ok"
+    },
+    {
+      "id": "b73e8845-3057-4af2-a9b9-c9c7996b3dd5",
+      "at": "2027-02-10T23:05:14.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-viewer-01",
+        "name": "Ejecutivo BHP 01",
+        "initials": "EB"
+      },
+      "role": "viewer",
+      "target": {
+        "kind": "finding",
+        "id": "c9567a21-ecc5-4961-9748-0ccee746d4ed",
+        "code": "H-02333"
+      },
+      "reason": null,
+      "ip": "10.20.1.33",
+      "result": "ok"
+    },
+    {
+      "id": "be070f7f-738b-42d1-916f-cc83dacfec10",
+      "at": "2027-02-10T22:55:15.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "finding",
+        "id": "3dd848c0-ec61-4ad6-ba6e-cb05cd12ec98",
+        "code": "H-02365"
+      },
+      "reason": null,
+      "ip": "10.20.3.140",
+      "result": "ok"
+    },
+    {
+      "id": "5aa4e68b-8627-41d8-a44c-5ea519059650",
+      "at": "2027-02-10T21:52:08.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "d90d4e5d-a65d-4db9-a7db-6388d3ea78e1",
+        "code": "H-02388"
+      },
+      "reason": null,
+      "ip": "10.20.7.161",
+      "result": "ok"
+    },
+    {
+      "id": "823b108f-332c-4771-aa45-6dc95949fc51",
+      "at": "2027-02-10T21:27:00.000Z",
+      "action": "finding.decide",
+      "actionLabel": "Decisión sobre hallazgo",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "8bd7359d-7a90-4b20-8304-dffb199c88f1",
+        "code": "H-02445"
+      },
+      "reason": null,
+      "ip": "10.20.1.31",
+      "result": "ok"
+    },
+    {
+      "id": "b62a0cdc-cbb1-408e-80f2-31e1beaeab45",
+      "at": "2027-02-10T21:10:36.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "role": "admin",
+      "target": {
+        "kind": "finding",
+        "id": "e51d8197-fe7e-4bc4-85d2-e88bf91d3286",
+        "code": "H-02334"
+      },
+      "reason": null,
+      "ip": "10.20.7.211",
+      "result": "ok"
+    },
+    {
+      "id": "7f216a10-c16f-4a12-862e-7732b84dac97",
+      "at": "2027-02-10T21:02:23.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "c10dbdd8-b61f-41a3-8f63-e9f4b4f98522",
+        "code": "H-02462"
+      },
+      "reason": null,
+      "ip": "10.20.1.128",
+      "result": "ok"
+    },
+    {
+      "id": "3ebed8dc-dbf1-4d3b-8511-c212d40add11",
+      "at": "2027-02-10T19:43:44.000Z",
+      "action": "camera.ptz.lock",
+      "actionLabel": "Tomar control PTZ",
+      "user": {
+        "sub": "u-analyst-03",
+        "name": "Especialista HSS 01",
+        "initials": "HS"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "camera",
+        "id": "P-01-PTZ-2"
+      },
+      "reason": null,
+      "ip": "10.20.3.104",
+      "result": "ok"
+    },
+    {
+      "id": "cda4660a-15f4-49d0-877f-9d00046d4ee7",
+      "at": "2027-02-10T19:12:22.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "594415da-e4dc-4b8a-a981-97c631aec997",
+        "code": "H-02353"
+      },
+      "reason": null,
+      "ip": "10.20.8.152",
+      "result": "ok"
+    },
+    {
+      "id": "76c629b8-4ca8-483e-8906-fbc456fea61b",
+      "at": "2027-02-10T19:12:08.000Z",
+      "action": "finding.view",
+      "actionLabel": "Ver evidencia",
+      "user": {
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "finding",
+        "id": "365da36b-787a-4356-87fb-e0f752780fde",
+        "code": "H-02508"
+      },
+      "reason": null,
+      "ip": "10.20.5.188",
+      "result": "ok"
+    },
+    {
+      "id": "ffc8a9c3-45bd-4ceb-b4d7-f7568cc71e98",
+      "at": "2027-02-10T18:08:34.000Z",
+      "action": "report.download",
+      "actionLabel": "Descargar reporte",
+      "user": {
+        "sub": "u-analyst-02",
+        "name": "Analista Torre 02",
+        "initials": "AT"
+      },
+      "role": "analyst",
+      "target": {
+        "kind": "report",
+        "id": "RPT-D-2027-01-29"
+      },
+      "reason": null,
+      "ip": "10.20.2.242",
+      "result": "ok"
+    }
+  ],
+  "total": 160,
+  "page": 1,
+  "pageSize": 50
+}

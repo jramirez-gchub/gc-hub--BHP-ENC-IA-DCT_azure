@@ -1,0 +1,425 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "id": "P-04",
+  "name": "Excavación Plataforma 3",
+  "front": "Plataforma 3",
+  "activation": "active",
+  "activatedAt": "2027-02-02T12:00:00.000Z",
+  "status": "offline",
+  "statusReason": "Sin enlace desde 14:18. 5G sin cobertura en la ubicación.",
+  "cameras": [
+    {
+      "id": "P-04-PTZ-1",
+      "pointId": "P-04",
+      "code": "PTZ-1",
+      "kind": "ptz_ai",
+      "label": "PTZ-1 · IA",
+      "panDeg": 210,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": false,
+      "snapshot": {
+        "at": "2027-02-11T17:14:00.000Z",
+        "url": "/api/ola1/cameras/P-04-PTZ-1/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V09_ptz_zoom_larga_distancia_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": false,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": "Sin enlace"
+      }
+    },
+    {
+      "id": "P-04-PTZ-2",
+      "pointId": "P-04",
+      "code": "PTZ-2",
+      "kind": "ptz_ai",
+      "label": "PTZ-2 · IA",
+      "panDeg": 330,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": false,
+      "snapshot": {
+        "at": "2027-02-11T17:14:00.000Z",
+        "url": "/api/ola1/cameras/P-04-PTZ-2/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V01_dia_cumplimiento_total_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": false,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": "Sin enlace"
+      }
+    },
+    {
+      "id": "P-04-PTZ-3",
+      "pointId": "P-04",
+      "code": "PTZ-3",
+      "kind": "ptz_ai",
+      "label": "PTZ-3 · IA",
+      "panDeg": 90,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": false,
+      "snapshot": {
+        "at": "2027-02-11T17:14:00.000Z",
+        "url": "/api/ola1/cameras/P-04-PTZ-3/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V01_dia_cumplimiento_total_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": false,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": "Sin enlace"
+      }
+    },
+    {
+      "id": "P-04-TOP",
+      "pointId": "P-04",
+      "code": "TOP",
+      "kind": "top_ptz",
+      "label": "Cámara superior",
+      "panDeg": 214,
+      "fovDeg": 8,
+      "rangeM": 250,
+      "maxOpticalZoom": 30,
+      "currentZoom": 12,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": false,
+      "snapshot": {
+        "at": "2027-02-11T17:14:00.000Z",
+        "url": "/api/ola1/cameras/P-04-TOP/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V03_dia_sin_chaleco_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": false,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": "Sin enlace"
+      },
+      "ptz": {
+        "lockedBy": null,
+        "lockExpiresAt": null,
+        "position": {
+          "panDeg": 214,
+          "tiltDeg": -9,
+          "zoom": 12
+        },
+        "homePreset": "vigilancia",
+        "presets": [
+          {
+            "id": 1,
+            "name": "Acceso"
+          },
+          {
+            "id": 2,
+            "name": "Excavación"
+          },
+          {
+            "id": 3,
+            "name": "Camino"
+          }
+        ]
+      }
+    }
+  ],
+  "link": {
+    "type": "none",
+    "latencyMs": null,
+    "primary": "starlink",
+    "backup": "cellular_5g",
+    "backupAvailable": false
+  },
+  "energy": {
+    "batterySocPct": 100,
+    "autonomyDays": 1.5,
+    "solarW": 1091,
+    "loadW": 149,
+    "batteryWh": 5280,
+    "autonomyTbdId": "TBD-05"
+  },
+  "edge": {
+    "tempC": null,
+    "inferenceFps": null,
+    "modelVersion": "epp-v1.3",
+    "rulesVersion": "r-07"
+  },
+  "lastSignalAt": "2027-02-11T17:18:00.000Z",
+  "queuedEvents": 3,
+  "availabilityMonthPct": 93.5,
+  "snapshotsReceivedTodayPct": 97.9,
+  "lastSnapshot": {
+    "cameraId": "P-04-PTZ-1",
+    "at": "2027-02-11T17:14:00.000Z",
+    "url": "/api/ola1/cameras/P-04-PTZ-1/snapshot",
+    "stale": true,
+    "hasFinding": false
+  },
+  "mapPosition": {
+    "x": 280,
+    "y": 250
+  },
+  "location": {
+    "lat": -24.2832,
+    "lon": -69.0655
+  },
+  "zones": [
+    {
+      "id": "Z-P04-PL3",
+      "name": "Z-Plataforma 3",
+      "kind": "monitoring"
+    },
+    {
+      "id": "Z-P04-TAL",
+      "name": "Z-Borde de talud",
+      "kind": "restricted"
+    }
+  ],
+  "recentFindings": [
+    {
+      "id": "a47e11f8-f097-42fa-a2be-c5c7d7db28e0",
+      "code": "H-02666",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T16:14:45.000Z",
+      "publishedAt": "2027-02-11T16:15:21.000Z",
+      "latencySeconds": 36,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.83,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/a47e11f8-f097-42fa-a2be-c5c7d7db28e0/evidence/thumbnail"
+    },
+    {
+      "id": "a5368a81-e281-4663-a60f-3bca5562fe20",
+      "code": "H-02663",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T15:53:50.000Z",
+      "publishedAt": "2027-02-11T15:54:22.000Z",
+      "latencySeconds": 33,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.98,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/a5368a81-e281-4663-a60f-3bca5562fe20/evidence/thumbnail"
+    },
+    {
+      "id": "96ccc1a5-a67b-4e59-90e5-1dc06f51bd8d",
+      "code": "H-02662",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T15:33:37.000Z",
+      "publishedAt": "2027-02-11T15:34:21.000Z",
+      "latencySeconds": 44,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.82,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/96ccc1a5-a67b-4e59-90e5-1dc06f51bd8d/evidence/thumbnail"
+    },
+    {
+      "id": "b42e08b2-1a47-4a9b-8f34-2a25d7be9aea",
+      "code": "H-02658",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T14:54:01.000Z",
+      "publishedAt": "2027-02-11T14:55:03.000Z",
+      "latencySeconds": 62,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.85,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/b42e08b2-1a47-4a9b-8f34-2a25d7be9aea/evidence/thumbnail"
+    },
+    {
+      "id": "a541b9e8-ed18-4ca4-b540-942015def097",
+      "code": "H-02652",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T13:35:29.000Z",
+      "publishedAt": "2027-02-11T13:36:00.000Z",
+      "latencySeconds": 31,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.82,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/a541b9e8-ed18-4ca4-b540-942015def097/evidence/thumbnail"
+    },
+    {
+      "id": "81a815cd-5484-43fa-8967-add130e1b009",
+      "code": "H-02641",
+      "typeId": "phone_use",
+      "typeLabel": "Uso de celular",
+      "severity": "non_critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T12:30:28.000Z",
+      "publishedAt": "2027-02-11T12:31:00.000Z",
+      "latencySeconds": 32,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.86,
+      "groupSize": 2,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/81a815cd-5484-43fa-8967-add130e1b009/evidence/thumbnail"
+    },
+    {
+      "id": "c5654011-89b6-48af-9b0e-06342e976b48",
+      "code": "H-02630",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-1",
+      "capturedAt": "2027-02-11T11:32:47.000Z",
+      "publishedAt": "2027-02-11T11:34:00.000Z",
+      "latencySeconds": 74,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.82,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/c5654011-89b6-48af-9b0e-06342e976b48/evidence/thumbnail"
+    },
+    {
+      "id": "6da5acdf-6215-4fd1-a49d-45dafe60b7fb",
+      "code": "H-02628",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-1",
+      "capturedAt": "2027-02-11T11:19:13.000Z",
+      "publishedAt": "2027-02-11T11:19:49.000Z",
+      "latencySeconds": 36,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.94,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/6da5acdf-6215-4fd1-a49d-45dafe60b7fb/evidence/thumbnail"
+    },
+    {
+      "id": "26adb690-4ae6-4539-a45e-323d8d524fc1",
+      "code": "H-02624",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T10:41:25.000Z",
+      "publishedAt": "2027-02-11T10:42:11.000Z",
+      "latencySeconds": 46,
+      "publishedOnTime": true,
+      "shift": "night",
+      "condition": "normal",
+      "confidence": 0.98,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/26adb690-4ae6-4539-a45e-323d8d524fc1/evidence/thumbnail"
+    },
+    {
+      "id": "56bbd82a-845d-4357-8bb2-0a4f9392100b",
+      "code": "H-02620",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-04",
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "cameraId": "P-04-PTZ-2",
+      "capturedAt": "2027-02-11T07:53:21.000Z",
+      "publishedAt": "2027-02-11T07:53:52.000Z",
+      "latencySeconds": 32,
+      "publishedOnTime": true,
+      "shift": "night",
+      "condition": "night",
+      "confidence": 0.89,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/56bbd82a-845d-4357-8bb2-0a4f9392100b/evidence/thumbnail"
+    }
+  ],
+  "maintenance": []
+}

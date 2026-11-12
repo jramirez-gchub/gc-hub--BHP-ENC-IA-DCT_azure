@@ -1,0 +1,51 @@
+[
+  {
+    "pointId": "P-01",
+    "start": "2027-01-21T18:10:00.000Z",
+    "end": "2027-01-21T18:38:00.000Z",
+    "cause": "link",
+    "note": "Corte del enlace satelital. Failover a 5G sin cobertura."
+  },
+  {
+    "pointId": "P-01",
+    "start": "2027-02-03T07:20:00.000Z",
+    "end": "2027-02-03T08:05:00.000Z",
+    "cause": "edge",
+    "note": "Reinicio del cómputo de borde por actualización."
+  },
+  {
+    "pointId": "P-02",
+    "start": "2027-01-27T20:05:00.000Z",
+    "end": "2027-01-27T20:48:00.000Z",
+    "cause": "link",
+    "note": "Corte del enlace satelital por polvo en antena."
+  },
+  {
+    "pointId": "P-02",
+    "start": "2027-02-08T14:30:00.000Z",
+    "end": "2027-02-08T15:02:00.000Z",
+    "cause": "link",
+    "note": "Corte del enlace satelital."
+  },
+  {
+    "pointId": "P-03",
+    "start": "2027-02-04T05:00:00.000Z",
+    "end": "2027-02-04T08:10:00.000Z",
+    "cause": "power",
+    "note": "Batería bajo el umbral de corte. Paneles con polvo."
+  },
+  {
+    "pointId": "P-04",
+    "start": "2027-02-06T22:30:00.000Z",
+    "end": "2027-02-07T12:40:00.000Z",
+    "cause": "power",
+    "note": "Falla del controlador MPPT. Reemplazo en sitio."
+  },
+  {
+    "pointId": "P-04",
+    "start": "2027-02-11T17:18:00.000Z",
+    "end": null,
+    "cause": "link",
+    "note": "Sin enlace satelital. 5G sin cobertura en la ubicación."
+  }
+]

@@ -1,0 +1,453 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "id": "P-01",
+  "name": "Frente Norte · Plataforma 1",
+  "front": "Plataforma 1",
+  "activation": "active",
+  "activatedAt": "2027-01-12T12:00:00.000Z",
+  "status": "operating",
+  "statusReason": null,
+  "cameras": [
+    {
+      "id": "P-01-PTZ-1",
+      "pointId": "P-01",
+      "code": "PTZ-1",
+      "kind": "ptz_ai",
+      "label": "PTZ-1 · IA",
+      "panDeg": 210,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:33.000Z",
+        "url": "/api/ola1/cameras/P-01-PTZ-1/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V03_dia_sin_chaleco_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      }
+    },
+    {
+      "id": "P-01-PTZ-2",
+      "pointId": "P-01",
+      "code": "PTZ-2",
+      "kind": "ptz_ai",
+      "label": "PTZ-2 · IA",
+      "panDeg": 330,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:37.000Z",
+        "url": "/api/ola1/cameras/P-01-PTZ-2/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V03_dia_sin_chaleco_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      }
+    },
+    {
+      "id": "P-01-PTZ-3",
+      "pointId": "P-01",
+      "code": "PTZ-3",
+      "kind": "ptz_ai",
+      "label": "PTZ-3 · IA",
+      "panDeg": 90,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:48.000Z",
+        "url": "/api/ola1/cameras/P-01-PTZ-3/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V09_ptz_zoom_larga_distancia_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      }
+    },
+    {
+      "id": "P-01-TOP",
+      "pointId": "P-01",
+      "code": "TOP",
+      "kind": "top_ptz",
+      "label": "Cámara superior",
+      "panDeg": 214,
+      "fovDeg": 8,
+      "rangeM": 250,
+      "maxOpticalZoom": 30,
+      "currentZoom": 12,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:51.000Z",
+        "url": "/api/ola1/cameras/P-01-TOP/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V01_dia_cumplimiento_total_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      },
+      "ptz": {
+        "lockedBy": null,
+        "lockExpiresAt": null,
+        "position": {
+          "panDeg": 214,
+          "tiltDeg": -9,
+          "zoom": 12
+        },
+        "homePreset": "vigilancia",
+        "presets": [
+          {
+            "id": 1,
+            "name": "Acceso"
+          },
+          {
+            "id": 2,
+            "name": "Excavación"
+          },
+          {
+            "id": 3,
+            "name": "Camino"
+          }
+        ]
+      }
+    }
+  ],
+  "link": {
+    "type": "starlink",
+    "latencyMs": 48,
+    "primary": "starlink",
+    "backup": "cellular_5g",
+    "backupAvailable": true
+  },
+  "energy": {
+    "batterySocPct": 100,
+    "autonomyDays": 1.5,
+    "solarW": 1082,
+    "loadW": 149,
+    "batteryWh": 5280,
+    "autonomyTbdId": "TBD-05"
+  },
+  "edge": {
+    "tempC": 54,
+    "inferenceFps": 15,
+    "modelVersion": "epp-v1.3",
+    "rulesVersion": "r-07"
+  },
+  "lastSignalAt": "2027-02-11T17:35:48.000Z",
+  "queuedEvents": 0,
+  "availabilityMonthPct": 99.7,
+  "snapshotsReceivedTodayPct": 100,
+  "lastSnapshot": {
+    "cameraId": "P-01-PTZ-1",
+    "at": "2027-02-11T17:35:50.000Z",
+    "url": "/api/ola1/cameras/P-01-PTZ-1/snapshot",
+    "stale": false,
+    "hasFinding": false
+  },
+  "mapPosition": {
+    "x": 200,
+    "y": 120
+  },
+  "location": {
+    "lat": -24.2741,
+    "lon": -69.0712
+  },
+  "zones": [
+    {
+      "id": "Z-P01-ACC",
+      "name": "Z-Acceso",
+      "kind": "monitoring"
+    },
+    {
+      "id": "Z-P01-EXC",
+      "name": "Z-Excavación",
+      "kind": "monitoring"
+    },
+    {
+      "id": "Z-P01-EXE",
+      "name": "Z-Exclusión excavadora",
+      "kind": "exclusion"
+    }
+  ],
+  "recentFindings": [
+    {
+      "id": "cdf462c8-a3a8-4a57-8ad9-764994185b80",
+      "code": "H-02670",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-ACC",
+      "zoneName": "Z-Acceso",
+      "cameraId": "P-01-PTZ-1",
+      "capturedAt": "2027-02-11T17:02:10.000Z",
+      "publishedAt": "2027-02-11T17:03:49.000Z",
+      "latencySeconds": 98,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.93,
+      "groupSize": 1,
+      "reviewStatus": "pending",
+      "thumbnailUrl": "/api/ola1/findings/cdf462c8-a3a8-4a57-8ad9-764994185b80/evidence/thumbnail"
+    },
+    {
+      "id": "64873c17-8132-47a9-bc50-71ba23064d2f",
+      "code": "H-02668",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-EXC",
+      "zoneName": "Z-Excavación",
+      "cameraId": "P-01-PTZ-2",
+      "capturedAt": "2027-02-11T16:41:27.000Z",
+      "publishedAt": "2027-02-11T16:41:52.000Z",
+      "latencySeconds": 25,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.91,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/64873c17-8132-47a9-bc50-71ba23064d2f/evidence/thumbnail"
+    },
+    {
+      "id": "8be278cd-7639-44ba-8d47-5811bf3a82fa",
+      "code": "H-02667",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-EXC",
+      "zoneName": "Z-Excavación",
+      "cameraId": "P-01-PTZ-2",
+      "capturedAt": "2027-02-11T16:23:11.000Z",
+      "publishedAt": "2027-02-11T16:23:39.000Z",
+      "latencySeconds": 29,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.83,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/8be278cd-7639-44ba-8d47-5811bf3a82fa/evidence/thumbnail"
+    },
+    {
+      "id": "bc5aa7f0-3dea-4cf3-844b-ae38e9e4d1d9",
+      "code": "H-02664",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-EXC",
+      "zoneName": "Z-Excavación",
+      "cameraId": "P-01-PTZ-3",
+      "capturedAt": "2027-02-11T16:09:34.000Z",
+      "publishedAt": "2027-02-11T16:09:58.000Z",
+      "latencySeconds": 24,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.89,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/bc5aa7f0-3dea-4cf3-844b-ae38e9e4d1d9/evidence/thumbnail"
+    },
+    {
+      "id": "a4517208-52b5-4430-9d7c-d18833c456d8",
+      "code": "H-02661",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-ACC",
+      "zoneName": "Z-Acceso",
+      "cameraId": "P-01-PTZ-1",
+      "capturedAt": "2027-02-11T15:26:49.000Z",
+      "publishedAt": "2027-02-11T15:28:03.000Z",
+      "latencySeconds": 74,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.94,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/a4517208-52b5-4430-9d7c-d18833c456d8/evidence/thumbnail"
+    },
+    {
+      "id": "6bb2b68e-feae-4f38-84ca-eb7f33d16e10",
+      "code": "H-02657",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-ACC",
+      "zoneName": "Z-Acceso",
+      "cameraId": "P-01-PTZ-1",
+      "capturedAt": "2027-02-11T14:45:32.000Z",
+      "publishedAt": "2027-02-11T14:45:52.000Z",
+      "latencySeconds": 21,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.93,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/6bb2b68e-feae-4f38-84ca-eb7f33d16e10/evidence/thumbnail"
+    },
+    {
+      "id": "64a17608-d07a-4b94-9aa3-940bc6a44d92",
+      "code": "H-02655",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-ACC",
+      "zoneName": "Z-Acceso",
+      "cameraId": "P-01-PTZ-1",
+      "capturedAt": "2027-02-11T14:42:35.000Z",
+      "publishedAt": "2027-02-11T14:43:26.000Z",
+      "latencySeconds": 51,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.89,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/64a17608-d07a-4b94-9aa3-940bc6a44d92/evidence/thumbnail"
+    },
+    {
+      "id": "09e94aab-e36e-4f5f-bf39-08a91bb81f85",
+      "code": "H-02653",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-EXC",
+      "zoneName": "Z-Excavación",
+      "cameraId": "P-01-PTZ-3",
+      "capturedAt": "2027-02-11T13:49:31.000Z",
+      "publishedAt": "2027-02-11T13:50:23.000Z",
+      "latencySeconds": 53,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.93,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/09e94aab-e36e-4f5f-bf39-08a91bb81f85/evidence/thumbnail"
+    },
+    {
+      "id": "49dca279-9e73-4b1c-80ce-f7e75d79f445",
+      "code": "H-02649",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-EXC",
+      "zoneName": "Z-Excavación",
+      "cameraId": "P-01-PTZ-3",
+      "capturedAt": "2027-02-11T13:21:14.000Z",
+      "publishedAt": "2027-02-11T13:21:49.000Z",
+      "latencySeconds": 35,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.86,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/49dca279-9e73-4b1c-80ce-f7e75d79f445/evidence/thumbnail"
+    },
+    {
+      "id": "908383b9-e79f-4564-aff0-b9fddd56d01e",
+      "code": "H-02648",
+      "typeId": "phone_use",
+      "typeLabel": "Uso de celular",
+      "severity": "non_critical",
+      "pointId": "P-01",
+      "zoneId": "Z-P01-EXC",
+      "zoneName": "Z-Excavación",
+      "cameraId": "P-01-PTZ-2",
+      "capturedAt": "2027-02-11T13:20:36.000Z",
+      "publishedAt": "2027-02-11T13:21:16.000Z",
+      "latencySeconds": 40,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.84,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/908383b9-e79f-4564-aff0-b9fddd56d01e/evidence/thumbnail"
+    }
+  ],
+  "maintenance": [
+    {
+      "id": "MNT-0013",
+      "pointId": "P-01",
+      "kind": "model_update",
+      "title": "Actualización del modelo a epp-v1.4",
+      "start": "2027-02-18T06:00:00.000Z",
+      "end": "2027-02-18T07:00:00.000Z",
+      "impact": "Analítica detenida 1 h.",
+      "status": "scheduled",
+      "excludedFromAvailability": true
+    },
+    {
+      "id": "MNT-0010",
+      "pointId": "P-01",
+      "kind": "preventive",
+      "title": "Inspección y calibración de cámaras",
+      "start": "2027-02-09T12:00:00.000Z",
+      "end": "2027-02-09T13:30:00.000Z",
+      "impact": "Sin analítica 1,5 h.",
+      "status": "done",
+      "excludedFromAvailability": true
+    }
+  ]
+}

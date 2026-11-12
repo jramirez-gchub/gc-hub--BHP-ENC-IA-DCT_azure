@@ -1,0 +1,675 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "pointId": "P-01",
+  "period": {
+    "from": "2027-02-11T11:00:00.000Z",
+    "to": "2027-02-11T17:36:00.000Z"
+  },
+  "plan": {
+    "units": "m",
+    "extent": {
+      "xMin": -50,
+      "xMax": 50,
+      "yMin": -50,
+      "yMax": 50
+    },
+    "origin": {
+      "lat": -24.2741,
+      "lon": -69.0712
+    },
+    "referenceAreaM": 100,
+    "background": "schematic"
+  },
+  "point": {
+    "x": 0,
+    "y": 0
+  },
+  "zones": [
+    {
+      "id": "Z-P01-ACC",
+      "name": "Z-Acceso",
+      "kind": "monitoring",
+      "polygon": [
+        [
+          -45,
+          30
+        ],
+        [
+          -10,
+          32
+        ],
+        [
+          -8,
+          0
+        ],
+        [
+          -44,
+          -2
+        ]
+      ]
+    },
+    {
+      "id": "Z-P01-EXC",
+      "name": "Z-Excavación",
+      "kind": "monitoring",
+      "polygon": [
+        [
+          10,
+          28
+        ],
+        [
+          48,
+          24
+        ],
+        [
+          44,
+          -20
+        ],
+        [
+          12,
+          -16
+        ]
+      ]
+    },
+    {
+      "id": "Z-P01-EXE",
+      "name": "Z-Exclusión excavadora",
+      "kind": "exclusion",
+      "polygon": [
+        [
+          42,
+          4
+        ],
+        [
+          41.1,
+          8.6
+        ],
+        [
+          38.5,
+          12.5
+        ],
+        [
+          34.6,
+          15.1
+        ],
+        [
+          30,
+          16
+        ],
+        [
+          25.4,
+          15.1
+        ],
+        [
+          21.5,
+          12.5
+        ],
+        [
+          18.9,
+          8.6
+        ],
+        [
+          18,
+          4
+        ],
+        [
+          18.9,
+          -0.6
+        ],
+        [
+          21.5,
+          -4.5
+        ],
+        [
+          25.4,
+          -7.1
+        ],
+        [
+          30,
+          -8
+        ],
+        [
+          34.6,
+          -7.1
+        ],
+        [
+          38.5,
+          -4.5
+        ],
+        [
+          41.1,
+          -0.6
+        ]
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "cameraId": "P-01-PTZ-1",
+      "panDeg": 210,
+      "fovDeg": 60,
+      "rangeM": 60
+    },
+    {
+      "cameraId": "P-01-PTZ-2",
+      "panDeg": 330,
+      "fovDeg": 60,
+      "rangeM": 60
+    },
+    {
+      "cameraId": "P-01-PTZ-3",
+      "panDeg": 90,
+      "fovDeg": 60,
+      "rangeM": 60
+    }
+  ],
+  "equipment": [
+    {
+      "id": "EQ-EX-01",
+      "kind": "excavator",
+      "label": "Excavadora",
+      "x": 30,
+      "y": 4,
+      "moving": true
+    }
+  ],
+  "events": [
+    {
+      "id": "04a2029e-6e8b-4d53-ae3a-f565524e25f0",
+      "code": "H-02626",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:10:51.000Z",
+      "x": 16.7,
+      "y": 6.5,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "ac07ff82-9265-4e52-8877-720386db508d",
+      "code": "H-02627",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:14:50.000Z",
+      "x": -43,
+      "y": 6.2,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "b4b7d14d-fb70-48b3-8e03-fcd35bf9ef3f",
+      "code": "H-02629",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:31:32.000Z",
+      "x": 35.1,
+      "y": 12.2,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "849598b9-5e93-465e-bb6b-43b127d9327c",
+      "code": "H-02631",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:35:05.000Z",
+      "x": 20.8,
+      "y": 26,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "b97fef7b-6009-4862-aab2-904ae987acc1",
+      "code": "H-02632",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:37:17.000Z",
+      "x": -41.6,
+      "y": 14.1,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "a7be9655-f8c8-4ff2-8a67-45bdcac6a6dc",
+      "code": "H-02633",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:37:53.000Z",
+      "x": 36.4,
+      "y": 7.7,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "1f953ad2-b6c9-4b02-ae48-5040e9219bf3",
+      "code": "H-02637",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T11:49:40.000Z",
+      "x": 13.3,
+      "y": -2.6,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "e115eed9-137b-4e1b-a7b7-8831bc91f780",
+      "code": "H-02638",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T12:04:46.000Z",
+      "x": 29.2,
+      "y": 2.4,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "53600cec-164c-4060-a69b-b4bbc5d72817",
+      "code": "H-02643",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T12:42:24.000Z",
+      "x": 42.5,
+      "y": -3.6,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "b7dd999d-25ed-44b9-9d1b-c6b9d8717449",
+      "code": "H-02645",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T12:59:20.000Z",
+      "x": 30.3,
+      "y": -3.8,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "151072c9-a289-4d42-b667-e56bc4838a74",
+      "code": "H-02647",
+      "typeId": "person_vehicle_proximity",
+      "typeLabel": "Persona a menos de 12 m de equipo móvil",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T13:14:05.000Z",
+      "x": 40.9,
+      "y": 1.3,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "908383b9-e79f-4564-aff0-b9fddd56d01e",
+      "code": "H-02648",
+      "typeId": "phone_use",
+      "typeLabel": "Uso de celular",
+      "severity": "non_critical",
+      "capturedAt": "2027-02-11T13:20:36.000Z",
+      "x": 23.2,
+      "y": 15.2,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "49dca279-9e73-4b1c-80ce-f7e75d79f445",
+      "code": "H-02649",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T13:21:14.000Z",
+      "x": 35.5,
+      "y": 11.3,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "09e94aab-e36e-4f5f-bf39-08a91bb81f85",
+      "code": "H-02653",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T13:49:31.000Z",
+      "x": 36.1,
+      "y": -15.8,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "64a17608-d07a-4b94-9aa3-940bc6a44d92",
+      "code": "H-02655",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T14:42:35.000Z",
+      "x": -41.3,
+      "y": 27.6,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "6bb2b68e-feae-4f38-84ca-eb7f33d16e10",
+      "code": "H-02657",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T14:45:32.000Z",
+      "x": -43.7,
+      "y": 19.7,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "a4517208-52b5-4430-9d7c-d18833c456d8",
+      "code": "H-02661",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T15:26:49.000Z",
+      "x": -30.6,
+      "y": 5.6,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "bc5aa7f0-3dea-4cf3-844b-ae38e9e4d1d9",
+      "code": "H-02664",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T16:09:34.000Z",
+      "x": 22.6,
+      "y": -0.3,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "8be278cd-7639-44ba-8d47-5811bf3a82fa",
+      "code": "H-02667",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T16:23:11.000Z",
+      "x": 38.2,
+      "y": 4.5,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "64873c17-8132-47a9-bc50-71ba23064d2f",
+      "code": "H-02668",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T16:41:27.000Z",
+      "x": 25.5,
+      "y": -3.7,
+      "reviewStatus": "confirmed"
+    },
+    {
+      "id": "cdf462c8-a3a8-4a57-8ad9-764994185b80",
+      "code": "H-02670",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "capturedAt": "2027-02-11T17:02:10.000Z",
+      "x": -11.4,
+      "y": 10.5,
+      "reviewStatus": "pending"
+    }
+  ],
+  "heatmap": {
+    "period": "30d",
+    "cellM": 10,
+    "cells": [
+      {
+        "x": -50,
+        "y": -10,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": -50,
+        "y": 0,
+        "size": 10,
+        "count": 22
+      },
+      {
+        "x": -50,
+        "y": 10,
+        "size": 10,
+        "count": 15
+      },
+      {
+        "x": -50,
+        "y": 20,
+        "size": 10,
+        "count": 24
+      },
+      {
+        "x": -50,
+        "y": 30,
+        "size": 10,
+        "count": 1
+      },
+      {
+        "x": -40,
+        "y": -10,
+        "size": 10,
+        "count": 8
+      },
+      {
+        "x": -40,
+        "y": 0,
+        "size": 10,
+        "count": 60
+      },
+      {
+        "x": -40,
+        "y": 10,
+        "size": 10,
+        "count": 51
+      },
+      {
+        "x": -40,
+        "y": 20,
+        "size": 10,
+        "count": 41
+      },
+      {
+        "x": -40,
+        "y": 30,
+        "size": 10,
+        "count": 1
+      },
+      {
+        "x": -30,
+        "y": -10,
+        "size": 10,
+        "count": 4
+      },
+      {
+        "x": -30,
+        "y": 0,
+        "size": 10,
+        "count": 46
+      },
+      {
+        "x": -30,
+        "y": 10,
+        "size": 10,
+        "count": 48
+      },
+      {
+        "x": -30,
+        "y": 20,
+        "size": 10,
+        "count": 48
+      },
+      {
+        "x": -30,
+        "y": 30,
+        "size": 10,
+        "count": 5
+      },
+      {
+        "x": -20,
+        "y": -10,
+        "size": 10,
+        "count": 3
+      },
+      {
+        "x": -20,
+        "y": 0,
+        "size": 10,
+        "count": 57
+      },
+      {
+        "x": -20,
+        "y": 10,
+        "size": 10,
+        "count": 53
+      },
+      {
+        "x": -20,
+        "y": 20,
+        "size": 10,
+        "count": 53
+      },
+      {
+        "x": -20,
+        "y": 30,
+        "size": 10,
+        "count": 12
+      },
+      {
+        "x": -10,
+        "y": 0,
+        "size": 10,
+        "count": 9
+      },
+      {
+        "x": -10,
+        "y": 10,
+        "size": 10,
+        "count": 7
+      },
+      {
+        "x": -10,
+        "y": 20,
+        "size": 10,
+        "count": 7
+      },
+      {
+        "x": 10,
+        "y": -20,
+        "size": 10,
+        "count": 32
+      },
+      {
+        "x": 10,
+        "y": -10,
+        "size": 10,
+        "count": 48
+      },
+      {
+        "x": 10,
+        "y": 0,
+        "size": 10,
+        "count": 52
+      },
+      {
+        "x": 10,
+        "y": 10,
+        "size": 10,
+        "count": 41
+      },
+      {
+        "x": 10,
+        "y": 20,
+        "size": 10,
+        "count": 38
+      },
+      {
+        "x": 20,
+        "y": -20,
+        "size": 10,
+        "count": 39
+      },
+      {
+        "x": 20,
+        "y": -10,
+        "size": 10,
+        "count": 53
+      },
+      {
+        "x": 20,
+        "y": 0,
+        "size": 10,
+        "count": 67
+      },
+      {
+        "x": 20,
+        "y": 10,
+        "size": 10,
+        "count": 72
+      },
+      {
+        "x": 20,
+        "y": 20,
+        "size": 10,
+        "count": 34
+      },
+      {
+        "x": 30,
+        "y": -20,
+        "size": 10,
+        "count": 52
+      },
+      {
+        "x": 30,
+        "y": -10,
+        "size": 10,
+        "count": 48
+      },
+      {
+        "x": 30,
+        "y": 0,
+        "size": 10,
+        "count": 61
+      },
+      {
+        "x": 30,
+        "y": 10,
+        "size": 10,
+        "count": 56
+      },
+      {
+        "x": 30,
+        "y": 20,
+        "size": 10,
+        "count": 30
+      },
+      {
+        "x": 40,
+        "y": -20,
+        "size": 10,
+        "count": 25
+      },
+      {
+        "x": 40,
+        "y": -10,
+        "size": 10,
+        "count": 31
+      },
+      {
+        "x": 40,
+        "y": 0,
+        "size": 10,
+        "count": 30
+      },
+      {
+        "x": 40,
+        "y": 10,
+        "size": 10,
+        "count": 44
+      },
+      {
+        "x": 40,
+        "y": 20,
+        "size": 10,
+        "count": 26
+      }
+    ]
+  }
+}

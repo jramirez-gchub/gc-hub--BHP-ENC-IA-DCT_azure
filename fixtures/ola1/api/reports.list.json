@@ -1,0 +1,829 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "items": [
+    {
+      "id": "RPT-D-2027-02-10",
+      "type": "daily",
+      "periodFrom": "2027-02-10T03:00:00.000Z",
+      "periodTo": "2027-02-11T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-10",
+      "generatedAt": "2027-02-11T09:00:00.000Z",
+      "dueAt": "2027-02-11T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 125,
+        "nonCritical": 12,
+        "complianceRate": 91
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-09",
+      "type": "daily",
+      "periodFrom": "2027-02-09T03:00:00.000Z",
+      "periodTo": "2027-02-10T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-09",
+      "generatedAt": "2027-02-10T10:42:00.000Z",
+      "dueAt": "2027-02-10T09:30:00.000Z",
+      "delivery": "late",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 114,
+        "nonCritical": 6,
+        "complianceRate": 91.9
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-08",
+      "type": "daily",
+      "periodFrom": "2027-02-08T03:00:00.000Z",
+      "periodTo": "2027-02-09T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-08",
+      "generatedAt": "2027-02-09T09:00:00.000Z",
+      "dueAt": "2027-02-09T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es",
+        "en"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 123,
+        "nonCritical": 3,
+        "complianceRate": 90.9
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-W-2027-02-01",
+      "type": "weekly",
+      "periodFrom": "2027-02-01T03:00:00.000Z",
+      "periodTo": "2027-02-08T03:00:00.000Z",
+      "label": "Reporte semanal 2027-02-01",
+      "generatedAt": "2027-02-08T11:00:00.000Z",
+      "dueAt": "2027-02-09T03:00:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-H-2027-W05",
+      "type": "hss_events",
+      "periodFrom": "2027-02-01T03:00:00.000Z",
+      "periodTo": "2027-02-08T03:00:00.000Z",
+      "label": "Eventos HSS con evidencia, semana 5",
+      "generatedAt": "2027-02-08T11:00:00.000Z",
+      "dueAt": "2027-02-09T03:00:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf"
+      ],
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-07",
+      "type": "daily",
+      "periodFrom": "2027-02-07T03:00:00.000Z",
+      "periodTo": "2027-02-08T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-07",
+      "generatedAt": "2027-02-08T09:00:00.000Z",
+      "dueAt": "2027-02-08T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 84,
+        "nonCritical": 6,
+        "complianceRate": 91.2
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-06",
+      "type": "daily",
+      "periodFrom": "2027-02-06T03:00:00.000Z",
+      "periodTo": "2027-02-07T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-06",
+      "generatedAt": "2027-02-07T09:00:00.000Z",
+      "dueAt": "2027-02-07T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 113,
+        "nonCritical": 9,
+        "complianceRate": 92.1
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-05",
+      "type": "daily",
+      "periodFrom": "2027-02-05T03:00:00.000Z",
+      "periodTo": "2027-02-06T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-05",
+      "generatedAt": "2027-02-06T09:00:00.000Z",
+      "dueAt": "2027-02-06T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 125,
+        "nonCritical": 6,
+        "complianceRate": 91.4
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-04",
+      "type": "daily",
+      "periodFrom": "2027-02-04T03:00:00.000Z",
+      "periodTo": "2027-02-05T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-04",
+      "generatedAt": "2027-02-05T09:00:00.000Z",
+      "dueAt": "2027-02-05T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 120,
+        "nonCritical": 5,
+        "complianceRate": 91.2
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-03",
+      "type": "daily",
+      "periodFrom": "2027-02-03T03:00:00.000Z",
+      "periodTo": "2027-02-04T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-03",
+      "generatedAt": "2027-02-04T09:00:00.000Z",
+      "dueAt": "2027-02-04T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 116,
+        "nonCritical": 4,
+        "complianceRate": 91.4
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-M-2027-01",
+      "type": "monthly",
+      "periodFrom": "2027-01-01T03:00:00.000Z",
+      "periodTo": "2027-02-01T03:00:00.000Z",
+      "label": "Reporte mensual enero 2027",
+      "generatedAt": "2027-02-03T12:00:00.000Z",
+      "dueAt": "2027-02-05T03:00:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es",
+        "en"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-A-2027-01",
+      "type": "availability",
+      "periodFrom": "2027-01-01T03:00:00.000Z",
+      "periodTo": "2027-02-01T03:00:00.000Z",
+      "label": "Disponibilidad de cámaras enero 2027",
+      "generatedAt": "2027-02-03T12:00:00.000Z",
+      "dueAt": "2027-02-05T03:00:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-02",
+      "type": "daily",
+      "periodFrom": "2027-02-02T03:00:00.000Z",
+      "periodTo": "2027-02-03T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-02",
+      "generatedAt": "2027-02-03T09:00:00.000Z",
+      "dueAt": "2027-02-03T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 115,
+        "nonCritical": 3,
+        "complianceRate": 91.8
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-02-01",
+      "type": "daily",
+      "periodFrom": "2027-02-01T03:00:00.000Z",
+      "periodTo": "2027-02-02T03:00:00.000Z",
+      "label": "Reporte diario 2027-02-01",
+      "generatedAt": "2027-02-02T09:00:00.000Z",
+      "dueAt": "2027-02-02T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 125,
+        "nonCritical": 4,
+        "complianceRate": 89.4
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-W-2027-01-25",
+      "type": "weekly",
+      "periodFrom": "2027-01-25T03:00:00.000Z",
+      "periodTo": "2027-02-01T03:00:00.000Z",
+      "label": "Reporte semanal 2027-01-25",
+      "generatedAt": "2027-02-01T11:00:00.000Z",
+      "dueAt": "2027-02-02T03:00:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-31",
+      "type": "daily",
+      "periodFrom": "2027-01-31T03:00:00.000Z",
+      "periodTo": "2027-02-01T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-31",
+      "generatedAt": "2027-02-01T09:00:00.000Z",
+      "dueAt": "2027-02-01T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 67,
+        "nonCritical": 4,
+        "complianceRate": 92.7
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-30",
+      "type": "daily",
+      "periodFrom": "2027-01-30T03:00:00.000Z",
+      "periodTo": "2027-01-31T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-30",
+      "generatedAt": "2027-01-31T09:00:00.000Z",
+      "dueAt": "2027-01-31T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 102,
+        "nonCritical": 5,
+        "complianceRate": 91.2
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-29",
+      "type": "daily",
+      "periodFrom": "2027-01-29T03:00:00.000Z",
+      "periodTo": "2027-01-30T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-29",
+      "generatedAt": "2027-01-30T09:00:00.000Z",
+      "dueAt": "2027-01-30T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 116,
+        "nonCritical": 5,
+        "complianceRate": 89.4
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-28",
+      "type": "daily",
+      "periodFrom": "2027-01-28T03:00:00.000Z",
+      "periodTo": "2027-01-29T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-28",
+      "generatedAt": "2027-01-29T09:00:00.000Z",
+      "dueAt": "2027-01-29T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 97,
+        "nonCritical": 3,
+        "complianceRate": 91.7
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-27",
+      "type": "daily",
+      "periodFrom": "2027-01-27T03:00:00.000Z",
+      "periodTo": "2027-01-28T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-27",
+      "generatedAt": "2027-01-28T09:00:00.000Z",
+      "dueAt": "2027-01-28T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 109,
+        "nonCritical": 8,
+        "complianceRate": 90.7
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-26",
+      "type": "daily",
+      "periodFrom": "2027-01-26T03:00:00.000Z",
+      "periodTo": "2027-01-27T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-26",
+      "generatedAt": "2027-01-27T09:00:00.000Z",
+      "dueAt": "2027-01-27T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 84,
+        "nonCritical": 5,
+        "complianceRate": 92.6
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-25",
+      "type": "daily",
+      "periodFrom": "2027-01-25T03:00:00.000Z",
+      "periodTo": "2027-01-26T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-25",
+      "generatedAt": "2027-01-26T09:00:00.000Z",
+      "dueAt": "2027-01-26T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 51,
+        "nonCritical": 3,
+        "complianceRate": 93.4
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-W-2027-01-18",
+      "type": "weekly",
+      "periodFrom": "2027-01-18T03:00:00.000Z",
+      "periodTo": "2027-01-25T03:00:00.000Z",
+      "label": "Reporte semanal 2027-01-18",
+      "generatedAt": "2027-01-25T11:00:00.000Z",
+      "dueAt": "2027-01-26T03:00:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-24",
+      "type": "daily",
+      "periodFrom": "2027-01-24T03:00:00.000Z",
+      "periodTo": "2027-01-25T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-24",
+      "generatedAt": "2027-01-25T09:00:00.000Z",
+      "dueAt": "2027-01-25T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 49,
+        "nonCritical": 4,
+        "complianceRate": 92.5
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-23",
+      "type": "daily",
+      "periodFrom": "2027-01-23T03:00:00.000Z",
+      "periodTo": "2027-01-24T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-23",
+      "generatedAt": "2027-01-24T09:00:00.000Z",
+      "dueAt": "2027-01-24T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 54,
+        "nonCritical": 5,
+        "complianceRate": 93.9
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-22",
+      "type": "daily",
+      "periodFrom": "2027-01-22T03:00:00.000Z",
+      "periodTo": "2027-01-23T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-22",
+      "generatedAt": "2027-01-23T09:00:00.000Z",
+      "dueAt": "2027-01-23T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 73,
+        "nonCritical": 6,
+        "complianceRate": 91.7
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-21",
+      "type": "daily",
+      "periodFrom": "2027-01-21T03:00:00.000Z",
+      "periodTo": "2027-01-22T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-21",
+      "generatedAt": "2027-01-22T09:00:00.000Z",
+      "dueAt": "2027-01-22T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 75,
+        "nonCritical": 6,
+        "complianceRate": 91.5
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-20",
+      "type": "daily",
+      "periodFrom": "2027-01-20T03:00:00.000Z",
+      "periodTo": "2027-01-21T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-20",
+      "generatedAt": "2027-01-21T09:00:00.000Z",
+      "dueAt": "2027-01-21T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 69,
+        "nonCritical": 4,
+        "complianceRate": 91.8
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-19",
+      "type": "daily",
+      "periodFrom": "2027-01-19T03:00:00.000Z",
+      "periodTo": "2027-01-20T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-19",
+      "generatedAt": "2027-01-20T09:00:00.000Z",
+      "dueAt": "2027-01-20T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 62,
+        "nonCritical": 2,
+        "complianceRate": 92.5
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-18",
+      "type": "daily",
+      "periodFrom": "2027-01-18T03:00:00.000Z",
+      "periodTo": "2027-01-19T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-18",
+      "generatedAt": "2027-01-19T09:00:00.000Z",
+      "dueAt": "2027-01-19T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 63,
+        "nonCritical": 4,
+        "complianceRate": 90.2
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-17",
+      "type": "daily",
+      "periodFrom": "2027-01-17T03:00:00.000Z",
+      "periodTo": "2027-01-18T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-17",
+      "generatedAt": "2027-01-18T09:00:00.000Z",
+      "dueAt": "2027-01-18T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 37,
+        "nonCritical": 3,
+        "complianceRate": 91.8
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-16",
+      "type": "daily",
+      "periodFrom": "2027-01-16T03:00:00.000Z",
+      "periodTo": "2027-01-17T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-16",
+      "generatedAt": "2027-01-17T09:00:00.000Z",
+      "dueAt": "2027-01-17T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 49,
+        "nonCritical": 3,
+        "complianceRate": 91.8
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-15",
+      "type": "daily",
+      "periodFrom": "2027-01-15T03:00:00.000Z",
+      "periodTo": "2027-01-16T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-15",
+      "generatedAt": "2027-01-16T09:00:00.000Z",
+      "dueAt": "2027-01-16T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 56,
+        "nonCritical": 2,
+        "complianceRate": 91.9
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-14",
+      "type": "daily",
+      "periodFrom": "2027-01-14T03:00:00.000Z",
+      "periodTo": "2027-01-15T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-14",
+      "generatedAt": "2027-01-15T09:00:00.000Z",
+      "dueAt": "2027-01-15T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 48,
+        "nonCritical": 2,
+        "complianceRate": 92.5
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-13",
+      "type": "daily",
+      "periodFrom": "2027-01-13T03:00:00.000Z",
+      "periodTo": "2027-01-14T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-13",
+      "generatedAt": "2027-01-14T09:00:00.000Z",
+      "dueAt": "2027-01-14T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 53,
+        "nonCritical": 2,
+        "complianceRate": 91.1
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-D-2027-01-12",
+      "type": "daily",
+      "periodFrom": "2027-01-12T03:00:00.000Z",
+      "periodTo": "2027-01-13T03:00:00.000Z",
+      "label": "Reporte diario 2027-01-12",
+      "generatedAt": "2027-01-13T09:00:00.000Z",
+      "dueAt": "2027-01-13T09:30:00.000Z",
+      "delivery": "on_time",
+      "languages": [
+        "es"
+      ],
+      "formats": [
+        "pdf",
+        "xlsx"
+      ],
+      "summary": {
+        "critical": 0,
+        "nonCritical": 0,
+        "complianceRate": null
+      },
+      "sharepoint": true
+    },
+    {
+      "id": "RPT-T-TBD",
+      "type": "timelapse",
+      "periodFrom": null,
+      "periodTo": null,
+      "label": "Time-lapse por paquete de construcción",
+      "generatedAt": null,
+      "dueAt": null,
+      "delivery": "tbd",
+      "languages": [],
+      "formats": [
+        "mp4"
+      ],
+      "tbdId": "TBD-14"
+    }
+  ],
+  "total": 37,
+  "page": 1,
+  "pageSize": 50,
+  "kpi": {
+    "id": "KPI-05",
+    "value": 97.2,
+    "target": 95
+  }
+}

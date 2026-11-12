@@ -1,0 +1,333 @@
+# AGENTS.md — GC-HUB
+
+Reglas para todos los agentes de programación (Claude Code, Codex, Copilot, Cursor y otros).
+Estas reglas son obligatorias. Si una tarea entra en conflicto con una regla, detente y pregunta.
+
+Archivos de reglas adicionales:
+
+- `apps/web/AGENTS.md`: reglas de Nuxt (frontend, BFF y API de datos).
+- Decisiones registradas: `docs/adr/`. Los ADR tienen el estado vigente del stack.
+- Plan, contrato de API y reglas de privacidad de la Ola 1: `docs/dashboards/ola1/`. Lee su `README.md` primero.
+- Requerimientos de la Ola 1: `docs/requerimientos/ola1/`.
+- Propuesta inicial de arquitectura (enlace privado): <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>
+
+---
+
+## 1. Idioma y estilo de las respuestas
+
+Responde siempre en **español**, con el estilo de **Español Técnico Simplificado**.
+Este estilo aplica las reglas de ASD-STE100 (Simplified Technical English) al español.
+
+### 1.1 Reglas de redacción
+
+1. Escribe frases cortas. Máximo 20 palabras en instrucciones y 25 palabras en descripciones.
+2. Escribe una idea en cada frase.
+3. Escribe párrafos cortos. Máximo 4 frases. Un tema en cada párrafo.
+4. Usa la voz activa. Di quién hace la acción.
+5. Usa el imperativo en las instrucciones: "Ejecuta", "Abre", "Cambia".
+6. Pon la condición al inicio: "Si la prueba falla, revisa el log".
+7. Usa una palabra para un solo significado. Usa siempre el mismo término para el mismo concepto.
+8. No uses metáforas, modismos, ironía ni lenguaje coloquial.
+9. No encadenes más de 3 sustantivos seguidos. Usa preposiciones y verbos.
+10. Usa listas numeradas para pasos en orden. Escribe una acción en cada paso.
+11. Usa listas con viñetas para elementos sin orden.
+12. Escribe números, unidades y versiones exactas: "30 min", "Nuxt 4.6.4", "puerto 3100".
+13. Pon las advertencias antes del paso al que aplican. Usa `ADVERTENCIA:` (riesgo para datos o seguridad) o `PRECAUCIÓN:` (riesgo de error).
+14. No uses relleno: no repitas la pregunta, no agradezcas, no uses frases como "Excelente pregunta".
+
+### 1.2 Términos técnicos
+
+- Mantén en inglés los nombres de código, comandos, archivos, librerías, variables y mensajes de error.
+- Mantén en inglés los términos sin traducción común: commit, pull request, endpoint, token, middleware, worker, lockfile, build, deploy.
+- No traduzcas un término en una frase y lo dejes en inglés en otra.
+- Escribe el código, los identificadores y los comentarios de código en inglés.
+- Escribe los textos de la interfaz de usuario, la documentación y los ADR en español.
+
+### 1.3 Estructura de cada respuesta
+
+1. **Resultado**: qué hiciste o qué respuesta das, en 1 a 3 frases.
+2. **Detalles**: cambios por archivo, decisiones y motivos.
+3. **Verificación**: comandos que ejecutaste y su resultado real.
+4. **Pendiente**: riesgos, preguntas abiertas o próximos pasos.
+
+Si no ejecutaste una verificación, dilo. Si una prueba falló, muestra el error. No escribas "debería funcionar".
+
+### 1.4 Glosario
+
+| Término | Significado en este proyecto |
+| --- | --- |
+| BFF | Servidor de Nuxt que hace el login OIDC y guarda los tokens. El navegador no ve los tokens. |
+| Permiso | Acción permitida, con formato `recurso:acción`. Ejemplo: `ola1-findings:review`. |
+| Rol | Grupo de permisos que entrega el IdP. Valores: `admin`, `analyst`, `viewer`. |
+| Layer | Carpeta de Nuxt en `apps/web/layers/` con un dominio de negocio completo. |
+| Ola 1 | Primera etapa del proyecto: dashboards HSS de la Torre de Control, pantallas P1 a P9. |
+| Punto | Punto de monitoreo con cámaras. ID `P-01` a `P-10`. |
+| Hallazgo | Evento de seguridad que la IA detecta. Una persona decide sobre cada hallazgo. |
+| Alcance por punto | Lista de puntos que un usuario puede ver. Un recurso fuera del alcance responde 404. |
+| Modo mock | Fuente de datos simulados de `fixtures/ola1`, con estado en memoria (ADR 0011). |
+
+---
+
+## 2. Contexto del proyecto
+
+GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS de la Ola 1 (`apps/web/layers/ola1`).
+
+| Componente | Tecnología | Carpeta |
+| --- | --- | --- |
+| Frontend, BFF y API de datos | Nuxt 4.6, Vue 3.5, Nitro | `apps/web` |
+| Componentes de UI | shadcn-nuxt (Reka UI) + Tailwind CSS 4 | `apps/web/app/components/ui` |
+| Datos de la Ola 1 | Modo mock: JSON simulados en memoria (ADR 0011) | `fixtures/ola1` |
+| Base de datos | Sin definir. Probablemente SQL Server (ADR 0013) | — |
+| Sesiones | Valkey 9.1 | `infra/compose.yaml` |
+| Identidad | OIDC. En desarrollo: mock-oauth2-server | `infra/idp` |
+
+Flujo principal:
+
+1. El navegador habla solo con Nuxt.
+2. Nuxt habla con el IdP (login OIDC) y con Valkey (sesiones).
+3. Nuxt lee los datos de la Ola 1 desde `fixtures/ola1` en modo mock.
+4. No hay base de datos ni servicio de IA (ADR 0013). Un ADR nuevo los define.
+
+---
+
+## 3. Comandos
+
+Ejecuta los comandos desde la raíz del repositorio.
+
+| Tarea | Comando |
+| --- | --- |
+| Levantar todo el stack en Docker con hot reload | `make dev` (puerto 3100) |
+| Detener el stack de `make dev` | `make down` |
+| Levantar el stack en segundo plano, sin hot reload | `make up` |
+| Ver los logs o el estado de los servicios | `make logs`, `make ps` |
+| Crear `.env` de desarrollo (secretos aleatorios) | `pnpm setup:env` |
+| Instalar dependencias JS | `pnpm install --frozen-lockfile` |
+| Levantar Valkey y el IdP (para `pnpm dev`) | `pnpm infra:up` |
+| Iniciar solo Nuxt en el equipo (alternativa a `make dev`) | `pnpm dev` (puerto 3100) |
+| Lint | `pnpm lint` |
+| Type check | `pnpm typecheck` |
+| Tests | `pnpm test` |
+| Smoke test end-to-end (stack en marcha) | `make smoke` o `./scripts/smoke-test.sh` |
+| Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
+| Generar otra vez los datos simulados | `node scripts/ola1-fixtures/generate.mjs` |
+| Agregar un componente de shadcn | `pnpm --filter web ui:add <componente>` |
+| Detener todo | `pnpm infra:down` |
+
+Antes de terminar una tarea, ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`. Si la tarea toca autenticación o permisos, ejecuta también `./scripts/smoke-test.sh`.
+
+- `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
+- El smoke test necesita `bash`, `curl` y `python3`.
+- PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
+- PRECAUCIÓN: un cambio en `apps/web/package.json` o en `pnpm-lock.yaml` reconstruye el contenedor `web` de `make dev`.
+
+---
+
+## 4. Reglas generales de trabajo
+
+1. Lee el código existente antes de cambiarlo. Sigue los patrones que ya existen.
+2. Haz cambios pequeños y enfocados. No cambies código que la tarea no pide.
+3. Escribe o actualiza tests en el mismo cambio.
+4. No desactives, no saltes y no debilites un control de seguridad para que algo funcione. Si un control bloquea la tarea, detente y pregunta.
+5. No agregues dependencias sin cumplir la sección 7.
+6. Registra en `docs/adr/` cada decisión de arquitectura o de seguridad.
+7. Usa Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `security:`.
+8. No hagas `git push`, `git push --force` ni cambios en `main` sin una orden explícita del usuario.
+9. Si no estás seguro de un dato (versión, API, comportamiento), verifícalo en la documentación oficial o en el código. No inventes APIs.
+
+### 4.1 Flujo de git
+
+1. `main` cambia solo por pull request. La única excepción fue el commit inicial.
+2. Crea una rama corta desde `main` actualizado. Nombre: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/ola1-p6-filtro-zona`.
+3. Los tipos de rama son los tipos de Conventional Commits de la regla 7.
+4. Escribe el título de cada commit y de cada pull request con Conventional Commits, en español y en imperativo. Máximo 72 caracteres.
+5. El scope es opcional. Valores: `ola1`, `auth`, `infra`, `ci`, `docs`. Ejemplo: `fix(ola1): corrige el filtro de turno en P6`.
+6. Abre un pull request por cambio. Usa la plantilla `.github/pull_request_template.md`.
+7. Un pull request se fusiona con el CI en verde y con 1 aprobación de una persona distinta del autor.
+8. Un agente no aprueba y no fusiona un pull request. Una persona lo hace.
+9. Fusiona con squash. Borra la rama después de la fusión.
+10. Para actualizar tu rama, haz merge de `main`. No uses force push.
+11. La regla 8 sigue vigente: un agente hace `git push` y abre un pull request solo con una orden explícita del usuario.
+12. Excepción a la regla 7 de este flujo: Renovate fusiona solo los parches de `devDependencies`, con el CI en verde (`renovate.json`).
+
+---
+
+## 5. Reglas de seguridad obligatorias
+
+Referencias: OWASP ASVS 5.0 (nivel 2; nivel 3 en módulos sensibles), OWASP Top 10 2025 y OWASP Top 10 for LLM Applications 2025.
+
+### 5.1 Autenticación y sesiones
+
+- El login usa solo OIDC con el IdP corporativo. No crees usuarios ni contraseñas locales.
+- Los tokens OAuth quedan en el servidor (Valkey). Nunca envíes un token al navegador.
+- No guardes tokens, secretos ni datos personales en `localStorage`, `sessionStorage`, Pinia ni en el estado SSR.
+- La cookie de sesión es `HttpOnly`, `Secure` (en producción) y `SameSite=Lax`.
+- Si un servicio interno acepta tokens del IdP, valida firma, `iss`, `aud` y `exp`. Usa una audiencia propia del servicio.
+
+### 5.2 Autorización
+
+- Deniega por defecto. Toda ruta nueva de servidor exige sesión, salvo las de la lista pública.
+- Comprueba el permiso en el servidor en cada handler. Usa `requirePermission(event, 'recurso:acción')`.
+- Comprueba la propiedad del objeto (IDOR). Un usuario solo ve los objetos que le corresponden.
+- Si un objeto no pertenece al usuario, responde 404, no 403. Así no revelas que existe.
+- El middleware de rutas del cliente (`app/middleware`) es solo UX. No es un control de seguridad.
+- La matriz de permisos está en `apps/web/shared/auth/permissions.ts`. Si otro servicio la necesita, copia la matriz y agrega un test de paridad.
+
+### 5.3 Validación de entradas y salidas
+
+- Valida toda entrada en el servidor: body, query, params, headers y archivos.
+- En Nuxt usa Zod con `readValidatedBody`, `getValidatedQuery` y `getValidatedRouterParams`.
+- Usa `z.strictObject` en bodies, queries y params: rechaza los campos desconocidos. Usa `z.looseObject` solo para respuestas de terceros, por ejemplo el callback OIDC.
+- Define límites: longitud de textos, tamaño de archivos, tamaño de página (máximo 100 elementos).
+- Usa esquemas de salida explícitos. No devuelvas filas completas de la base de datos.
+- No uses `v-html`. Si es necesario, usa DOMPurify y pide revisión.
+
+### 5.4 Base de datos
+
+- Hoy el proyecto no tiene base de datos (ADR 0013). El motor y el ORM se eligen en un ADR nuevo. Estas reglas aplican a esa elección.
+- Usa solo consultas parametrizadas. No concatenes SQL con datos, tampoco con datos que vienen de la propia base de datos.
+- No uses las funciones de SQL crudo del ORM. Ejemplos: `sql.raw()` (Drizzle), `$queryRawUnsafe` y `$executeRawUnsafe` (Prisma), `Sequelize.literal`, `text()` con interpolación. Si no hay alternativa, pide revisión y registra un ADR.
+- El usuario de la aplicación no tiene permisos DDL. Solo las migraciones usan el usuario propietario.
+- Cada cambio de esquema necesita una migración versionada y revisada.
+
+### 5.5 Secretos y configuración
+
+- No escribas secretos en el código, en los tests, en los logs ni en los commits.
+- Lee los secretos desde variables de entorno o desde el gestor de secretos.
+- `.env` está en `.gitignore`. Solo `.env.example` entra en git, sin valores reales.
+- En Nuxt, los secretos van en `runtimeConfig` privado. Nunca en `runtimeConfig.public`.
+- Si encuentras un secreto en el código, detente y avisa al usuario.
+
+### 5.6 Errores y logs
+
+- No muestres trazas, SQL ni rutas internas al cliente. Devuelve un mensaje genérico y un ID de correlación.
+- Usa logs estructurados (JSON). No registres tokens, cookies, contraseñas ni datos personales.
+- Registra los eventos de seguridad: login, logout, acceso denegado, error de validación de token.
+
+### 5.7 Cabeceras HTTP
+
+- `nuxt-security` aplica CSP, HSTS y otras cabeceras. No relajes la CSP sin un ADR.
+- No agregues `unsafe-inline` ni `unsafe-eval` a `script-src`.
+- No habilites CORS. Toda la aplicación usa un solo origen.
+
+### 5.8 Peticiones salientes (SSRF)
+
+- El servidor solo llama a URLs fijas de la configuración. Hoy solo llama al IdP.
+- No uses una URL que envía el usuario para hacer una petición desde el servidor.
+
+### 5.9 IA y LLM
+
+Hoy el proyecto no usa modelos de IA (ADR 0013). Estas reglas aplican cuando se agregue una función de IA.
+
+
+- Trata todo texto del usuario y de documentos como dato no confiable.
+- Trata la respuesta del modelo como dato no confiable. Valida su estructura con un esquema (Zod o equivalente).
+- No ejecutes, no evalúes y no renderices como HTML la salida de un modelo.
+- No pongas secretos ni reglas de autorización dentro de un prompt.
+- Las herramientas que use un modelo actúan con los permisos del usuario y están en una lista permitida.
+- Aplica límites: tokens por petición, timeout y cuota por usuario.
+- Solo el servidor conoce las claves del proveedor de modelos. El navegador nunca las recibe.
+
+### 5.10 Revisión de seguridad antes de terminar
+
+Haz esta revisión si el cambio toca autenticación, autorización, validación, base de datos, secretos, dependencias, cabeceras HTTP (CSP, CORS), CI, contenedores o IA.
+
+Cómo hacerla:
+
+1. Haz la revisión en una pasada separada, después de programar. Si tu herramienta tiene subagentes o sesiones nuevas, usa una con contexto nuevo.
+2. Lee el diff completo (`git diff` y `git diff --staged`) y el código relacionado. No cambies archivos durante la revisión.
+3. Revisa cada cambio contra la lista de abajo. Confirma cada hallazgo en el código antes de informarlo.
+4. Corrige los hallazgos críticos, altos y medios. Un hallazgo crítico o alto sin corregir bloquea el cierre de la tarea: detente y pregunta.
+5. Si no corriges un hallazgo medio o bajo, regístralo en "Pendiente" con su motivo.
+6. Escribe el resultado en "Verificación": hallazgos por severidad, o "Sin hallazgos" y las áreas revisadas.
+
+Lista de comprobación:
+
+- Autenticación: tokens fuera del navegador, validación de JWT (firma, `iss`, `aud`, `exp`).
+- Autorización: permiso en cada handler, propiedad del objeto (IDOR), 404 para objetos ajenos, alcance por punto.
+- Validación: Zod (`z.strictObject`) en toda entrada, límites de tamaño, esquemas de salida.
+- Inyección: SQL parametrizado, sin funciones de SQL crudo del ORM (5.4), sin `v-html`, sin `eval`.
+- Secretos: sin secretos en código, logs, tests ni `runtimeConfig.public`.
+- Errores y logs: sin trazas al cliente, sin datos sensibles en logs.
+- SSRF: peticiones salientes solo a URLs de configuración.
+- Cabeceras HTTP: CSP sin `unsafe-inline` ni `unsafe-eval` en `script-src`, sin CORS (5.7).
+- Cadena de suministro: dependencias nuevas justificadas, lockfiles, actions fijadas por SHA, imágenes con digest.
+- Privacidad de la Ola 1: sin datos por persona, auditoría de cada acción sensible (`docs/dashboards/ola1/01_principios.md`).
+- IA: salida del modelo validada y no ejecutada, prompts sin secretos, cuotas y límites.
+- Código de prueba: los atajos de los tests (sesiones simuladas, datos de prueba) no llegan al build de producción.
+
+Formato de cada hallazgo: severidad (Crítica, Alta, Media, Baja), archivo y línea, problema en una frase, escenario de ataque en una frase y corrección propuesta.
+
+En Claude Code, el subagente `security-reviewer` hace esta revisión.
+
+---
+
+## 6. Archivos y funciones prohibidos
+
+No hagas estas acciones:
+
+- Usar `eval`, `new Function`, `exec`, `pickle` con datos externos, ni `yaml.load` sin `SafeLoader`.
+- Usar `subprocess` con `shell=True` o con argumentos del usuario.
+- Desactivar la verificación TLS (`verify=False`, `NODE_TLS_REJECT_UNAUTHORIZED=0`).
+- Usar algoritmos débiles: MD5 o SHA-1 para seguridad, `Math.random()` o `random` para tokens.
+- Usar `pull_request_target` en GitHub Actions o referenciar una action por tag en vez de SHA.
+- Activar componentes `.server.vue` o `experimental.componentIslands` en Nuxt.
+- Agregar caché compartida (`swr`, `isr`, `cache`) a rutas con datos de usuario.
+- Leer o mostrar el contenido de archivos `.env`.
+
+---
+
+## 7. Dependencias y cadena de suministro
+
+Antes de agregar una dependencia:
+
+1. Comprueba que el proyecto no tiene ya una solución.
+2. Comprueba que el paquete tiene mantenimiento activo (release en los últimos 12 meses).
+3. Comprueba que no tiene vulnerabilidades conocidas (`pnpm audit`).
+4. Justifica la dependencia en la descripción del pull request.
+
+Reglas de configuración:
+
+- pnpm: no cambies `minimumReleaseAge`, `trustPolicy`, `blockExoticSubdeps` ni `strictDepBuilds` en `pnpm-workspace.yaml`.
+- pnpm: agrega un paquete a `allowBuilds` solo si necesita un script de instalación y después de revisarlo.
+- Siempre haz commit de `pnpm-lock.yaml`.
+- En CI usa `pnpm install --frozen-lockfile`.
+- En GitHub Actions, fija cada action por SHA completo con un comentario de versión.
+- Las imágenes Docker usan tag y digest fijos.
+
+---
+
+## 8. Convenciones de código
+
+### TypeScript y Vue
+
+- `strict: true`. No uses `any`. Usa `unknown` y valida.
+- Usa `<script setup lang="ts">` y Composition API.
+- Nombres: componentes en `PascalCase`, composables con prefijo `use`, archivos de servidor en `kebab-case`.
+- Los esquemas Zod compartidos van en `shared/`.
+
+---
+
+## 9. Tests
+
+- Cada endpoint nuevo tiene tests de Vitest de: acceso sin sesión (401), sin permiso (403), objeto ajeno (404) y caso correcto.
+- El patrón de tests de handlers está en `apps/web/AGENTS.md` sección 8.1 (ADR 0014). Un handler sin fila en la tabla de casos hace fallar `pnpm test`.
+- El smoke test no reemplaza los tests de Vitest. Prueba el stack completo: OIDC, cookies, cabeceras y rate limit.
+- Cada esquema de validación tiene tests de entradas inválidas.
+- Los tests no usan servicios externos reales. El proveedor de modelos se simula.
+- Los tests no contienen secretos reales.
+
+---
+
+## 10. Definición de terminado
+
+Una tarea está terminada si se cumplen todas estas condiciones:
+
+- [ ] El código cumple las secciones 5 a 8.
+- [ ] `pnpm lint`, `pnpm typecheck` y `pnpm test` pasan sin errores.
+- [ ] Los tests nuevos cubren los casos de la sección 9.
+- [ ] No hay secretos, `console.log` de depuración ni código comentado.
+- [ ] Las migraciones nuevas están en el cambio.
+- [ ] La documentación y los ADR están actualizados.
+- [ ] La revisión de seguridad de la sección 5.10 está hecha, si aplica.
+- [ ] El cambio está en una rama y sigue el flujo de git de la sección 4.1.
+- [ ] La respuesta al usuario sigue la sección 1.

@@ -1,0 +1,83 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "status": "proposal",
+  "tbdId": "TBD-02",
+  "note": "Lista de eventos críticos propuesta. BHP y GC-HUB la acuerdan en H0.",
+  "items": [
+    {
+      "id": "no_helmet",
+      "label": "Sin casco",
+      "severity": "critical",
+      "rule": "Persona sin casco durante 3 s o más en zona de monitoreo",
+      "minConfidence": 0.8,
+      "active": true,
+      "requirementIds": [
+        "DET-02"
+      ]
+    },
+    {
+      "id": "no_vest",
+      "label": "Sin chaleco reflectante",
+      "severity": "critical",
+      "rule": "Persona sin chaleco durante 3 s o más en zona de monitoreo",
+      "minConfidence": 0.8,
+      "active": true,
+      "requirementIds": [
+        "DET-02"
+      ]
+    },
+    {
+      "id": "restricted_zone_entry",
+      "label": "Ingreso a zona restringida",
+      "severity": "critical",
+      "rule": "Centro de la persona dentro de un polígono restringido o de exclusión",
+      "minConfidence": 0.7,
+      "active": true,
+      "requirementIds": [
+        "DET-04",
+        "DET-06"
+      ]
+    },
+    {
+      "id": "person_vehicle_proximity",
+      "label": "Persona a menos de 12 m de equipo móvil",
+      "severity": "critical",
+      "rule": "Distancia menor que 12 m con un equipo en movimiento",
+      "minConfidence": 0.7,
+      "active": true,
+      "requirementIds": [
+        "DET-07",
+        "TBD-03"
+      ],
+      "params": {
+        "distanceM": 12
+      }
+    },
+    {
+      "id": "phone_in_prohibited_zone",
+      "label": "Uso de celular en zona prohibida",
+      "severity": "critical",
+      "rule": "Uso de celular dentro de una zona marcada como prohibida",
+      "minConfidence": 0.75,
+      "active": true,
+      "requirementIds": [
+        "DET-08",
+        "TBD-03"
+      ]
+    },
+    {
+      "id": "phone_use",
+      "label": "Uso de celular",
+      "severity": "non_critical",
+      "rule": "Uso de celular fuera de zona prohibida. Va solo al reporte diario.",
+      "minConfidence": 0.75,
+      "active": true,
+      "requirementIds": [
+        "DET-08",
+        "PUB-03"
+      ]
+    }
+  ]
+}

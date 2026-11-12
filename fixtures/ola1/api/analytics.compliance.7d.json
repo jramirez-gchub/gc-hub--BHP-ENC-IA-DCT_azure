@@ -1,0 +1,1053 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "filters": {
+    "period": "7d",
+    "shift": "all",
+    "pointIds": "all",
+    "zoneIds": "all",
+    "eppTypes": [
+      "no_helmet",
+      "no_vest"
+    ],
+    "condition": "all"
+  },
+  "period": {
+    "from": "2027-02-05T03:00:00.000Z",
+    "to": "2027-02-11T17:36:00.000Z"
+  },
+  "kpis": [
+    {
+      "id": "IND-03",
+      "label": "Cumplimiento EPP",
+      "value": 91.5,
+      "unit": "percent",
+      "deltaPts": 0.5,
+      "secondary": "▲ 0,5 pts vs período anterior",
+      "trend": [
+        91.4,
+        92.1,
+        91.2,
+        90.9,
+        91.9,
+        91,
+        92.7
+      ]
+    },
+    {
+      "id": "IND-09",
+      "label": "Observaciones",
+      "value": 8252,
+      "unit": "count",
+      "secondary": "personas detectadas, sin identificar"
+    },
+    {
+      "id": "IND-04",
+      "label": "Incumplimientos EPP",
+      "value": 697,
+      "unit": "count",
+      "secondary": "99,6 % revisados · 10,5 % descartados",
+      "status": "critical"
+    },
+    {
+      "id": "IND-08",
+      "label": "Día vs noche",
+      "value": 92.1,
+      "value2": 90.1,
+      "unit": "percent",
+      "secondary": "la noche baja 2 pts"
+    },
+    {
+      "id": "IND-05",
+      "label": "Ingresos a zona restringida",
+      "value": 24,
+      "unit": "count"
+    },
+    {
+      "id": "IND-06",
+      "label": "Persona-equipo móvil",
+      "value": 20,
+      "unit": "count",
+      "secondary": "a menos de 12 m",
+      "tbdId": "TBD-03"
+    }
+  ],
+  "heatmap": {
+    "metric": "nonComplianceRate",
+    "unit": "percent",
+    "bins": [
+      2,
+      4,
+      6,
+      9,
+      12
+    ],
+    "minObservations": 20,
+    "rows": [
+      {
+        "pointId": "P-01",
+        "zoneId": "Z-P01-ACC",
+        "label": "P-01 · Z-Acceso",
+        "hours": [
+          {
+            "hour": 0,
+            "observations": 32,
+            "nonComplianceRate": 0,
+            "lowSample": false
+          },
+          {
+            "hour": 1,
+            "observations": 35,
+            "nonComplianceRate": 11.4,
+            "lowSample": false
+          },
+          {
+            "hour": 2,
+            "observations": 47,
+            "nonComplianceRate": 6.4,
+            "lowSample": false
+          },
+          {
+            "hour": 3,
+            "observations": 45,
+            "nonComplianceRate": 4.4,
+            "lowSample": false
+          },
+          {
+            "hour": 4,
+            "observations": 42,
+            "nonComplianceRate": 2.4,
+            "lowSample": false
+          },
+          {
+            "hour": 5,
+            "observations": 42,
+            "nonComplianceRate": 7.1,
+            "lowSample": false
+          },
+          {
+            "hour": 6,
+            "observations": 51,
+            "nonComplianceRate": 9.8,
+            "lowSample": false
+          },
+          {
+            "hour": 7,
+            "observations": 51,
+            "nonComplianceRate": 3.9,
+            "lowSample": false
+          },
+          {
+            "hour": 8,
+            "observations": 124,
+            "nonComplianceRate": 8.9,
+            "lowSample": false
+          },
+          {
+            "hour": 9,
+            "observations": 132,
+            "nonComplianceRate": 5.3,
+            "lowSample": false
+          },
+          {
+            "hour": 10,
+            "observations": 123,
+            "nonComplianceRate": 6.5,
+            "lowSample": false
+          },
+          {
+            "hour": 11,
+            "observations": 147,
+            "nonComplianceRate": 6.8,
+            "lowSample": false
+          },
+          {
+            "hour": 12,
+            "observations": 127,
+            "nonComplianceRate": 4.7,
+            "lowSample": false
+          },
+          {
+            "hour": 13,
+            "observations": 80,
+            "nonComplianceRate": 2.5,
+            "lowSample": false
+          },
+          {
+            "hour": 14,
+            "observations": 134,
+            "nonComplianceRate": 3.7,
+            "lowSample": false
+          },
+          {
+            "hour": 15,
+            "observations": 92,
+            "nonComplianceRate": 6.5,
+            "lowSample": false
+          },
+          {
+            "hour": 16,
+            "observations": 112,
+            "nonComplianceRate": 8,
+            "lowSample": false
+          },
+          {
+            "hour": 17,
+            "observations": 99,
+            "nonComplianceRate": 5.1,
+            "lowSample": false
+          },
+          {
+            "hour": 18,
+            "observations": 102,
+            "nonComplianceRate": 5.9,
+            "lowSample": false
+          },
+          {
+            "hour": 19,
+            "observations": 133,
+            "nonComplianceRate": 12,
+            "lowSample": false
+          },
+          {
+            "hour": 20,
+            "observations": 56,
+            "nonComplianceRate": 10.7,
+            "lowSample": false
+          },
+          {
+            "hour": 21,
+            "observations": 68,
+            "nonComplianceRate": 1.5,
+            "lowSample": false
+          },
+          {
+            "hour": 22,
+            "observations": 60,
+            "nonComplianceRate": 3.3,
+            "lowSample": false
+          },
+          {
+            "hour": 23,
+            "observations": 38,
+            "nonComplianceRate": 2.6,
+            "lowSample": false
+          }
+        ]
+      },
+      {
+        "pointId": "P-01",
+        "zoneId": "Z-P01-EXC",
+        "label": "P-01 · Z-Excavación",
+        "hours": [
+          {
+            "hour": 0,
+            "observations": 40,
+            "nonComplianceRate": 7.5,
+            "lowSample": false
+          },
+          {
+            "hour": 1,
+            "observations": 40,
+            "nonComplianceRate": 2.5,
+            "lowSample": false
+          },
+          {
+            "hour": 2,
+            "observations": 33,
+            "nonComplianceRate": 12.1,
+            "lowSample": false
+          },
+          {
+            "hour": 3,
+            "observations": 37,
+            "nonComplianceRate": 5.4,
+            "lowSample": false
+          },
+          {
+            "hour": 4,
+            "observations": 35,
+            "nonComplianceRate": 2.9,
+            "lowSample": false
+          },
+          {
+            "hour": 5,
+            "observations": 37,
+            "nonComplianceRate": 16.2,
+            "lowSample": false
+          },
+          {
+            "hour": 6,
+            "observations": 30,
+            "nonComplianceRate": 16.7,
+            "lowSample": false
+          },
+          {
+            "hour": 7,
+            "observations": 26,
+            "nonComplianceRate": 7.7,
+            "lowSample": false
+          },
+          {
+            "hour": 8,
+            "observations": 121,
+            "nonComplianceRate": 16.5,
+            "lowSample": false
+          },
+          {
+            "hour": 9,
+            "observations": 116,
+            "nonComplianceRate": 12.1,
+            "lowSample": false
+          },
+          {
+            "hour": 10,
+            "observations": 104,
+            "nonComplianceRate": 10.6,
+            "lowSample": false
+          },
+          {
+            "hour": 11,
+            "observations": 123,
+            "nonComplianceRate": 4.9,
+            "lowSample": false
+          },
+          {
+            "hour": 12,
+            "observations": 121,
+            "nonComplianceRate": 0.8,
+            "lowSample": false
+          },
+          {
+            "hour": 13,
+            "observations": 73,
+            "nonComplianceRate": 8.2,
+            "lowSample": false
+          },
+          {
+            "hour": 14,
+            "observations": 102,
+            "nonComplianceRate": 3.9,
+            "lowSample": false
+          },
+          {
+            "hour": 15,
+            "observations": 102,
+            "nonComplianceRate": 5.9,
+            "lowSample": false
+          },
+          {
+            "hour": 16,
+            "observations": 106,
+            "nonComplianceRate": 8.5,
+            "lowSample": false
+          },
+          {
+            "hour": 17,
+            "observations": 99,
+            "nonComplianceRate": 6.1,
+            "lowSample": false
+          },
+          {
+            "hour": 18,
+            "observations": 113,
+            "nonComplianceRate": 8.8,
+            "lowSample": false
+          },
+          {
+            "hour": 19,
+            "observations": 114,
+            "nonComplianceRate": 8.8,
+            "lowSample": false
+          },
+          {
+            "hour": 20,
+            "observations": 48,
+            "nonComplianceRate": 16.7,
+            "lowSample": false
+          },
+          {
+            "hour": 21,
+            "observations": 58,
+            "nonComplianceRate": 8.6,
+            "lowSample": false
+          },
+          {
+            "hour": 22,
+            "observations": 71,
+            "nonComplianceRate": 9.9,
+            "lowSample": false
+          },
+          {
+            "hour": 23,
+            "observations": 32,
+            "nonComplianceRate": 15.6,
+            "lowSample": false
+          }
+        ]
+      },
+      {
+        "pointId": "P-02",
+        "zoneId": "Z-P02-BER",
+        "label": "P-02 · Z-Berma y señalero",
+        "hours": [
+          {
+            "hour": 0,
+            "observations": 24,
+            "nonComplianceRate": 0,
+            "lowSample": false
+          },
+          {
+            "hour": 1,
+            "observations": 23,
+            "nonComplianceRate": 4.3,
+            "lowSample": false
+          },
+          {
+            "hour": 2,
+            "observations": 27,
+            "nonComplianceRate": 14.8,
+            "lowSample": false
+          },
+          {
+            "hour": 3,
+            "observations": 28,
+            "nonComplianceRate": 10.7,
+            "lowSample": false
+          },
+          {
+            "hour": 4,
+            "observations": 31,
+            "nonComplianceRate": 6.5,
+            "lowSample": false
+          },
+          {
+            "hour": 5,
+            "observations": 34,
+            "nonComplianceRate": 17.6,
+            "lowSample": false
+          },
+          {
+            "hour": 6,
+            "observations": 32,
+            "nonComplianceRate": 6.2,
+            "lowSample": false
+          },
+          {
+            "hour": 7,
+            "observations": 26,
+            "nonComplianceRate": 11.5,
+            "lowSample": false
+          },
+          {
+            "hour": 8,
+            "observations": 78,
+            "nonComplianceRate": 6.4,
+            "lowSample": false
+          },
+          {
+            "hour": 9,
+            "observations": 80,
+            "nonComplianceRate": 2.5,
+            "lowSample": false
+          },
+          {
+            "hour": 10,
+            "observations": 90,
+            "nonComplianceRate": 4.4,
+            "lowSample": false
+          },
+          {
+            "hour": 11,
+            "observations": 94,
+            "nonComplianceRate": 8.5,
+            "lowSample": false
+          },
+          {
+            "hour": 12,
+            "observations": 93,
+            "nonComplianceRate": 9.7,
+            "lowSample": false
+          },
+          {
+            "hour": 13,
+            "observations": 64,
+            "nonComplianceRate": 3.1,
+            "lowSample": false
+          },
+          {
+            "hour": 14,
+            "observations": 87,
+            "nonComplianceRate": 4.6,
+            "lowSample": false
+          },
+          {
+            "hour": 15,
+            "observations": 83,
+            "nonComplianceRate": 3.6,
+            "lowSample": false
+          },
+          {
+            "hour": 16,
+            "observations": 86,
+            "nonComplianceRate": 8.1,
+            "lowSample": false
+          },
+          {
+            "hour": 17,
+            "observations": 71,
+            "nonComplianceRate": 4.2,
+            "lowSample": false
+          },
+          {
+            "hour": 18,
+            "observations": 62,
+            "nonComplianceRate": 4.8,
+            "lowSample": false
+          },
+          {
+            "hour": 19,
+            "observations": 75,
+            "nonComplianceRate": 12,
+            "lowSample": false
+          },
+          {
+            "hour": 20,
+            "observations": 46,
+            "nonComplianceRate": 8.7,
+            "lowSample": false
+          },
+          {
+            "hour": 21,
+            "observations": 41,
+            "nonComplianceRate": 4.9,
+            "lowSample": false
+          },
+          {
+            "hour": 22,
+            "observations": 41,
+            "nonComplianceRate": 19.5,
+            "lowSample": false
+          },
+          {
+            "hour": 23,
+            "observations": 27,
+            "nonComplianceRate": 18.5,
+            "lowSample": false
+          }
+        ]
+      },
+      {
+        "pointId": "P-03",
+        "zoneId": "Z-P03-ACO",
+        "label": "P-03 · Z-Acopio Sur",
+        "hours": [
+          {
+            "hour": 0,
+            "observations": 18,
+            "nonComplianceRate": 11.1,
+            "lowSample": true
+          },
+          {
+            "hour": 1,
+            "observations": 32,
+            "nonComplianceRate": 6.2,
+            "lowSample": false
+          },
+          {
+            "hour": 2,
+            "observations": 34,
+            "nonComplianceRate": 8.8,
+            "lowSample": false
+          },
+          {
+            "hour": 3,
+            "observations": 29,
+            "nonComplianceRate": 17.2,
+            "lowSample": false
+          },
+          {
+            "hour": 4,
+            "observations": 35,
+            "nonComplianceRate": 17.1,
+            "lowSample": false
+          },
+          {
+            "hour": 5,
+            "observations": 32,
+            "nonComplianceRate": 3.1,
+            "lowSample": false
+          },
+          {
+            "hour": 6,
+            "observations": 40,
+            "nonComplianceRate": 12.5,
+            "lowSample": false
+          },
+          {
+            "hour": 7,
+            "observations": 28,
+            "nonComplianceRate": 14.3,
+            "lowSample": false
+          },
+          {
+            "hour": 8,
+            "observations": 86,
+            "nonComplianceRate": 17.4,
+            "lowSample": false
+          },
+          {
+            "hour": 9,
+            "observations": 96,
+            "nonComplianceRate": 13.5,
+            "lowSample": false
+          },
+          {
+            "hour": 10,
+            "observations": 113,
+            "nonComplianceRate": 12.4,
+            "lowSample": false
+          },
+          {
+            "hour": 11,
+            "observations": 96,
+            "nonComplianceRate": 13.5,
+            "lowSample": false
+          },
+          {
+            "hour": 12,
+            "observations": 105,
+            "nonComplianceRate": 9.5,
+            "lowSample": false
+          },
+          {
+            "hour": 13,
+            "observations": 56,
+            "nonComplianceRate": 21.4,
+            "lowSample": false
+          },
+          {
+            "hour": 14,
+            "observations": 110,
+            "nonComplianceRate": 10,
+            "lowSample": false
+          },
+          {
+            "hour": 15,
+            "observations": 95,
+            "nonComplianceRate": 11.6,
+            "lowSample": false
+          },
+          {
+            "hour": 16,
+            "observations": 102,
+            "nonComplianceRate": 11.8,
+            "lowSample": false
+          },
+          {
+            "hour": 17,
+            "observations": 82,
+            "nonComplianceRate": 7.3,
+            "lowSample": false
+          },
+          {
+            "hour": 18,
+            "observations": 102,
+            "nonComplianceRate": 10.8,
+            "lowSample": false
+          },
+          {
+            "hour": 19,
+            "observations": 95,
+            "nonComplianceRate": 10.5,
+            "lowSample": false
+          },
+          {
+            "hour": 20,
+            "observations": 62,
+            "nonComplianceRate": 19.4,
+            "lowSample": false
+          },
+          {
+            "hour": 21,
+            "observations": 40,
+            "nonComplianceRate": 10,
+            "lowSample": false
+          },
+          {
+            "hour": 22,
+            "observations": 47,
+            "nonComplianceRate": 10.6,
+            "lowSample": false
+          },
+          {
+            "hour": 23,
+            "observations": 32,
+            "nonComplianceRate": 6.2,
+            "lowSample": false
+          }
+        ]
+      },
+      {
+        "pointId": "P-04",
+        "zoneId": "Z-P04-PL3",
+        "label": "P-04 · Z-Plataforma 3",
+        "hours": [
+          {
+            "hour": 0,
+            "observations": 29,
+            "nonComplianceRate": 6.9,
+            "lowSample": false
+          },
+          {
+            "hour": 1,
+            "observations": 37,
+            "nonComplianceRate": 16.2,
+            "lowSample": false
+          },
+          {
+            "hour": 2,
+            "observations": 29,
+            "nonComplianceRate": 13.8,
+            "lowSample": false
+          },
+          {
+            "hour": 3,
+            "observations": 37,
+            "nonComplianceRate": 21.6,
+            "lowSample": false
+          },
+          {
+            "hour": 4,
+            "observations": 40,
+            "nonComplianceRate": 20,
+            "lowSample": false
+          },
+          {
+            "hour": 5,
+            "observations": 32,
+            "nonComplianceRate": 15.6,
+            "lowSample": false
+          },
+          {
+            "hour": 6,
+            "observations": 27,
+            "nonComplianceRate": 3.7,
+            "lowSample": false
+          },
+          {
+            "hour": 7,
+            "observations": 29,
+            "nonComplianceRate": 6.9,
+            "lowSample": false
+          },
+          {
+            "hour": 8,
+            "observations": 97,
+            "nonComplianceRate": 11.3,
+            "lowSample": false
+          },
+          {
+            "hour": 9,
+            "observations": 96,
+            "nonComplianceRate": 7.3,
+            "lowSample": false
+          },
+          {
+            "hour": 10,
+            "observations": 105,
+            "nonComplianceRate": 4.8,
+            "lowSample": false
+          },
+          {
+            "hour": 11,
+            "observations": 122,
+            "nonComplianceRate": 7.4,
+            "lowSample": false
+          },
+          {
+            "hour": 12,
+            "observations": 115,
+            "nonComplianceRate": 7,
+            "lowSample": false
+          },
+          {
+            "hour": 13,
+            "observations": 72,
+            "nonComplianceRate": 6.9,
+            "lowSample": false
+          },
+          {
+            "hour": 14,
+            "observations": 110,
+            "nonComplianceRate": 5.5,
+            "lowSample": false
+          },
+          {
+            "hour": 15,
+            "observations": 84,
+            "nonComplianceRate": 10.7,
+            "lowSample": false
+          },
+          {
+            "hour": 16,
+            "observations": 91,
+            "nonComplianceRate": 3.3,
+            "lowSample": false
+          },
+          {
+            "hour": 17,
+            "observations": 91,
+            "nonComplianceRate": 7.7,
+            "lowSample": false
+          },
+          {
+            "hour": 18,
+            "observations": 89,
+            "nonComplianceRate": 2.2,
+            "lowSample": false
+          },
+          {
+            "hour": 19,
+            "observations": 108,
+            "nonComplianceRate": 9.3,
+            "lowSample": false
+          },
+          {
+            "hour": 20,
+            "observations": 51,
+            "nonComplianceRate": 11.8,
+            "lowSample": false
+          },
+          {
+            "hour": 21,
+            "observations": 34,
+            "nonComplianceRate": 17.6,
+            "lowSample": false
+          },
+          {
+            "hour": 22,
+            "observations": 43,
+            "nonComplianceRate": 14,
+            "lowSample": false
+          },
+          {
+            "hour": 23,
+            "observations": 21,
+            "nonComplianceRate": 4.8,
+            "lowSample": false
+          }
+        ]
+      }
+    ]
+  },
+  "daily": [
+    {
+      "date": "2027-02-05",
+      "dayRate": 92,
+      "nightRate": 89.8,
+      "observations": 1354
+    },
+    {
+      "date": "2027-02-06",
+      "dayRate": 92.4,
+      "nightRate": 91.5,
+      "observations": 1318
+    },
+    {
+      "date": "2027-02-07",
+      "dayRate": 91.7,
+      "nightRate": 89.6,
+      "observations": 904
+    },
+    {
+      "date": "2027-02-08",
+      "dayRate": 91.6,
+      "nightRate": 88.9,
+      "observations": 1282
+    },
+    {
+      "date": "2027-02-09",
+      "dayRate": 93.2,
+      "nightRate": 88.5,
+      "observations": 1328
+    },
+    {
+      "date": "2027-02-10",
+      "dayRate": 91.2,
+      "nightRate": 90.4,
+      "observations": 1311
+    },
+    {
+      "date": "2027-02-11",
+      "dayRate": 92.7,
+      "nightRate": 92.7,
+      "observations": 755
+    }
+  ],
+  "reference": {
+    "compliance": 95,
+    "label": "ref. 95 % (BHP define)"
+  },
+  "byType": [
+    {
+      "typeId": "no_helmet",
+      "label": "Sin casco",
+      "severity": "critical",
+      "count": 399
+    },
+    {
+      "typeId": "no_vest",
+      "label": "Sin chaleco reflectante",
+      "severity": "critical",
+      "count": 298
+    },
+    {
+      "typeId": "phone_use",
+      "label": "Uso de celular",
+      "severity": "non_critical",
+      "count": 45
+    },
+    {
+      "typeId": "restricted_zone_entry",
+      "label": "Ingreso a zona restringida",
+      "severity": "critical",
+      "count": 24
+    },
+    {
+      "typeId": "person_vehicle_proximity",
+      "label": "Persona a menos de 12 m de equipo móvil",
+      "severity": "critical",
+      "count": 20
+    },
+    {
+      "typeId": "phone_in_prohibited_zone",
+      "label": "Uso de celular en zona prohibida",
+      "severity": "critical",
+      "count": 2
+    }
+  ],
+  "byCondition": [
+    {
+      "condition": "normal",
+      "label": "Normal · sol",
+      "findings": 371,
+      "dismissedRate": 5
+    },
+    {
+      "condition": "backlight",
+      "label": "Contraluz",
+      "findings": 43,
+      "dismissedRate": 11.6
+    },
+    {
+      "condition": "dust",
+      "label": "Polvo en suspensión",
+      "findings": 138,
+      "dismissedRate": 19.1
+    },
+    {
+      "condition": "night",
+      "label": "Noche · torres",
+      "findings": 236,
+      "dismissedRate": 14
+    }
+  ],
+  "byZone": [
+    {
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "pointId": "P-03",
+      "complianceRate": 87.9,
+      "trend": [
+        86.2,
+        87.5,
+        88.8,
+        87.4,
+        88.2,
+        88.8,
+        89.6
+      ],
+      "observations": 1567,
+      "nonCompliance": 189,
+      "restrictedEntriesAtPoint": 2
+    },
+    {
+      "zoneId": "Z-P04-PL3",
+      "zoneName": "Z-Plataforma 3",
+      "pointId": "P-04",
+      "complianceRate": 91.4,
+      "trend": [
+        91.3,
+        92.6,
+        91,
+        91,
+        91,
+        91.2,
+        91.7
+      ],
+      "observations": 1589,
+      "nonCompliance": 137,
+      "restrictedEntriesAtPoint": 6
+    },
+    {
+      "zoneId": "Z-P01-EXC",
+      "zoneName": "Z-Excavación",
+      "pointId": "P-01",
+      "complianceRate": 91.5,
+      "trend": [
+        92.4,
+        93,
+        89.2,
+        89.7,
+        93.4,
+        89.7,
+        91.7
+      ],
+      "observations": 1781,
+      "nonCompliance": 152,
+      "restrictedEntriesAtPoint": 3
+    },
+    {
+      "zoneId": "Z-P02-BER",
+      "zoneName": "Z-Berma y señalero",
+      "pointId": "P-02",
+      "complianceRate": 92.6,
+      "trend": [
+        92.2,
+        92,
+        96.4,
+        90.9,
+        91.1,
+        92.5,
+        95.6
+      ],
+      "observations": 1343,
+      "nonCompliance": 99,
+      "restrictedEntriesAtPoint": 13
+    },
+    {
+      "zoneId": "Z-P01-ACC",
+      "zoneName": "Z-Acceso",
+      "pointId": "P-01",
+      "complianceRate": 93.9,
+      "trend": [
+        94.3,
+        94.6,
+        91.1,
+        94.6,
+        94.4,
+        92.7,
+        95.1
+      ],
+      "observations": 1972,
+      "nonCompliance": 121,
+      "restrictedEntriesAtPoint": 3
+    }
+  ],
+  "privacy": {
+    "aggregation": "zone_shift_hour",
+    "personLevelData": false
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "items": [
+    {
+      "type": "daily",
+      "time": "06:00",
+      "timeZone": "America/Santiago",
+      "language": "es",
+      "recipients": [
+        "role:hss_bhp",
+        "role:control_tower",
+        "role:epcm"
+      ],
+      "publishToSharePoint": true,
+      "active": true
+    },
+    {
+      "type": "weekly",
+      "time": "lunes 08:00",
+      "timeZone": "America/Santiago",
+      "language": "es",
+      "recipients": [
+        "role:hss_bhp",
+        "role:project_controls"
+      ],
+      "publishToSharePoint": true,
+      "active": true
+    },
+    {
+      "type": "monthly",
+      "time": "día 3 09:00",
+      "timeZone": "America/Santiago",
+      "language": "es",
+      "recipients": [
+        "role:hss_bhp",
+        "role:project_controls",
+        "role:contracts"
+      ],
+      "publishToSharePoint": true,
+      "active": true
+    },
+    {
+      "type": "timelapse",
+      "time": null,
+      "timeZone": "America/Santiago",
+      "language": "es",
+      "recipients": [],
+      "publishToSharePoint": false,
+      "active": false,
+      "tbdId": "TBD-14"
+    }
+  ]
+}

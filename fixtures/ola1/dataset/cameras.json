@@ -1,0 +1,234 @@
+[
+  {
+    "id": "P-01-PTZ-1",
+    "pointId": "P-01",
+    "code": "PTZ-1",
+    "kind": "ptz_ai",
+    "label": "PTZ-1 · IA",
+    "panDeg": 210,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-01-PTZ-2",
+    "pointId": "P-01",
+    "code": "PTZ-2",
+    "kind": "ptz_ai",
+    "label": "PTZ-2 · IA",
+    "panDeg": 330,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-01-PTZ-3",
+    "pointId": "P-01",
+    "code": "PTZ-3",
+    "kind": "ptz_ai",
+    "label": "PTZ-3 · IA",
+    "panDeg": 90,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-01-TOP",
+    "pointId": "P-01",
+    "code": "TOP",
+    "kind": "top_ptz",
+    "label": "Cámara superior",
+    "panDeg": 214,
+    "fovDeg": 8,
+    "rangeM": 250,
+    "maxOpticalZoom": 30,
+    "currentZoom": 12,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-02-PTZ-1",
+    "pointId": "P-02",
+    "code": "PTZ-1",
+    "kind": "ptz_ai",
+    "label": "PTZ-1 · IA",
+    "panDeg": 210,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-02-PTZ-2",
+    "pointId": "P-02",
+    "code": "PTZ-2",
+    "kind": "ptz_ai",
+    "label": "PTZ-2 · IA",
+    "panDeg": 330,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-02-PTZ-3",
+    "pointId": "P-02",
+    "code": "PTZ-3",
+    "kind": "ptz_ai",
+    "label": "PTZ-3 · IA",
+    "panDeg": 90,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-02-TOP",
+    "pointId": "P-02",
+    "code": "TOP",
+    "kind": "top_ptz",
+    "label": "Cámara superior",
+    "panDeg": 214,
+    "fovDeg": 8,
+    "rangeM": 250,
+    "maxOpticalZoom": 30,
+    "currentZoom": 12,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-03-PTZ-1",
+    "pointId": "P-03",
+    "code": "PTZ-1",
+    "kind": "ptz_ai",
+    "label": "PTZ-1 · IA",
+    "panDeg": 210,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-03-PTZ-2",
+    "pointId": "P-03",
+    "code": "PTZ-2",
+    "kind": "ptz_ai",
+    "label": "PTZ-2 · IA",
+    "panDeg": 330,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-03-PTZ-3",
+    "pointId": "P-03",
+    "code": "PTZ-3",
+    "kind": "ptz_ai",
+    "label": "PTZ-3 · IA",
+    "panDeg": 90,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-03-TOP",
+    "pointId": "P-03",
+    "code": "TOP",
+    "kind": "top_ptz",
+    "label": "Cámara superior",
+    "panDeg": 214,
+    "fovDeg": 8,
+    "rangeM": 250,
+    "maxOpticalZoom": 30,
+    "currentZoom": 12,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-04-PTZ-1",
+    "pointId": "P-04",
+    "code": "PTZ-1",
+    "kind": "ptz_ai",
+    "label": "PTZ-1 · IA",
+    "panDeg": 210,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-04-PTZ-2",
+    "pointId": "P-04",
+    "code": "PTZ-2",
+    "kind": "ptz_ai",
+    "label": "PTZ-2 · IA",
+    "panDeg": 330,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-04-PTZ-3",
+    "pointId": "P-04",
+    "code": "PTZ-3",
+    "kind": "ptz_ai",
+    "label": "PTZ-3 · IA",
+    "panDeg": 90,
+    "fovDeg": 60,
+    "rangeM": 60,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  },
+  {
+    "id": "P-04-TOP",
+    "pointId": "P-04",
+    "code": "TOP",
+    "kind": "top_ptz",
+    "label": "Cámara superior",
+    "panDeg": 214,
+    "fovDeg": 8,
+    "rangeM": 250,
+    "maxOpticalZoom": 30,
+    "currentZoom": 12,
+    "protocol": [
+      "ONVIF",
+      "RTSP"
+    ]
+  }
+]

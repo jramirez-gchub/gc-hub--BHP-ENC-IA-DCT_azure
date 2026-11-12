@@ -1,0 +1,23 @@
+import type { H3Event } from 'h3'
+
+type SecurityAction =
+  | 'login_success'
+  | 'login_failed'
+  | 'logout'
+  | 'unauthenticated'
+  | 'permission_denied'
+  | 'origin_rejected'
+  | 'session_revoked'
+  | 'rate_limited'
+
+/** Structured security event. Never include tokens, cookies or user content. */
+export function logSecurity(event: H3Event, action: SecurityAction, data: Record<string, string | number | undefined> = {}) {
+  console.info(JSON.stringify({
+    type: 'security',
+    action,
+    method: event.method,
+    path: getRequestURL(event).pathname,
+    ...data,
+    at: new Date().toISOString(),
+  }))
+}

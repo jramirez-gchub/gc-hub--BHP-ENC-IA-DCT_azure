@@ -1,0 +1,437 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "id": "P-03",
+  "name": "Acopio Sur",
+  "front": "Acopio Sur",
+  "activation": "active",
+  "activatedAt": "2027-01-26T12:00:00.000Z",
+  "status": "attention",
+  "statusReason": "Batería bajo 25 %. Aporte solar bajo por polvo en paneles.",
+  "cameras": [
+    {
+      "id": "P-03-PTZ-1",
+      "pointId": "P-03",
+      "code": "PTZ-1",
+      "kind": "ptz_ai",
+      "label": "PTZ-1 · IA",
+      "panDeg": 210,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:55.000Z",
+        "url": "/api/ola1/cameras/P-03-PTZ-1/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V09_ptz_zoom_larga_distancia_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      }
+    },
+    {
+      "id": "P-03-PTZ-2",
+      "pointId": "P-03",
+      "code": "PTZ-2",
+      "kind": "ptz_ai",
+      "label": "PTZ-2 · IA",
+      "panDeg": 330,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:32.000Z",
+        "url": "/api/ola1/cameras/P-03-PTZ-2/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V04_ingreso_zona_exclusion_excavadora_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      }
+    },
+    {
+      "id": "P-03-PTZ-3",
+      "pointId": "P-03",
+      "code": "PTZ-3",
+      "kind": "ptz_ai",
+      "label": "PTZ-3 · IA",
+      "panDeg": 90,
+      "fovDeg": 60,
+      "rangeM": 60,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:38.000Z",
+        "url": "/api/ola1/cameras/P-03-PTZ-3/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V04_ingreso_zona_exclusion_excavadora_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      }
+    },
+    {
+      "id": "P-03-TOP",
+      "pointId": "P-03",
+      "code": "TOP",
+      "kind": "top_ptz",
+      "label": "Cámara superior",
+      "panDeg": 214,
+      "fovDeg": 8,
+      "rangeM": 250,
+      "maxOpticalZoom": 30,
+      "currentZoom": 12,
+      "protocol": [
+        "ONVIF",
+        "RTSP"
+      ],
+      "online": true,
+      "snapshot": {
+        "at": "2027-02-11T17:35:38.000Z",
+        "url": "/api/ola1/cameras/P-03-TOP/snapshot",
+        "intervalSeconds": 30,
+        "anonymized": true,
+        "syntheticSource": {
+          "thumbnail": "V01_dia_cumplimiento_total_miniatura.jpg"
+        }
+      },
+      "live": {
+        "available": true,
+        "maxSessionSeconds": 300,
+        "estimatedMbps": 1.8,
+        "reasonUnavailable": null
+      },
+      "ptz": {
+        "lockedBy": null,
+        "lockExpiresAt": null,
+        "position": {
+          "panDeg": 214,
+          "tiltDeg": -9,
+          "zoom": 12
+        },
+        "homePreset": "vigilancia",
+        "presets": [
+          {
+            "id": 1,
+            "name": "Acceso"
+          },
+          {
+            "id": 2,
+            "name": "Excavación"
+          },
+          {
+            "id": 3,
+            "name": "Camino"
+          }
+        ]
+      }
+    }
+  ],
+  "link": {
+    "type": "starlink",
+    "latencyMs": 61,
+    "primary": "starlink",
+    "backup": "cellular_5g",
+    "backupAvailable": true
+  },
+  "energy": {
+    "batterySocPct": 20,
+    "autonomyDays": 0.3,
+    "solarW": 335,
+    "loadW": 149,
+    "batteryWh": 5280,
+    "autonomyTbdId": "TBD-05"
+  },
+  "edge": {
+    "tempC": 49,
+    "inferenceFps": 15,
+    "modelVersion": "epp-v1.3",
+    "rulesVersion": "r-07"
+  },
+  "lastSignalAt": "2027-02-11T17:35:39.000Z",
+  "queuedEvents": 0,
+  "availabilityMonthPct": 98.8,
+  "snapshotsReceivedTodayPct": 99.7,
+  "lastSnapshot": {
+    "cameraId": "P-03-PTZ-1",
+    "at": "2027-02-11T17:35:37.000Z",
+    "url": "/api/ola1/cameras/P-03-PTZ-1/snapshot",
+    "stale": false,
+    "hasFinding": true
+  },
+  "mapPosition": {
+    "x": 470,
+    "y": 230
+  },
+  "location": {
+    "lat": -24.2853,
+    "lon": -69.0497
+  },
+  "zones": [
+    {
+      "id": "Z-P03-ACO",
+      "name": "Z-Acopio Sur",
+      "kind": "monitoring"
+    },
+    {
+      "id": "Z-P03-CAR",
+      "name": "Z-Carguío",
+      "kind": "exclusion"
+    }
+  ],
+  "recentFindings": [
+    {
+      "id": "655c088a-91c9-44ee-91e2-9b43e71c3fb8",
+      "code": "H-02669",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-1",
+      "capturedAt": "2027-02-11T16:46:20.000Z",
+      "publishedAt": "2027-02-11T16:46:34.000Z",
+      "latencySeconds": 14,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.86,
+      "groupSize": 1,
+      "reviewStatus": "pending",
+      "thumbnailUrl": "/api/ola1/findings/655c088a-91c9-44ee-91e2-9b43e71c3fb8/evidence/thumbnail"
+    },
+    {
+      "id": "d1541986-85a4-4b2d-98e7-ce335f9ad376",
+      "code": "H-02665",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-2",
+      "capturedAt": "2027-02-11T16:13:57.000Z",
+      "publishedAt": "2027-02-11T16:14:27.000Z",
+      "latencySeconds": 30,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.87,
+      "groupSize": 1,
+      "reviewStatus": "pending",
+      "thumbnailUrl": "/api/ola1/findings/d1541986-85a4-4b2d-98e7-ce335f9ad376/evidence/thumbnail"
+    },
+    {
+      "id": "64ea0ed0-9444-4d9d-a495-261b64e02e05",
+      "code": "H-02659",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-1",
+      "capturedAt": "2027-02-11T15:24:00.000Z",
+      "publishedAt": "2027-02-11T15:24:43.000Z",
+      "latencySeconds": 43,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.98,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/64ea0ed0-9444-4d9d-a495-261b64e02e05/evidence/thumbnail"
+    },
+    {
+      "id": "74b65ab1-e15c-44c9-bbd4-edc335e28f8d",
+      "code": "H-02654",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-2",
+      "capturedAt": "2027-02-11T14:39:14.000Z",
+      "publishedAt": "2027-02-11T14:40:04.000Z",
+      "latencySeconds": 50,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.84,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/74b65ab1-e15c-44c9-bbd4-edc335e28f8d/evidence/thumbnail"
+    },
+    {
+      "id": "ef4aa638-c3eb-4c6d-8082-b63b72c79d6a",
+      "code": "H-02651",
+      "typeId": "phone_use",
+      "typeLabel": "Uso de celular",
+      "severity": "non_critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-2",
+      "capturedAt": "2027-02-11T13:31:11.000Z",
+      "publishedAt": "2027-02-11T13:31:56.000Z",
+      "latencySeconds": 46,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.92,
+      "groupSize": 1,
+      "reviewStatus": "pending",
+      "thumbnailUrl": "/api/ola1/findings/ef4aa638-c3eb-4c6d-8082-b63b72c79d6a/evidence/thumbnail"
+    },
+    {
+      "id": "d7bc002b-756a-4860-9806-5ed4c9498914",
+      "code": "H-02650",
+      "typeId": "no_helmet",
+      "typeLabel": "Sin casco",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-2",
+      "capturedAt": "2027-02-11T13:22:39.000Z",
+      "publishedAt": "2027-02-11T13:23:43.000Z",
+      "latencySeconds": 64,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.88,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/d7bc002b-756a-4860-9806-5ed4c9498914/evidence/thumbnail"
+    },
+    {
+      "id": "93ea315b-1e14-4457-9e27-419ce6ac8630",
+      "code": "H-02644",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-1",
+      "capturedAt": "2027-02-11T12:58:25.000Z",
+      "publishedAt": "2027-02-11T12:59:24.000Z",
+      "latencySeconds": 60,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.91,
+      "groupSize": 1,
+      "reviewStatus": "dismissed",
+      "thumbnailUrl": "/api/ola1/findings/93ea315b-1e14-4457-9e27-419ce6ac8630/evidence/thumbnail"
+    },
+    {
+      "id": "efe85937-af8f-4789-a549-9db00e4dd4a5",
+      "code": "H-02642",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-1",
+      "capturedAt": "2027-02-11T12:38:40.000Z",
+      "publishedAt": "2027-02-11T12:39:34.000Z",
+      "latencySeconds": 54,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.84,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/efe85937-af8f-4789-a549-9db00e4dd4a5/evidence/thumbnail"
+    },
+    {
+      "id": "eda9bbcb-f96a-41c5-902f-d74a110a0e4d",
+      "code": "H-02640",
+      "typeId": "restricted_zone_entry",
+      "typeLabel": "Ingreso a zona restringida",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-CAR",
+      "zoneName": "Z-Carguío",
+      "cameraId": "P-03-PTZ-3",
+      "capturedAt": "2027-02-11T12:07:43.000Z",
+      "publishedAt": "2027-02-11T12:08:28.000Z",
+      "latencySeconds": 45,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "normal",
+      "confidence": 0.79,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/eda9bbcb-f96a-41c5-902f-d74a110a0e4d/evidence/thumbnail"
+    },
+    {
+      "id": "23f7a67b-3bc7-46ae-8cd2-9cc06ebb976a",
+      "code": "H-02639",
+      "typeId": "no_vest",
+      "typeLabel": "Sin chaleco reflectante",
+      "severity": "critical",
+      "pointId": "P-03",
+      "zoneId": "Z-P03-ACO",
+      "zoneName": "Z-Acopio Sur",
+      "cameraId": "P-03-PTZ-1",
+      "capturedAt": "2027-02-11T12:07:27.000Z",
+      "publishedAt": "2027-02-11T12:08:41.000Z",
+      "latencySeconds": 74,
+      "publishedOnTime": true,
+      "shift": "day",
+      "condition": "dust",
+      "confidence": 0.86,
+      "groupSize": 1,
+      "reviewStatus": "confirmed",
+      "thumbnailUrl": "/api/ola1/findings/23f7a67b-3bc7-46ae-8cd2-9cc06ebb976a/evidence/thumbnail"
+    }
+  ],
+  "maintenance": [
+    {
+      "id": "MNT-0012",
+      "pointId": "P-03",
+      "kind": "preventive",
+      "title": "Limpieza de paneles solares",
+      "start": "2027-02-12T11:00:00.000Z",
+      "end": "2027-02-12T12:00:00.000Z",
+      "impact": "Sin impacto en la captura.",
+      "status": "scheduled",
+      "excludedFromAvailability": true
+    }
+  ]
+}

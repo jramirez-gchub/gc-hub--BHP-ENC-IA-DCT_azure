@@ -1,0 +1,55 @@
+# Full stack in Docker with hot reload. Use it with `make dev` (see Makefile).
+# Adds the Nuxt app with hot reload. No database (ADR 0013).
+# Local development only: plain HTTP, mock IdP and development images.
+
+x-dev-hardening: &dev-hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  web:
+    image: gchub/web:dev
+    build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
+    environment:
+      NUXT_APP_SECRET: ${NUXT_APP_SECRET:?}
+      NUXT_VALKEY_URL: redis://:${VALKEY_PASSWORD:?}@valkey:6379/0
+      NUXT_OIDC_ISSUER: http://idp.localhost:8090/gchub
+      # Plain HTTP to the dev IdP. Never true in other environments.
+      NUXT_OIDC_ALLOW_INSECURE_LOCAL_IDP: "true"
+      NUXT_OIDC_CLIENT_ID: gchub-web
+      NUXT_OIDC_CLIENT_SECRET: ${NUXT_OIDC_CLIENT_SECRET:?}
+      NUXT_OIDC_REDIRECT_URI: http://localhost:3100/auth/callback
+      NUXT_PUBLIC_APP_ORIGIN: http://localhost:3100
+      # Plain HTTP only in local development. Never false in production.
+      NUXT_SESSION_COOKIE_SECURE: "false"
+      NUXT_SESSION_NAME: gchub-session
+      # Ola 1 dashboards with synthetic data (ADR 0011). Never true in production.
+      NUXT_OLA1_MOCK: "true"
+      # File watcher in polling mode: compose watch replaces files (ADR 0010).
+      NUXT_DEV_POLLING: "true"
+      NUXT_OLA1_FIXTURES_DIR: /repo/fixtures/ola1
+      # Dev IdP users are not in fixtures/ola1/dataset/users.json: give them every point.
+      NUXT_OLA1_MOCK_DEFAULT_SCOPE: all
+      NUXT_OLA1_SYNTHETIC_MEDIA_DIR: /media/ola1
+    # Synthetic videos and thumbnails (confidential, outside the repo). Read-only, never in an image.
+    # Set OLA1_SYNTHETIC_MEDIA_DIR in .env. Without it, the app shows placeholder images.
+    volumes:
+      - ${OLA1_SYNTHETIC_MEDIA_DIR:-./ola1-media}:/media/ola1:ro
+    ports: ["127.0.0.1:3100:3100"]
+    depends_on:
+      valkey: { condition: service_healthy }
+      idp: { condition: service_started }
+    restart: "no"
+    <<: *dev-hardening
+    develop:
+      watch:
+        - { action: sync, path: ../apps/web/app, target: /repo/apps/web/app }
+        - { action: sync, path: ../apps/web/layers, target: /repo/apps/web/layers }
+        - { action: sync, path: ../apps/web/server, target: /repo/apps/web/server }
+        - { action: sync, path: ../apps/web/shared, target: /repo/apps/web/shared }
+        - { action: sync, path: ../apps/web/nuxt.config.ts, target: /repo/apps/web/nuxt.config.ts }
+        - { action: sync, path: ../fixtures/ola1, target: /repo/fixtures/ola1 }
+        - { action: rebuild, path: ../apps/web/package.json }
+        - { action: rebuild, path: ../pnpm-lock.yaml }
+        - { action: rebuild, path: ../pnpm-workspace.yaml }
+

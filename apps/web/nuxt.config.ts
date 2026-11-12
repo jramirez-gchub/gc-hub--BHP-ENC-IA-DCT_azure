@@ -1,0 +1,89 @@
+import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
+
+const isProd = process.env.NODE_ENV === 'production'
+// `docker compose watch` replaces files in the container. Native file watchers lose the replaced
+// file after the first change, so `make dev` turns on polling (ADR 0010). Never used in production.
+const devPolling = !isProd && process.env.NUXT_DEV_POLLING === 'true'
+const pollingWatch = devPolling ? { usePolling: true, interval: 300 } : undefined
+
+export default defineNuxtConfig({
+  compatibilityDate: '2026-11-01',
+  modules: ['nuxt-security', 'nuxt-auth-utils', 'shadcn-nuxt', '@nuxt/eslint'],
+  devtools: { enabled: !isProd },
+  css: ['~/assets/css/main.css'],
+  vite: { plugins: [tailwindcss()], server: { watch: pollingWatch } },
+  watchers: { chokidar: pollingWatch ?? {} },
+  nitro: { watchOptions: pollingWatch ?? {} },
+
+  shadcn: { prefix: '', componentDir: '@/components/ui' },
+
+  // ADR 0003: the authenticated area is a SPA (no SSR payload, no shared cache).
+  routeRules: {
+    '/': { redirect: '/app' },
+    '/app/**': { ssr: false },
+  },
+
+  // AGENTS.md: no server islands (2026 advisories), no server sourcemaps in production.
+  experimental: { componentIslands: false },
+  sourcemap: { server: !isProd, client: false },
+
+  runtimeConfig: {
+    valkeyUrl: '',
+    // Comma-separated IPs of reverse proxies allowed to set X-Forwarded-For.
+    trustedProxies: '',
+    // allowInsecureLocalIdp: plain HTTP to a local dev IdP. Only `make dev` and the dev .env set it (ADR 0010).
+    oidc: { issuer: '', clientId: '', clientSecret: '', redirectUri: '', allowInsecureLocalIdp: false },
+    // Ola 1 dashboards. mock=true reads fixtures/ola1 (ADR 0011). The server refuses to start
+    // with mock=true and NODE_ENV=production (layers/ola1/server/plugins/ola1-guard.ts).
+    ola1: {
+      mock: false,
+      fixturesDir: fileURLToPath(new URL('../../fixtures/ola1', import.meta.url)),
+      syntheticMediaDir: '',
+      // Point scope for users missing in fixtures/ola1/dataset/users.json. '' = no points (deny by default).
+      // Only `make dev` and the dev .env set 'all', so the dev IdP users see every point.
+      mockDefaultScope: '',
+    },
+    // nuxt-auth-utils session cookie. Override name/secure only for local plain HTTP.
+    session: {
+      name: '__Host-gchub-session',
+      maxAge: 60 * 60 * 8,
+      cookie: { secure: true, sameSite: 'lax', httpOnly: true, path: '/' },
+    },
+    public: { appOrigin: '' },
+  },
+
+  security: {
+    nonce: true,
+    corsHandler: false,
+    headers: {
+      contentSecurityPolicy: {
+        'default-src': ["'self'"],
+        'script-src': ["'self'", "'nonce-{{nonce}}'", "'strict-dynamic'"],
+        'script-src-attr': ["'none'"],
+        // Vue and Reka UI set style attributes; scripts stay strict.
+        'style-src': ["'self'", "'unsafe-inline'"],
+        'img-src': ["'self'", 'data:'],
+        'font-src': ["'self'"],
+        'connect-src': isProd ? ["'self'"] : ["'self'", 'ws:'],
+        'object-src': ["'none'"],
+        'base-uri': ["'none'"],
+        'frame-ancestors': ["'none'"],
+        'form-action': ["'self'"],
+        'upgrade-insecure-requests': isProd,
+      },
+      strictTransportSecurity: isProd
+        ? { maxAge: 63072000, includeSubdomains: true, preload: true }
+        : false,
+      referrerPolicy: 'strict-origin-when-cross-origin',
+      crossOriginOpenerPolicy: 'same-origin',
+      xFrameOptions: 'DENY',
+    },
+    requestSizeLimiter: { maxRequestSizeInBytes: 1_000_000, maxUploadFileRequestInBytes: 8_000_000 },
+    // Replaced by server/middleware/00.rate-limit.ts (trusted-proxy aware, Valkey-backed).
+    rateLimiter: false,
+    hidePoweredBy: true,
+  },
+
+  typescript: { strict: true },
+})

@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true,
+  "items": [
+    {
+      "id": "epp-v1.2",
+      "kind": "detector",
+      "status": "retired",
+      "activeFrom": "2027-01-12T03:00:00.000Z",
+      "activeTo": "2027-01-29T03:00:00.000Z",
+      "approvedByBhp": true,
+      "notes": "Modelo preentrenado. Antes del ajuste fino."
+    },
+    {
+      "id": "epp-v1.3",
+      "kind": "detector",
+      "status": "active",
+      "activeFrom": "2027-01-29T03:00:00.000Z",
+      "activeTo": null,
+      "approvedByBhp": true,
+      "notes": "Ajuste fino con datos del piloto (IA-06).",
+      "points": [
+        "P-01",
+        "P-02",
+        "P-03",
+        "P-04"
+      ]
+    },
+    {
+      "id": "epp-v1.4",
+      "kind": "detector",
+      "status": "scheduled",
+      "activeFrom": "2027-02-18T06:00:00.000Z",
+      "activeTo": null,
+      "approvedByBhp": false,
+      "notes": "Mejora para polvo y contraluz. Pendiente de aprobación BHP (IA-01)."
+    }
+  ],
+  "rules": [
+    {
+      "id": "r-05",
+      "status": "retired"
+    },
+    {
+      "id": "r-07",
+      "status": "active"
+    }
+  ]
+}

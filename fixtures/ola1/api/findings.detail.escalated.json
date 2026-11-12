@@ -1,0 +1,171 @@
+{
+  "id": "cfc85db4-74e5-4e16-bb22-c56946fcdda0",
+  "code": "H-02574",
+  "typeId": "person_vehicle_proximity",
+  "typeLabel": "Persona a menos de 12 m de equipo móvil",
+  "severity": "critical",
+  "pointId": "P-03",
+  "zoneId": "Z-P03-CAR",
+  "zoneName": "Z-Carguío",
+  "cameraId": "P-03-PTZ-3",
+  "capturedAt": "2027-02-10T21:17:58.000Z",
+  "publishedAt": "2027-02-10T21:18:11.000Z",
+  "latencySeconds": 13,
+  "publishedOnTime": true,
+  "shift": "day",
+  "condition": "backlight",
+  "confidence": 0.89,
+  "groupSize": 1,
+  "reviewStatus": "escalated",
+  "thumbnailUrl": "/api/ola1/findings/cfc85db4-74e5-4e16-bb22-c56946fcdda0/evidence/thumbnail",
+  "typeRule": "Distancia menor que 12 m con un equipo en movimiento",
+  "pointName": "Acopio Sur",
+  "zoneKind": "exclusion",
+  "detectedAt": "2027-02-10T21:17:58.000Z",
+  "queuedLocally": false,
+  "modelVersion": "epp-v1.3",
+  "rulesVersion": "r-07",
+  "location": {
+    "x": 31.4,
+    "y": 17.5,
+    "lat": -24.2851,
+    "lon": -69.0494
+  },
+  "evidence": {
+    "anonymized": true,
+    "anonymizedAt": "edge",
+    "imageUrl": "/api/ola1/findings/cfc85db4-74e5-4e16-bb22-c56946fcdda0/evidence/image",
+    "clipUrl": "/api/ola1/findings/cfc85db4-74e5-4e16-bb22-c56946fcdda0/evidence/clip",
+    "clipSeconds": 20,
+    "complete": true,
+    "boxes": [
+      {
+        "label": "Persona a menos de 12 m de equipo móvil",
+        "ok": false,
+        "bbox": [
+          0.36,
+          0.46,
+          0.07,
+          0.22
+        ]
+      },
+      {
+        "label": "Persona con EPP",
+        "ok": true,
+        "bbox": [
+          0.58,
+          0.31,
+          0.08,
+          0.25
+        ]
+      }
+    ],
+    "syntheticSource": {
+      "video": "V04_ingreso_zona_exclusion_excavadora.mp4",
+      "startSeconds": 8.67,
+      "thumbnail": "V04_ingreso_zona_exclusion_excavadora_miniatura.jpg"
+    }
+  },
+  "review": {
+    "status": "escalated",
+    "decidedAt": "2027-02-10T21:50:23.000Z",
+    "decidedBy": {
+      "sub": "u-analyst-01",
+      "name": "Analista Torre 01",
+      "initials": "AN"
+    },
+    "reason": null,
+    "note": "Se informa al supervisor del frente para charla preventiva.",
+    "escalatedTo": "HSS BHP · Jefe de área"
+  },
+  "preserved": true,
+  "retentionUntil": null,
+  "trace": [
+    {
+      "step": "captured",
+      "label": "Captura en PTZ-3",
+      "at": "2027-02-10T21:17:58.000Z",
+      "actor": {
+        "kind": "system",
+        "id": "P-03-edge"
+      }
+    },
+    {
+      "step": "detected",
+      "label": "Detección y anonimización en el borde",
+      "at": "2027-02-10T21:17:58.000Z",
+      "actor": {
+        "kind": "system",
+        "id": "P-03-edge"
+      },
+      "detail": {
+        "modelVersion": "epp-v1.3",
+        "rulesVersion": "r-07"
+      }
+    },
+    {
+      "step": "published",
+      "label": "Publicado en la plataforma",
+      "at": "2027-02-10T21:18:11.000Z",
+      "actor": {
+        "kind": "system",
+        "id": "platform"
+      }
+    },
+    {
+      "step": "viewed",
+      "label": "Visto en la Torre de Control",
+      "at": "2027-02-10T21:20:11.000Z",
+      "actor": {
+        "kind": "user",
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      }
+    },
+    {
+      "step": "decided",
+      "label": "Escalado a HSS BHP · Jefe de área",
+      "at": "2027-02-10T21:50:23.000Z",
+      "actor": {
+        "kind": "user",
+        "sub": "u-analyst-01",
+        "name": "Analista Torre 01",
+        "initials": "AN"
+      }
+    },
+    {
+      "step": "preserved",
+      "label": "Evidencia preservada (retención extendida)",
+      "at": "2027-02-10T21:55:23.000Z",
+      "actor": {
+        "kind": "user",
+        "sub": "u-admin-01",
+        "name": "Operación GC-HUB 01",
+        "initials": "OG"
+      },
+      "detail": {
+        "reason": "investigation"
+      }
+    },
+    {
+      "step": "reported",
+      "label": "Incluido en el reporte diario 2027-02-10",
+      "at": "2027-02-11T09:00:00.000Z",
+      "actor": {
+        "kind": "system",
+        "id": "reports"
+      }
+    }
+  ],
+  "requirementIds": [
+    "PUB-04",
+    "PUB-05",
+    "PUB-09",
+    "DET-07",
+    "TBD-03"
+  ],
+  "generatedAt": "2027-02-11T17:36:00.000Z",
+  "dataAsOf": "2027-02-11T17:32:00.000Z",
+  "simulated": true
+}

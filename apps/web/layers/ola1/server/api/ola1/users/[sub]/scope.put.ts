@@ -1,0 +1,28 @@
+import { requirePermission } from '~~/server/utils/authz'
+import { userScopeSchema, userSubParamsSchema } from '../../../../../shared/ola1-config'
+import { usersView } from '../../../../utils/ola1-config'
+import { audit, ola1Dataset, ola1State, requireFullScope } from '../../../../utils/ola1-mock'
+
+/**
+ * Sets the point scope of one user. Roles come from the IdP and do not change here.
+ * The scope applies from the next request of that user. The change writes an audit entry.
+ * Only an administrator with every point can assign a scope: a partial scope cannot grow by itself.
+ */
+export default defineEventHandler(async (event) => {
+  const auth = requirePermission(event, 'ola1-users:admin')
+  const { sub } = await getValidatedRouterParams(event, userSubParamsSchema.parse)
+  const { pointScope } = await readValidatedBody(event, userScopeSchema.parse)
+  const ds = await ola1Dataset()
+  requireFullScope(ds, auth)
+  const user = ds.users.find(u => u.sub === sub)
+  if (!user) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  const active = new Set(ds.points.filter(p => p.activation === 'active').map(p => p.id))
+  if (pointScope !== 'all' && pointScope.some(id => !active.has(id))) throw createError({ statusCode: 400, statusMessage: 'Unknown point' })
+  const text = (scope: 'all' | string[]) => (scope === 'all' ? 'todos' : scope.join(',') || 'ninguno')
+  const before = text(user.pointScope)
+  user.pointScope = pointScope === 'all' ? 'all' : [...pointScope].sort()
+  audit(event, auth, 'user_scope_update', { kind: 'user', id: sub }, `${before} -> ${text(user.pointScope)}`)
+  // Open streams of the user keep the old scope: close them. The browser reconnects with the new scope.
+  for (const close of ola1State().streamClosers.get(sub) ?? []) close()
+  return usersView(ds)
+})
