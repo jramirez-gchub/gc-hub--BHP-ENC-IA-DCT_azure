@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { SimContext } from '../runtime/context.ts'
 import { WorldError } from '../world/types.ts'
 import type { World } from '../world/world.ts'
+import { buildFaultRoutes, faultHttpError } from './fault-routes.ts'
 import { sendFile } from './evidence.ts'
 import { HttpError, parseWith, queryObject } from './http.ts'
 import { PreviewRenderer } from './previews.ts'
@@ -242,6 +243,9 @@ export function buildRoutes(): Route[] {
         return null
       },
     },
+
+    // ---- faults, scripts and reconciliation (Fase 7) ----
+    ...buildFaultRoutes(),
   ]
 }
 
@@ -259,6 +263,8 @@ function previewsOf(ctx: SimContext): PreviewRenderer {
 /** Maps a thrown error to an HTTP error. Unknown errors become a generic 500. */
 export function toHttpError(error: unknown): HttpError | null {
   if (error instanceof HttpError) return error
+  const fault = faultHttpError(error)
+  if (fault) return fault
   if (error instanceof WorldError) {
     const status = error.code === 'not_found' ? 404 : error.code === 'invalid_argument' ? 400 : 409
     return new HttpError(status, error.code, error.message)

@@ -31,7 +31,7 @@ describe('loadConfig', () => {
 
   it('keeps the edge off by default and fills its defaults', () => {
     expect(loadConfig(base).edge).toEqual({
-      enabled: false, point: 'P-01', mqttUrl: 'mqtts://mqtt:8883', tlsDir: '/pki/edge/P-01', cloudUrl: null, uploadToken: null, cameraMode: 'onvif', cameras: null, relayUrl: null, cameraCredential: null,
+      enabled: false, point: 'P-01', mqttUrl: 'mqtts://mqtt:8883', tlsDir: '/pki/edge/P-01', cloudUrl: null, uploadToken: null, cameraMode: 'onvif', cameras: null, relayUrl: null, cameraCredential: null, testIdentityDir: '/pki/test',
     })
   })
 
@@ -97,5 +97,23 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-02-PTZ-1=http://cam1/onvif/device_service' })).toThrow(/SIM_EDGE_CAMERAS/)
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-TOP=http://a/x,P-01-TOP=http://b/x' })).toThrow(/SIM_EDGE_CAMERAS/)
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-TOP=https://a/x?q=1' })).toThrow(/SIM_EDGE_CAMERAS/)
+  })
+
+  it('reads the link controller URL and token (Fase 7), needs both, and accepts only a plain http host', () => {
+    expect(loadConfig(base).link).toBeNull()
+    const token = 'l'.repeat(32)
+    expect(loadConfig({ ...base, SIM_LINK_URL: 'http://link:8474', SIM_LINK_TOKEN: token }).link).toEqual({ url: 'http://link:8474', token })
+    expect(() => loadConfig({ ...base, SIM_LINK_URL: 'http://link:8474' })).toThrow(ConfigError)
+    expect(() => loadConfig({ ...base, SIM_LINK_URL: 'https://link:8474', SIM_LINK_TOKEN: token })).toThrow(ConfigError)
+    expect(() => loadConfig({ ...base, SIM_LINK_URL: 'http://user:pw@link:8474', SIM_LINK_TOKEN: token })).toThrow(ConfigError)
+    expect(() => loadConfig({ ...base, SIM_LINK_URL: 'http://link:8474/x', SIM_LINK_TOKEN: token })).toThrow(ConfigError)
+    expect(loadConfig({ ...base, SIM_LINK_URL: '', SIM_LINK_TOKEN: '' }).link).toBeNull()
+    try {
+      loadConfig({ ...base, SIM_LINK_URL: 'http://link:8474', SIM_LINK_TOKEN: 'short' })
+      expect.unreachable()
+    }
+    catch (error) {
+      expect(String(error)).not.toContain('short')
+    }
   })
 })

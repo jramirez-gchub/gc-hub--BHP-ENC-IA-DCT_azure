@@ -222,6 +222,14 @@ label { font-size: 0.85rem; color: var(--muted-foreground); }
 .swatch.zone-transit { background: var(--series-1); opacity: 0.5; }
 .swatch.zone-no_phone { background: var(--status-warning); opacity: 0.5; }
 .swatch.vehicle { background: var(--muted-foreground); }
+.swatch.veh-truck { background: var(--series-2); }
+.swatch.veh-equipment { background: var(--muted-foreground); }
+.swatch.veh-service { background: var(--series-1); }
+.swatch.veh-light { background: var(--map-text); }
+.swatch.prop-tower { background: var(--status-warning); }
+.swatch.prop-site { background: var(--muted-foreground); opacity: 0.7; }
+.swatch.prop-signal { background: var(--series-2); }
+.swatch.terrain-relief { background: var(--series-2); opacity: 0.35; }
 
 .free-bar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 
@@ -302,3 +310,30 @@ label { font-size: 0.85rem; color: var(--muted-foreground); }
   .controls .btn { padding-inline: 0.6rem; }
   #scenario-select { max-width: 13rem; }
 }
+
+/* Fase 7: tabs Fallas, Guiones y Conciliación. */
+.tool-view { overflow: auto; padding: 0.8rem; display: block; }
+.tool-view .card { margin-bottom: 0.8rem; }
+.fault-groups { display: grid; gap: 1rem; }
+.fault-group > h3 { margin: 0 0 0.5rem; }
+.fault-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0.8rem; align-items: start; }
+.fault-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.8rem; display: grid; gap: 0.45rem; }
+.fault-card h4 { margin: 0; }
+.fault-card p { margin: 0; }
+.fault-expect { font-size: 0.85rem; }
+.fault-fields { display: grid; gap: 0.4rem; }
+.fault-field { display: grid; gap: 0.2rem; }
+.fault-field input, .fault-field select { width: 100%; min-width: 0; }
+.fault-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.fault-head h3 { margin: 0; }
+.active-list, .history, .chips { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
+.chips { display: flex; flex-wrap: wrap; }
+.active-fault { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; border: 1px solid var(--status-warning); border-radius: 8px; padding: 0.45rem 0.6rem; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 0.1rem 0.6rem; font-size: 0.8rem; }
+.chip-ok { color: var(--status-ok); border-color: var(--status-ok); }
+.chip-bad { color: var(--status-critical); border-color: var(--status-critical); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.6rem; margin-bottom: 0.8rem; }
+.tile { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem; display: grid; gap: 0.15rem; }
+.tile strong { font-size: 1.4rem; }
+.rec-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.rec-table th, .rec-table td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--border); }

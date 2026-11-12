@@ -1,5 +1,9 @@
 /** Contracts between the modules of the simulator process. `src/main.ts` builds the context. */
 import type { SimConfig } from '../config.ts'
+import type { EdgeControl } from '../edge/supervisor.ts'
+import type { FaultController } from '../faults/controller.ts'
+import type { DeliveryTracker } from '../faults/reconciliation.ts'
+import type { ScriptRunner } from '../faults/scripts.ts'
 import type { OnvifDevices } from '../onvif/devices.ts'
 import type { CameraFeeds } from './feeds.ts'
 import type { Simulation } from './simulation.ts'
@@ -63,6 +67,12 @@ export interface SimContext {
   findings?: FindingsStore
   /** Present when the simulated ONVIF devices run. Device-state API for fault injection. */
   onvif?: OnvifDevices
+  /** Fault controller and script runner (Fase 7). */
+  faults?: FaultController
+  scripts?: ScriptRunner
+  /** Reconciliation records and the edge owner. Present when the simulated edge runs. */
+  delivery?: DeliveryTracker
+  edge?: EdgeControl
 }
 
 /** Structured logs: one JSON object per line. Never log tokens or passwords. */

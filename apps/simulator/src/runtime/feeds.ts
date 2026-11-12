@@ -12,6 +12,13 @@ import type { Simulation } from './simulation.ts'
 /** The frame buffer is reused on the next tick: copy the bytes that you keep. */
 export type FrameListener = (frame: RenderTarget, world: World) => void
 
+/**
+ * Fault modes of a camera feed (Fase 7). `down`: no frames at all and the raw server refuses the camera, so the
+ * encoder ends and the RTSP stream goes away. `freeze`: the last frame is sent again on every tick. `slow`: a new
+ * frame every `divisor` ticks, the previous one in between (the stream keeps its rate, the picture its slowness).
+ */
+export type FeedMode = { kind: 'normal' } | { kind: 'down' } | { kind: 'freeze' } | { kind: 'slow', divisor: number }
+
 export interface CameraFeedsOptions {
   width: number
   height: number
@@ -25,6 +32,9 @@ export class CameraFeeds {
   readonly #targets = new Map<string, RenderTarget>()
   readonly #onError: (error: unknown) => void
   readonly #offTick: () => void
+  readonly #modes = new Map<string, FeedMode>()
+  readonly #counters = new Map<string, number>()
+  readonly #modeListeners = new Set<(cameraId: string, mode: FeedMode) => void>()
 
   constructor(simulation: Simulation, options: CameraFeedsOptions) {
     this.width = options.width
@@ -52,6 +62,24 @@ export class CameraFeeds {
     }
   }
 
+  /** Sets a fault mode. `normal` clears it. Deterministic: it acts on the next tick. */
+  setMode(cameraId: string, mode: FeedMode): void {
+    if (mode.kind === 'normal') this.#modes.delete(cameraId)
+    else this.#modes.set(cameraId, mode)
+    this.#counters.delete(cameraId)
+    for (const listener of [...this.#modeListeners]) listener(cameraId, mode)
+  }
+
+  mode(cameraId: string): FeedMode {
+    return this.#modes.get(cameraId) ?? { kind: 'normal' }
+  }
+
+  /** Called when a fault mode changes. Returns the function that removes the listener. */
+  onModeChange(listener: (cameraId: string, mode: FeedMode) => void): () => void {
+    this.#modeListeners.add(listener)
+    return () => { this.#modeListeners.delete(listener) }
+  }
+
   subscriberCount(cameraId: string): number {
     return this.#listeners.get(cameraId)?.size ?? 0
   }
@@ -71,12 +99,22 @@ export class CameraFeeds {
     for (const [cameraId, listeners] of this.#listeners) {
       // A camera that was removed from the world keeps its subscribers and gets no frames.
       if (!world.cameras.some(camera => camera.id === cameraId)) continue
+      const mode = this.#modes.get(cameraId)
+      if (mode?.kind === 'down') continue
       let target = this.#targets.get(cameraId)
+      const fresh = target === undefined
       if (!target) {
         target = createRenderTarget(this.width, this.height)
         this.#targets.set(cameraId, target)
       }
-      renderCamera(world, cameraId, target, { osd: true })
+      let repeat = false
+      if (!fresh && mode?.kind === 'freeze') repeat = true
+      else if (!fresh && mode?.kind === 'slow') {
+        const count = this.#counters.get(cameraId) ?? 0
+        this.#counters.set(cameraId, count + 1)
+        repeat = count % mode.divisor !== 0
+      }
+      if (!repeat) renderCamera(world, cameraId, target, { osd: true })
       for (const listener of [...listeners]) {
         try {
           listener(target, world)

@@ -52,6 +52,11 @@ const envSchema = z.object({
   /** Read credential of the camera streams (site media server). Live video and snapshots need it. */
   SIM_EDGE_RTSP_USER: optional(z.string().regex(/^[A-Za-z0-9._-]{1,32}$/)),
   SIM_EDGE_RTSP_PASS: optional(secret),
+  /** Toxiproxy API of the link container (Fase 7). Fixed URL of the site network. Without it, link faults are unavailable. */
+  SIM_LINK_URL: optional(z.string().max(200).regex(/^http:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/)),
+  SIM_LINK_TOKEN: optional(secret),
+  /** Folder with the test identities of the identity faults (`<name>/{ca.crt,client.crt,client.key}`). */
+  SIM_EDGE_TEST_PKI_DIR: z.string().min(1).max(500).default('/pki/test'),
   /** Static camera registry. Default: the scenario cameras on the ONVIF server of this process. */
   SIM_EDGE_CAMERAS: optional(z.string().min(1).max(2000)),
   /** Simulated ONVIF devices (one per camera). Internal network only, never published on the host by default. */
@@ -79,6 +84,9 @@ const envSchema = z.object({
   const needsCredentials = env.SIM_ONVIF === 'on' || (env.SIM_EDGE === 'on' && env.SIM_EDGE_CAMERA_MODE === 'onvif')
   if (needsCredentials && env.SIM_ONVIF_USER === undefined) ctx.addIssue({ code: 'custom', message: 'required', path: ['SIM_ONVIF_USER'] })
   if (needsCredentials && env.SIM_ONVIF_PASS === undefined) ctx.addIssue({ code: 'custom', message: 'required', path: ['SIM_ONVIF_PASS'] })
+  if (env.SIM_LINK_URL !== undefined && env.SIM_LINK_TOKEN === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'required with SIM_LINK_URL', path: ['SIM_LINK_TOKEN'] })
+  }
   if (env.SIM_EDGE_CAMERAS !== undefined) {
     try {
       parseCameraRegistry(env.SIM_EDGE_CAMERAS, env.SIM_EDGE_POINT)
@@ -105,6 +113,8 @@ export interface SimConfig {
   edge?: EdgeConfig
   /** Always set by `loadConfig`. Optional for the same reason. */
   onvif?: OnvifConfig
+  /** Link controller (Toxiproxy), or `null`. */
+  link?: { url: string, token: string } | null
 }
 
 export interface OnvifConfig {
@@ -134,6 +144,8 @@ export interface EdgeConfig {
   relayUrl: string | null
   /** Read credential of the camera streams, or `null`: no live video and no snapshots. */
   cameraCredential: { user: string, password: string } | null
+  /** Folder of the test identities used by the identity faults. */
+  testIdentityDir: string
 }
 
 export class ConfigError extends Error {
@@ -169,8 +181,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       cameraMode: e.SIM_EDGE_CAMERA_MODE,
       cameras: e.SIM_EDGE_CAMERAS === undefined ? null : parseCameraRegistry(e.SIM_EDGE_CAMERAS, e.SIM_EDGE_POINT),
       relayUrl: e.SIM_EDGE_RELAY_URL ?? null,
+      testIdentityDir: e.SIM_EDGE_TEST_PKI_DIR,
       cameraCredential: e.SIM_EDGE_RTSP_USER !== undefined && e.SIM_EDGE_RTSP_PASS !== undefined ? { user: e.SIM_EDGE_RTSP_USER, password: e.SIM_EDGE_RTSP_PASS } : null,
     },
+    link: e.SIM_LINK_URL !== undefined && e.SIM_LINK_TOKEN !== undefined ? { url: e.SIM_LINK_URL, token: e.SIM_LINK_TOKEN } : null,
     onvif: {
       enabled: e.SIM_ONVIF === 'on',
       host: e.SIM_ONVIF_HOST,

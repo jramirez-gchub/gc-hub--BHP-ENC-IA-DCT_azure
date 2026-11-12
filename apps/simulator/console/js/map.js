@@ -6,7 +6,43 @@ import { colors, onThemeChange } from './theme.js'
 import { on, select, store, arm, findSelected } from './store.js'
 
 const D2R = Math.PI / 180
-const VEHICLE_SIZE = { haul_truck: [7.5, 4.5], excavator: [9, 4.2], pickup: [5.2, 2] }
+/** Footprint [length, width] in meters of each vehicle kind (same proportions as the 3D models). */
+const VEHICLE_SIZE = {
+  haul_truck: [13.4, 7.6],
+  excavator: [7.2, 7.2],
+  pickup: [5.2, 1.9],
+  articulated_truck: [10.9, 3.4],
+  wheel_loader: [15.5, 4.4],
+  dozer: [7.6, 4.8],
+  grader: [11, 2.6],
+  water_truck: [11, 6.2],
+  roller: [6.6, 2.4],
+  bus: [12, 2.5],
+  fuel_truck: [9, 2.5],
+}
+/** Map group of each vehicle kind: it sets the color and the legend entry. */
+const VEHICLE_GROUP = {
+  haul_truck: 'truck',
+  articulated_truck: 'truck',
+  excavator: 'equipment',
+  wheel_loader: 'equipment',
+  dozer: 'equipment',
+  grader: 'equipment',
+  roller: 'equipment',
+  water_truck: 'service',
+  fuel_truck: 'service',
+  pickup: 'light',
+  bus: 'light',
+}
+const GROUP_COLOR = { truck: 'series-2', equipment: 'muted-foreground', service: 'series-1', light: 'map-text' }
+/** Footprint [length, width] of the props drawn as rectangles. */
+const PROP_SIZE = {
+  container: [6.1, 2.44],
+  toilet: [1.2, 1.2],
+  generator: [3, 1.2],
+  light_tower: [2.1, 1.3],
+  barrier: [3, 0.6],
+}
 const ZONE_COLOR = { exclusion: 'status-critical', transit: 'series-1', no_phone: 'status-warning' }
 const DRAG_THRESHOLD_PX = 4
 const MIN_SCALE = 0.3
@@ -146,6 +182,7 @@ export function initMap(canvas, hintEl, legendEl) {
 
     ctx.lineCap = 'butt'
     ctx.lineJoin = 'round'
+    drawRelief(terrain, c)
     for (const stock of terrain.stockpiles ?? []) {
       const [sx0, sy1] = toScreen(stock.minX, stock.minY)
       const [sx1, sy0] = toScreen(stock.maxX, stock.maxY)
@@ -167,6 +204,74 @@ export function initMap(canvas, hintEl, legendEl) {
       ctx.lineWidth = Math.max(2, berm.width * view.scale)
       ctx.strokeStyle = c['series-2']
       ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** Bench walls (one band per level, darker higher up), ramps and piles (stadium shapes). */
+  function drawRelief(terrain, c) {
+    for (const b of terrain.benches ?? []) {
+      const dx = b.to[0] - b.from[0]
+      const dy = b.to[1] - b.from[1]
+      const len = Math.hypot(dx, dy) || 1
+      const nx = -dy / len
+      const ny = dx / len
+      const run = b.height / Math.tan(((b.faceAngleDeg ?? 68) * Math.PI) / 180)
+      const step = run + b.bermWidth
+      const levels = b.count ?? 1
+      for (let k = 0; k < levels; k++) {
+        const s0 = k * step
+        const s1 = k < levels - 1 ? (k + 1) * step : s0 + run + (b.topDepth ?? 0)
+        const at = s => [[b.from[0] + nx * s, b.from[1] + ny * s], [b.to[0] + nx * s, b.to[1] + ny * s]]
+        const [p0, p1] = at(s0)
+        const [q0, q1] = at(s1)
+        path([p0, p1, q1, q0])
+        ctx.closePath()
+        ctx.fillStyle = c['series-2']
+        ctx.globalAlpha = 0.1 + 0.06 * k
+        ctx.fill()
+        // Crest line of the level.
+        const [r0, r1] = at(s0 + run)
+        path([r0, r1])
+        ctx.globalAlpha = 0.5
+        ctx.strokeStyle = c['series-2']
+        ctx.lineWidth = 1
+        ctx.stroke()
+      }
+    }
+    ctx.globalAlpha = 1
+    for (const r of terrain.ramps ?? []) {
+      path([r.from, r.to])
+      ctx.strokeStyle = c['map-road']
+      ctx.globalAlpha = 0.5
+      ctx.lineWidth = Math.max(2, r.width * view.scale)
+      ctx.stroke()
+      ctx.setLineDash([4, 4])
+      ctx.globalAlpha = 0.9
+      ctx.lineWidth = 1
+      ctx.strokeStyle = c['map-text']
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    for (const p of terrain.piles ?? []) {
+      const [sx, sy] = toScreen(p.x, p.y)
+      const r = Math.max(2, p.radius * view.scale)
+      const half = ((p.length ?? 0) / 2) * view.scale
+      ctx.save()
+      ctx.translate(sx, sy)
+      ctx.rotate(((p.rotationDeg ?? 0) * Math.PI) / 180)
+      ctx.beginPath()
+      ctx.arc(0, -half, r, Math.PI, 0)
+      ctx.arc(0, half, r, 0, Math.PI)
+      ctx.closePath()
+      ctx.fillStyle = c['series-2']
+      ctx.globalAlpha = 0.3
+      ctx.fill()
+      ctx.globalAlpha = 0.7
+      ctx.strokeStyle = c['series-2']
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.restore()
     }
     ctx.globalAlpha = 1
   }
@@ -199,10 +304,44 @@ export function initMap(canvas, hintEl, legendEl) {
 
   function drawProp(prop, c) {
     const [sx, sy] = toScreen(prop.x, prop.y)
-    const size = prop.kind === 'container' ? Math.max(3, 6 * view.scale) : Math.max(2, 0.8 * view.scale)
-    ctx.fillStyle = prop.kind === 'light_tower' ? c['status-warning'] : c['muted-foreground']
-    ctx.globalAlpha = 0.75
-    ctx.fillRect(sx - size / 2, sy - size / 2, size, size)
+    const size = PROP_SIZE[prop.kind]
+    ctx.globalAlpha = 0.8
+    if (size) {
+      const [length, width] = size
+      ctx.save()
+      ctx.translate(sx, sy)
+      ctx.rotate(((prop.rotationDeg ?? 0) * Math.PI) / 180)
+      const w = Math.max(3, width * view.scale)
+      const l = Math.max(3, length * view.scale)
+      ctx.fillStyle = prop.kind === 'light_tower' ? c['status-warning'] : c['muted-foreground']
+      ctx.fillRect(-w / 2, -l / 2, w, l)
+      ctx.restore()
+      if (prop.kind === 'light_tower') {
+        // Lamp head: a ring around the tower.
+        ctx.beginPath()
+        ctx.arc(sx, sy, Math.max(5, 2 * view.scale), 0, Math.PI * 2)
+        ctx.strokeStyle = c['status-warning']
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+      }
+    }
+    else if (prop.kind === 'sign' || prop.kind === 'speed_sign') {
+      const r = Math.max(3, 0.9 * view.scale)
+      ctx.beginPath()
+      ctx.moveTo(sx, sy - r)
+      ctx.lineTo(sx + r, sy + r)
+      ctx.lineTo(sx - r, sy + r)
+      ctx.closePath()
+      ctx.fillStyle = prop.kind === 'speed_sign' ? c['status-critical'] : c['status-warning']
+      ctx.fill()
+    }
+    else {
+      const r = prop.kind === 'boulder' ? Math.max(2, 0.9 * view.scale) : Math.max(1.5, 0.3 * view.scale)
+      ctx.beginPath()
+      ctx.arc(sx, sy, r, 0, Math.PI * 2)
+      ctx.fillStyle = prop.kind === 'cone' || prop.kind === 'delineator' ? c['series-2'] : c['muted-foreground']
+      ctx.fill()
+    }
     ctx.globalAlpha = 1
   }
 
@@ -271,24 +410,53 @@ export function initMap(canvas, hintEl, legendEl) {
     const [length, width] = VEHICLE_SIZE[vehicle.kind] ?? [6, 3]
     const [sx, sy] = toScreen(vehicle.x, vehicle.y)
     const selected = store.selection?.kind === 'vehicle' && store.selection.id === vehicle.id
+    const color = c[GROUP_COLOR[VEHICLE_GROUP[vehicle.kind]] ?? 'muted-foreground']
     ctx.save()
     ctx.translate(sx, sy)
     ctx.rotate(vehicle.heading * D2R)
     const w = Math.max(6, width * view.scale)
     const l = Math.max(9, length * view.scale)
-    ctx.fillStyle = c['muted-foreground']
+    ctx.fillStyle = color
     ctx.globalAlpha = 0.85
     ctx.fillRect(-w / 2, -l / 2, w, l)
     ctx.globalAlpha = 1
+    // Front mark (the cab side), then the tool of the kind.
     ctx.fillStyle = c.background
     ctx.fillRect(-w / 2, -l / 2, w, Math.max(2, l * 0.18))
+    ctx.strokeStyle = c.foreground
+    ctx.lineWidth = Math.max(1.5, 0.5 * view.scale)
+    ctx.beginPath()
+    if (vehicle.kind === 'wheel_loader' || vehicle.kind === 'dozer' || vehicle.kind === 'roller') {
+      // Bucket, blade or drum across the front.
+      ctx.moveTo(-w * 0.65, -l / 2 - 2)
+      ctx.lineTo(w * 0.65, -l / 2 - 2)
+    }
+    else if (vehicle.kind === 'grader') {
+      ctx.moveTo(-w * 0.9, -l * 0.05)
+      ctx.lineTo(w * 0.9, l * 0.12)
+    }
+    else if (vehicle.kind === 'water_truck' || vehicle.kind === 'fuel_truck') {
+      ctx.moveTo(0, -l * 0.25)
+      ctx.lineTo(0, l * 0.45)
+    }
+    else if (vehicle.kind === 'haul_truck' || vehicle.kind === 'articulated_truck') {
+      // Dump body outline; filled when loaded.
+      ctx.rect(-w * 0.4, -l * 0.15, w * 0.8, l * 0.6)
+      if ((vehicle.load ?? 0) > 0.05) {
+        ctx.fillStyle = c.foreground
+        ctx.globalAlpha = 0.35
+        ctx.fillRect(-w * 0.4, -l * 0.15, w * 0.8, l * 0.6)
+        ctx.globalAlpha = 1
+      }
+    }
+    ctx.stroke()
     if (vehicle.kind === 'excavator') {
       ctx.rotate(vehicle.swingDeg * D2R)
       ctx.strokeStyle = c['series-2']
       ctx.lineWidth = Math.max(2, 1.2 * view.scale)
       ctx.beginPath()
       ctx.moveTo(0, 0)
-      ctx.lineTo(0, -l * 0.9)
+      ctx.lineTo(0, -Math.max(l * 0.9, 13 * view.scale))
       ctx.stroke()
     }
     ctx.restore()
@@ -543,7 +711,14 @@ function buildLegend(list) {
     ['swatch critical', 'Sin casco'],
     ['swatch warning', 'Sin chaleco'],
     ['swatch phone', 'Con celular'],
-    ['swatch vehicle square', 'Vehículo'],
+    ['swatch veh-truck square', 'Camión de extracción o articulado'],
+    ['swatch veh-equipment square', 'Excavadora, cargador, tractor, motoniveladora o rodillo'],
+    ['swatch veh-service square', 'Camión aljibe o de combustible'],
+    ['swatch veh-light square', 'Camioneta o bus'],
+    ['swatch prop-tower square', 'Torre de iluminación'],
+    ['swatch prop-site square', 'Contenedor, baño, generador o barrera'],
+    ['swatch prop-signal', 'Señal, cono o delineador'],
+    ['swatch terrain-relief square', 'Banco, rampa o acopio'],
     ['swatch zone-exclusion square', 'Zona de exclusión'],
     ['swatch zone-transit square', 'Zona de tránsito'],
     ['swatch zone-no_phone square', 'Zona sin celular'],

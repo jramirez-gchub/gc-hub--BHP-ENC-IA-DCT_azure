@@ -4,7 +4,14 @@
 #   docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml \
 #     -f infra/compose.sim.yaml -f infra/compose.sim-web.yaml up --watch
 # Use `make sim-app`.
+# Network topology (Fase 7): `web` joins the `cloud` network, `media-relay` lives there. The `link` container
+# answers on the `site` network to the names `web` and `media-relay`. See infra/compose.sim.yaml.
 services:
+  link:
+    networks:
+      site:
+        aliases: [web, media-relay]
+
   # The edge uploads the evidence of each finding and the snapshots to the app, and pushes live video to the relay.
   simulator:
     environment:
@@ -22,6 +29,9 @@ services:
       MTX_AUTHHTTPADDRESS: http://mediamtx:${SIM_RELAY_HOOK_SECRET:?run make sim to create the SIM_* variables}@web:3100/api/edge/v1/relay/auth
     volumes:
       - ./sim/media-relay.yml:/config/mediamtx.yml:ro
+    networks:
+      cloud:
+        aliases: [cloud-relay]
     ports:
       - '127.0.0.1:8190:8190/udp'
     read_only: true
@@ -37,6 +47,11 @@ services:
       retries: 10
       start_period: 3s
   web:
+    # `default` keeps Valkey and the IdP; `cloud` reaches the broker and the relay and is where the link ends.
+    networks:
+      default: {}
+      cloud:
+        aliases: [cloud-web]
     environment:
       # Sim mode = mock data (NUXT_OLA1_MOCK=true in compose.dev.yaml) plus live data of the edge.
       NUXT_OLA1_EDGE_ENABLED: "true"

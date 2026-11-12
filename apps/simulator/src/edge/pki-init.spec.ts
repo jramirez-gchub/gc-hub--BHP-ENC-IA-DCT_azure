@@ -44,3 +44,38 @@ describe.skipIf(!hasOpenssl)('ensurePki', () => {
     expect(() => ensurePki({ dir: tempDir(), points: ['P-1; rm'] })).toThrow(RangeError)
   })
 })
+
+describe.skipIf(!hasOpenssl)('ensurePki test identities (Fase 7)', () => {
+  it('writes an expired, a wrong-point and an unknown-CA identity under test/', () => {
+    const dir = tempDir()
+    dirs.push(dir)
+    expect(ensurePki({ dir, points: ['P-01'], days: 30, testIdentities: true })).toBe('created')
+    const ca = join(dir, 'ca/ca.crt')
+    const verify = (name: string): { status: number | null, out: string } => {
+      const result = spawnSync('openssl', ['verify', '-CAfile', ca, join(dir, 'test', name, 'client.crt')], { encoding: 'utf8' })
+      return { status: result.status, out: `${result.stdout}${result.stderr}` }
+    }
+    const subject = (name: string): string => openssl(['x509', '-in', join(dir, 'test', name, 'client.crt'), '-noout', '-subject'])
+
+    // The point certificate is fine. The wrong-point one is valid, for P-02.
+    expect(verify('wrong-point').status).toBe(0)
+    expect(subject('wrong-point')).toContain('CN = P-02')
+    // Expired: right CA, right point, dates in the past.
+    const expired = verify('expired')
+    expect(expired.status).not.toBe(0)
+    expect(expired.out).toMatch(/expired/i)
+    expect(subject('expired')).toContain('CN = P-01')
+    // Unknown CA: the issuer is not the development CA.
+    const unknown = verify('unknown-ca')
+    expect(unknown.status).not.toBe(0)
+    expect(subject('unknown-ca')).toContain('CN = P-01')
+    // Keys are private; the folders carry the CA the broker trusts for the server check.
+    for (const name of ['expired', 'wrong-point', 'unknown-ca']) {
+      expect(statSync(join(dir, 'test', name, 'client.key')).mode & 0o777).toBe(0o600)
+      expect(readFileSync(join(dir, 'test', name, 'ca.crt'), 'utf8')).toBe(readFileSync(ca, 'utf8'))
+    }
+    // Kept as it is while valid; without the option the folder goes away on the next renewal.
+    expect(ensurePki({ dir, points: ['P-01'], days: 30, testIdentities: true })).toBe('kept')
+    expect(ensurePki({ dir, points: ['P-01'], days: 30 })).toBe('kept')
+  })
+})

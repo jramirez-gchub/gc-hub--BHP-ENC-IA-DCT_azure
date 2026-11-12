@@ -20,6 +20,8 @@ const simVariables = () => ({
   SIM_ONVIF_PASS: secret(),
   // Credential of the cloud media relay for the app hook POST /api/edge/v1/relay/auth (ADR 0019).
   SIM_RELAY_HOOK_SECRET: secret(32),
+  // Bearer token of the Toxiproxy API of the link container (Fase 7). Only the simulator uses it.
+  SIM_LINK_TOKEN: secret(),
 })
 
 if (addMissing && existsSync(target)) {

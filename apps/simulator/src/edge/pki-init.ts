@@ -7,6 +7,10 @@
  *   /pki/broker/{ca.crt,server.crt,server.key}
  *   /pki/edge/<point>/{ca.crt,client.crt,client.key,cmd-signing.pub}     CN = point id
  *   /pki/cloud/{ca.crt,client.crt,client.key,cmd-signing.key}            CN = cloud
+ *   /pki/test/<name>/{ca.crt,client.crt,client.key}                      identity faults (Fase 7), only with `testIdentities`
+ *     expired      CN = first point, signed by the CA, validity ended in 2024
+ *     wrong-point  CN = P-02, valid, signed by the CA (the broker ACL must deny the topics of the first point)
+ *     unknown-ca   CN = first point, signed by a CA that is not in the broker trust store
  * Keys are mode 0600 and owned by the user that reads them. Certificates last 30 days.
  * Idempotent: a complete set with every certificate valid for 2 more days is kept as it is.
  * Otherwise the whole set is generated again (a new CA too). Restart the broker and the clients after that.
@@ -31,6 +35,8 @@ export interface PkiOptions {
   brokerOwner?: Owner
   /** Owner of the edge and cloud files. */
   appOwner?: Owner
+  /** Also write the test identities of the identity faults under `test/`. They are development material only. */
+  testIdentities?: boolean
   openssl?: string
   log?: (message: string) => void
 }
@@ -52,10 +58,10 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
     const result = spawnSync(openssl, args, { encoding: 'utf8' })
     if (result.status !== 0) throw new Error(`openssl ${args[0]} failed: ${result.stderr.trim().slice(0, 300)}`)
   }
-  const files = expectedFiles(dir, points)
+  const files = expectedFiles(dir, points, options.testIdentities === true)
   const complete = files.every(file => existsSync(file))
   const existed = existsSync(join(dir, 'ca', 'ca.crt'))
-  if (complete && certificates(dir, points).every(crt => spawnSync(openssl, ['x509', '-checkend', String(renewSec), '-noout', '-in', crt]).status === 0)) {
+  if (complete && certificates(dir, points, options.testIdentities === true).every(crt => spawnSync(openssl, ['x509', '-checkend', String(renewSec), '-noout', '-in', crt]).status === 0)) {
     log('PKI is complete and valid: nothing to do')
     return 'kept'
   }
@@ -103,6 +109,53 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
     publicKeyOf(folder)
   }
 
+  if (options.testIdentities === true) {
+    const first = points[0] ?? 'P-01'
+    const test = join(stage, 'test')
+    const folderOf = (name: string): string => {
+      const folder = join(test, name)
+      copyCa(folder)
+      return folder
+    }
+    issue(folderOf('wrong-point'), 'P-02', 'clientAuth', null, 'client.key', 'client.crt')
+
+    // A second CA that nobody trusts. Its key is deleted at once.
+    const other = join(stage, '.other-ca')
+    mkdirSync(other)
+    run(['req', '-x509', ...CURVE, '-noenc', '-keyout', join(other, 'ca.key'), '-out', join(other, 'ca.crt'), '-days', String(days),
+      '-subj', '/CN=Unknown development CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign'])
+    const unknown = folderOf('unknown-ca')
+    const unknownCsr = join(unknown, 'request.csr')
+    const unknownExt = join(unknown, 'extensions.cnf')
+    writeFileSync(unknownExt, 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth\n')
+    run(['req', '-new', ...CURVE, '-noenc', '-keyout', join(unknown, 'client.key'), '-out', unknownCsr, '-subj', `/CN=${first}`])
+    run(['x509', '-req', '-in', unknownCsr, '-CA', join(other, 'ca.crt'), '-CAkey', join(other, 'ca.key'), '-CAcreateserial', '-days', String(days), '-out', join(unknown, 'client.crt'), '-extfile', unknownExt])
+    rmSync(unknownCsr)
+    rmSync(unknownExt)
+    rmSync(other, { recursive: true, force: true })
+
+    // A certificate that ended in the past. `openssl ca` accepts explicit dates; `x509 -req` does not.
+    const expired = folderOf('expired')
+    const book = join(stage, '.ca-book')
+    mkdirSync(book)
+    writeFileSync(join(book, 'index.txt'), '')
+    writeFileSync(join(book, 'serial'), '0A\n')
+    const config = join(book, 'ca.cnf')
+    writeFileSync(config, [
+      '[ca]', 'default_ca=CA_default', '[CA_default]',
+      `database=${join(book, 'index.txt')}`, `new_certs_dir=${book}`, `serial=${join(book, 'serial')}`,
+      'default_md=sha256', 'policy=policy_any', 'unique_subject=no', 'copy_extensions=none', 'x509_extensions=client_ext',
+      '[policy_any]', 'commonName=supplied',
+      '[client_ext]', 'basicConstraints=CA:FALSE', 'keyUsage=critical,digitalSignature', 'extendedKeyUsage=clientAuth', '',
+    ].join('\n'))
+    const expiredCsr = join(expired, 'request.csr')
+    run(['req', '-new', ...CURVE, '-noenc', '-keyout', join(expired, 'client.key'), '-out', expiredCsr, '-subj', `/CN=${first}`])
+    run(['ca', '-batch', '-notext', '-config', config, '-cert', ca.crt, '-keyfile', ca.key, '-in', expiredCsr, '-out', join(expired, 'client.crt'),
+      '-startdate', '20240101000000Z', '-enddate', '20240102000000Z'])
+    rmSync(expiredCsr)
+    rmSync(book, { recursive: true, force: true })
+  }
+
   // Modes and owners go on before the swap, so no reader sees a key with the wrong owner.
   const secure = (folder: string, owner: Owner | undefined, keys: string[]): void => {
     chmodSync(folder, 0o755)
@@ -119,6 +172,11 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   secure(broker, options.brokerOwner, ['server.key'])
   secure(cloud, options.appOwner, ['client.key', 'cmd-signing.key'])
   for (const point of points) secure(join(stage, 'edge', point), options.appOwner, ['client.key'])
+  if (options.testIdentities === true) {
+    chmodSync(join(stage, 'test'), 0o755)
+    if (options.appOwner !== undefined) chownSync(join(stage, 'test'), options.appOwner.uid, options.appOwner.gid)
+    for (const name of ['expired', 'wrong-point', 'unknown-ca']) secure(join(stage, 'test', name), options.appOwner, ['client.key'])
+  }
   chmodSync(join(stage, 'edge'), 0o755)
   if (options.appOwner !== undefined) chownSync(join(stage, 'edge'), options.appOwner.uid, options.appOwner.gid)
 
@@ -126,13 +184,19 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
     rmSync(join(dir, folder), { recursive: true, force: true })
     renameSync(join(stage, folder), join(dir, folder))
   }
+  rmSync(join(dir, 'test'), { recursive: true, force: true })
+  if (options.testIdentities === true) renameSync(join(stage, 'test'), join(dir, 'test'))
   rmSync(stage, { recursive: true, force: true })
   log(existed ? 'PKI renewed' : 'PKI created')
   return existed ? 'renewed' : 'created'
 }
 
-function expectedFiles(dir: string, points: readonly string[]): string[] {
+function expectedFiles(dir: string, points: readonly string[], testIdentities: boolean): string[] {
+  const test = testIdentities
+    ? ['expired', 'wrong-point', 'unknown-ca'].flatMap(name => ['ca.crt', 'client.crt', 'client.key'].map(file => join(dir, 'test', name, file)))
+    : []
   return [
+    ...test,
     join(dir, 'ca', 'ca.crt'), join(dir, 'ca', 'ca.key'),
     join(dir, 'broker', 'ca.crt'), join(dir, 'broker', 'server.crt'), join(dir, 'broker', 'server.key'),
     join(dir, 'cloud', 'ca.crt'), join(dir, 'cloud', 'client.crt'), join(dir, 'cloud', 'client.key'), join(dir, 'cloud', 'cmd-signing.key'),
@@ -140,8 +204,11 @@ function expectedFiles(dir: string, points: readonly string[]): string[] {
   ]
 }
 
-function certificates(dir: string, points: readonly string[]): string[] {
+function certificates(dir: string, points: readonly string[], testIdentities: boolean): string[] {
+  // The expired certificate is expired on purpose: it is not checked here.
+  const test = testIdentities ? ['wrong-point', 'unknown-ca'].map(name => join(dir, 'test', name, 'client.crt')) : []
   return [
+    ...test,
     join(dir, 'ca', 'ca.crt'), join(dir, 'broker', 'server.crt'), join(dir, 'cloud', 'client.crt'),
     ...points.map(point => join(dir, 'edge', point, 'client.crt')),
   ]
@@ -163,6 +230,7 @@ if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.
     points: (env.PKI_POINTS ?? 'P-01').split(',').map(point => point.trim()).filter(point => point !== ''),
     brokerOwner: ownerFromEnv('PKI_BROKER', env),
     appOwner: ownerFromEnv('PKI_APP', env),
+    testIdentities: env.PKI_TEST_IDENTITIES === 'on',
     log: message => process.stdout.write(`${JSON.stringify({ level: 'info', time: new Date().toISOString(), message })}\n`),
   })
   process.stdout.write(`${JSON.stringify({ level: 'info', time: new Date().toISOString(), message: 'pki ready', outcome })}\n`)

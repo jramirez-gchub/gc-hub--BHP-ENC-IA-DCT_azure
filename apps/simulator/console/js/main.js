@@ -3,10 +3,13 @@ import { api, ApiError, errorText, setUnauthorizedHandler } from './api.js'
 import { attempt } from './actions.js'
 import { initCameras } from './cameras.js'
 import { byId, clear, el, toast } from './dom.js'
+import { initFaults } from './faults.js'
 import { initFindings } from './findings.js'
 import { initFreeView } from './freeview.js'
+import { initGuiones } from './guiones.js'
 import { initMap } from './map.js'
 import { initPanel } from './panel.js'
+import { initReconciliation } from './reconciliation.js'
 import { emit, on, select, setState, setTab, store } from './store.js'
 import { onThemeChange } from './theme.js'
 
@@ -111,7 +114,7 @@ async function loadScenarios() {
 
 // ---- tabs -------------------------------------------------------------------------------
 
-const TABS = ['map', 'cameras', 'free', 'findings']
+const TABS = ['map', 'cameras', 'free', 'findings', 'faults', 'guiones', 'reconciliation']
 
 function showTab(tab) {
   for (const name of TABS) {
@@ -195,6 +198,9 @@ async function enter() {
     initFreeView()
     initPanel()
     initFindings()
+    initFaults()
+    initGuiones()
+    initReconciliation()
     on('state', renderHeader)
   }
   renderHeader()

@@ -25,6 +25,10 @@ export const STATIC_FILES: ReadonlyMap<string, StaticFile> = new Map([
   ['/js/freeview.js', { file: 'js/freeview.js', type: JS }],
   ['/js/panel.js', { file: 'js/panel.js', type: JS }],
   ['/js/findings.js', { file: 'js/findings.js', type: JS }],
+  ['/js/faults-api.js', { file: 'js/faults-api.js', type: JS }],
+  ['/js/faults.js', { file: 'js/faults.js', type: JS }],
+  ['/js/guiones.js', { file: 'js/guiones.js', type: JS }],
+  ['/js/reconciliation.js', { file: 'js/reconciliation.js', type: JS }],
 ])
 
 export async function readStatic(pathname: string): Promise<{ body: Buffer, type: string } | null> {

@@ -6,6 +6,15 @@
 # ONVIF: each camera is an ONVIF device on port 8720 of the simulator (internal network only, HTTP Digest).
 # The simulated edge is their only client. To reach them from the host with an external ONVIF tool, add
 # the override file: docker compose --env-file .env -f infra/compose.sim.yaml -f infra/compose.sim-onvif-debug.yaml up
+#
+# Two networks (Fase 7). The simulated edge reaches the cloud ONLY through the `link` container (Toxiproxy):
+#   site  = simulator, mediamtx (site media server), link         the site and its local network
+#   cloud = mqtt (broker), web (app, overlay), media-relay (overlay), link   the cloud
+#   simulator ──site──▶ link ──cloud──▶ broker / app / media relay
+# On `site`, `link` answers to the names `mqtt`, `web` and `media-relay`, so the edge config and the certificates
+# do not change. Its upstreams are the cloud-side aliases `cloud-*`. The Toxiproxy API listens on the `site`
+# address only (10.231.77.2:8474) and needs SIM_LINK_TOKEN. Nothing of `link` is published on the host.
+# The `site` subnet is fixed: the proxy listen addresses in infra/sim/toxiproxy.json carry it.
 name: gchub-sim
 
 x-simulator-image: &simulator-image
@@ -13,6 +22,13 @@ x-simulator-image: &simulator-image
   build:
     context: ..
     dockerfile: apps/simulator/Dockerfile
+
+networks:
+  site:
+    ipam:
+      config:
+        - subnet: 10.231.77.0/24
+  cloud: {}
 
 services:
   pki:
@@ -25,6 +41,8 @@ services:
       PKI_POINTS: P-01
       PKI_BROKER_UID: '1883'
       PKI_APP_UID: '1000'
+      # Test identities of the identity faults (expired, other point, unknown CA). Development only.
+      PKI_TEST_IDENTITIES: 'on'
     volumes:
       - sim-pki:/pki
     network_mode: none
@@ -41,6 +59,9 @@ services:
     image: eclipse-mosquitto:2.1.2-alpine@sha256:75d6662dee52c947dc9dd9c29f1d8d7ffef78ddaf38001caa09755681e8bbc98
     user: '1883:1883'
     command: ['mosquitto', '-c', '/mosquitto/config/mosquitto.conf']
+    networks:
+      cloud:
+        aliases: [cloud-mqtt]
     ports:
       - '127.0.0.1:8883:8883'
     volumes:
@@ -71,6 +92,37 @@ services:
       retries: 10
       start_period: 3s
 
+  # The link between the site and the cloud (Toxiproxy 2.13.0). One TCP proxy per cloud endpoint the edge uses:
+  # the broker (8883, TLS goes through untouched), the app HTTP port (3100) and the relay RTSP port (8554).
+  # compose.sim-web.yaml adds the `web` and `media-relay` names; without the app, only the broker proxy is used.
+  link:
+    image: ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa
+    user: '65534:65534'
+    entrypoint: ['/toxiproxy']
+    command: ['-host=10.231.77.2', '-port=8474', '-config=/config/toxiproxy.json']
+    environment:
+      # Every request to the API needs `Authorization: Bearer <token>`.
+      TOXIPROXY_AUTH_TOKEN: ${SIM_LINK_TOKEN:?run make sim to create the SIM_* variables}
+    volumes:
+      - ./sim/toxiproxy.json:/config/toxiproxy.json:ro
+    networks:
+      site:
+        ipv4_address: 10.231.77.2
+        aliases: [link, mqtt]
+      cloud: {}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', '/toxiproxy-cli', '--host', 'http://10.231.77.2:8474', 'list']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+
   simulator:
     <<: *simulator-image
     environment:
@@ -81,6 +133,10 @@ services:
       # Empty: the edge does not upload evidence. The cloud stack (compose.sim-web.yaml) sets the URL.
       SIM_EDGE_CLOUD_URL: ${SIM_EDGE_CLOUD_URL:-}
       SIM_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim to create the SIM_* variables}
+      # Link controller (Toxiproxy API on the site network) and test identities of the identity faults.
+      SIM_LINK_URL: http://link:8474
+      SIM_LINK_TOKEN: ${SIM_LINK_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_EDGE_TEST_PKI_DIR: /pki/test
       SIM_DATA_DIR: /data
       SIM_CONTROL_HOST: 0.0.0.0
       SIM_CONTROL_PORT: '8700'
@@ -103,6 +159,7 @@ services:
       SIM_EDGE_RTSP_PASS: ${SIM_RTSP_READ_PASS:?run make sim to create the SIM_* variables}
       # Cloud media relay of compose.sim-web.yaml. Empty here: live.start answers unsupported.
       SIM_EDGE_RELAY_URL: ${SIM_EDGE_RELAY_URL:-}
+    networks: [site]
     ports:
       - '127.0.0.1:8700:8700'
       # 8720 (ONVIF) is not published. See infra/compose.sim-onvif-debug.yaml.
@@ -115,10 +172,19 @@ services:
         read_only: true
         volume:
           subpath: edge/P-01
+      # Test identities (expired, other point, unknown CA) of the identity faults. Development only.
+      - type: volume
+        source: sim-pki
+        target: /pki/test
+        read_only: true
+        volume:
+          subpath: test
     depends_on:
       pki:
         condition: service_completed_successfully
       mqtt:
+        condition: service_healthy
+      link:
         condition: service_healthy
     read_only: true
     tmpfs:
@@ -146,6 +212,7 @@ services:
       MTX_AUTHINTERNALUSERS_1_PASS: ${SIM_RTSP_READ_PASS:?run make sim to create the SIM_* variables}
     volumes:
       - ./sim/mediamtx.yml:/config/mediamtx.yml:ro
+    networks: [site]
     ports:
       - '127.0.0.1:8554:8554'
       - '127.0.0.1:8889:8889'

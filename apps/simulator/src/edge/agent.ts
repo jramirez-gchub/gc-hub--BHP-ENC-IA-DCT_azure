@@ -8,7 +8,7 @@
  * Privacy: no message carries an actor id. The finding store gives none.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   buildTopic,
@@ -24,10 +24,13 @@ import {
 import type { CommandName, EdgeState, EvidenceDescriptor, Finding as ContractFinding, Health, PtzRequest, ReplayGuard, SnapshotRequest, Telemetry, TopicKind } from '@gchub/edge-contract'
 import type { KeyObject } from 'node:crypto'
 import { CLIP_SECONDS } from '../evidence/recorder.ts'
+import type { DeliveryTracker } from '../faults/reconciliation.ts'
 import type { Finding, FindingsStore, Logger } from '../runtime/context.ts'
 import type { Simulation } from '../runtime/simulation.ts'
 import { createFileAuditLog } from './audit.ts'
 import type { AuditLog } from './audit.ts'
+import { CHAOS_CLASSES } from './chaos.ts'
+import type { EdgeChaos } from './chaos.ts'
 import { CommandHandler, RESPONSE_TYPES } from './commands.ts'
 import type { CommandResponseData } from './commands.ts'
 import { DesiredConfig } from './desired-config.ts'
@@ -36,7 +39,7 @@ import type { LiveSessions } from './live.ts'
 import type { CameraChange, CameraGateway } from './onvif/gateway.ts'
 import { CONDITION_MAP, confidenceFor, EVENT_TYPE_MAP, SEVERITY_MAP, toContractCameraId } from './mapping.ts'
 import { Outbox } from './outbox.ts'
-import type { OutboxClass } from './outbox.ts'
+import type { OutboxClass, OutboxItem } from './outbox.ts'
 import type { Snapshots } from './snapshots.ts'
 import type { EvidenceFileKind, EvidenceUploader } from './uploader.ts'
 
@@ -76,6 +79,12 @@ export interface EdgeAgentDeps {
   live?: LiveSessions
   /** Snapshot capture and upload (`snapshot`). Without it, the command answers `unsupported`. */
   snapshots?: Snapshots
+  /** Fault switches (delay, reorder, duplicates, tamper, telemetry overrides). Without it nothing is altered. */
+  chaos?: EdgeChaos
+  /** Records generation, sending and acknowledgement of each finding (reconciliation). */
+  delivery?: DeliveryTracker
+  /** After a restart: send again the findings the cloud has not acknowledged. */
+  resume?: boolean
 }
 
 interface FindingTrack {
@@ -104,6 +113,10 @@ export class EdgeAgent {
   readonly #commands: CommandHandler
   readonly #audit: AuditLog
   readonly #config: DesiredConfig
+  /** Wall-clock ms at which each pending outbox item was queued. Items read from disk have none. */
+  readonly #queuedAt = new Map<number, number>()
+  readonly #streamHealth = new Map<string, string>()
+  #release: ReturnType<typeof setTimeout> | null = null
   #unsubscribe: (() => void) | null = null
   #offCameras: (() => void) | null = null
   #retry: ReturnType<typeof setTimeout> | null = null
@@ -138,6 +151,37 @@ export class EdgeAgent {
   /** Random id of this process run. It changes at every start. */
   get bootId(): string { return this.#bootId }
 
+  get connected(): boolean { return this.#d.link.connected }
+
+  /** Round trip of the MQTT link in ms, or `null` when it is older than 60 s. */
+  linkLatencyMs(): number | null { return this.#d.link.latencyMs() }
+
+  /**
+   * Publishes a raw payload on a contract topic of this point, with no envelope and no outbox. Fault injection only
+   * (`malformed_message`). Resolves `sent` when the broker acknowledged it, `refused` when it did not.
+   */
+  async publishRaw(kind: TopicKind, payload: string): Promise<'sent' | 'refused'> {
+    if (!this.#d.link.connected) return 'refused'
+    try {
+      await this.#d.link.publish(buildTopic(this.#d.pointId, kind), payload, { qos: 1, retain: false })
+      return 'sent'
+    }
+    catch {
+      return 'refused'
+    }
+  }
+
+  /**
+   * Stream monitor of the simulated edge: reports a camera whose video is frozen or slow. `null` clears it.
+   * ONVIF events cover the other image problems.
+   */
+  reportStreamHealth(cameraId: string, reason: 'low_fps' | null): void {
+    const key = reason ?? 'ok'
+    if ((this.#streamHealth.get(cameraId) ?? 'ok') === key) return
+    this.#streamHealth.set(cameraId, key)
+    this.#health(cameraId, reason === null ? 'ok' : 'degraded', reason)
+  }
+
   /** Hooks the link and the sources. `intervals: false` leaves the timers to the caller (tests). */
   start(options: { intervals?: boolean } = {}): void {
     const { link, findings, cameras } = this.#d
@@ -154,7 +198,13 @@ export class EdgeAgent {
       else if (topic?.kind === 'cfg_zones' && topic.pointId === this.#d.pointId) this.#onZones(message)
       // cfg/rules: the rules of the simulated detector are fixed (RULES_VERSION). Not applied.
     })
-    if (findings !== undefined) this.#unsubscribe = findings.onChange(finding => this.onFinding(finding))
+    if (findings !== undefined) {
+      this.#unsubscribe = findings.onChange(finding => this.onFinding(finding))
+      if (this.#d.resume === true && this.#d.delivery !== undefined) {
+        // After a restart: the detector kept running. Send what the cloud has not seen.
+        for (const finding of this.#d.delivery.unacknowledged(findings).reverse()) this.onFinding(finding)
+      }
+    }
     if (options.intervals !== false) {
       const every = (fn: () => void, ms: number): void => {
         const timer = setInterval(fn, ms)
@@ -169,9 +219,10 @@ export class EdgeAgent {
   }
 
   /** Clean shutdown: offline state, flush the outbox (bounded wait), close the link. */
-  async stop(): Promise<void> {
+  async stop(options: { crash?: boolean } = {}): Promise<void> {
     if (this.#stopping) return
     this.#stopping = true
+    if (this.#release !== null) clearTimeout(this.#release)
     this.#unsubscribe?.()
     this.#offCameras?.()
     await this.#d.cameras?.stop()
@@ -179,6 +230,11 @@ export class EdgeAgent {
     if (this.#retry !== null) clearTimeout(this.#retry)
     this.#d.uploader?.stop()
     await this.#d.live?.stopAll()
+    if (options.crash === true) {
+      // No offline state and no flush: the broker publishes the Will.
+      await this.#d.link.end(true)
+      return
+    }
     this.publishState(false)
     const deadline = performance.now() + FLUSH_DEADLINE_MS
     while (this.#d.link.connected && this.outbox.length > 0 && performance.now() < deadline) {
@@ -190,14 +246,21 @@ export class EdgeAgent {
 
   // ------------------------------------------------------------------ sending
 
-  /** Sends pending events in `seq` order. Removes each one after the broker confirmed it. */
+  /**
+   * Sends pending events in `seq` order and removes each one after the broker confirmed it. Fault switches
+   * (`chaos`) may hold events, send them newest first, or send them twice.
+   */
   async drain(): Promise<void> {
     if (this.#draining) return
     this.#draining = true
     try {
       while (this.#d.link.connected) {
-        const item = this.outbox.peek()
-        if (item === undefined) return
+        const item = this.#nextItem()
+        if (item === undefined) {
+          this.#scheduleRelease()
+          return
+        }
+        const sentAt = this.#d.clock().toISOString()
         const event = makeEvent({
           type: item.type,
           source: this.#source,
@@ -206,25 +269,79 @@ export class EdgeAgent {
           id: item.id,
           time: item.time,
           // The send time changes at every attempt. `time` and `capturedAt` never change.
-          sentAt: this.#d.clock().toISOString(),
+          sentAt,
         })
+        const message = JSON.stringify(event)
+        const options = {
+          qos: item.qos,
+          retain: item.retain,
+          ...(item.correlation === null ? {} : { correlationData: Buffer.from(item.correlation, 'base64') }),
+        }
+        const finding = item.class === 'finding' ? findingRef(item.data) : null
+        if (finding !== null) this.#d.delivery?.sent(finding.findingId, finding.status)
         try {
-          await this.#d.link.publish(item.topic, JSON.stringify(event), {
-            qos: item.qos,
-            retain: item.retain,
-            ...(item.correlation === null ? {} : { correlationData: Buffer.from(item.correlation, 'base64') }),
-          })
+          await this.#d.link.publish(item.topic, message, options)
         }
         catch {
           this.#scheduleRetry()
           return
         }
         this.outbox.ack(item.seq)
+        this.#queuedAt.delete(item.seq)
+        if (finding !== null) this.#d.delivery?.acked(finding.findingId, finding.status)
+        const chaos = this.#d.chaos
+        if (chaos !== undefined && chaos.duplicate && CHAOS_CLASSES.has(item.class)) {
+          // Same id and seq: the cloud must drop it.
+          await this.#d.link.publish(item.topic, message, options).then(() => {
+            chaos.duplicatesSent++
+            this.#d.delivery?.duplicateSent()
+          }, () => undefined)
+        }
       }
     }
     finally {
       this.#draining = false
     }
+  }
+
+  /** The item to send now, or `undefined` when nothing is pending or everything is held. */
+  #nextItem(): OutboxItem | undefined {
+    const chaos = this.#d.chaos
+    const hold = chaos?.holdFor() ?? 0
+    if (hold <= 0) return this.outbox.peek()
+    const now = Date.now()
+    const pending = this.outbox.list()
+    const held = pending.filter(item => CHAOS_CLASSES.has(item.class))
+    const free = pending.filter(item => !CHAOS_CLASSES.has(item.class))
+    const expired = (item: OutboxItem): boolean => now >= (this.#queuedAt.get(item.seq) ?? 0) + hold
+    const reorder = (chaos?.reorderWindowMs ?? 0) > 0
+    // A window opens when its oldest event is due. Then everything of the window leaves, newest first.
+    const due = reorder ? (held.some(expired) ? held : []) : held.filter(expired)
+    const candidates = [...free, ...due]
+    if (candidates.length === 0) return undefined
+    if (reorder && due.length > 0) {
+      const newest = due.reduce((a, b) => (b.seq > a.seq ? b : a))
+      if (held.some(other => other.seq < newest.seq)) this.#d.delivery?.outOfOrderSent()
+      return newest
+    }
+    return candidates.reduce((a, b) => (b.seq < a.seq ? b : a))
+  }
+
+  /** Wakes the drain when the oldest held event is due. */
+  #scheduleRelease(): void {
+    const hold = this.#d.chaos?.holdFor() ?? 0
+    if (hold <= 0 || this.#release !== null || this.#stopping) return
+    let next = Infinity
+    for (const item of this.outbox.list()) {
+      if (!CHAOS_CLASSES.has(item.class)) continue
+      next = Math.min(next, (this.#queuedAt.get(item.seq) ?? 0) + hold)
+    }
+    if (!Number.isFinite(next)) return
+    this.#release = setTimeout(() => {
+      this.#release = null
+      void this.drain()
+    }, Math.max(50, next - Date.now()))
+    this.#release.unref()
   }
 
   #scheduleRetry(): void {
@@ -248,7 +365,7 @@ export class EdgeAgent {
       return
     }
     const spec = TOPIC_SPECS[kind]
-    const { dropped } = this.outbox.enqueue({
+    const { item, dropped } = this.outbox.enqueue({
       class: cls,
       topic,
       qos: spec.qos,
@@ -258,6 +375,8 @@ export class EdgeAgent {
       correlation: options.correlation == null ? null : Buffer.from(options.correlation).toString('base64'),
       data,
     })
+    this.#queuedAt.set(item.seq, Date.now())
+    for (const gone of dropped) this.#queuedAt.delete(gone.seq)
     if (dropped.length > 0 && this.outbox.dropped % 100 === 1) {
       this.#d.log.warn('outbox is full: dropped events', { total: this.outbox.dropped, lastClass: dropped.at(-1)?.class })
     }
@@ -348,11 +467,15 @@ export class EdgeAgent {
     const phase = (clock.getTime() / 1000) % 600
     const solarW = Math.round(SOLAR_W[look] * (0.95 + 0.05 * Math.sin(phase / 95)))
     const loadW = Math.round(92 + 6 * Math.sin(phase / 40))
-    this.#battery = Math.min(100, Math.max(20, this.#battery + ((solarW - loadW) * elapsedSec / 3600 / BATTERY_WH) * 100))
+    const chaos = this.#d.chaos
+    const sunW = chaos?.noSun === true ? 0 : solarW
+    this.#battery = Math.min(100, Math.max(20, this.#battery + ((sunW - loadW) * elapsedSec / 3600 / BATTERY_WH) * 100))
+    if (chaos?.noSun === true && chaos.drainPctPerMin > 0) this.#battery = Math.max(3, this.#battery - (chaos.drainPctPerMin * elapsedSec) / 60)
+    if (chaos?.batteryPct != null) this.#battery = chaos.batteryPct
     const latency = this.#d.link.latencyMs()
     const telemetry: Telemetry = {
       batteryPct: Math.round(this.#battery * 10) / 10,
-      solarW,
+      solarW: sunW,
       loadW,
       link: { type: 'lte', latencyMs: latency === null ? null : Math.round(latency * 10) / 10 },
       edgeTempC: Math.round((32 + 10 * (solarW / SOLAR_W.day) + 1.5 * Math.sin(phase / 60)) * 10) / 10,
@@ -379,17 +502,21 @@ export class EdgeAgent {
     }
     let track = this.#tracks.get(finding.id)
     if (track === undefined) {
+      // After a restart the tracker knows what the cloud already has: do not send it again.
+      const resumed = this.#d.resume === true ? this.#d.delivery?.resume(finding.id) ?? null : null
       track = {
         cameraId,
         zoneId: this.#zoneContractId(finding.zoneId),
         condition: CONDITION_MAP[this.#d.simulation.world.look.name],
-        capturedAt: this.#d.clock().toISOString(),
+        capturedAt: resumed?.capturedAt ?? this.#d.clock().toISOString(),
         closedAt: null,
-        openSent: false,
-        closeSent: false,
-        started: new Set(),
+        openSent: resumed?.openAcked ?? false,
+        closeSent: resumed?.closeAcked ?? false,
+        started: new Set(resumed?.evidenceDone ?? []),
         files: {},
       }
+      this.#d.delivery?.generated(finding.id)
+      this.#d.delivery?.captured(finding.id, track.capturedAt)
       this.#tracks.set(finding.id, track)
       this.#trim()
     }
@@ -458,7 +585,11 @@ export class EdgeAgent {
       }
       this.#emit('evidence', 'evidence', MESSAGE_TYPES.evidence, manifest, this.#d.clock().toISOString())
       if (this.#d.uploader !== null) {
-        this.#d.uploader.enqueue({ findingId: finding.id, kind, path, sha256, bytes })
+        // evidence_tamper: the manifest above carries the true hash; the file that leaves has one byte changed.
+        const uploadPath = this.#d.chaos?.takeTamper(kind) === true
+          ? writeTamperedCopy(path, join(this.#d.dataDir, 'edge', 'tampered'), `${finding.id}-${kind}`)
+          : path
+        this.#d.uploader.enqueue({ findingId: finding.id, kind, path: uploadPath, sha256, bytes })
         void this.#d.uploader.runDue()
       }
     }
@@ -517,4 +648,23 @@ async function hashFile(path: string): Promise<{ sha256: string, bytes: number }
     bytes += buffer.length
   }
   return { sha256: hash.digest('hex'), bytes }
+}
+
+/** Identifier and status of a finding message of the outbox, or `null` for any other payload. */
+function findingRef(data: unknown): { findingId: string, status: 'open' | 'closed' } | null {
+  if (typeof data !== 'object' || data === null) return null
+  const { findingId, status } = data as { findingId?: unknown, status?: unknown }
+  if (typeof findingId !== 'string' || (status !== 'open' && status !== 'closed')) return null
+  return { findingId, status }
+}
+
+/** Copies the file with one byte flipped in the middle (same size). Returns the path of the copy. */
+export function writeTamperedCopy(path: string, dir: string, name: string): string {
+  const bytes = readFileSync(path)
+  const at = Math.floor(bytes.length / 2)
+  bytes[at] = (bytes[at] ?? 0) ^ 0xff
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const target = join(dir, name)
+  writeFileSync(target, bytes, { mode: 0o600 })
+  return target
 }

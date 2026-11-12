@@ -1,0 +1,13 @@
+{
+  "id": "turno-normal",
+  "title": "Turno normal",
+  "description": "El frente trabaja sin fallas. Sirve para mostrar el flujo normal: hallazgos con evidencia, punto en línea y latencia dentro del plazo.",
+  "scenario": "p01-turno-normal",
+  "endAtSec": 240,
+  "steps": [],
+  "expect": [
+    "El punto P-01 está en línea y las 4 cámaras tienen video.",
+    "Los hallazgos llegan a la aplicación en menos de 120 s, con miniatura y clip.",
+    "No hay fallas activas: la conciliación muestra todo entregado."
+  ]
+}

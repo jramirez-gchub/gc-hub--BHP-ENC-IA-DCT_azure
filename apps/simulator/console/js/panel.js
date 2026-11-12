@@ -186,7 +186,31 @@ export function initPanel() {
     readouts.motion.textContent = person.walking ? 'Caminando' : 'Detenida'
   }
 
-  const VEHICLE_TEXT = { haul_truck: 'Camión', excavator: 'Excavadora', pickup: 'Camioneta' }
+  const VEHICLE_TEXT = {
+    haul_truck: 'Camión de extracción',
+    excavator: 'Excavadora',
+    pickup: 'Camioneta',
+    articulated_truck: 'Camión articulado',
+    wheel_loader: 'Cargador frontal',
+    dozer: 'Tractor de orugas',
+    grader: 'Motoniveladora',
+    water_truck: 'Camión aljibe',
+    roller: 'Rodillo compactador',
+    bus: 'Bus de personal',
+    fuel_truck: 'Camión de combustible',
+  }
+  /** Phase of a truck in a loading cycle. */
+  const PHASE_TEXT = {
+    approach: 'En ruta al frente',
+    queued: 'En espera',
+    positioning: 'Se posiciona',
+    reversing: 'Retrocede a la posición de carga',
+    loading: 'En carguío',
+    leaving: 'Sale cargado',
+    backing: 'Retrocede al borde del botadero',
+    dumping: 'Descarga',
+    returning: 'Regresa al frente',
+  }
 
   function buildVehicle(vehicle) {
     return el('div', { class: 'stack' },
@@ -198,7 +222,8 @@ export function initPanel() {
   function updateVehicle(vehicle) {
     readouts.pos.textContent = `${vehicle.x.toFixed(1)}, ${vehicle.y.toFixed(1)} m`
     readouts.heading.textContent = `${vehicle.heading.toFixed(0)}°`
-    readouts.motion.textContent = vehicle.moving ? 'En movimiento' : 'Detenido'
+    const phase = vehicle.phase ? PHASE_TEXT[vehicle.phase] : null
+    readouts.motion.textContent = phase ?? (vehicle.moving ? 'En movimiento' : 'Detenido')
   }
 
   // ---- selection --------------------------------------------------------------------------

@@ -49,12 +49,14 @@ export interface UploaderOptions {
   maxAttempts?: number
   baseDelayMs?: number
   maxDelayMs?: number
+  /** Called once per job when it ends: stored, refused for good, or given up after the last attempt. */
+  onResult?: (job: { findingId: string, kind: EvidenceFileKind }, outcome: 'uploaded' | 'rejected' | 'gave_up') => void
 }
 
 export type AttemptOutcome = 'done' | 'retry' | 'failed'
 
 export class EvidenceUploader {
-  readonly #o: Required<Omit<UploaderOptions, 'fetch' | 'now'>> & { fetch: FetchFn, now: () => number }
+  readonly #o: Required<Omit<UploaderOptions, 'fetch' | 'now' | 'onResult'>> & Pick<UploaderOptions, 'onResult'> & { fetch: FetchFn, now: () => number }
   readonly #jobs = new Map<string, UploadJob>()
   #timer: ReturnType<typeof setInterval> | null = null
   #running = false
@@ -115,17 +117,20 @@ export class EvidenceUploader {
     const base = { findingId: job.findingId, kind: job.kind }
     if (outcome === 'done') {
       this.#finish(job)
+      this.#o.onResult?.(base, 'uploaded')
       this.#o.log.info('evidence uploaded', base)
       return
     }
     if (outcome === 'failed') {
       this.#finish(job)
+      this.#o.onResult?.(base, 'rejected')
       this.#o.log.error('evidence upload failed for good', base)
       return
     }
     const attempts = job.attempts + 1
     if (attempts >= this.#o.maxAttempts) {
       this.#finish(job)
+      this.#o.onResult?.(base, 'gave_up')
       this.#o.log.error('evidence upload gave up', { ...base, attempts })
       return
     }

@@ -1,6 +1,6 @@
 # Local development. `make dev` prepares what is missing and starts the full stack in Docker.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
-.PHONY: help dev up down logs ps smoke sim sim-up sim-down sim-reset sim-logs sim-env sim-app sim-app-up sim-app-down sim-app-logs
+.PHONY: help dev up down logs ps smoke sim-e2e sim sim-up sim-down sim-reset sim-logs sim-env sim-app sim-app-up sim-app-down sim-app-logs
 
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml
 SIM_COMPOSE := docker compose --env-file .env -f infra/compose.sim.yaml
@@ -23,6 +23,7 @@ help:
 	@echo "make sim-logs Muestra los logs del simulador de cámaras"
 	@echo "make sim-app  Levanta el simulador y la aplicación en modo sim (http://localhost:3100 y consola en :8700)"
 	@echo "make sim-app-up / sim-app-down / sim-app-logs  Lo mismo en segundo plano, detener y ver logs"
+	@echo "make sim-e2e   Prueba de fallas de extremo a extremo (necesita make sim-app-up; dura unos 12 min)"
 
 # Random development secrets. Runs only if .env does not exist.
 .env:
@@ -79,3 +80,8 @@ sim-app-down:
 
 sim-app-logs:
 	$(SIM_APP_COMPOSE) logs --follow
+
+# End-to-end fault test (Fase 7). Needs the stack up (`make sim-app-up`). It takes about 12 minutes: faults run in real time.
+# It reads SIM_CONTROL_TOKEN from .env and never prints it. Uses the admin test user of the development IdP.
+sim-e2e: .env
+	./scripts/sim-e2e.sh .env

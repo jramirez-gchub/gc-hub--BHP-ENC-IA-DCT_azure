@@ -18,6 +18,8 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots (`snapshots.ts`) y zonas (`desired-config.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
 | `src/edge/onvif/` | Cliente ONVIF del borde: un `CameraLink` por cámara, registro estático, PTZ y salud de cámara. |
 | `src/onvif/` | Dispositivos ONVIF simulados (subconjunto del Perfil T): un dispositivo por cámara del mundo. |
+| `src/faults/` | Fallas (Fase 7): catálogo, controlador, cliente de Toxiproxy, guiones y conciliación. |
+| `guiones/` | Guiones de fallas en JSON para las presentaciones. |
 | `src/testing/` | Utilidades de los tests. Solo los archivos `*.spec.ts` las importan. |
 | `scenarios/` | Escenarios JSON. Ejemplo: `p01-turno-normal.json`. |
 | `src/index.ts` | API pública. Los otros pasos (video, consola, detector) importan solo desde aquí. |
@@ -41,6 +43,16 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 5. No publiques el puerto 8720 en el equipo. Para una revisión manual, usa `infra/compose.sim-onvif-debug.yaml`.
 6. No hay WS-Discovery: el multicast no cruza la red bridge de Docker. El borde usa el registro estático `SIM_EDGE_CAMERAS`.
 7. La API de estado de dispositivo es `ctx.onvif` (`setCameraCondition`, `setDeviceOptions`). La inyección de fallas la usa.
+
+## 3.2 Fallas
+
+1. Cada falla está en `src/faults/catalog.ts`, con un esquema de parámetros estricto y límites. El controlador (`controller.ts`) valida antes de iniciar.
+2. Las fallas de cámara actúan en el lado del mundo: `CameraFeeds.setMode` y el estado del dispositivo ONVIF. Son deterministas.
+3. Las fallas de enlace usan solo la API de Toxiproxy (`toxiproxy.ts`). La URL sale de `SIM_LINK_URL`, nunca de una petición. El token `SIM_LINK_TOKEN` no entra en logs ni en respuestas.
+4. Las fallas del borde actúan sobre `EdgeChaos` (`src/edge/chaos.ts`). `EdgeSupervisor` es el dueño del agente: detiene, arranca y cambia su identidad.
+5. Un guion es un JSON estricto (`src/faults/scripts.ts`). No cambia el esquema de los escenarios. El cliente envía el id del guion, nunca una ruta.
+6. La conciliación (`src/faults/reconciliation.ts`) no lleva identificadores de personas.
+7. El borde llega a la nube solo por el contenedor `link`. No agregues una ruta directa entre las redes `site` y `cloud`.
 
 ## 4. Determinismo
 

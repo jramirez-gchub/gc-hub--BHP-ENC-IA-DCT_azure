@@ -35,6 +35,12 @@ export function startRawServer(ctx: SimContext): Promise<RawServer> {
   const { config, feeds, simulation, log } = ctx
   const frameBytes = config.width * config.height * 4
   const sockets = new Set<ServerResponse>()
+  const cameraOf = new Map<ServerResponse, string>()
+  // Fault `camera_down`: end the streams of the camera. The encoder then ends and the RTSP stream goes away.
+  const offMode = feeds.onModeChange((cameraId, mode) => {
+    if (mode.kind !== 'down') return
+    for (const [res, id] of cameraOf) if (id === cameraId) res.destroy()
+  })
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== 'GET') return reply(res, 404)
@@ -43,6 +49,11 @@ export function startRawServer(ctx: SimContext): Promise<RawServer> {
     if (!tokenMatches(req.headers.authorization, config.raw.token)) return reply(res, 401)
     const cameraId = match[1]
     if (!simulation.world.cameras.some(camera => camera.id === cameraId)) return reply(res, 404)
+    if (feeds.mode(cameraId).kind === 'down') {
+      res.writeHead(503, { 'retry-after': '5', connection: 'close' })
+      res.end()
+      return
+    }
     if (sockets.size >= MAX_RAW_STREAMS) {
       res.writeHead(503, { 'retry-after': '5', connection: 'close' })
       res.end()
@@ -50,6 +61,7 @@ export function startRawServer(ctx: SimContext): Promise<RawServer> {
     }
 
     sockets.add(res)
+    cameraOf.set(res, cameraId as string)
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
     res.flushHeaders()
     log.info('raw stream opened', { cameraId, streams: sockets.size })
@@ -67,6 +79,7 @@ export function startRawServer(ctx: SimContext): Promise<RawServer> {
       closed = true
       unsubscribe()
       sockets.delete(res)
+      cameraOf.delete(res)
       log.info('raw stream closed', { cameraId, streams: sockets.size })
     }
     res.on('close', cleanup)
@@ -85,6 +98,7 @@ export function startRawServer(ctx: SimContext): Promise<RawServer> {
       resolve({
         port,
         close: () => new Promise<void>(done => {
+          offMode()
           for (const res of sockets) res.destroy()
           server.close(() => done())
           server.closeAllConnections()

@@ -1,0 +1,31 @@
+{
+  "id": "camara-caida",
+  "title": "Cámara caída",
+  "description": "Una cámara PTZ deja de entregar video y otra sufre manipulación. La aplicación debe mostrar la salud de las cámaras.",
+  "scenario": "p01-demo-guiado",
+  "endAtSec": 150,
+  "steps": [
+    {
+      "at": 20,
+      "fault": "camera_down",
+      "params": {
+        "cameraId": "p01-ptz1",
+        "durationSec": 60
+      }
+    },
+    {
+      "at": 30,
+      "fault": "camera_tamper",
+      "params": {
+        "cameraId": "p01-ptz2",
+        "durationSec": 45
+      }
+    }
+  ],
+  "expect": [
+    "La cámara PTZ-1 aparece fuera de línea en el detalle del punto, y el punto pasa a \"atención\".",
+    "La cámara PTZ-2 muestra un evento de manipulación.",
+    "Al terminar la falla, las cámaras vuelven y el punto vuelve a \"operativo\".",
+    "El video en vivo de PTZ-1 no está disponible mientras la cámara está caída."
+  ]
+}

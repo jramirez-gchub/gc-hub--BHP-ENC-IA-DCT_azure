@@ -35,8 +35,11 @@ export interface MqttLink {
   onMessage(handler: (message: IncomingMessage) => void): void
   /** Last measured round trip (PINGRESP or PUBACK) in ms, or `null` when it is older than 60 s. */
   latencyMs(): number | null
-  /** Clean disconnect. A clean disconnect does not trigger the Will. */
-  end(): Promise<void>
+  /**
+   * Clean disconnect: it does not trigger the Will. `force` drops the socket with no DISCONNECT, like a crash:
+   * the broker then publishes the Will.
+   */
+  end(force?: boolean): Promise<void>
 }
 
 export interface MqttLinkOptions {
@@ -176,10 +179,10 @@ export function createMqttLink(options: MqttLinkOptions): MqttLink {
     onDisconnect: handler => { disconnectHandlers.push(handler) },
     onMessage: handler => { messageHandlers.push(handler) },
     latencyMs: () => (latency !== null && now() - latency.at <= LATENCY_MAX_AGE_MS ? latency.ms : null),
-    end() {
+    end(force = false) {
       ended = true
       if (retryTimer !== null) clearTimeout(retryTimer)
-      return new Promise<void>(resolve => { client.end(false, {}, () => resolve()) })
+      return new Promise<void>(resolve => { client.end(force, {}, () => resolve()) })
     },
   }
 }

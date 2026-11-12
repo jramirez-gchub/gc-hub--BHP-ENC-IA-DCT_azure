@@ -7,7 +7,13 @@ import { Simulation } from './runtime/simulation.ts'
 import { loadScenarioFile } from './scenario/load.ts'
 import { startControlServer } from './control/server.ts'
 import { createDetector } from './detector/index.ts'
-import { startEdge } from './edge/index.ts'
+import { EdgeSupervisor } from './edge/supervisor.ts'
+import { FaultController } from './faults/controller.ts'
+import { LinkFaults } from './faults/link.ts'
+import { DeliveryTracker } from './faults/reconciliation.ts'
+import { GUIONES_DIR, loadScripts, ScriptRunner } from './faults/scripts.ts'
+import { createToxiproxyClient } from './faults/toxiproxy.ts'
+import { listScenarios } from './control/scenarios.ts'
 import { startOnvifServer } from './onvif/index.ts'
 import { startRawServer } from './video/raw-server.ts'
 
@@ -54,9 +60,44 @@ async function main(): Promise<void> {
   }
   if (config.edge?.enabled === true) {
     // The edge reads the findings store, so it starts after the detector.
-    const edge = startEdge(ctx)
-    closers.push(() => edge.close())
+    const delivery = new DeliveryTracker()
+    const supervisor = new EdgeSupervisor({ ctx, delivery, testIdentityDir: config.edge.testIdentityDir })
+    ctx.delivery = delivery
+    ctx.edge = supervisor
+    // The tracker also sees findings while the edge is down: it is the record of what was generated.
+    const offDelivery = ctx.findings?.onChange(finding => delivery.generated(finding.id))
+    const offReset = simulation.onReset(() => delivery.startRun((ctx.findings?.list() ?? []).map(f => f.id)))
+    supervisor.begin()
+    closers.push(() => { offDelivery?.(); offReset() })
+    closers.push(() => supervisor.close())
   }
+  const faultLink = config.link == null ? undefined : new LinkFaults(createToxiproxyClient({ baseUrl: config.link.url, token: config.link.token }))
+  const faults = new FaultController({
+    now: () => Date.now(),
+    simulation,
+    feeds,
+    log,
+    ...(ctx.onvif === undefined ? {} : { onvif: ctx.onvif }),
+    ...(ctx.edge === undefined ? {} : { edge: ctx.edge }),
+    ...(faultLink === undefined ? {} : { link: faultLink }),
+  })
+  // A previous run killed with the link cut must not leave it cut.
+  void faultLink?.resetAll().catch(() => log.warn('link reset at boot failed'))
+  faults.startTimer()
+  ctx.faults = faults
+  ctx.scripts = new ScriptRunner({
+    simulation,
+    faults,
+    scripts: () => loadScripts(GUIONES_DIR, faults, log),
+    loadScenario: async id => (await listScenarios(log)).find(s => s.id === id),
+    log,
+  })
+  closers.push(async () => {
+    ctx.scripts?.dispose()
+    faults.dispose()
+    // Leave no fault behind: the link must not stay cut after the simulator stops.
+    await faults.stopAll()
+  })
   const control = await startControlServer(ctx)
   closers.push(() => control.close())
   simulation.start()

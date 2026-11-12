@@ -2,8 +2,10 @@
 import { ReplayGuard, edgeSource, buildTopic, makeWillEvent, publicKeyFromPem } from '@gchub/edge-contract'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { DeliveryTracker } from '../faults/reconciliation.ts'
 import type { SimContext } from '../runtime/context.ts'
 import { EdgeAgent } from './agent.ts'
+import type { EdgeChaos } from './chaos.ts'
 import { createMqttLink } from './link.ts'
 import type { MqttLink } from './link.ts'
 import { LiveSessions } from './live.ts'
@@ -18,7 +20,7 @@ import { EvidenceUploader } from './uploader.ts'
 
 export interface EdgeHandle {
   agent: EdgeAgent
-  close(): Promise<void>
+  close(options?: { crash?: boolean }): Promise<void>
 }
 
 export interface StartEdgeDeps {
@@ -30,6 +32,14 @@ export interface StartEdgeDeps {
   cameras?: CameraGateway
   /** Replaces the process spawner of live video and snapshots (tests). */
   spawner?: ProcessSpawner
+  /** Fault switches (Fase 7). Its clock replaces the edge clock when `clock` is not given. */
+  chaos?: EdgeChaos
+  /** Reconciliation records. */
+  delivery?: DeliveryTracker
+  /** Folder of `ca.crt`, `client.crt` and `client.key` to use instead of the point identity (identity faults). */
+  identityDir?: string
+  /** Send again what the cloud has not acknowledged (restart). */
+  resume?: boolean
 }
 
 /** ONVIF mode: one link per camera of the registry (configured, or the scenario cameras on the local devices). */
@@ -55,12 +65,14 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
   if (edge === undefined) throw new Error('edge configuration is missing')
   const read = (name: string): Buffer => readFileSync(join(edge.tlsDir, name))
   const publicKey = publicKeyFromPem(read('cmd-signing.pub').toString('utf8'))
-  const clock = deps.clock ?? (() => new Date())
+  const clock = deps.clock ?? deps.chaos?.now ?? (() => new Date())
+  const identity = deps.identityDir ?? edge.tlsDir
+  const readIdentity = (name: string): Buffer => readFileSync(join(identity, name))
   const host = new URL(edge.mqttUrl).hostname
   const link = deps.link ?? createMqttLink({
     url: edge.mqttUrl,
     clientId: edge.point,
-    tls: { ca: read('ca.crt'), cert: read('client.crt'), key: read('client.key') },
+    tls: { ca: readIdentity('ca.crt'), cert: readIdentity('client.crt'), key: readIdentity('client.key') },
     serverName: host,
     will: { topic: buildTopic(edge.point, 'state'), payload: JSON.stringify(makeWillEvent(edge.point)) },
     log: ctx.log,
@@ -72,6 +84,7 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
       token: edge.uploadToken,
       pointId: edge.point,
       log: ctx.log,
+      ...(deps.delivery === undefined ? {} : { onResult: (job: { findingId: string, kind: 'thumbnail' | 'clip' }, outcome: 'uploaded' | 'rejected' | 'gave_up') => deps.delivery?.evidence(job.findingId, job.kind, outcome) }),
     })
     : null
   const cameras = deps.cameras ?? (edge.cameraMode === 'onvif' ? onvifCameras(ctx) : undefined)
@@ -112,6 +125,9 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     ...(cameras === undefined ? {} : { cameras }),
     ...(live === undefined ? {} : { live }),
     ...(snapshots === undefined ? {} : { snapshots }),
+    ...(deps.chaos === undefined ? {} : { chaos: deps.chaos }),
+    ...(deps.delivery === undefined ? {} : { delivery: deps.delivery }),
+    ...(deps.resume === true ? { resume: true } : {}),
   })
   agent.start()
   ctx.log.info('edge started', {
@@ -122,5 +138,5 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     liveVideo: live !== undefined,
     snapshots: snapshots !== undefined,
   })
-  return { agent, close: () => agent.stop() }
+  return { agent, close: options => agent.stop(options) }
 }

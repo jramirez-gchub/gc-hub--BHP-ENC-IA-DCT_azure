@@ -12,7 +12,8 @@ Estado de las fases (2026-11-12):
 | Fase 1. Mundo 3D en vivo | **Hecha.** |
 | Fase 2. Contrato entre el borde y la nube | **Hecha.** Borrador v0, pendiente del ADR 0018. |
 | Fase 6. Video en vivo y PTZ de extremo a extremo | **Hecha** (ADR 0019, propuesta). WebRTC verificado en Chrome 157 sin interfaz: 1280 × 720 a 15 cuadros/s, primer cuadro en 2,3 s a 3,2 s. |
-| Fases 3 a 5, 7 y 8 | En curso. |
+| Fase 7. Fallas y escenarios | **Hecha**, salvo el perfil `netem` para UDP (no hecho, ver `05_guia_de_uso.md` sección 9.2). Catálogo de 24 fallas, 5 guiones, conciliación y prueba `make sim-e2e`. El enlace es una frontera de red real (2 redes y Toxiproxy 2.13.0). |
+| Fases 3 a 5 y 8 | En curso. |
 
 ## 1. Qué es el simulador
 
