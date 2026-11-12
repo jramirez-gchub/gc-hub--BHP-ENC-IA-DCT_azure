@@ -1,0 +1,303 @@
+# 03. Plan de desarrollo del simulador de borde y cámaras
+
+> Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
+
+Estado: **aprobado en sus decisiones base** (sección 7). La prueba S3 de la Fase 0 está hecha. El código no empezó. La evidencia está en `01_bap.md`. El protocolo está en `02_propuesta_protocolo_seguridad.md`.
+
+## 1. Qué es el simulador
+
+El simulador es un "sitio simulado" dentro del monorepositorio. Reemplaza al hardware que hoy no existe: las cámaras, la red local del punto, el borde y el enlace.
+
+Para la aplicación web es una **caja negra**. La aplicación solo ve lo que vería con un punto real:
+
+- mensajes MQTT del borde (hallazgos, salud, telemetría y estado);
+- video en vivo bajo demanda en el relé de medios;
+- evidencia (miniatura y clip) por HTTPS.
+
+Dentro de la caja, el simulador tiene cámaras que hablan RTSP y ONVIF reales. Un borde simulado las consume con clientes reales. Cuando llegue una cámara física, el mismo borde simulado se puede conectar a ella.
+
+| El simulador valida | El simulador no valida |
+| --- | --- |
+| El protocolo entre el borde y la nube y su seguridad | La precisión de la IA (KPI-12, KPI-13) |
+| La integración RTSP y ONVIF (video, PTZ y eventos de cámara) | La óptica, el zoom y la visión nocturna reales |
+| La factibilidad del video en "tiempo real" y su latencia | El ancho de banda real de la faena |
+| La reacción de la aplicación ante fallas | El consumo de energía y la capacidad del borde real (TBD-11) |
+| Los flujos de las pantallas P1 a P9 con datos que cambian | La aceptación del servicio (ACE-04) |
+
+ADVERTENCIA: el simulador no es evidencia de aceptación. Toda pantalla y toda presentación que lo use muestra la marca "Datos simulados" (ADR 0011).
+
+## 2. Arquitectura
+
+```text
+                  SIMULADOR (perfil de Compose "sim")                         APLICACIÓN
+┌───────────────────────────────────────────────────────────────────┐
+│  Consola web ──▶ API de control                                   │
+│                    │                                              │
+│  Mundo y escenarios (actores, zonas, reloj, semilla)              │
+│     │ verdad-terreno             │ cuadros                        │
+│     ▼                            ▼                                │
+│  Borde simulado            Cámaras virtuales                      │
+│   · cliente ONVIF  ◀─ONVIF── · dispositivo ONVIF (TypeScript)     │
+│   · lector RTSP    ◀─RTSP─── · MediaMTX del sitio ◀─ ffmpeg       │
+│   · detector simulado                                             │
+│   · cola en disco                                                 │
+│   · cliente MQTT ─────────┐                                       │
+│   · publicador de video ──┼──┐                                    │
+│   · subida de evidencia ──┼──┼──┐                                 │
+└───────────────────────────┼──┼──┼─────────────────────────────────┘
+                            ▼  ▼  ▼
+                         Toxiproxy (enlace: corte, latencia, ancho de banda)
+                            │  │  │
+              ┌─────────────┘  │  └───────────────┐
+              ▼                ▼                  ▼
+        Broker MQTT      Relé de medios     Nuxt: recepción
+              │           (MediaMTX)        de evidencia (HTTPS)
+              ▼                │                  │
+        Nuxt: ingesta          ▼                  ▼
+              └──────▶ Torre de Control (P1 a P9) en el navegador
+```
+
+### 2.1 Componentes
+
+| Componente | Tecnología | Función |
+| --- | --- | --- |
+| Mundo y escenarios | TypeScript propio | Actores, vehículos, zonas y cámaras con posición. Reloj virtual y semilla. Produce la verdad-terreno. |
+| Renderizador | TypeScript propio, sin dependencias (`04_mundo_3d.md`) | Vista 3D de cajas en vivo, con PTZ real. Entrega también el recuadro y la visibilidad de cada actor. |
+| Cámara virtual: video | MediaMTX del sitio (MIT) | Una ruta RTSP por cámara, con Digest. Publicación bajo demanda. |
+| Cámara virtual: ONVIF | TypeScript propio | Device, Media2, PTZ, eventos pull-point y Digest. Una instancia por cámara. |
+| Borde simulado | TypeScript propio, `onvif` y `mqtt` (npm) | Hace lo que hará el borde real en I1 y en I2, sin IA. |
+| Detector simulado | TypeScript propio | Lee la verdad-terreno del mundo y crea los hallazgos. Ocupa el lugar del modelo de IA. |
+| API de control y consola | TypeScript propio | Agrega cámaras, mueve actores, lanza eventos y fallas, y carga escenarios. |
+| Libro de verdad-terreno | NDJSON | Registra cada evento enviado. Se compara con lo que guardó la aplicación. |
+| Enlace | Toxiproxy (MIT) | Corte, latencia, ancho de banda y reinicio de conexiones TCP. |
+| Broker MQTT | Mosquitto (por confirmar en la Fase 0) | MQTT 5, mTLS y ACL por punto. |
+| Relé de medios | MediaMTX (MIT) | Recibe el video del borde y lo entrega al navegador por WHEP. |
+| Ingesta | Plugin de Nitro en `apps/web` | Lee MQTT, valida con Zod y actualiza el estado de la Ola 1 en memoria. |
+
+### 2.2 Ubicación en el repositorio
+
+```text
+apps/simulator/            Paquete TypeScript (Node 24): mundo, cámaras, borde y consola
+  src/world/               Modelo del mundo, actores, zonas, reloj y semilla
+  src/scenario/            Formato y motor de escenarios
+  src/cameras/             Dispositivo ONVIF y control de los publicadores de video
+  src/edge/                Borde simulado: ONVIF, cola, MQTT, video en vivo y evidencia
+  src/faults/              Fallas de aplicación y cliente de Toxiproxy
+  src/control/             API de control y libro de verdad-terreno
+  console/                 Consola web
+  scenarios/               Escenarios en JSON
+packages/edge-contract/    Esquemas Zod y documento AsyncAPI de I2. Lo usan `web` y `simulator`
+infra/compose.sim.yaml     Servicios del simulador (perfil "sim")
+infra/sim/                 Configuración de MediaMTX y del broker; script de la CA de desarrollo
+docs/simulador/            Este plan, el BAP y el protocolo
+```
+
+- `make dev` no cambia: sigue con 3 contenedores y modo mock.
+- `make sim` levanta la aplicación en modo "sim" y los servicios del simulador.
+- El simulador no entra en la imagen de producción.
+
+### 2.3 Modos de datos de la aplicación
+
+| Modo | Fuente | Uso |
+| --- | --- | --- |
+| `mock` (actual) | `fixtures/ola1` en memoria | Desarrollo de pantallas y tests de handlers |
+| `sim` (nuevo) | Mensajes del borde simulado, en memoria | Integración, fallas y presentaciones |
+| Real (futuro) | Borde real y base de datos | Un ADR nuevo lo define (ADR 0013) |
+
+El modo `sim` usa el mismo camino de ingesta que usará el borde real. Solo cambia quién está al otro lado.
+
+## 3. Capacidades
+
+### 3.1 Cámaras
+
+- Agregar y quitar una cámara en un punto, con posición, altura, orientación y campo visual.
+- 4 cámaras por punto, como el diseño real: `PTZ-1`, `PTZ-2`, `PTZ-3` y `TOP`.
+- Control PTZ por ONVIF: movimiento continuo, absoluto, parada, estado y presets.
+- Video por RTSP con Digest. Flujo H.264 de 1280 × 720 a 15 fps, sin cuadros B.
+- Eventos de cámara por ONVIF: pérdida de video, manipulación, imagen oscura o borrosa y preset alcanzado.
+
+### 3.2 Hallazgos
+
+El detector simulado emite los 6 tipos que ya usan los videos y los fixtures:
+
+| Tipo | Severidad |
+| --- | --- |
+| `sin_casco` | Crítico |
+| `sin_chaleco` | Crítico |
+| `ingreso_zona_restringida` | Crítico |
+| `interaccion_persona_vehiculo` | Crítico |
+| `uso_celular_zona_prohibida` | Crítico |
+| `uso_celular` | No crítico |
+
+Cada hallazgo lleva cámara, zona, hora de captura, recuadros, miniatura y clip. No lleva identificadores de personas (PR-1, PR-6).
+
+### 3.3 Catálogo de fallas
+
+| Falla | Cómo se produce | Qué debe mostrar la aplicación |
+| --- | --- | --- |
+| Cámara caída | El simulador detiene el publicador y el dispositivo ONVIF | Cámara fuera de línea en P5; incidencia `camera`; reporte de disponibilidad (VIS-12) |
+| Video congelado o con pocos FPS | El publicador repite un cuadro o baja la tasa | Salud degradada de la cámara |
+| Manipulación, polvo o noche | Evento ONVIF de imagen | Evento de salud de la cámara |
+| Reinicio del borde | El proceso del borde se detiene y arranca | Mensaje Will; punto "sin enlace"; reenvío de la cola al volver |
+| Corte del enlace | Toxiproxy corta las conexiones | Punto "sin enlace"; hallazgos con entrega tardía; zonas en `pending_delivery` |
+| Latencia, ancho de banda bajo o reinicios de conexión | Tóxicos de Toxiproxy | "Enlace insuficiente" en el video en vivo (409); latencia del enlace en P4 |
+| Pérdida y jitter en UDP | `netem` (perfil opcional, solo Linux) | Calidad del video en vivo |
+| Eventos duplicados, en desorden o atrasados | El borde simulado altera el envío | Sin duplicados en P2; huecos registrados (DAT-08) |
+| Reloj con desfase | El borde suma un desfase a sus horas | Alarma de desfase; KPI-15 no se altera |
+| Certificado vencido, revocado o de otro punto | Certificados de prueba | Conexión rechazada y evento de seguridad |
+| Comando PTZ repetido o vencido | El simulador reenvía un comando | El borde lo rechaza; la auditoría lo registra |
+| Evidencia alterada | El borde cambia 1 byte del clip | La nube rechaza el clip |
+| Batería baja o sin sol | Telemetría del escenario | Incidencia `energy` |
+| Mensaje malformado o muy grande | El simulador envía un mensaje inválido | Rechazo, registro y sin caída del servidor |
+
+### 3.4 Escenarios
+
+Un escenario es un archivo JSON validado con Zod: semilla, escala de tiempo, puntos, cámaras, actores, línea de tiempo y resultados esperados.
+
+- Cada acción tiene `at` (segundo) o `when` (condición).
+- El motor usa un reloj y una semilla inyectados. En los tests corre con reloj falso.
+- El mismo archivo sirve para una presentación y para un test automático.
+
+## 4. Enfoque de presentación para usuarios
+
+Problema: el usuario ve una Torre de Control con datos que no vienen de una faena. Sin contexto, no distingue qué es real.
+
+| Opción | Descripción | Ventaja | Desventaja |
+| --- | --- | --- | --- |
+| A. Dos ventanas | A la izquierda, la consola del simulador con el mapa del frente. A la derecha, la Torre de Control. El presentador causa un evento y el público ve el efecto. | Muestra causa y efecto. Fácil de entender. | Depende de la habilidad del presentador. |
+| B. Escenarios guiados | Guiones cortos con semilla fija. Ejemplos: "Turno normal", "Ingreso a zona de exclusión", "Corte de enlace de 10 min" y "Cámara caída". | Repetible. Tiempo controlado. Es también un test. | Menos libertad para las preguntas del público. |
+| C. Video grabado | Grabación de un escenario. | Sin riesgo técnico. | No demuestra el sistema en vivo. |
+
+Recomendación: **B sobre A, con C como respaldo.** El presentador ejecuta escenarios guiados y usa la consola para responder preguntas.
+
+Reglas de la presentación:
+
+1. La marca "Datos simulados" y la franja de privacidad están siempre visibles.
+2. Empieza con la tabla de la sección 1: qué valida y qué no valida el simulador.
+3. No presentes una cifra del simulador como desempeño de la IA ni como dato de la faena.
+4. Usa la latencia medida solo como dato del método de medición (TBD-10).
+5. Las figuras son formas geométricas sin rasgos. No uses video real (`AGENTS.md` §6).
+
+Decisión del usuario (SIM-U6, 2026-11-12): la consola del simulador se muestra al cliente en la etapa inicial, para que vea cómo quedaría el sistema.
+
+## 5. Fases
+
+El usuario decidió el 2026-11-12 que el mundo 3D va primero (SIM-U1). El tamaño es una estimación del autor, en días de trabajo de una persona con un agente. No es un compromiso.
+
+### Fase 0. Pruebas de factibilidad (1 a 2 días, en paralelo con la Fase 1)
+
+| Prueba | Pregunta | Estado |
+| --- | --- | --- |
+| S3. Renderizador en vivo | ¿Qué opción dibuja 4 cámaras a 720p y 15 fps con menos de 2 núcleos? | **Hecha.** Rasterizador propio en TypeScript: cerca de 0,95 núcleos (`04_mundo_3d.md`). |
+| S1. Ruta de video | ¿El video del mundo llega a Chrome por MediaMTX y WHEP en menos de 1 s? | Pendiente |
+| S4. ONVIF mínimo | ¿El cliente `onvif` (npm) lee perfiles, mueve el PTZ y recibe un evento de un dispositivo propio? | Pendiente |
+| S5. MQTT | ¿El broker acepta mTLS, MQTT 5 y ACL por certificado? | Pendiente |
+| S6. Fallas | ¿Toxiproxy corta y limita MQTT y RTSP por TCP en Linux y en WSL 2? | Pendiente |
+| S7. CSP | ¿WHEP funciona con la CSP actual? | Pendiente |
+
+Entregables: resultados en `04_mundo_3d.md` y en los ADR 0016 (simulador en el monorepositorio) y 0017 (renderizador propio en TypeScript).
+
+### Fase 1. Mundo 3D en vivo (6 días)
+
+Detalle en `04_mundo_3d.md`, sección 10.
+
+- M1: paquete `apps/simulator` con el modelo del mundo y el renderizador.
+- M2: 4 cámaras del punto P-01 por RTSP, con MediaMTX, en el perfil `sim` de Compose. `make sim`.
+- M3: consola web con mapa, vista de cámaras, PTZ, acciones, ambiente y escenarios.
+- M4: detector simulado, libro de verdad-terreno, clip y miniatura.
+
+**Hito 1:** el presentador pone una cámara en el mapa, quita el casco a un trabajador y ve el hallazgo con su evidencia en la consola. El video llega por RTSP.
+
+### Fase 2. Contrato entre el borde y la nube (2 días)
+
+- `packages/edge-contract`: esquemas Zod estrictos de cada mensaje, tipos y documento AsyncAPI.
+- ADR 0018: protocolo I2 y mecanismos de seguridad. Parte del borrador de `02_propuesta_protocolo_seguridad.md`.
+- Script de desarrollo: CA y certificados de prueba, fuera de git.
+- Tests: entradas inválidas de cada esquema (`AGENTS.md` §9).
+
+### Fase 3. Borde simulado (3 días)
+
+- Cliente MQTT con mTLS, estado con mensaje Will, hallazgos, salud, telemetría y cola en disco.
+- El borde toma los hallazgos del detector simulado de la Fase 1.
+- API de control en `127.0.0.1`, con token.
+- Verificación: tests con reloj falso. Un escenario produce siempre los mismos mensajes con la misma semilla.
+
+### Fase 4. Ingesta en la aplicación (3 días)
+
+- `infra/compose.sim.yaml`: broker MQTT y Toxiproxy.
+- Plugin de Nitro: se conecta al broker, valida, descarta duplicados y actualiza el estado de la Ola 1.
+- Modo `sim`: P1, P2 y P4 muestran los datos del borde simulado. El SSE existente los entrega.
+- Cálculo de la latencia (KPI-15) con las 3 horas del mensaje.
+- Verificación: test de conciliación. Lo que envió el simulador es igual a lo que registró la aplicación, con corte de enlace incluido.
+
+**Hito 2:** un hallazgo del mundo 3D aparece en la Torre de Control. Un corte de enlace cambia el punto a "sin enlace". Al volver, los hallazgos llegan marcados como tardíos.
+
+### Fase 5. ONVIF (3 días)
+
+- Dispositivo ONVIF propio por cámara: Device, Media2, PTZ, eventos y Digest. RTSP con Digest en MediaMTX.
+- El PTZ de ONVIF mueve la cámara del mundo 3D.
+- El borde simulado lee las cámaras: perfiles, URI del flujo, estado del video y eventos.
+- Verificación: 2 clientes independientes leen el dispositivo ONVIF en el CI. `ffprobe` lee cada ruta RTSP.
+
+### Fase 6. Video en vivo y PTZ de extremo a extremo (4 días)
+
+- Relé de medios. El borde publica bajo demanda con el comando `live.start`.
+- `live-session` entrega una URL de WHEP y un token corto. El relé valida contra Nuxt y corta a los 300 s.
+- PTZ: el comando firmado va por MQTT, el borde lo ejecuta por ONVIF y la posición vuelve a P5.
+- ADR 0019: video en vivo por WebRTC y efecto en la CSP.
+- Verificación: latencia de extremo a extremo medida con la hora de la imagen. Auditoría de cada sesión y de cada comando.
+
+**Hito 3:** un usuario abre el video en vivo de una cámara simulada en P5, mueve el PTZ y ve el cambio en la imagen.
+
+### Fase 7. Fallas y escenarios (3 días)
+
+- Catálogo de la sección 3.3 completo, desde la consola y desde los escenarios.
+- 4 escenarios guiados para la presentación (sección 4).
+- Informe de conciliación: faltantes, duplicados, atrasados y en desorden.
+- Perfil opcional `netem` para UDP.
+- Verificación: cada falla tiene un test que comprueba la reacción de la aplicación.
+
+### Fase 8. Seguridad y cierre (2 días)
+
+- Tests de seguridad de la sección 8 del protocolo: borde no autorizado, certificado vencido, repetición de comandos y evidencia alterada.
+- Revisión de seguridad completa (`AGENTS.md` §5.10).
+- Documentación: `README.md`, `AGENTS.md` (comandos y glosario) y guía de uso del simulador.
+- Medición del tráfico por hallazgo y por sesión en vivo. Sirve como dato de método para TBD-09 y ENT-10.
+
+**Hito 4:** el catálogo de fallas y las pruebas de seguridad están completos.
+
+Total estimado: 27 a 28 días de trabajo.
+
+## 6. Reglas de construcción
+
+1. Cada fase es una rama y un pull request (`AGENTS.md` §4.1). Usa el plan mode para cada fase.
+2. Cada fase que toca autenticación, validación, secretos, CI o contenedores pasa por la revisión de seguridad (§5.10).
+3. Cada dependencia nueva se justifica (§7). Las imágenes usan tag y digest.
+4. El simulador y sus herramientas escuchan solo en `127.0.0.1`. Su API de control exige un token.
+5. El simulador no entra en la imagen de producción. Un test de estructura lo comprueba.
+6. Ningún secreto en el código. El script de la CA de desarrollo escribe fuera de git.
+7. El servidor de Nuxt solo llama a URLs de la configuración: broker y relé (§5.8).
+8. Sin video ni imágenes reales (§6). Sin datos de personas (`01_principios.md`).
+9. Sin herramientas GPL dentro del producto. Una herramienta GPL solo se usa como contenedor de prueba, con aviso al usuario.
+
+## 7. Decisiones
+
+Decididas (2026-11-12):
+
+| ID | Decisión | Resultado |
+| --- | --- | --- |
+| SIM-U1 | Orden de las fases | El mundo 3D va primero (usuario). |
+| SIM-U2 | Lenguaje del simulador | TypeScript. El motor Python es unas 30 veces más lento (`04_mundo_3d.md`, sección 2). |
+| SIM-U3 | Renderizador en vivo | Rasterizador propio por software, sin dependencias (medición). |
+| SIM-U4 | Paquete compartido `packages/edge-contract` | Aprobado (usuario). Cambia `pnpm-workspace.yaml` y el Dockerfile de `web`. |
+| SIM-U6 | Consola del simulador | Se muestra al cliente en la etapa inicial (usuario). |
+| SIM-U7 | Empezar la Fase 0 y descargar MediaMTX, un broker MQTT y Toxiproxy | Aprobado (usuario). |
+
+Abiertas:
+
+| ID | Decisión | Recomendación |
+| --- | --- | --- |
+| SIM-U5 | Broker local | Mosquitto, si pasa la prueba S5. |
+| SIM-U8 | Destino de los videos pregrabados de `infra/ola1-media` | No fusionar su pull request. El modo `mock` usa después clips generados por el mundo (`04_mundo_3d.md`, sección 9). |
+
+Las decisiones que dependen de BHP están en la sección 9 de `02_propuesta_protocolo_seguridad.md`.

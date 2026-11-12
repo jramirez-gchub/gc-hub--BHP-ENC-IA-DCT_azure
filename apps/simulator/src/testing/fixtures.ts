@@ -1,0 +1,50 @@
+/** Test helpers. Imported only by `*.spec.ts` files. */
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { parseScenario } from '../scenario/load.ts'
+import type { CameraConfigInput, Scenario, ScenarioInput } from '../scenario/schema.ts'
+
+export const P01_PATH = fileURLToPath(new URL('../../scenarios/p01-turno-normal.json', import.meta.url))
+
+export function p01Json(): unknown {
+  return JSON.parse(readFileSync(P01_PATH, 'utf8'))
+}
+
+export function p01(): Scenario {
+  return parseScenario(p01Json())
+}
+
+export function testCamera(overrides: Partial<CameraConfigInput> = {}): CameraConfigInput {
+  return {
+    id: 'cam',
+    label: 'TEST',
+    x: 0,
+    y: 0,
+    height: 1.5,
+    pan: 0,
+    tilt: 0,
+    hfov: 60,
+    limits: { panMin: -90, panMax: 40, tiltMin: -10, tiltMax: 45, hfovMin: 10, hfovMax: 90 },
+    maxSpeed: { pan: 30, tilt: 15, zoom: 10 },
+    ...overrides,
+  }
+}
+
+/** Flat 40 x 60 m world without clutter, one camera at the origin looking north. */
+export function minimalInput(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
+  return {
+    version: 1,
+    id: 'test',
+    title: 'Test',
+    point: 'P-01',
+    startTime: '2026-11-12T08:00:00-03:00',
+    look: { name: 'day' },
+    terrain: { extent: { minX: -20, maxX: 20, minY: -4, maxY: 56 } },
+    cameras: [testCamera()],
+    ...overrides,
+  }
+}
+
+export function minimalScenario(overrides: Partial<ScenarioInput> = {}): Scenario {
+  return parseScenario(minimalInput(overrides))
+}

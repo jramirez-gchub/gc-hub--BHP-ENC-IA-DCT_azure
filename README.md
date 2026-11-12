@@ -7,9 +7,10 @@ Sistema web interno: Torre de Control HSS de la Ola 1. Aplicación Nuxt 4 (web, 
 - Plan de dashboards HSS de la Ola 1: [docs/dashboards/ola1](docs/dashboards/ola1/README.md)
 - Reglas de Nuxt y del layer `ola1`: [apps/web/AGENTS.md](apps/web/AGENTS.md)
 - Requerimientos de la Ola 1: [docs/requerimientos/ola1](docs/requerimientos/ola1/README.md)
+- Simulador de borde y cámaras (búsqueda de arte previo, protocolo, plan y mundo 3D): [docs/simulador](docs/simulador/README.md)
 - Propuesta de stack: <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>. El enlace es privado: pide acceso a su autor. Describe la propuesta inicial. Los ADR tienen el estado vigente.
 
-ADVERTENCIA: `docs/requerimientos`, `docs/dashboards` y `fixtures/ola1` son confidenciales (NDA). No copies su contenido fuera del repositorio.
+ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador` y `fixtures/ola1` son confidenciales (NDA). No copies su contenido fuera del repositorio.
 
 ## Estructura
 
