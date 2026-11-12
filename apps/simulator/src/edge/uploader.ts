@@ -164,6 +164,7 @@ export class EvidenceUploader {
       const status = response.status
       if (status === 200 || status === 201 || status === 409) return 'done'
       if (status === 404 || status === 408 || status === 425 || status === 429 || status >= 500) return 'retry'
+      this.#o.log.warn('evidence upload rejected', { findingId: job.findingId, kind: job.kind, status })
       return 'failed'
     }
     catch {

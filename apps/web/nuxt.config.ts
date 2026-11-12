@@ -6,13 +6,18 @@ const isProd = process.env.NODE_ENV === 'production'
 // file after the first change, so `make dev` turns on polling (ADR 0010). Never used in production.
 const devPolling = !isProd && process.env.NUXT_DEV_POLLING === 'true'
 const pollingWatch = devPolling ? { usePolling: true, interval: 300 } : undefined
+// Vite rejects a request whose Host is not local (DNS rebinding protection). In sim mode the simulated
+// edge calls the dev server by its Compose service name, so that name is allowed. Development only.
+const devAllowedHosts = isProd
+  ? []
+  : (process.env.NUXT_DEV_ALLOWED_HOSTS ?? '').split(',').map(host => host.trim()).filter(host => /^[a-z0-9.-]{1,63}$/.test(host))
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   modules: ['nuxt-security', 'nuxt-auth-utils', 'shadcn-nuxt', '@nuxt/eslint'],
   devtools: { enabled: !isProd },
   css: ['~/assets/css/main.css'],
-  vite: { plugins: [tailwindcss()], server: { watch: pollingWatch } },
+  vite: { plugins: [tailwindcss()], server: { watch: pollingWatch, allowedHosts: devAllowedHosts } },
   watchers: { chokidar: pollingWatch ?? {} },
   nitro: { watchOptions: pollingWatch ?? {} },
 

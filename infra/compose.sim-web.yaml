@@ -13,6 +13,8 @@ services:
     environment:
       # Sim mode = mock data (NUXT_OLA1_MOCK=true in compose.dev.yaml) plus live data of the edge.
       NUXT_OLA1_EDGE_ENABLED: "true"
+      # The simulated edge uploads evidence to http://web:3100: the dev server must accept that host name.
+      NUXT_DEV_ALLOWED_HOSTS: web
       # Fixed broker URL of the Compose network. The server never connects to a URL from a request.
       NUXT_OLA1_EDGE_MQTT_URL: mqtts://mqtt:8883
       # Cloud identity (CN cloud), created by the `pki` service. Only the cloud folder is mounted.
