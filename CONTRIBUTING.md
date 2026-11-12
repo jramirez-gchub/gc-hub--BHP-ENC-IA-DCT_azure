@@ -31,7 +31,7 @@ El flujo completo está en `AGENTS.md` sección 4.1. Resumen:
 Un pull request pequeño se revisa en menos tiempo y con más cuidado.
 
 - Haz un pull request por tema. No mezcles una corrección con una función nueva.
-- Apunta a menos de 400 líneas de diff, sin contar lockfiles ni datos simulados generados.
+- Apunta a menos de 400 líneas de cambios en el código. No cuentan la documentación, los tests, los lockfiles ni los datos simulados generados.
 - Si un cambio grande no se puede dividir, avisa al equipo antes de abrir el pull request.
 - Si el trabajo tiene varias partes, abre primero el contrato o la documentación, y después el código.
 - Separa los cambios de formato o de nombres en su propio pull request.
