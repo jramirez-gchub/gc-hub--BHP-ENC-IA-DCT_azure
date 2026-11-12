@@ -28,10 +28,14 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-    container:
-      image: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: actionlint -color
+      # The actionlint image has no git: as a job container, the checkout leaves no .git folder and
+      # actionlint finds no project. Run the image on the runner checkout instead (read-only).
+      - name: actionlint
+        run: >-
+          docker run --rm --network none --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -color

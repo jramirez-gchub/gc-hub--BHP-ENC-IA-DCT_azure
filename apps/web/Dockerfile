@@ -32,6 +32,12 @@ RUN pnpm --filter web exec nuxt prepare && pnpm --filter web build
 
 FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS runtime
 ENV NODE_ENV=production NUXT_TELEMETRY_DISABLED=1 PORT=3000 HOST=0.0.0.0
+# The runtime runs `node` only. Remove npm, corepack and yarn of the base image: their bundled packages
+# are not used and add vulnerabilities to the image scan. Take the fixed zlib of the Alpine repository:
+# temporary, remove the `apk add` when the base image digest has zlib 1.4 or later (ADR 0004).
+RUN apk add --no-cache --upgrade zlib \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 WORKDIR /app
 COPY --from=build --chown=root:root /repo/apps/web/.output ./.output
 USER node
