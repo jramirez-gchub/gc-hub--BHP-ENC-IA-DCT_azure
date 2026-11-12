@@ -39,4 +39,29 @@ export default [
       'no-new-func': 'error',
     },
   },
+  {
+    files: ['console/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        console: 'readonly',
+        fetch: 'readonly',
+        performance: 'readonly',
+        getComputedStyle: 'readonly',
+        EventSource: 'readonly',
+        ResizeObserver: 'readonly',
+        ImageData: 'readonly',
+        Uint8ClampedArray: 'readonly',
+        URLSearchParams: 'readonly',
+      },
+    },
+    rules: {
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+    },
+  },
 ]

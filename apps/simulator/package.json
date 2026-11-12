@@ -6,10 +6,13 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "start": "node src/main.ts",
     "frame": "node src/cli.ts frame",
     "bench": "node src/cli.ts bench"
   },
   "dependencies": {
+    "@gchub/edge-contract": "workspace:*",
+    "mqtt": "^5.16.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

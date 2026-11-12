@@ -1,0 +1,71 @@
+# Camera simulator stack (development only). Use `make sim`.
+# Secrets come from .env (`make sim` adds the missing SIM_* variables). Every port is published on 127.0.0.1 only.
+# The raw video port (8710) is internal: only the mediamtx container reaches it.
+name: gchub-sim
+
+services:
+  simulator:
+    build:
+      context: ..
+      dockerfile: apps/simulator/Dockerfile
+    environment:
+      SIM_DATA_DIR: /data
+      SIM_CONTROL_HOST: 0.0.0.0
+      SIM_CONTROL_PORT: '8700'
+      SIM_CONTROL_TOKEN: ${SIM_CONTROL_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_RAW_HOST: 0.0.0.0
+      SIM_RAW_PORT: '8710'
+      SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_VIDEO: 'on'
+    ports:
+      - '127.0.0.1:8700:8700'
+    volumes:
+      - sim-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    healthcheck:
+      # No HTTP route is needed: the raw port answers 401 without a token, so a TCP connect proves it is up.
+      test: ['CMD', 'node', '-e', "require('node:net').connect(8710,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  mediamtx:
+    # MediaMTX 1.21.3 with ffmpeg (libx264). Tag and digest are pinned.
+    image: bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f1740a09a5ee63b6308e77ce0d54fce0456462f640e6bd9acfc62ebb5a2
+    entrypoint: ['/mediamtx', '/config/mediamtx.yml']
+    environment:
+      SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_RTSP_PUBLISH_PASS: ${SIM_RTSP_PUBLISH_PASS:?run make sim to create the SIM_* variables}
+      MTX_AUTHINTERNALUSERS_0_PASS: ${SIM_RTSP_PUBLISH_PASS}
+      MTX_AUTHINTERNALUSERS_1_USER: ${SIM_RTSP_READ_USER:-viewer}
+      MTX_AUTHINTERNALUSERS_1_PASS: ${SIM_RTSP_READ_PASS:?run make sim to create the SIM_* variables}
+    volumes:
+      - ./sim/mediamtx.yml:/config/mediamtx.yml:ro
+    ports:
+      - '127.0.0.1:8554:8554'
+      - '127.0.0.1:8889:8889'
+      - '127.0.0.1:8189:8189/udp'
+    depends_on:
+      simulator:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9997/v3/paths/list']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+
+volumes:
+  sim-data:

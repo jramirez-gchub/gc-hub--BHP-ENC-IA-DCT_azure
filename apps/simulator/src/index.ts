@@ -20,7 +20,7 @@ export { loadScenarioFile, parseScenario, ScenarioError, MAX_SCENARIO_BYTES } fr
 
 export { createRenderTarget } from './render/target.ts'
 export type { RenderTarget } from './render/target.ts'
-export { renderCamera } from './render/raster.ts'
+export { renderCamera, renderPose } from './render/raster.ts'
 export type { RenderOptions } from './render/raster.ts'
 export { cameraView, projectPoint, NEAR_PLANE } from './render/camera.ts'
 export type { CameraPose, CameraView, ScreenPoint } from './render/camera.ts'

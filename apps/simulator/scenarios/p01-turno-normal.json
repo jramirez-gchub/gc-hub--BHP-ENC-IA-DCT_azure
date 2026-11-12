@@ -35,21 +35,21 @@
     { "id": "pasillo", "kind": "transit", "label": "Pasillo peatonal", "polygon": [[-8, -4], [-3, -4], [-3, 40], [-8, 40]] }
   ],
   "persons": [
-    { "id": 1, "route": { "points": [[-22, 18], [-12, 18], [-12, 26], [-22, 26]], "loop": true } },
-    { "id": 2, "route": { "points": [[0, 78], [8, 80]], "loop": true, "pauseSec": 2 } },
-    { "id": 3, "route": { "points": [[-30, 30], [-14, 30]], "loop": true, "pauseSec": 3 } },
-    { "id": 4, "route": { "points": [[5, 22], [15, 30], [5, 34]], "loop": true } },
-    { "id": 5, "route": { "points": [[-6, 4], [-6, 38]], "loop": true, "pauseSec": 1 } },
-    { "id": 6, "route": { "points": [[-18, 50], [-8, 50]], "loop": true, "pauseSec": 2 } },
+    { "id": 1, "route": { "points": [[-40, 20], [-30, 20], [-30, 28], [-40, 28]], "loop": true } },
+    { "id": 2, "route": { "points": [[12, 10], [20, 14]], "loop": true, "pauseSec": 2 } },
+    { "id": 3, "route": { "points": [[-36, 30], [-30, 36]], "loop": true, "pauseSec": 3 } },
+    { "id": 4, "route": { "points": [[8, 22], [16, 30], [8, 34]], "loop": true } },
+    { "id": 5, "route": { "points": [[10, 4], [10, 36]], "loop": true, "pauseSec": 1 } },
+    { "id": 6, "route": { "points": [[24, 16], [34, 20]], "loop": true, "pauseSec": 2 } },
     { "id": 7, "route": { "points": [[20, 20], [30, 26], [20, 32]], "loop": true } },
-    { "id": 8, "route": { "points": [[-40, 22], [-36, 30]], "loop": true, "pauseSec": 4 } },
-    { "id": 9, "route": { "points": [[34, 76], [44, 80]], "loop": true, "pauseSec": 3 } },
-    { "id": 10, "route": { "points": [[12, 40], [-2, 38]], "loop": true, "pauseSec": 1 } }
+    { "id": 8, "route": { "points": [[-44, 22], [-40, 30]], "loop": true, "pauseSec": 4 } },
+    { "id": 9, "route": { "points": [[40, 30], [48, 36]], "loop": true, "pauseSec": 3 } },
+    { "id": 10, "route": { "points": [[14, 38], [26, 38]], "loop": true, "pauseSec": 1 } }
   ],
   "vehicles": [
     { "id": 11, "kind": "excavator", "route": { "points": [[22, 92]] }, "heading": 20, "swing": { "centerDeg": 180, "amplitudeDeg": 50, "periodSec": 12.6 } },
     { "id": 12, "kind": "haul_truck", "route": { "points": [[-110, 52.5], [110, 63.5], [110, 71.5], [-110, 60.5]], "loop": true }, "speed": 9 },
-    { "id": 13, "kind": "pickup", "route": { "points": [[-12, 8], [-12, 36]], "loop": true, "pauseSec": 6 }, "speed": 3 }
+    { "id": 13, "kind": "pickup", "route": { "points": [[-12, 8], [-12, 28]], "loop": true, "pauseSec": 6 }, "speed": 3 }
   ],
   "cameras": [
     {
@@ -74,9 +74,6 @@
     }
   ],
   "timeline": [
-    { "at": 3, "action": { "type": "send_person_to", "actor": 2, "x": 14, "y": 86 } },
-    { "at": 6, "action": { "type": "set_person_flag", "actor": 6, "flag": "phone", "value": true } },
-    { "at": 8, "action": { "type": "set_person_flag", "actor": 4, "flag": "helmet", "value": false } },
     { "at": 20, "action": { "type": "ptz_absolute", "camera": "p01-top", "pan": 12, "tilt": 14, "hfov": 14 } }
   ]
 }

@@ -1,0 +1,395 @@
+// One strict schema per message of interface I2. All times are ISO 8601 with offset.
+// PRIVACY: no schema has a field for the identity of a person or a per-person tracking id.
+import { z } from 'zod'
+import {
+  cameraIdSchema,
+  conditionSchema,
+  eventTypeIdSchema,
+  pointIdOfCamera,
+  pointIdOfZone,
+  pointIdSchema,
+  severitySchema,
+  zoneIdSchema,
+  zoneKindSchema,
+  EVENT_TYPE_IDS,
+} from './ids.ts'
+import { eventSchema, isoTimeSchema, MESSAGE_TYPES, makeEvent, edgeSource } from './envelope.ts'
+import type { CloudEvent } from './envelope.ts'
+import type { CommandName, TopicKind } from './topics.ts'
+
+const uuid = z.uuid()
+const versionText = z.string().min(1).max(40)
+const sha256 = z.string().regex(/^[a-f0-9]{64}$/)
+const nonNegInt = (max: number) => z.number().int().min(0).max(max)
+
+// ---------------------------------------------------------------- state
+export const edgeStateSchema = z.strictObject({
+  online: z.boolean(),
+  softwareVersion: versionText,
+  modelVersion: versionText,
+  rulesVersion: versionText,
+  /** Version of `cfg/zones` the edge applied. 0 means none. */
+  zonesVersion: nonNegInt(1_000_000_000),
+  bootId: uuid,
+  uptimeSec: nonNegInt(315_360_000),
+  cameras: z.array(z.strictObject({ cameraId: cameraIdSchema, online: z.boolean() })).max(8),
+  queuedEvents: nonNegInt(1_000_000),
+})
+export type EdgeState = z.infer<typeof edgeStateSchema>
+
+/** Payload of the MQTT Will message of the edge client. */
+export const willSchema = z.strictObject({
+  online: z.literal(false),
+  reason: z.literal('connection_lost'),
+})
+export type Will = z.infer<typeof willSchema>
+
+export const stateMessageSchema = z.union([edgeStateSchema, willSchema])
+export type StateMessage = z.infer<typeof stateMessageSchema>
+
+// ---------------------------------------------------------------- finding
+export const evidenceDescriptorSchema = z.strictObject({
+  thumbnail: z.strictObject({ sha256, bytes: z.number().int().min(1).max(1_048_576) }).nullable(),
+  clip: z.strictObject({
+    sha256,
+    bytes: z.number().int().min(1).max(500_000_000),
+    durationMs: z.number().int().min(1).max(120_000),
+  }).nullable(),
+})
+export type EvidenceDescriptor = z.infer<typeof evidenceDescriptorSchema>
+
+const coord = z.number().min(0).max(16384)
+
+export const boxSchema = z.strictObject({
+  kind: z.enum(['person', 'vehicle']),
+  /** `[x, y, width, height]` in pixels of the frame. */
+  bbox: z.tuple([coord, coord, coord, coord]),
+})
+
+export const findingSchema = z.strictObject({
+  findingId: uuid,
+  eventTypeId: eventTypeIdSchema,
+  severity: severitySchema,
+  pointId: pointIdSchema,
+  cameraId: cameraIdSchema,
+  zoneId: zoneIdSchema.nullable(),
+  /** Time of capture, set by the edge clock. */
+  capturedAt: isoTimeSchema,
+  confidence: z.number().min(0).max(1),
+  condition: conditionSchema,
+  frame: z.strictObject({ width: z.number().int().min(1).max(16384), height: z.number().int().min(1).max(16384) }),
+  boxes: z.array(boxSchema).max(20),
+  anonymized: z.literal(true),
+  anonymizedAt: z.literal('edge'),
+  evidence: evidenceDescriptorSchema,
+  status: z.enum(['open', 'closed']),
+  closedAt: isoTimeSchema.nullable(),
+}).superRefine((value, ctx) => {
+  if (pointIdOfCamera(value.cameraId) !== value.pointId) {
+    ctx.addIssue({ code: 'custom', message: 'cameraId is not in pointId', path: ['cameraId'] })
+  }
+  if (value.zoneId !== null && pointIdOfZone(value.zoneId) !== value.pointId) {
+    ctx.addIssue({ code: 'custom', message: 'zoneId is not in pointId', path: ['zoneId'] })
+  }
+  if ((value.status === 'closed') !== (value.closedAt !== null)) {
+    ctx.addIssue({ code: 'custom', message: 'closedAt is set only when status is closed', path: ['closedAt'] })
+  }
+  value.boxes.forEach((box, index) => {
+    const [x, y, w, h] = box.bbox
+    if (x + w > value.frame.width || y + h > value.frame.height) {
+      ctx.addIssue({ code: 'custom', message: 'bbox is outside the frame', path: ['boxes', index, 'bbox'] })
+    }
+  })
+})
+export type Finding = z.infer<typeof findingSchema>
+
+/**
+ * Evidence manifest. Decision: a separate message on `evt/evidence`, sent when the clip upload ends.
+ * The finding travels first with the descriptors. The manifest confirms the final files.
+ */
+export const evidenceManifestSchema = z.strictObject({
+  findingId: uuid,
+  pointId: pointIdSchema,
+  cameraId: cameraIdSchema,
+  files: z.array(z.strictObject({
+    kind: z.enum(['thumbnail', 'clip']),
+    sha256,
+    bytes: z.number().int().min(1).max(500_000_000),
+    /** Capture time of the first frame. */
+    capturedAt: isoTimeSchema,
+    /** Capture time of the last frame. */
+    capturedUntil: isoTimeSchema,
+  })).min(1).max(4),
+}).superRefine((value, ctx) => {
+  if (pointIdOfCamera(value.cameraId) !== value.pointId) {
+    ctx.addIssue({ code: 'custom', message: 'cameraId is not in pointId', path: ['cameraId'] })
+  }
+})
+export type EvidenceManifest = z.infer<typeof evidenceManifestSchema>
+
+// ---------------------------------------------------------------- health
+export const HEALTH_COMPONENTS = ['camera', 'link', 'energy', 'edge'] as const
+export const HEALTH_STATUSES = ['ok', 'degraded', 'down'] as const
+export const HEALTH_REASONS = [
+  'video_loss',
+  'tamper',
+  'image_too_dark',
+  'image_too_blurry',
+  'low_fps',
+  'battery_low',
+  'edge_overheat',
+  'edge_restart',
+  'link_degraded',
+  'clock_skew',
+] as const
+
+export const healthSchema = z.strictObject({
+  component: z.enum(HEALTH_COMPONENTS),
+  /** Required when the component is `camera`. Must be `null` otherwise. */
+  cameraId: cameraIdSchema.nullable(),
+  status: z.enum(HEALTH_STATUSES),
+  /** Required when the status is not `ok`. */
+  reason: z.enum(HEALTH_REASONS).nullable(),
+  observedAt: isoTimeSchema,
+}).superRefine((value, ctx) => {
+  if ((value.component === 'camera') !== (value.cameraId !== null)) {
+    ctx.addIssue({ code: 'custom', message: 'cameraId is set only for the camera component', path: ['cameraId'] })
+  }
+  if (value.status !== 'ok' && value.reason === null) {
+    ctx.addIssue({ code: 'custom', message: 'reason is required when status is not ok', path: ['reason'] })
+  }
+})
+export type Health = z.infer<typeof healthSchema>
+
+// ---------------------------------------------------------------- telemetry
+export const LINK_TYPES = ['fiber', 'lte', '5g', 'radio', 'satellite', 'other'] as const
+
+export const telemetrySchema = z.strictObject({
+  batteryPct: z.number().min(0).max(100).nullable(),
+  solarW: z.number().min(0).max(100_000).nullable(),
+  loadW: z.number().min(0).max(100_000).nullable(),
+  link: z.strictObject({
+    type: z.enum(LINK_TYPES),
+    latencyMs: z.number().min(0).max(600_000).nullable(),
+  }),
+  edgeTempC: z.number().min(-60).max(150).nullable(),
+  inferenceFps: z.number().min(0).max(1000).nullable(),
+  camerasOnline: nonNegInt(8),
+  queueLength: nonNegInt(1_000_000),
+  /** Edge clock minus a reference clock, in ms. */
+  clockOffsetMs: z.number().int().min(-86_400_000).max(86_400_000).nullable(),
+  observedAt: isoTimeSchema,
+})
+export type Telemetry = z.infer<typeof telemetrySchema>
+
+// ---------------------------------------------------------------- commands
+export const COMMAND_ERROR_CODES = [
+  'expired',
+  'replayed',
+  'bad_signature',
+  'unknown_camera',
+  'camera_offline',
+  'busy',
+  'unsupported',
+  'internal',
+] as const
+export type CommandErrorCode = (typeof COMMAND_ERROR_CODES)[number]
+
+/** Fields every command request carries (audit, expiry, replay protection). */
+const requestBase = {
+  /** User who started the command. Used for audit (SEG-04, PR-4). */
+  issuedBy: z.strictObject({ sub: z.string().min(1).max(128), name: z.string().min(1).max(120) }),
+  reason: z.string().trim().min(1).max(500).nullable(),
+  expiresAt: isoTimeSchema,
+  jti: uuid,
+}
+
+export const ptzRequestSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    ...requestBase,
+    cameraId: cameraIdSchema,
+    action: z.literal('move'),
+    panDelta: z.number().min(-45).max(45).default(0),
+    tiltDelta: z.number().min(-30).max(30).default(0),
+  }),
+  z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.literal('zoom'), zoomDelta: z.number().int().min(-10).max(10) }),
+  z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.literal('preset'), presetId: z.number().int().min(1).max(32) }),
+  z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.literal('home') }),
+])
+export type PtzRequest = z.infer<typeof ptzRequestSchema>
+
+export const liveStartRequestSchema = z.strictObject({
+  ...requestBase,
+  cameraId: cameraIdSchema,
+  sessionId: uuid,
+  /** Path on the media relay where the edge publishes (placeholder until the relay is chosen). */
+  publishPath: z.string().max(200).regex(/^\/[A-Za-z0-9._~\-/]*$/),
+  /** Short-lived publish token (placeholder). It travels over mTLS. Never log it. */
+  publishToken: z.string().min(1).max(512),
+  sessionExpiresAt: isoTimeSchema,
+})
+export type LiveStartRequest = z.infer<typeof liveStartRequestSchema>
+
+export const liveStopRequestSchema = z.strictObject({ ...requestBase, cameraId: cameraIdSchema, sessionId: uuid })
+export type LiveStopRequest = z.infer<typeof liveStopRequestSchema>
+
+export const snapshotRequestSchema = z.strictObject({ ...requestBase, cameraId: cameraIdSchema })
+export type SnapshotRequest = z.infer<typeof snapshotRequestSchema>
+
+export const CONFIG_KINDS = ['zones', 'rules'] as const
+export const configApplyRequestSchema = z.strictObject({
+  ...requestBase,
+  kind: z.enum(CONFIG_KINDS),
+  version: z.number().int().min(1).max(1_000_000_000),
+})
+export type ConfigApplyRequest = z.infer<typeof configApplyRequestSchema>
+
+function responseSchema<TResult extends z.ZodType>(result: TResult) {
+  return z.strictObject({
+    /** `id` of the request event. */
+    requestId: uuid,
+    status: z.enum(['ok', 'rejected', 'failed']),
+    errorCode: z.enum(COMMAND_ERROR_CODES).nullable(),
+    completedAt: isoTimeSchema,
+    /** `null` when the status is not `ok`. */
+    result: result.nullable(),
+  }).superRefine((value, ctx) => {
+    // The generic result type hides `result` from inference, so read it through a narrow view.
+    const view: { status: string, errorCode: unknown, result: unknown } = { ...value, result: (value as { result?: unknown }).result }
+    if ((view.status === 'ok') !== (view.errorCode === null)) {
+      ctx.addIssue({ code: 'custom', message: 'errorCode is set only when status is not ok', path: ['errorCode'] })
+    }
+    if ((view.status === 'ok') !== (view.result !== null)) {
+      ctx.addIssue({ code: 'custom', message: 'result is set only when status is ok', path: ['result'] })
+    }
+  })
+}
+
+const ptzPosition = z.strictObject({
+  pan: z.number().min(-180).max(180),
+  tilt: z.number().min(-90).max(90),
+  zoom: z.number().min(1).max(30),
+})
+export const ptzResponseSchema = responseSchema(z.strictObject({ position: ptzPosition }))
+export const liveStartResponseSchema = responseSchema(z.strictObject({ sessionId: uuid }))
+export const liveStopResponseSchema = responseSchema(z.strictObject({ sessionId: uuid }))
+export const snapshotResponseSchema = responseSchema(z.strictObject({
+  thumbnail: z.strictObject({ sha256, bytes: z.number().int().min(1).max(1_048_576) }),
+  capturedAt: isoTimeSchema,
+}))
+export const configApplyResponseSchema = responseSchema(z.strictObject({
+  kind: z.enum(CONFIG_KINDS),
+  version: z.number().int().min(1).max(1_000_000_000),
+}))
+export type PtzResponse = z.infer<typeof ptzResponseSchema>
+export type LiveStartResponse = z.infer<typeof liveStartResponseSchema>
+export type LiveStopResponse = z.infer<typeof liveStopResponseSchema>
+export type SnapshotResponse = z.infer<typeof snapshotResponseSchema>
+export type ConfigApplyResponse = z.infer<typeof configApplyResponseSchema>
+
+// ---------------------------------------------------------------- desired configuration
+const meters = z.number().min(-10_000).max(10_000)
+
+export const zonesConfigSchema = z.strictObject({
+  version: z.number().int().min(1).max(1_000_000_000),
+  pointId: pointIdSchema,
+  publishedAt: isoTimeSchema,
+  zones: z.array(z.strictObject({
+    id: zoneIdSchema,
+    kind: zoneKindSchema,
+    name: z.string().trim().min(1).max(80),
+    /** Vertices `[x, y]` in meters, in the local frame of the point. */
+    polygon: z.array(z.tuple([meters, meters])).min(3).max(64),
+  })).max(40),
+}).superRefine((value, ctx) => {
+  value.zones.forEach((zone, index) => {
+    if (pointIdOfZone(zone.id) !== value.pointId) {
+      ctx.addIssue({ code: 'custom', message: 'zone id is not in pointId', path: ['zones', index, 'id'] })
+    }
+  })
+})
+export type ZonesConfig = z.infer<typeof zonesConfigSchema>
+
+export const rulesConfigSchema = z.strictObject({
+  version: z.number().int().min(1).max(1_000_000_000),
+  pointId: pointIdSchema,
+  publishedAt: isoTimeSchema,
+  rules: z.array(z.strictObject({
+    eventTypeId: eventTypeIdSchema,
+    enabled: z.boolean(),
+    severity: severitySchema,
+  })).max(EVENT_TYPE_IDS.length),
+}).superRefine((value, ctx) => {
+  const seen = new Set<string>()
+  value.rules.forEach((rule, index) => {
+    if (seen.has(rule.eventTypeId)) {
+      ctx.addIssue({ code: 'custom', message: 'duplicate eventTypeId', path: ['rules', index, 'eventTypeId'] })
+    }
+    seen.add(rule.eventTypeId)
+  })
+})
+export type RulesConfig = z.infer<typeof rulesConfigSchema>
+
+export const cfgAckSchema = z.strictObject({
+  kind: z.enum(CONFIG_KINDS),
+  version: z.number().int().min(1).max(1_000_000_000),
+  appliedAt: isoTimeSchema,
+  status: z.enum(['applied', 'rejected', 'failed']),
+})
+export type CfgAck = z.infer<typeof cfgAckSchema>
+
+// ---------------------------------------------------------------- event envelopes
+export const stateEventSchema = eventSchema(MESSAGE_TYPES.state, stateMessageSchema)
+export const findingEventSchema = eventSchema(MESSAGE_TYPES.finding, findingSchema)
+export const evidenceEventSchema = eventSchema(MESSAGE_TYPES.evidence, evidenceManifestSchema)
+export const healthEventSchema = eventSchema(MESSAGE_TYPES.health, healthSchema)
+export const telemetryEventSchema = eventSchema(MESSAGE_TYPES.telemetry, telemetrySchema)
+export const cfgZonesEventSchema = eventSchema(MESSAGE_TYPES.cfgZones, zonesConfigSchema)
+export const cfgRulesEventSchema = eventSchema(MESSAGE_TYPES.cfgRules, rulesConfigSchema)
+export const cfgAckEventSchema = eventSchema(MESSAGE_TYPES.cfgAck, cfgAckSchema)
+export const ptzRequestEventSchema = eventSchema(MESSAGE_TYPES.ptzReq, ptzRequestSchema)
+export const ptzResponseEventSchema = eventSchema(MESSAGE_TYPES.ptzRes, ptzResponseSchema)
+export const liveStartRequestEventSchema = eventSchema(MESSAGE_TYPES.liveStartReq, liveStartRequestSchema)
+export const liveStartResponseEventSchema = eventSchema(MESSAGE_TYPES.liveStartRes, liveStartResponseSchema)
+export const liveStopRequestEventSchema = eventSchema(MESSAGE_TYPES.liveStopReq, liveStopRequestSchema)
+export const liveStopResponseEventSchema = eventSchema(MESSAGE_TYPES.liveStopRes, liveStopResponseSchema)
+export const snapshotRequestEventSchema = eventSchema(MESSAGE_TYPES.snapshotReq, snapshotRequestSchema)
+export const snapshotResponseEventSchema = eventSchema(MESSAGE_TYPES.snapshotRes, snapshotResponseSchema)
+export const configApplyRequestEventSchema = eventSchema(MESSAGE_TYPES.configApplyReq, configApplyRequestSchema)
+export const configApplyResponseEventSchema = eventSchema(MESSAGE_TYPES.configApplyRes, configApplyResponseSchema)
+
+const COMMAND_SCHEMAS = {
+  'ptz': { req: ptzRequestEventSchema, res: ptzResponseEventSchema },
+  'live.start': { req: liveStartRequestEventSchema, res: liveStartResponseEventSchema },
+  'live.stop': { req: liveStopRequestEventSchema, res: liveStopResponseEventSchema },
+  'snapshot': { req: snapshotRequestEventSchema, res: snapshotResponseEventSchema },
+  'config.apply': { req: configApplyRequestEventSchema, res: configApplyResponseEventSchema },
+} as const satisfies Record<CommandName, { req: z.ZodType, res: z.ZodType }>
+
+const KIND_SCHEMAS = {
+  state: stateEventSchema,
+  finding: findingEventSchema,
+  evidence: evidenceEventSchema,
+  health: healthEventSchema,
+  tel: telemetryEventSchema,
+  cfg_zones: cfgZonesEventSchema,
+  cfg_rules: cfgRulesEventSchema,
+  cfg_ack: cfgAckEventSchema,
+} as const
+
+/** Envelope schema for a parsed topic, so ingestion can pick the schema from the topic. */
+export function eventSchemaForTopic(kind: TopicKind, name?: CommandName): z.ZodType | null {
+  if (kind === 'cmd_req') return name === undefined ? null : COMMAND_SCHEMAS[name].req
+  if (kind === 'cmd_res') return name === undefined ? null : COMMAND_SCHEMAS[name].res
+  return KIND_SCHEMAS[kind]
+}
+
+/** Build the Will event of an edge. Sequence 0 is reserved for it. */
+export function makeWillEvent(pointId: string): CloudEvent<Will> {
+  return makeEvent<Will>({
+    type: MESSAGE_TYPES.state,
+    source: edgeSource(pointId),
+    seq: 0,
+    data: { online: false, reason: 'connection_lost' },
+  })
+}

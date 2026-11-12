@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { annotate } from '../render/annotate.ts'
 import { renderCamera } from '../render/raster.ts'
 import { createRenderTarget } from '../render/target.ts'
-import { minimalScenario, p01, testCamera } from '../testing/fixtures.ts'
+import { minimalScenario, p01, p01Demo, testCamera } from '../testing/fixtures.ts'
 import { TICK_HZ, WorldError } from './types.ts'
 import { World } from './world.ts'
+import { pointInZone } from './zones.ts'
 
 function steps(world: World, n: number): void {
   for (let i = 0; i < n; i++) world.step()
@@ -21,25 +22,29 @@ describe('World clock and timeline', () => {
     expect(w.simTime).toBe('2026-11-12T08:00:01-03:00')
   })
 
-  it('applies the timeline entries of p01 at their time', () => {
-    const w = new World(p01(), 1)
+  it('applies the timeline entries of the guided demo at their time', () => {
+    const w = new World(p01Demo(), 1)
     const helmet = () => w.persons.find(p => p.id === 4)?.helmet
-    w.advanceTo(7.9)
+    w.advanceTo(19.9)
     expect(helmet()).toBe(true)
-    w.advanceTo(8)
+    w.advanceTo(20)
     expect(helmet()).toBe(false)
+    w.advanceTo(75)
     expect(w.persons.find(p => p.id === 6)?.phone).toBe(true)
+    expect(helmet()).toBe(true)
   })
 
-  it('sends a person into the exclusion zone of p01', () => {
-    const w = new World(p01(), 1)
+  it('sends a person into the exclusion zone of the guided demo', () => {
+    const w = new World(p01Demo(), 1)
     const zone = w.zones.find(z => z.kind === 'exclusion')
     if (!zone) throw new Error('no exclusion zone')
-    w.advanceTo(20)
+    w.advanceTo(75)
     const p = w.persons.find(x => x.id === 2)
-    expect(p?.x).toBeCloseTo(14)
-    expect(p?.y).toBeCloseTo(86)
-    expect(p?.moved).toBe(false)
+    if (!p) throw new Error('no person 2')
+    expect(p.x).toBeCloseTo(16)
+    expect(p.y).toBeCloseTo(84)
+    expect(p.moved).toBe(false)
+    expect(pointInZone(zone, p.x, p.y)).toBe(true)
   })
 })
 

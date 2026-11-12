@@ -14,6 +14,13 @@ export function p01(): Scenario {
   return parseScenario(p01Json())
 }
 
+export const P01_DEMO_PATH = fileURLToPath(new URL('../../scenarios/p01-demo-guiado.json', import.meta.url))
+
+/** Guided demo: the same world as p01 with a timeline of incidents. */
+export function p01Demo(): Scenario {
+  return parseScenario(JSON.parse(readFileSync(P01_DEMO_PATH, 'utf8')))
+}
+
 export function testCamera(overrides: Partial<CameraConfigInput> = {}): CameraConfigInput {
   return {
     id: 'cam',

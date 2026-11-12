@@ -6,7 +6,7 @@ import type { LookName } from '../scenario/schema.ts'
 import type { World } from '../world/world.ts'
 import { formatOsdTime } from '../world/clock.ts'
 import { cameraView, NEAR_PLANE } from './camera.ts'
-import type { CameraView } from './camera.ts'
+import type { CameraPose, CameraView } from './camera.ts'
 import { LOOKS, TOWER_RANGE_M, TOWER_TINT } from './looks.ts'
 import type { LookParams } from './looks.ts'
 import { buildDynamicFaces, buildStaticScene } from './models.ts'
@@ -232,11 +232,19 @@ export interface RenderOptions {
 export function renderCamera(world: World, cameraId: string, target: RenderTarget, options: RenderOptions = {}): void {
   const cam = world.getCamera(cameraId)
   if (!cam) throw new RangeError('camera not found')
+  renderPose(world, cam, cam.label, target, options)
+}
+
+/**
+ * Renders the world from any pose (for example a free view that is not a world camera). `label` is the text
+ * of the OSD. It uses the same scene cache and code path as `renderCamera`.
+ */
+export function renderPose(world: World, pose: CameraPose, label: string, target: RenderTarget, options: RenderOptions = {}): void {
   const cache = sceneFor(world)
   const look = LOOKS[world.look.name]
-  const view = cameraView(cam, target.width, target.height)
+  const view = cameraView(pose, target.width, target.height)
   clearTarget(target, view, look)
   rasterizeFaces(target, view, cache.scene.faces, look.fog, world.look.visibilityM)
   rasterizeFaces(target, view, cache.dynamic, look.fog, world.look.visibilityM)
-  if (options.osd ?? true) drawOsd(target, cam.label, formatOsdTime(world.clock, world.timeSec))
+  if (options.osd ?? true) drawOsd(target, label, formatOsdTime(world.clock, world.timeSec))
 }

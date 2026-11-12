@@ -1,0 +1,272 @@
+/**
+ * Control API and web console of the simulator (development only). `node:http`, no framework.
+ * This server can change the simulation, so a hostile page in the same browser must not drive it:
+ * Host allow-list, token or session cookie, SameSite=Strict, Origin and Sec-Fetch-Site checks, JSON only.
+ */
+import { createServer } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import type { AddressInfo, Socket } from 'node:net'
+import type { Finding, SimContext } from '../runtime/context.ts'
+import { checkCredentials, clearedCookie, FailureLimiter, safeEqual, sessionCookie } from './auth.ts'
+import { HttpError, parseWith, readJsonBody, sendError, sendJson } from './http.ts'
+import { buildRoutes, stateOf, toHttpError } from './routes.ts'
+import type { Route } from './routes.ts'
+import { loginBody } from './schemas.ts'
+import { readStatic } from './static.ts'
+
+export interface ControlServer {
+  close(): Promise<void>
+  port: number
+}
+
+const MAX_SSE_CLIENTS = 8
+const STATE_PUSH_MS = 200
+const HEARTBEAT_MS = 15_000
+const LOGIN_MAX_FAILURES = 5
+const AUTH_MAX_FAILURES = 30
+const FAILURE_WINDOW_MS = 60_000
+
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': CSP,
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+}
+
+const WRITE_METHODS = new Set(['POST', 'PATCH', 'DELETE'])
+
+/** Starts the server on `ctx.config.control.host:port`. Port 0 picks a free port (tests). */
+export async function startControlServer(ctx: SimContext): Promise<ControlServer> {
+  const { host, port: configuredPort, token } = ctx.config.control
+  const routes = buildRoutes()
+  const loginLimiter = new FailureLimiter(LOGIN_MAX_FAILURES, FAILURE_WINDOW_MS)
+  const bearerLimiter = new FailureLimiter(AUTH_MAX_FAILURES, FAILURE_WINDOW_MS)
+  const sseClients = new Set<ServerResponse>()
+  const sockets = new Set<Socket>()
+  let allowedHosts = new Set<string>()
+  let lastWorld: unknown = null
+  let lastRevision = -1
+  let pushTimer: ReturnType<typeof setInterval> | null = null
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+
+  function sse(res: ServerResponse, event: string, data: unknown): void {
+    if (res.writableNeedDrain) return
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+  }
+
+  const pushState = (force = false): void => {
+    const world = ctx.simulation.world
+    if (!force && world === lastWorld && world.revision === lastRevision) return
+    lastWorld = world
+    lastRevision = world.revision
+    const state = stateOf(ctx)
+    for (const client of sseClients) sse(client, 'state', state)
+  }
+
+  const offFindings = ctx.findings?.onChange((finding: Finding) => {
+    for (const client of sseClients) sse(client, 'finding', finding)
+  })
+
+  function startTimers(): void {
+    pushTimer ??= setInterval(() => pushState(), STATE_PUSH_MS)
+    heartbeatTimer ??= setInterval(() => {
+      for (const client of sseClients) client.write(': heartbeat\n\n')
+    }, HEARTBEAT_MS)
+  }
+
+  function stopTimers(): void {
+    if (pushTimer) clearInterval(pushTimer)
+    if (heartbeatTimer) clearInterval(heartbeatTimer)
+    pushTimer = null
+    heartbeatTimer = null
+  }
+
+  function openEvents(res: ServerResponse): void {
+    if (sseClients.size >= MAX_SSE_CLIENTS) throw new HttpError(503, 'too_many_streams', 'too many event streams')
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    })
+    sseClients.add(res)
+    startTimers()
+    res.on('close', () => {
+      sseClients.delete(res)
+      if (sseClients.size === 0) stopTimers()
+    })
+    sse(res, 'state', stateOf(ctx))
+  }
+
+  function checkOrigin(req: IncomingMessage): void {
+    const site = req.headers['sec-fetch-site']
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') {
+      throw new HttpError(403, 'forbidden_origin', 'cross-site requests are not allowed')
+    }
+    const origin = req.headers.origin
+    if (origin !== undefined && !(typeof req.headers.host === 'string' && origin === `http://${req.headers.host}`)) {
+      throw new HttpError(403, 'forbidden_origin', 'cross-site requests are not allowed')
+    }
+  }
+
+  function authenticate(req: IncomingMessage): void {
+    const retry = bearerLimiter.retryAfterSec()
+    if (retry > 0) throw new HttpError(429, 'too_many_attempts', 'too many failed attempts', { 'Retry-After': String(retry) })
+    const result = checkCredentials(token, req.headers.authorization, req.headers.cookie)
+    if (result === 'ok') return
+    if (result === 'bad') {
+      bearerLimiter.recordFailure()
+      ctx.log.warn('control auth denied')
+    }
+    throw new HttpError(401, 'unauthorized', 'authentication required')
+  }
+
+  async function login(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const retry = loginLimiter.retryAfterSec()
+    if (retry > 0) throw new HttpError(429, 'too_many_attempts', 'too many login attempts', { 'Retry-After': String(retry) })
+    requireJson(req)
+    const { token: candidate } = parseWith(loginBody, await readJsonBody(req))
+    if (!safeEqual(candidate, token)) {
+      loginLimiter.recordFailure()
+      ctx.log.warn('control login failed')
+      throw new HttpError(401, 'invalid_credentials', 'invalid token')
+    }
+    ctx.log.info('control login ok')
+    sendJson(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(token) })
+  }
+
+  function requireJson(req: IncomingMessage): void {
+    const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase()
+    if (type !== 'application/json') throw new HttpError(415, 'unsupported_media_type', 'content type must be application/json')
+  }
+
+  async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const method = req.method ?? 'GET'
+    checkOrigin(req)
+    res.setHeader('Cache-Control', 'no-store')
+
+    if (url.pathname === '/api/login') {
+      if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'method not allowed', { Allow: 'POST' })
+      await login(req, res)
+      return
+    }
+    if (url.pathname === '/api/logout') {
+      if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'method not allowed', { Allow: 'POST' })
+      sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearedCookie() })
+      return
+    }
+
+    authenticate(req)
+
+    if (url.pathname === '/api/events') {
+      if (method !== 'GET') throw new HttpError(405, 'method_not_allowed', 'method not allowed', { Allow: 'GET' })
+      openEvents(res)
+      return
+    }
+
+    let route: Route | undefined
+    let params: Record<string, string> = {}
+    let pathMatched = false
+    for (const candidate of routes) {
+      const match = candidate.pattern.exec(url.pathname)
+      if (!match) continue
+      pathMatched = true
+      if (candidate.method !== method) continue
+      route = candidate
+      params = { ...match.groups }
+      break
+    }
+    if (!route) {
+      if (pathMatched) throw new HttpError(405, 'method_not_allowed', 'method not allowed')
+      throw new HttpError(404, 'not_found', 'not found')
+    }
+
+    let body: unknown = {}
+    if (WRITE_METHODS.has(method)) {
+      requireJson(req)
+      body = await readJsonBody(req)
+    }
+    const result = await route.handle({ ctx, req, res, url, params, body })
+    if (result === null || res.headersSent) {
+      if (WRITE_METHODS.has(method)) pushState(true)
+      return
+    }
+    sendJson(res, 200, result)
+    if (WRITE_METHODS.has(method)) pushState(true)
+  }
+
+  async function handleStatic(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', 'method not allowed', { Allow: 'GET, HEAD' })
+    if (url.pathname === '/favicon.ico') {
+      res.writeHead(204)
+      res.end()
+      return
+    }
+    const file = await readStatic(url.pathname)
+    if (!file) throw new HttpError(404, 'not_found', 'not found')
+    res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': file.body.length, 'Cache-Control': 'no-cache' })
+    res.end(req.method === 'HEAD' ? undefined : file.body)
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value)
+    try {
+      if (!allowedHosts.has(req.headers.host ?? '')) throw new HttpError(421, 'misdirected_request', 'unexpected host')
+      const raw = req.url ?? ''
+      if (!raw.startsWith('/') || raw.startsWith('//')) throw new HttpError(400, 'invalid_request', 'invalid url')
+      let url: URL
+      try {
+        url = new URL(raw, 'http://localhost')
+      }
+      catch {
+        throw new HttpError(400, 'invalid_request', 'invalid url')
+      }
+      if (url.pathname.startsWith('/api/')) await handleApi(req, res, url)
+      else await handleStatic(req, res, url)
+    }
+    catch (error) {
+      const known = toHttpError(error)
+      if (known) {
+        sendError(res, known)
+        return
+      }
+      ctx.log.error('control request failed', { error: error instanceof Error ? error.name : 'unknown' })
+      sendError(res, new HttpError(500, 'internal_error', 'internal error'))
+    }
+  }
+
+  const server: Server = createServer((req, res) => { void handle(req, res) })
+  server.on('connection', socket => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
+  server.on('clientError', (_error, socket) => {
+    if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+  })
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(configuredPort, host, () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+  const port = (server.address() as AddressInfo).port
+  allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`])
+  ctx.log.info('control server listening', { host, port })
+
+  return {
+    port,
+    close: async () => {
+      offFindings?.()
+      stopTimers()
+      for (const client of sseClients) client.end()
+      sseClients.clear()
+      await new Promise<void>(resolve => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+        for (const socket of sockets) socket.destroy()
+      })
+    },
+  }
+}
