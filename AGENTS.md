@@ -52,6 +52,8 @@ Este estilo aplica las reglas de ASD-STE100 (Simplified Technical English) al es
 
 Si no ejecutaste una verificación, dilo. Si una prueba falló, muestra el error. No escribas "debería funcionar".
 
+Escribe la verificación con el bloque de evidencia de la sección 11.
+
 ### 1.4 Glosario
 
 | Término | Significado en este proyecto |
@@ -340,4 +342,63 @@ Una tarea está terminada si se cumplen todas estas condiciones:
 - [ ] La documentación y los ADR están actualizados.
 - [ ] La revisión de seguridad de la sección 5.10 está hecha, si aplica.
 - [ ] El cambio está en una rama y sigue el flujo de git de la sección 4.1.
+- [ ] La descripción del pull request tiene la evidencia de la sección 11.
 - [ ] La respuesta al usuario sigue la sección 1.
+
+---
+
+## 11. Validación con evidencia
+
+Un cambio funciona solo si una verificación real lo demuestra. La evidencia debe permitir a otra persona repetir la verificación.
+
+### 11.1 Procedimiento
+
+1. Escribe la afirmación exacta. Ejemplo: "`GET /api/ola1/points/P-03` responde 404 a un usuario con alcance solo sobre P-01 y P-02".
+2. Elige la prueba más simple que puede demostrar que la afirmación es falsa.
+3. Ejecuta la prueba. No predigas el resultado.
+4. Copia la salida real. Recorta solo las líneas que demuestran la afirmación.
+5. Compara la salida con la afirmación. Si no coinciden, la afirmación es falsa: corrige el cambio o informa la diferencia.
+6. Prueba también el caso de error, no solo el caso correcto.
+7. Después de una corrección, ejecuta otra vez la prueba y los tests vecinos.
+
+### 11.2 Qué evidencia usar
+
+| Tipo de cambio | Evidencia mínima |
+| --- | --- |
+| Endpoint o lógica de servidor | Test de Vitest que falla sin el cambio y pasa con el cambio |
+| Autenticación, permisos o stack | Lo anterior y `make smoke` |
+| Pantalla o componente | Captura de pantalla. Si cambia una pantalla existente, captura de antes y de después |
+| Flujo con varios pasos en la interfaz | Grabación corta (GIF o MP4, menos de 30 s) |
+| Datos simulados o contrato de API | Diff de `fixtures/ola1` y test del esquema |
+| CI, contenedores o dependencias | Enlace a la ejecución del workflow en verde |
+| Documentación | Enlaces y rutas comprobados |
+
+La evidencia más fuerte es un test automático. Un razonamiento sin ejecución no es evidencia. Si no puedes ejecutar una prueba, marca la afirmación como `SIN VERIFICAR` y escribe el motivo.
+
+### 11.3 Formato
+
+Agrega este bloque en "Verificación", en la respuesta al usuario y en la descripción del pull request:
+
+```text
+Afirmación: <qué debe ser verdadero>
+Prueba:     <comando o test que ejecutaste>
+Resultado:  <salida real, recortada a las líneas relevantes>
+Captura:    <ruta o enlace de la captura o grabación, o "no aplica">
+Veredicto:  VERIFICADO | PARCIAL (qué falta) | SIN VERIFICAR (motivo)
+```
+
+Usa `VERIFICADO` solo si la salida demuestra la afirmación.
+
+### 11.4 Capturas y grabaciones
+
+ADVERTENCIA: las capturas pueden exponer datos bajo NDA. Usa solo datos simulados. No incluyas datos reales ni imágenes de personas reales.
+
+- Haz la captura del sistema en marcha, en la misma ejecución. No edites ni simules una captura.
+- Escribe debajo de cada captura qué demuestra.
+- Adjunta las capturas en el pull request. No hagas commit de imágenes ni de videos de evidencia.
+
+### 11.5 Skill `prove-it-validation`
+
+Claude Code tiene el skill `.claude/skills/prove-it-validation`. El skill aplica esta sección paso a paso. Úsalo antes de informar que un cambio funciona o está terminado.
+
+Otros agentes aplican esta sección directamente.

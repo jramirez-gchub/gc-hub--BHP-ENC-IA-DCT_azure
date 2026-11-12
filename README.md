@@ -23,7 +23,8 @@ fixtures/ola1/       Datos simulados de la Ola 1 con el formato de la API
 scripts/             Generador de .env, smoke test y generador de datos simulados (ola1-fixtures)
 Makefile             Comandos de desarrollo (make dev)
 AGENTS.md            Reglas para agentes y personas. apps/web/AGENTS.md agrega las reglas de Nuxt
-CLAUDE.md, .claude/  Configuración de Claude Code: importa AGENTS.md, bloquea la lectura de .env y define el revisor de seguridad
+CONTRIBUTING.md      Guía para contribuir: flujo, tamaño de los pull requests, evidencia y revisión
+CLAUDE.md, .claude/  Configuración de Claude Code: importa AGENTS.md, bloquea la lectura de .env, define el revisor de seguridad y el skill prove-it-validation
 .github/workflows/   CI y controles de seguridad (acciones fijadas por SHA)
 ```
 
@@ -126,12 +127,6 @@ Con Node 22 en el equipo, pnpm descarga Node 24 para ejecutar los scripts.
 
 ## Cómo contribuir
 
-1. Lee [AGENTS.md](AGENTS.md) y [apps/web/AGENTS.md](apps/web/AGENTS.md). Las reglas aplican a personas y a agentes.
-2. Para una pantalla de la Ola 1, lee [docs/dashboards/ola1](docs/dashboards/ola1/README.md) en el orden que indica.
-3. Crea una rama desde `main`: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/ola1-p6-filtro-zona`. No cambies `main` de forma directa.
-4. Para un endpoint nuevo, agrega su fila de tests (`apps/web/AGENTS.md`, sección 8.1).
-5. Usa Conventional Commits en español y abre un pull request con la plantilla. El CI ejecuta lint, typecheck, tests, build y los controles de seguridad.
-6. Un pull request necesita el CI en verde y 1 aprobación de otra persona. Se fusiona con squash.
-7. Antes de terminar, cumple la "Definición de terminado" de `AGENTS.md` (sección 10). El flujo completo está en la sección 4.1.
+Lee [CONTRIBUTING.md](CONTRIBUTING.md). La guía explica el flujo de trabajo, el tamaño de los pull requests, la validación con evidencia y la revisión entre pares.
 
 ADVERTENCIA: el IdP de `infra/idp` es solo para desarrollo. Acepta cualquier usuario y no valida tokens en el intercambio. No lo uses en otro entorno.
