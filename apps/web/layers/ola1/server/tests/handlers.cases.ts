@@ -74,6 +74,22 @@ export interface HandlerCase {
   audit?: string
 }
 
+/**
+ * Machine endpoints: a device calls them, not a browser. No user session and no permission: a bearer
+ * token, checked by the first instruction of the handler. `spec` is the file with their own tests
+ * (401, 404 when the mode is off, 404 for an unknown object, 400, correct case).
+ */
+export interface MachineHandlerCase {
+  file: string
+  /** The function that the first instruction of the handler calls. */
+  auth: 'requireEdgeUploader'
+  spec: string
+}
+
+export const MACHINE_HANDLER_CASES: MachineHandlerCase[] = [
+  { file: 'edge/v1/evidence/[findingId]/[kind].put.ts', auth: 'requireEdgeUploader', spec: 'edge-upload.spec.ts' },
+]
+
 const json = (res: TestResponse) => res.json as Record<string, unknown>
 
 export const HANDLER_CASES: HandlerCase[] = [

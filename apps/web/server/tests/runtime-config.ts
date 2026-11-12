@@ -9,5 +9,18 @@ export const testRuntimeConfig = {
     syntheticMediaDir: '',
     // Deny by default: a user that is not in fixtures/ola1/dataset/users.json gets no points.
     mockDefaultScope: '',
+    // Sim mode is off by default, like in nuxt.config.ts. The edge specs turn it on.
+    edge: {
+      enabled: false,
+      allowInProduction: false,
+      mqttUrl: '',
+      caFile: '',
+      certFile: '',
+      keyFile: '',
+      cmdSigningKeyFile: '',
+      evidenceDir: '',
+      uploadToken: '',
+      heartbeatSeconds: 30,
+    },
   },
 }

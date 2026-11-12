@@ -1,9 +1,11 @@
 # Local development. `make dev` prepares what is missing and starts the full stack in Docker.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
-.PHONY: help dev up down logs ps smoke sim sim-up sim-down sim-logs sim-env
+.PHONY: help dev up down logs ps smoke sim sim-up sim-down sim-reset sim-logs sim-env sim-app sim-app-up sim-app-down sim-app-logs
 
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml
 SIM_COMPOSE := docker compose --env-file .env -f infra/compose.sim.yaml
+# Simulator plus the Nuxt app in data mode `sim` (one Compose project: the app reaches the broker).
+SIM_APP_COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml -f infra/compose.sim.yaml -f infra/compose.sim-web.yaml
 # Same image and digest as apps/web/Dockerfile.
 NODE_IMAGE := node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
 
@@ -17,7 +19,10 @@ help:
 	@echo "make sim      Levanta el simulador de cámaras (RTSP en rtsp://127.0.0.1:8554, Ctrl+C detiene)"
 	@echo "make sim-up   Levanta el simulador de cámaras en segundo plano y espera que esté sano"
 	@echo "make sim-down Detiene el simulador de cámaras"
+	@echo "make sim-reset Detiene el simulador y borra sus volúmenes (datos, PKI, sesiones MQTT)"
 	@echo "make sim-logs Muestra los logs del simulador de cámaras"
+	@echo "make sim-app  Levanta el simulador y la aplicación en modo sim (http://localhost:3100 y consola en :8700)"
+	@echo "make sim-app-up / sim-app-down / sim-app-logs  Lo mismo en segundo plano, detener y ver logs"
 
 # Random development secrets. Runs only if .env does not exist.
 .env:
@@ -56,5 +61,21 @@ sim-up: sim-env
 sim-down:
 	$(SIM_COMPOSE) down
 
+sim-reset:
+	$(SIM_COMPOSE) down --volumes
+
 sim-logs:
 	$(SIM_COMPOSE) logs --follow
+
+# Simulator and the Nuxt app in data mode `sim`. Do not run it together with `make dev`: both use port 3100.
+sim-app: .env sim-env
+	$(SIM_APP_COMPOSE) up --build --watch
+
+sim-app-up: .env sim-env
+	$(SIM_APP_COMPOSE) up --build --detach --wait
+
+sim-app-down:
+	$(SIM_APP_COMPOSE) down
+
+sim-app-logs:
+	$(SIM_APP_COMPOSE) logs --follow

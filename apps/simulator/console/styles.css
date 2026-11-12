@@ -294,3 +294,11 @@ label { font-size: 0.85rem; color: var(--muted-foreground); }
 
 .row select { width: 100%; min-width: 0; }
 .side > .card { min-width: 0; }
+
+@media (max-width: 1450px) {
+  .topbar { gap: 0.5rem 0.8rem; padding-inline: 0.8rem; }
+  .brand { min-width: 0; }
+  .field-inline label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .controls .btn { padding-inline: 0.6rem; }
+  #scenario-select { max-width: 13rem; }
+}

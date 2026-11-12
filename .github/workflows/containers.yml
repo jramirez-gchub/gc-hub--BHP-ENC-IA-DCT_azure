@@ -2,7 +2,7 @@ name: containers
 
 on:
   pull_request:
-    paths: ['apps/web/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.dockerignore']
+    paths: ['apps/web/**', 'packages/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.dockerignore']
   push:
     branches: [main]
 

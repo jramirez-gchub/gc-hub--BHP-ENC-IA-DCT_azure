@@ -1,5 +1,6 @@
 /** Contracts between the modules of the simulator process. `src/main.ts` builds the context. */
 import type { SimConfig } from '../config.ts'
+import type { OnvifDevices } from '../onvif/devices.ts'
 import type { CameraFeeds } from './feeds.ts'
 import type { Simulation } from './simulation.ts'
 
@@ -30,7 +31,7 @@ export interface Finding {
   tick: number
   status: 'open' | 'closed'
   closedAtTick: number | null
-  /** Boxes at the capture tick, in pixels of `frame`. */
+  /** Boxes at the capture tick, in pixels of `frame`. `bbox` is `[x, y, width, height]`, origin at the top left. */
   boxes: { kind: 'person' | 'vehicle', bbox: [number, number, number, number] }[]
   frame: { width: number, height: number }
   /** `true` when the file exists. Read it with `FindingsStore.evidencePath`. */
@@ -60,6 +61,8 @@ export interface SimContext {
   log: Logger
   /** Present when the detector is enabled. */
   findings?: FindingsStore
+  /** Present when the simulated ONVIF devices run. Device-state API for fault injection. */
+  onvif?: OnvifDevices
 }
 
 /** Structured logs: one JSON object per line. Never log tokens or passwords. */

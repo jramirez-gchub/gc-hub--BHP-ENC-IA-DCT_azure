@@ -485,3 +485,100 @@ Otras reglas de la revisión de seguridad del 11-nov-2026:
 - Límites en memoria: 50 reportes a pedido, 40 zonas por punto y 100 versiones por punto. Sobre el límite, el servidor responde `409`.
 - Ver un reporte y abrir la auditoría escriben una entrada de auditoría. Una descarga denegada por alcance también.
 - Antes de conectar datos reales, cada respuesta debe copiar campo por campo. Hoy varias vistas copian el objeto del fixture completo.
+
+## 8. Modo `sim`: datos en vivo del borde simulado (Fase 4 del simulador, 12-nov-2026)
+
+Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del protocolo I2 está en el ADR 0018.
+
+### 8.1 Modos de datos
+
+| Modo | Variables | Datos |
+| --- | --- | --- |
+| `mock` | `NUXT_OLA1_MOCK=true` | `fixtures/ola1` en memoria. "Ahora" fijo en `2027-02-11T17:36:00Z`. |
+| `sim` | `NUXT_OLA1_MOCK=true` y `NUXT_OLA1_EDGE_ENABLED=true` | El mismo dataset, más los datos en vivo de los puntos que informa un borde (hoy `P-01`). |
+
+- El modo `sim` está apagado por defecto. Sin `NUXT_OLA1_EDGE_ENABLED=true`, el modo `mock` no cambia.
+- El servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`, salvo con `NUXT_OLA1_EDGE_ALLOW_IN_PRODUCTION=true`. El modo `mock` sigue prohibido en producción (§5).
+- Si falta una variable, la ingesta no inicia. El log indica el nombre de la variable, nunca su valor.
+- Los datos en vivo quedan en memoria, como el estado del modo mock (ADR 0013). Se pierden al reiniciar.
+- Toda respuesta mantiene `simulated: true`. La marca "Datos simulados" sigue visible.
+
+| Variable | Contenido |
+| --- | --- |
+| `NUXT_OLA1_EDGE_MQTT_URL` | URL fija del broker, `mqtts://host:puerto`. Sin usuario ni contraseña en la URL. |
+| `NUXT_OLA1_EDGE_CA_FILE`, `NUXT_OLA1_EDGE_CERT_FILE`, `NUXT_OLA1_EDGE_KEY_FILE` | CA y certificado de cliente de la identidad `cloud` (mTLS, TLS 1.3). |
+| `NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE` | Llave de firma de comandos. Sin uso hasta la Fase 6. |
+| `NUXT_OLA1_EDGE_EVIDENCE_DIR` | Carpeta de la evidencia subida por el borde. |
+| `NUXT_OLA1_EDGE_UPLOAD_TOKEN` | Token del endpoint de subida. Mínimo 32 caracteres. Es un secreto. |
+| `NUXT_OLA1_EDGE_HEARTBEAT_SECONDS` | Período de presencia. Por defecto 30 s. |
+
+### 8.2 Ingesta
+
+1. El plugin `ola1-edge.ts` se conecta al broker con MQTT 5 y mTLS. Se suscribe a los filtros de la nube del contrato.
+2. Cada mensaje pasa por `parseTopic`, `parseEvent` (tamaño máximo 64 KiB y esquema estricto del tema) y la comparación de `source` con el punto del tema.
+3. Un par `source` + `id` repetido se descarta. Un hueco o un desorden de `seq` se cuenta y se registra (DAT-08). El mensaje se aplica igual.
+4. Un mensaje inválido se cuenta y se registra sin su contenido.
+5. Si se pierde la conexión, el cliente reconecta con espera exponencial: 1 s a 30 s.
+
+| Mensaje | Efecto |
+| --- | --- |
+| `finding` abierto | Hallazgo nuevo del punto: P1, P2, detalle, trazabilidad y SSE `finding.created`. Código `H-…` que sigue la numeración del dataset. Revisión `pending`. |
+| `finding` cerrado | Paso `closed` en la trazabilidad y SSE `finding.updated`. |
+| `evidence` | Registra los archivos esperados (SHA-256 y tamaño). Un manifiesto que llega antes del hallazgo espera al hallazgo. |
+| `state` en línea | Punto `operating`, o `attention` si una cámara está caída. Actualiza las cámaras, las versiones y la cola local. |
+| Will o 2 períodos sin mensajes | Punto `offline` con motivo. SSE `point.status`. |
+| `health` | Cámara en línea o fuera de línea, punto `attention` e incidente automático. El estado `ok` resuelve el incidente. |
+| `tel` | Muestra en `GET /points/:id/telemetry` (una por minuto) y bloque de enlace, energía y borde de P4 y P5. |
+
+Reglas del hallazgo en vivo:
+
+- Latencia (KPI-15, TBD-10) = hora de recepción en la nube − `capturedAt` del borde. `publishedOnTime` es `true` hasta 120 s.
+- Si `capturedAt` está más de 30 s en el futuro, el hallazgo queda marcado con desfase de reloj (`clockSkewSeconds` en el paso `published`). No tiene latencia. La captura toma la hora de recepción.
+- `queuedLocally` es `true` si el borde envió el hallazgo más de 10 s después de la captura.
+- Zona: la zona del mensaje si el dataset la conoce. Si es `null` o desconocida, la zona por defecto del punto: la primera zona que lista la cámara, o la primera zona del punto.
+- `anonymized: true` y `anonymizedAt: 'edge'` vienen del borde. El contrato no tiene campos de personas.
+- Un ID de hallazgo de los fixtures nunca se reemplaza.
+
+### 8.3 Base de tiempo
+
+Los fixtures tienen un "ahora" propio. Los mensajes del borde tienen horas reales. Decisión:
+
+1. En modo `sim`, el "ahora" del dataset avanza en tiempo real desde el "ahora" de los fixtures, como `mockNow()`.
+2. La ingesta convierte cada hora real a la base del dataset: hora del dataset = hora real − (inicio del servidor − "ahora" de los fixtures).
+3. Las diferencias no cambian: la latencia, la cola y la presencia usan las horas reales.
+4. Un hallazgo en vivo queda después de los fixtures. Aparece primero en P2 y dentro de "Turno actual" y "Hoy".
+5. Los KPI de los fixtures no cambian. Al inicio del servidor, P1 muestra el mismo turno que el modo `mock`.
+6. `dataAsOf` pasa a la hora del último mensaje del borde. Sin mensajes por 30 min, aparece el aviso de dato desactualizado.
+
+PRECAUCIÓN: la interfaz muestra las horas en la base del dataset (febrero de 2027), no la hora del reloj de pared. La consola del simulador muestra la hora real.
+
+### 8.4 Subida de evidencia · `PUT /api/edge/v1/evidence/:findingId/:kind`
+
+Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` o `clip`.
+
+| Cabecera | Valor |
+| --- | --- |
+| `Authorization` | `Bearer <NUXT_OLA1_EDGE_UPLOAD_TOKEN>`. Comparación en tiempo constante. |
+| `Content-Type` | `image/jpeg` (`thumbnail`) o `video/mp4` (`clip`). Sin multipart. |
+| `Content-Length` | Obligatoria. Igual al tamaño del manifiesto. |
+| `X-Content-SHA256` | Igual a la suma del manifiesto. |
+| `X-Point-Id` | Punto del hallazgo. |
+
+| Respuesta | Caso |
+| --- | --- |
+| `201` | Archivo guardado y verificado. |
+| `200` | El archivo ya estaba completo con la misma suma. |
+| `409` | Otro archivo para un tipo ya completo, o una subida en curso. |
+| `400` | Parámetros o cabeceras inválidos. |
+| `401` | Sin token o con un token incorrecto. Una sesión de usuario no sirve. |
+| `404` | Modo `sim` apagado, hallazgo desconocido, otro punto o sin manifiesto de ese tipo. El borde reintenta. |
+| `411` | Sin `Content-Length`. |
+| `413` | Cuerpo más grande que el manifiesto. |
+| `415` | Tipo de contenido que no corresponde a `kind`. |
+| `422` | Suma o tamaño distinto del manifiesto. Escribe un evento de seguridad `edge_evidence_rejected`. |
+
+- El servidor escribe el cuerpo en un archivo temporal de `NUXT_OLA1_EDGE_EVIDENCE_DIR`, corta al pasar el tamaño del manifiesto, verifica la suma y renombra. El nombre del archivo es el UUID del hallazgo más el tipo. La petición no elige rutas.
+- El middleware de sesión y el de origen saltan solo `PUT` en esta ruta exacta (`server/utils/machine-routes.ts`). Toda otra ruta y método siguen con sesión y verificación de origen. Un test lo comprueba.
+- El limitador de tasa aplica un cupo propio: 120 peticiones por minuto e IP.
+- `GET /findings/:id/evidence/*` entrega la miniatura o el clip subidos, con el mismo permiso, alcance por punto y auditoría. Antes de la subida entrega la imagen de reemplazo. El clip responde `404` y `clipUrl` es `null` hasta que el clip está verificado.
+- `PointRow.liveSource` (`'simulated_edge'`) es un campo nuevo. P5 muestra "Reporta desde el borde simulado".

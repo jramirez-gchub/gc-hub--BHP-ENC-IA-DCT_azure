@@ -1,0 +1,119 @@
+// Ingestion of the I2 messages (sim mode). Every message goes through the contract:
+// parseTopic -> parseEvent (strict schema of the topic, size first) -> source check -> duplicates -> sequence.
+// Message content is data: it is never evaluated, never rendered as HTML and never written to a log.
+import type { CloudEvent, EdgeState, EvidenceManifest, Finding, Health, StateMessage, Telemetry, Will } from '@gchub/edge-contract'
+import { eventSchemaForTopic, expectedSource, parseEvent, parseTopic, SeenSet, SequenceGapDetector, TOPIC_SPECS } from '@gchub/edge-contract'
+import type { Ola1Dataset } from '../utils/ola1-mock'
+import { applyFinding, applyHealth, applyManifest, applyState, applyTelemetry, count, edgeLog, liveStore } from './live'
+
+export type IngestOutcome = 'accepted' | 'duplicate' | 'invalid' | 'rejected' | 'ignored'
+
+export interface IngestorOptions {
+  /** Dataset of the mock mode (the baseline of the sim mode). */
+  dataset: () => Promise<Ola1Dataset>
+  /** Cloud clock (wall clock, ms). Tests inject a fixed clock. */
+  now?: () => number
+}
+
+export interface Ingestor {
+  handle: (topic: string, payload: Uint8Array | string) => Promise<IngestOutcome>
+}
+
+type EdgeEvent = CloudEvent<unknown>
+
+export function createIngestor(options: IngestorOptions): Ingestor {
+  const now = options.now ?? Date.now
+  const seen = new SeenSet()
+  const sequence = new SequenceGapDetector()
+  const stats = liveStore().stats
+
+  const invalid = (reason: string, data: Record<string, string | undefined> = {}): IngestOutcome => {
+    count(stats.invalid, reason)
+    edgeLog('edge_message_invalid', { reason, ...data })
+    return 'invalid'
+  }
+  const rejected = (reason: string, data: Record<string, string | undefined> = {}, security = false): IngestOutcome => {
+    count(stats.rejected, reason)
+    edgeLog(security ? 'edge_message_spoofed' : 'edge_message_rejected', { reason, ...data }, security ? 'security' : 'edge')
+    return 'rejected'
+  }
+
+  async function handle(topic: string, payload: Uint8Array | string): Promise<IngestOutcome> {
+    stats.received++
+    const parsed = parseTopic(topic)
+    // The topic is not logged: only its parsed parts, which match fixed patterns.
+    if (!parsed) return invalid('unknown_topic')
+    const where = { pointId: parsed.pointId, kind: parsed.kind }
+    if (TOPIC_SPECS[parsed.kind].direction !== 'edge_to_cloud') return rejected('wrong_direction', where)
+    const schema = eventSchemaForTopic(parsed.kind, parsed.name)
+    if (!schema) return invalid('unknown_topic', where)
+    const result = parseEvent(schema, payload)
+    // `detail` has field paths and issue codes only, never values (parseEvent).
+    if (!result.ok) return invalid(result.reason, { ...where, detail: result.detail })
+    const event = result.event as EdgeEvent
+    // Anti-spoofing: the broker ACL limits the topics of an edge; the source must match the topic too.
+    if (event.source !== expectedSource(parsed)) return rejected('source_mismatch', where, true)
+    const dataPoint = (event.data as { pointId?: unknown }).pointId
+    if (dataPoint !== undefined && dataPoint !== parsed.pointId) return rejected('point_mismatch', where, true)
+    if (seen.seen(event.source, event.id)) {
+      stats.duplicates++
+      return 'duplicate'
+    }
+    // DAT-08: gaps and reordering are recorded. The message itself is still applied.
+    const order = sequence.observe(event.source, event.seq)
+    if (order.kind === 'gap') {
+      stats.gaps++
+      stats.missing += order.missing
+      edgeLog('edge_sequence_gap', { source: event.source, expected: order.expected, received: order.seq, missing: order.missing })
+    }
+    else if (order.kind === 'reordered') {
+      stats.reordered++
+      edgeLog('edge_sequence_reordered', { source: event.source, received: order.seq, highest: order.highest })
+    }
+
+    const receivedWallMs = now()
+    const ds = await options.dataset()
+    switch (parsed.kind) {
+      case 'finding': {
+        const { outcome, finding, live } = applyFinding(ds, event as CloudEvent<Finding>, receivedWallMs)
+        if (outcome === 'conflict' || outcome === 'unknown_point' || outcome === 'full') return rejected(outcome, where)
+        if (outcome === 'created' && finding && live) {
+          if (live.clockSkewSeconds !== null) {
+            stats.clockSkew++
+            edgeLog('edge_clock_skew', { pointId: finding.pointId, findingId: finding.id, skewSeconds: live.clockSkewSeconds })
+          }
+          if (finding.publishedOnTime === false) stats.late++
+          edgeLog('edge_finding_created', { pointId: finding.pointId, findingId: finding.id, code: finding.code, latencySeconds: finding.latencySeconds, zone: live.zoneSource })
+        }
+        break
+      }
+      case 'evidence': {
+        const outcome = applyManifest(ds, event as CloudEvent<EvidenceManifest>, receivedWallMs)
+        if (outcome === 'conflict' || outcome === 'full') return rejected(`manifest_${outcome}`, where)
+        break
+      }
+      case 'state': {
+        const data = event.data as StateMessage
+        // Sequence 0 is reserved for the Will. A Will payload with another sequence is not a Will.
+        if (!('softwareVersion' in data) && event.seq !== 0) return rejected('will_sequence', where)
+        const outcome = applyState(ds, event as CloudEvent<EdgeState | Will>, receivedWallMs, parsed.pointId)
+        if (outcome === 'unknown_point') return rejected(outcome, where)
+        break
+      }
+      case 'health':
+        if (applyHealth(ds, event as CloudEvent<Health>, receivedWallMs, parsed.pointId) === 'unknown_point') return rejected('unknown_point', where)
+        break
+      case 'tel':
+        if (applyTelemetry(ds, event as CloudEvent<Telemetry>, receivedWallMs, parsed.pointId) === 'unknown_point') return rejected('unknown_point', where)
+        break
+      default:
+        // Command responses and configuration acks: valid, not used before Fase 6.
+        stats.ignored++
+        return 'ignored'
+    }
+    stats.accepted++
+    return 'accepted'
+  }
+
+  return { handle }
+}

@@ -49,6 +49,8 @@ services:
         - { action: sync, path: ../apps/web/shared, target: /repo/apps/web/shared }
         - { action: sync, path: ../apps/web/nuxt.config.ts, target: /repo/apps/web/nuxt.config.ts }
         - { action: sync, path: ../fixtures/ola1, target: /repo/fixtures/ola1 }
+        - { action: sync, path: ../packages/edge-contract/src, target: /repo/packages/edge-contract/src }
+        - { action: rebuild, path: ../packages/edge-contract/package.json }
         - { action: rebuild, path: ../apps/web/package.json }
         - { action: rebuild, path: ../pnpm-lock.yaml }
         - { action: rebuild, path: ../pnpm-workspace.yaml }

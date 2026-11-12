@@ -111,6 +111,7 @@ const incidentOpen = ref(false)
                 {{ data.id }} · {{ data.name }}
               </h2>
               <Ola1StatusBadge :tone="tone(data.status)" :label="POINT_STATUS_LABELS[data.status]" />
+              <Ola1StatusBadge v-if="data.liveSource === 'simulated_edge'" tone="simulated" label="Reporta desde el borde simulado" data-testid="live-source-badge" />
             </div>
             <p v-if="data.statusReason" class="text-sm text-muted-foreground">
               {{ data.statusReason }}

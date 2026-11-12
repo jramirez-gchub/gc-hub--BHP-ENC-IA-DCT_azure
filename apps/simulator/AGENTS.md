@@ -15,6 +15,9 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/world/` | Modelo del mundo: actores, zonas, cámaras, PTZ, línea de tiempo y reloj simulado. |
 | `src/render/` | Rasterizador por software, búfer de identificadores, OSD y codificador PNG. |
 | `src/scenario/` | Esquema Zod del escenario y carga del archivo. |
+| `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia. |
+| `src/edge/onvif/` | Cliente ONVIF del borde: un `CameraLink` por cámara, registro estático, PTZ y salud de cámara. |
+| `src/onvif/` | Dispositivos ONVIF simulados (subconjunto del Perfil T): un dispositivo por cámara del mundo. |
 | `src/testing/` | Utilidades de los tests. Solo los archivos `*.spec.ts` las importan. |
 | `scenarios/` | Escenarios JSON. Ejemplo: `p01-turno-normal.json`. |
 | `src/index.ts` | API pública. Los otros pasos (video, consola, detector) importan solo desde aquí. |
@@ -27,7 +30,17 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 4. El identificador de un actor es un número válido solo dentro de una ejecución de un escenario.
 5. Valida cada escenario con el esquema de `src/scenario/schema.ts`. Usa `z.strictObject` y límites de tamaño.
 6. No uses `eval`, `new Function` ni `any`. ESLint los rechaza.
-7. No agregues dependencias de render, de GPU ni nativas sin un ADR. Hoy la única dependencia es `zod`.
+7. No agregues dependencias de render, de GPU ni nativas sin un ADR. Hoy las dependencias son `zod`, `mqtt`, `onvif` y `@gchub/edge-contract`.
+
+## 3.1 ONVIF
+
+1. El borde habla con las cámaras solo por ONVIF (`SIM_EDGE_CAMERA_MODE=onvif`). El modo `world` es solo para tests unitarios.
+2. Solo `src/edge/onvif/client.ts` importa el paquete `onvif`. Valida cada respuesta con Zod. Los specs de conformidad también lo usan.
+3. El lado del dispositivo no usa librerías XML. Usa el lector de `src/onvif/xml.ts`: rechaza DOCTYPE, entidades e instrucciones de proceso.
+4. La autenticación por defecto es HTTP Digest SHA-256. MD5 (`SIM_ONVIF_DIGEST_MD5`) y WS-UsernameToken (`SIM_ONVIF_ALLOW_WSSE`) están apagados por defecto.
+5. No publiques el puerto 8720 en el equipo. Para una revisión manual, usa `infra/compose.sim-onvif-debug.yaml`.
+6. No hay WS-Discovery: el multicast no cruza la red bridge de Docker. El borde usa el registro estático `SIM_EDGE_CAMERAS`.
+7. La API de estado de dispositivo es `ctx.onvif` (`setCameraCondition`, `setDeviceOptions`). La inyección de fallas la usa.
 
 ## 4. Determinismo
 

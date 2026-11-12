@@ -36,3 +36,30 @@ jobs:
       - run: pnpm --filter web test
       - run: pnpm --filter web build
 
+
+  # The simulator is development-only. It has no build and no image, so this job runs lint, types and tests.
+  workspace-packages:
+    name: packages (simulator, edge-contract)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gchub/edge-contract lint
+      - run: pnpm --filter @gchub/edge-contract typecheck
+      - run: pnpm --filter @gchub/edge-contract test
+      - run: pnpm --filter simulator lint
+      - run: pnpm --filter simulator typecheck
+      - run: pnpm --filter simulator test

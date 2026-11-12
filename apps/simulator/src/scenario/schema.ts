@@ -89,6 +89,8 @@ export const zoneSchema = z.strictObject({
   id: objectIdSchema,
   kind: z.enum(ZONE_KINDS),
   label: labelSchema.optional(),
+  /** Id of the zone in the edge contract (for example `Z-P01-EXE`). Findings in a zone without it report no zone. */
+  contractId: z.string().max(16).regex(/^Z-P\d{2}-[A-Z]{2,4}$/).optional(),
   polygon: z.array(point2Schema).min(3).max(LIMITS.maxPolygonPoints).optional(),
   circle: z.strictObject({
     x: coord,

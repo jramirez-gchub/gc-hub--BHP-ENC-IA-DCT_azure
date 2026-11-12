@@ -1,14 +1,16 @@
 import { clientIp } from '../utils/client-ip'
+import { isEdgeUploadRequest } from '../utils/machine-routes'
 import { logSecurity } from '../utils/security-log'
 import { valkey } from '../utils/valkey'
 
 const WINDOW_SECONDS = 60
-const LIMITS = { auth: 20, api: 300 } as const
+// edge: evidence uploads of the edge (sim mode), 2 files per finding plus retries.
+const LIMITS = { auth: 20, api: 300, edge: 120 } as const
 
 /** Fixed-window rate limit per client IP, shared across instances through Valkey. */
 export default defineEventHandler(async (event) => {
   const path = getRequestURL(event).pathname
-  const bucket = path.startsWith('/auth/') ? 'auth' : path.startsWith('/api/') ? 'api' : undefined
+  const bucket = path.startsWith('/auth/') ? 'auth' : isEdgeUploadRequest(event.method, path) ? 'edge' : path.startsWith('/api/') ? 'api' : undefined
   if (!bucket) return
 
   const window = Math.floor(Date.now() / 1000 / WINDOW_SECONDS)

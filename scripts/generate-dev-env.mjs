@@ -14,6 +14,10 @@ const simVariables = () => ({
   SIM_RTSP_READ_USER: 'viewer',
   SIM_RTSP_READ_PASS: secret(),
   SIM_RTSP_PUBLISH_PASS: secret(),
+  SIM_EDGE_UPLOAD_TOKEN: secret(),
+  // Credentials of the simulated ONVIF cameras. Only the simulated edge uses them.
+  SIM_ONVIF_USER: 'edge',
+  SIM_ONVIF_PASS: secret(),
 })
 
 if (addMissing && existsSync(target)) {

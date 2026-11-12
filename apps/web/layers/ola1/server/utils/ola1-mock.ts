@@ -33,6 +33,7 @@ import type { EventRule, EventRulesResponse, ModelVersion, Zone, ZoneDelivery, Z
 import type { KpisBase } from '../../shared/ola1-kpis'
 import type { Report, ReportDetail, ReportSchedule } from '../../shared/ola1-reports'
 import type { SpatialBase } from '../../shared/ola1-spatial'
+import { edgeModeActive } from '../edge/config'
 import { syntheticMediaPath, syntheticSidecarPath } from './ola1-media'
 import { alignSyntheticEvidence } from './ola1-synthetic-evidence'
 
@@ -109,6 +110,8 @@ export interface Ola1State {
   zones: ZoneStore | null
   /** Event rules after the first read or change (P9). */
   rules: EventRule[] | null
+  /** Sim mode: dataset time of the newest live message of an edge. Null in mock mode. */
+  liveDataAsOf: number | null
 }
 
 export interface ZoneStore {
@@ -138,6 +141,7 @@ const state: Ola1State = {
   schedules: null,
   zones: null,
   rules: null,
+  liveDataAsOf: null,
 }
 
 export function ola1Config() {
@@ -228,6 +232,9 @@ export function ola1Dataset(): Promise<Ola1Dataset> {
     dataset = loadOla1Dataset(ola1Config().fixturesDir).then(async (ds) => {
       await alignSyntheticEvidence(ds, { sidecar: syntheticSidecarPath, media: syntheticMediaPath })
       clock = { base: ds.now, since: Date.now() }
+      // Sim mode: "now" of the dataset advances in real time, so live findings fall inside the
+      // current shift and today. Mock mode keeps the frozen "now" (the tests depend on it).
+      if (edgeModeActive()) Object.defineProperty(ds, 'now', { get: mockNow, enumerable: true })
       return ds
     })
     dataset.catch(() => {
@@ -243,16 +250,30 @@ export function ola1Dataset(): Promise<Ola1Dataset> {
  */
 let clock: { base: number, since: number } | null = null
 export function mockNow(): number {
-  return clock ? clock.base + (Date.now() - clock.since) : Date.now()
+  return datasetTime(Date.now())
+}
+
+/**
+ * Wall-clock time (ms) in the time base of the dataset: the same shift as `mockNow()`.
+ * Sim mode maps every live time with it, so differences (latency) do not change.
+ */
+export function datasetTime(wallMs: number): number {
+  return clock ? clock.base + (wallMs - clock.since) : wallMs
 }
 
 export function ola1State(): Ola1State {
   return state
 }
 
-/** Envelope of every response. Mock mode fixes "now" at dataset/meta.json -> now. */
+/**
+ * Envelope of every response. Mock mode fixes "now" at dataset/meta.json -> now. Sim mode moves
+ * `dataAsOf` to the newest live message. The data stay simulated: `simulated` is always true.
+ */
 export function envelope(ds: Ola1Dataset): Envelope {
-  return { generatedAt: new Date(ds.now).toISOString(), dataAsOf: ds.dataAsOf, simulated: true }
+  const fixtureAsOf = Date.parse(ds.dataAsOf)
+  const live = state.liveDataAsOf
+  const dataAsOf = live !== null && live > fixtureAsOf ? new Date(live).toISOString() : ds.dataAsOf
+  return { generatedAt: new Date(ds.now).toISOString(), dataAsOf, simulated: true }
 }
 
 export function userRef(auth: AuthContext): UserRef {

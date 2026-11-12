@@ -1,6 +1,7 @@
 // Tests of every handler of the Ola 1 API (ADR 0014): no session (401), no permission (403),
 // object out of the point scope (404), invalid input (400) and the correct case.
 // The cases are the rows of `handlers.cases.ts`. To add a handler, add a row there.
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,13 +10,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { permissionsFor } from '#shared/auth/permissions'
 import type { Permission } from '#shared/auth/permissions'
 import { createHandlerApp, fill, handlerFiles, request, routeOf } from '~~/server/tests/harness'
+import { isEdgeUploadRequest } from '~~/server/utils/machine-routes'
 import type { TestFetch, TestResponse, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import { findPersonFields } from '../../shared/ola1-compute'
 import type { Ola1Dataset } from '../utils/ola1-mock'
 import { cameraVideoName, ola1Dataset, ola1State } from '../utils/ola1-mock'
 import type { CaseRequest, HandlerCase } from './handlers.cases'
-import { FINDING_P01_PENDING, FINDING_P03, HANDLER_CASES, SCOPED_POINTS, USERS } from './handlers.cases'
+import { FINDING_P01_PENDING, FINDING_P03, HANDLER_CASES, MACHINE_HANDLER_CASES, SCOPED_POINTS, USERS } from './handlers.cases'
 import { resetOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
@@ -86,7 +88,25 @@ describe('coverage of the Ola 1 handlers', () => {
   const files = handlerFiles(API_DIR)
 
   it('has exactly one row of cases per handler file', () => {
-    expect(HANDLER_CASES.map(row => row.file).sort()).toEqual(files)
+    expect([...HANDLER_CASES, ...MACHINE_HANDLER_CASES].map(row => row.file).sort()).toEqual(files)
+  })
+
+  it.each(MACHINE_HANDLER_CASES)('$file: a machine handler authenticates first and has its own spec', async (row) => {
+    const source = await readFile(join(API_DIR, row.file), 'utf8')
+    const first = /defineEventHandler\(async \(event\)(?::[^=]+)? => \{\s+(\w+)\(event\)/.exec(source)
+    expect(first?.[1], 'the token check must be the first instruction').toBe(row.auth)
+    expect(source).not.toMatch(/requirePermission|pointScope\(/)
+    expect(existsSync(fileURLToPath(new URL(row.spec, import.meta.url)))).toBe(true)
+    // The session middleware skips exactly this route (server/utils/machine-routes.ts).
+    const route = routeOf(row.file)
+    expect(isEdgeUploadRequest(route.method.toUpperCase(), fill(route.path, { findingId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', kind: 'clip' }))).toBe(true)
+  })
+
+  it('has no session handler on a machine route', () => {
+    for (const row of HANDLER_CASES) {
+      const route = routeOf(row.file)
+      expect(route.path.startsWith('/api/edge/'), row.file).toBe(false)
+    }
   })
 
   it.each(HANDLER_CASES)('$file: the row matches the handler source', async (row) => {

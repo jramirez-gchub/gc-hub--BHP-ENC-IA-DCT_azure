@@ -6,6 +6,7 @@ Estas reglas son obligatorias. Si una tarea entra en conflicto con una regla, de
 Archivos de reglas adicionales:
 
 - `apps/web/AGENTS.md`: reglas de Nuxt (frontend, BFF y API de datos).
+- `apps/simulator/AGENTS.md`: reglas del simulador de cámaras y borde.
 - Decisiones registradas: `docs/adr/`. Los ADR tienen el estado vigente del stack.
 - Plan, contrato de API y reglas de privacidad de la Ola 1: `docs/dashboards/ola1/`. Lee su `README.md` primero.
 - Requerimientos de la Ola 1: `docs/requerimientos/ola1/`.
@@ -65,6 +66,12 @@ Si no ejecutaste una verificación, dilo. Si una prueba falló, muestra el error
 | Hallazgo | Evento de seguridad que la IA detecta. Una persona decide sobre cada hallazgo. |
 | Alcance por punto | Lista de puntos que un usuario puede ver. Un recurso fuera del alcance responde 404. |
 | Modo mock | Fuente de datos simulados de `fixtures/ola1`, con estado en memoria (ADR 0011). |
+| Simulador | Paquete `apps/simulator`. Reemplaza a las cámaras y al borde en desarrollo. Nunca entra en producción (ADR 0016). |
+| Mundo | Modelo 3D del frente de trabajo del simulador: actores, zonas, cámaras y reloj simulado. |
+| Cámara virtual | Cámara del mundo. Entrega video RTSP de una vista dibujada por el renderizador. |
+| Consola del simulador | Interfaz web del simulador (puerto 8700, con token). Controla el mundo y muestra hallazgos. |
+| Borde | Equipo del punto que consume las cámaras y habla con la nube. El simulador tiene un borde simulado. |
+| Contrato borde–nube | Mensajes entre el borde y la nube. Está en `packages/edge-contract` (borrador v0). |
 
 ---
 
@@ -77,6 +84,7 @@ GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS 
 | Frontend, BFF y API de datos | Nuxt 4.6, Vue 3.5, Nitro | `apps/web` |
 | Componentes de UI | shadcn-nuxt (Reka UI) + Tailwind CSS 4 | `apps/web/app/components/ui` |
 | Datos de la Ola 1 | Modo mock: JSON simulados en memoria (ADR 0011) | `fixtures/ola1` |
+| Simulador de cámaras y borde (solo desarrollo) | TypeScript, rasterizador propio, MediaMTX (ADR 0016, ADR 0017) | `apps/simulator`, `packages/edge-contract`, `infra/compose.sim.yaml` |
 | Base de datos | Sin definir. Probablemente SQL Server (ADR 0013) | — |
 | Sesiones | Valkey 9.1 | `infra/compose.yaml` |
 | Identidad | OIDC. En desarrollo: mock-oauth2-server | `infra/idp` |
@@ -109,6 +117,9 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Tests | `pnpm test` |
 | Smoke test end-to-end (stack en marcha) | `make smoke` o `./scripts/smoke-test.sh` |
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
+| Levantar el simulador de cámaras | `make sim` (también `make sim-up`, `make sim-down`, `make sim-logs`) |
+| Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
+| Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
 | Generar otra vez los datos simulados | `node scripts/ola1-fixtures/generate.mjs` |
 | Agregar un componente de shadcn | `pnpm --filter web ui:add <componente>` |
 | Detener todo | `pnpm infra:down` |
@@ -140,7 +151,7 @@ Antes de terminar una tarea, ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`
 2. Crea una rama corta desde `main` actualizado. Nombre: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/ola1-p6-filtro-zona`.
 3. Los tipos de rama son los tipos de Conventional Commits de la regla 7.
 4. Escribe el título de cada commit y de cada pull request con Conventional Commits, en español y en imperativo. Máximo 72 caracteres.
-5. El scope es opcional. Valores: `ola1`, `auth`, `infra`, `ci`, `docs`. Ejemplo: `fix(ola1): corrige el filtro de turno en P6`.
+5. El scope es opcional. Valores: `ola1`, `auth`, `infra`, `ci`, `docs`, `sim`. Ejemplo: `fix(ola1): corrige el filtro de turno en P6`.
 6. Abre un pull request por cambio. Usa la plantilla `.github/pull_request_template.md`.
 7. Un pull request se fusiona con el CI en verde y con 1 aprobación de una persona distinta del autor.
 8. Un agente no aprueba y no fusiona un pull request. Una persona lo hace.

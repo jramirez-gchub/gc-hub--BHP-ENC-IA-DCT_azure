@@ -1,6 +1,7 @@
 import { permissionsFor } from '#shared/auth/permissions'
 import { ensureFreshSession } from '../utils/session-refresh'
 import { getServerSession } from '../utils/session-store'
+import { isEdgeUploadRequest } from '../utils/machine-routes'
 import { logSecurity } from '../utils/security-log'
 
 // Changing this list needs an ADR (apps/web/AGENTS.md section 3).
@@ -12,6 +13,8 @@ export default defineEventHandler(async (event) => {
   const path = getRequestURL(event).pathname
   if (!path.startsWith('/api/') && path !== '/api') return
   if (PUBLIC_API_PATHS.has(path)) return
+  // Machine endpoint of the edge (ADR 0018): exact path and method, bearer token checked in the handler.
+  if (isEdgeUploadRequest(event.method, path)) return
 
   const session = await getUserSession(event)
   const sid = session.secure?.sid

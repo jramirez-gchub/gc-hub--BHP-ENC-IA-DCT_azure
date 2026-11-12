@@ -16,7 +16,10 @@ ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador` y `fixtu
 
 ```text
 apps/web/            Nuxt 4: Torre de Control HSS, BFF OIDC y API de datos (modo mock)
+apps/simulator/      Simulador de cámaras y borde (mundo 3D, RTSP, consola). Solo desarrollo
+packages/edge-contract/ Contrato de mensajes entre el borde y la nube (borrador v0)
 infra/               Docker Compose local (Valkey e IdP de desarrollo)
+infra/compose.sim.yaml Compose del simulador (make sim)
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
 docs/requerimientos/ Requerimientos de la Ola 1 y matriz de trazabilidad
@@ -66,6 +69,10 @@ Para detener todo, presiona Ctrl+C o ejecuta `make down`. Las sesiones de Valkey
 | `make logs` | Muestra los logs |
 | `make ps` | Muestra el estado de los servicios |
 | `make smoke` | Ejecuta el smoke test |
+| `make sim` | Levanta el simulador de cámaras con logs en la terminal |
+| `make sim-up` | Levanta el simulador en segundo plano |
+| `make sim-down` | Detiene el simulador |
+| `make sim-logs` | Muestra los logs del simulador |
 
 PRECAUCIÓN: Safari no siempre resuelve `idp.localhost`. Usa Chrome, Edge o Firefox (ADR 0010).
 
@@ -77,6 +84,15 @@ PRECAUCIÓN: Safari no siempre resuelve `idp.localhost`. Usa Chrome, Edge o Fire
 - Para ver las miniaturas y los videos sintéticos, agrega en `.env` la ruta de la carpeta `Ola1_Videos_Sinteticos`: `OLA1_SYNTHETIC_MEDIA_DIR=/ruta/Ola1_Videos_Sinteticos`. Sin esta línea, la app muestra imágenes de reemplazo. La carpeta no está en el repositorio: pídela al responsable del proyecto.
 - PRECAUCIÓN: el estado del modo mock queda en memoria: decisiones, bloqueos PTZ, auditoría, borradores y versiones de zonas, reglas, programación de reportes y alcance de usuarios. Se pierde al reiniciar Nuxt o al cambiar un archivo del servidor.
 - Para probar el alcance por punto, entra en el IdP local como "Especialista HSS 01". Ese usuario ve solo P-01 y P-02.
+
+## Simulador de cámaras y borde
+
+El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es solo para desarrollo y demostración (ADR 0016).
+
+1. Ejecuta `make sim` desde la raíz del repositorio.
+2. Abre <http://127.0.0.1:8700> y escribe el token (`SIM_CONTROL_TOKEN` en `.env`).
+
+Los puertos 8700, 8554, 8889 y 8189/udp quedan en `127.0.0.1`. La guía completa está en [docs/simulador/05_guia_de_uso.md](docs/simulador/05_guia_de_uso.md).
 
 ## Arranque con Nuxt fuera de Docker (alternativa)
 
@@ -106,6 +122,8 @@ Con Node 22 en el equipo, pnpm descarga Node 24 para ejecutar los scripts.
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | vue-tsc |
 | `pnpm test` | Vitest: esquemas, cálculos y cada handler de la API (401, 403, 404, 400 y caso correcto) |
+| `pnpm --filter simulator test` | Tests del simulador. Para `lint` y `typecheck`, cambia el comando |
+| `pnpm --filter @gchub/edge-contract test` | Tests del contrato borde–nube. Para `lint` y `typecheck`, cambia el comando |
 | `make smoke` o `./scripts/smoke-test.sh` | Flujo completo: OIDC, permisos, CSRF, alcance por punto (IDOR), Ola 1, revocación de sesión y rate limit |
 
 - `pnpm lint`, `pnpm typecheck` y `pnpm test` necesitan Node en el equipo y `pnpm install --frozen-lockfile`.

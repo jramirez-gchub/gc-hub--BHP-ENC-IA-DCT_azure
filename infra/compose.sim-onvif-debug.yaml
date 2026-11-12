@@ -1,0 +1,10 @@
+# Opt-in override (development only): publishes the ONVIF devices of the simulator on 127.0.0.1:8720,
+# for a manual check with an external ONVIF tool (ONVIF Device Manager, onvif-zeep-async...).
+# Use: docker compose --env-file .env -f infra/compose.sim.yaml -f infra/compose.sim-onvif-debug.yaml up
+# Device service URL of a camera: http://127.0.0.1:8720/onvif/<camera id>/device_service (for example p01-ptz1).
+# Credentials: SIM_ONVIF_USER and SIM_ONVIF_PASS of .env. HTTP Digest (SHA-256). The stream URI points to
+# rtsp://mediamtx:8554, which the host does not resolve: use rtsp://127.0.0.1:8554/<camera id> instead.
+services:
+  simulator:
+    ports:
+      - '127.0.0.1:8720:8720'

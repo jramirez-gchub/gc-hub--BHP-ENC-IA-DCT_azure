@@ -1,0 +1,43 @@
+# Data mode `sim` of the Nuxt app (docs/dashboards/ola1/04_contrato_api.md §8). Development only.
+# Overlay: it adds to the `web` service of compose.dev.yaml the ingestion of the simulated edge.
+# Use it with the 4 files in this order (one Compose project, so `web` reaches `mqtt` and the sim-pki volume):
+#   docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml \
+#     -f infra/compose.sim.yaml -f infra/compose.sim-web.yaml up --watch
+# Use `make sim-app`.
+services:
+  # The edge uploads the evidence of each finding to the app.
+  simulator:
+    environment:
+      SIM_EDGE_CLOUD_URL: http://web:3100
+  web:
+    environment:
+      # Sim mode = mock data (NUXT_OLA1_MOCK=true in compose.dev.yaml) plus live data of the edge.
+      NUXT_OLA1_EDGE_ENABLED: "true"
+      # Fixed broker URL of the Compose network. The server never connects to a URL from a request.
+      NUXT_OLA1_EDGE_MQTT_URL: mqtts://mqtt:8883
+      # Cloud identity (CN cloud), created by the `pki` service. Only the cloud folder is mounted.
+      NUXT_OLA1_EDGE_CA_FILE: /pki/cloud/ca.crt
+      NUXT_OLA1_EDGE_CERT_FILE: /pki/cloud/client.crt
+      NUXT_OLA1_EDGE_KEY_FILE: /pki/cloud/client.key
+      # Command signing key (Fase 6). Not used yet.
+      NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE: /pki/cloud/cmd-signing.key
+      NUXT_OLA1_EDGE_EVIDENCE_DIR: /evidence
+      # Bearer token of PUT /api/edge/v1/evidence. The same value as the simulator (make sim creates it).
+      NUXT_OLA1_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim to create the SIM_* variables}
+      # The edge sends telemetry every 10 s: 2 periods of 30 s without a message set the point offline.
+      NUXT_OLA1_EDGE_HEARTBEAT_SECONDS: "30"
+    volumes:
+      - type: volume
+        source: sim-pki
+        target: /pki/cloud
+        read_only: true
+        volume:
+          subpath: cloud
+    # Evidence of live findings: in memory, lost on restart like the rest of the sim state (ADR 0013).
+    tmpfs:
+      - /evidence:uid=1000,gid=1000,mode=0700,size=512m
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+      mqtt:
+        condition: service_healthy

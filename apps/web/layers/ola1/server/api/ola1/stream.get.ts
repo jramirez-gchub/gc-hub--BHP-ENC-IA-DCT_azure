@@ -1,6 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import type { StreamEvent } from '../../../shared/ola1'
 import { inScope } from '../../../shared/ola1-compute'
+import { edgeModeActive } from '../../edge/config'
 import { currentFinding, ola1Dataset, ola1State, pointScope } from '../../utils/ola1-mock'
 import { listItem } from '../../utils/ola1-views'
 
@@ -41,7 +42,8 @@ export default defineEventHandler(async (event) => {
   state.listeners.add(listener)
 
   const heartbeat = setInterval(() => send({ event: 'heartbeat', data: { at: new Date().toISOString() } }), HEARTBEAT_MS)
-  const demo = setTimeout(() => {
+  // Sim mode: the live edge sends real `finding.created` events. No replay of a fixture finding.
+  const demo = edgeModeActive() ? undefined : setTimeout(() => {
     const newest = ds.findings
       .filter(f => f.severity === 'critical' && f.publishedAt && inScope(scope, f.pointId))
       .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))[0]

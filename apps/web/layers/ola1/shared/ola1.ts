@@ -299,7 +299,7 @@ export interface FindingReview {
   escalatedTo: string | null
 }
 
-export type TraceStep = 'captured' | 'detected' | 'queued' | 'published' | 'viewed' | 'decided' | 'noted' | 'preserved' | 'exported' | 'reported'
+export type TraceStep = 'captured' | 'detected' | 'queued' | 'published' | 'closed' | 'viewed' | 'decided' | 'noted' | 'preserved' | 'exported' | 'reported'
 
 export interface TraceEntry {
   step: TraceStep
@@ -391,6 +391,8 @@ export interface PointRow {
   lastSnapshot?: { cameraId: string, at: string, url: string, stale: boolean, hasFinding: boolean }
   mapPosition: { x: number, y: number }
   location?: { lat: number, lon: number }
+  /** Sim mode: the point reports live data from the simulated edge. Missing for fixture data. */
+  liveSource?: 'simulated_edge'
 }
 
 export interface PointsResponse extends Envelope {

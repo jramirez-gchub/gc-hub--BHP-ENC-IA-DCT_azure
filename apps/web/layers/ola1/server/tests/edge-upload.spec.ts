@@ -1,0 +1,259 @@
+// Tests of the machine endpoint PUT /api/edge/v1/evidence/:findingId/:kind (sim mode, 04_contrato_api.md §8).
+// The edge authenticates with a bearer token, not with a user session.
+import { createHash } from 'node:crypto'
+import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { authFor, createHandlerApp, request } from '~~/server/tests/harness'
+import type { TestFetch, TestUser } from '~~/server/tests/harness'
+import { testRuntimeConfig } from '~~/server/tests/runtime-config'
+import type { FindingDetail } from '../../shared/ola1'
+import { storeEvidence, UploadError } from '../edge/evidence'
+import type { EdgeIngestion } from '../edge/runtime'
+import type { Ola1Dataset } from '../utils/ola1-mock'
+import { ola1Dataset, ola1State } from '../utils/ola1-mock'
+import type { FakeBroker } from './edge-helpers'
+import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, iso, startTestIngestion, TEST_UPLOAD_TOKEN } from './edge-helpers'
+import { USERS } from './handlers.cases'
+import { resetOla1Live, resetOla1State } from './state'
+
+const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
+const P03_ONLY: TestUser = { sub: 'u-test-p03-only', name: 'Usuario de prueba P-03', roles: ['analyst'] }
+const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array.from({ length: 200 }, (_, i) => i % 256), 0xFF, 0xD9])
+const MP4 = Buffer.from('synthetic test clip, not a real video '.repeat(40))
+const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+
+let fetch: TestFetch
+let ds: Ola1Dataset
+let broker: FakeBroker
+let ingestion: EdgeIngestion
+let evidenceDir: string
+
+beforeAll(async () => {
+  vi.spyOn(console, 'info').mockImplementation(() => undefined)
+  evidenceDir = await enableSimMode()
+  fetch = (await createHandlerApp(API_DIR)).fetch
+  ds = await ola1Dataset()
+  ds.users.push({ sub: P03_ONLY.sub, name: P03_ONLY.name, initials: 'UP', roles: [...P03_ONLY.roles], pointScope: ['P-03'] })
+  broker = fakeBroker()
+  ingestion = await startTestIngestion(broker)
+})
+
+afterAll(async () => {
+  await ingestion.stop()
+  await rm(evidenceDir, { recursive: true, force: true })
+})
+
+beforeEach(async () => {
+  resetOla1State()
+  resetOla1Live(ds)
+  for (const name of await readdir(evidenceDir)) await rm(`${evidenceDir}/${name}`, { force: true })
+})
+
+afterEach(() => {
+  testRuntimeConfig.ola1.edge.enabled = true
+})
+
+interface Upload {
+  findingId: string
+  kind?: string
+  body?: Buffer
+  token?: string | null
+  contentType?: string
+  contentLength?: string | null
+  sha256?: string
+  pointId?: string
+  as?: TestUser
+  method?: string
+}
+
+/** Sends the upload like the edge does: raw body, bearer token and the four headers. */
+async function upload(u: Upload) {
+  const body = u.body ?? JPEG
+  const headers = new Headers({
+    'content-type': u.contentType ?? 'image/jpeg',
+    'x-content-sha256': u.sha256 ?? sha(body),
+    'x-point-id': u.pointId ?? 'P-01',
+  })
+  if (u.token !== null) headers.set('authorization', `Bearer ${u.token ?? TEST_UPLOAD_TOKEN}`)
+  if (u.contentLength !== null) headers.set('content-length', u.contentLength ?? String(body.byteLength))
+  const url = new URL(`/api/edge/v1/evidence/${u.findingId}/${u.kind ?? 'thumbnail'}`, testRuntimeConfig.public.appOrigin)
+  const res = await fetch(new Request(url, { method: u.method ?? 'PUT', headers, body: new Uint8Array(body) }), u.as ? { auth: authFor(u.as) } : {})
+  return { status: res.status, text: await res.text() }
+}
+
+/** A live finding of P-01 with a manifest for the given files. */
+async function liveFinding(files: { kind: 'thumbnail' | 'clip', bytes: Buffer }[] = [{ kind: 'thumbnail', bytes: JPEG }]) {
+  const thumb = files.find(f => f.kind === 'thumbnail')
+  const clip = files.find(f => f.kind === 'clip')
+  const data = findingData({
+    thumbnail: thumb ? { sha256: sha(thumb.bytes), bytes: thumb.bytes.byteLength } : null,
+    clip: clip ? { sha256: sha(clip.bytes), bytes: clip.bytes.byteLength, durationMs: 8000 } : null,
+  })
+  await deliver(ingestion, broker, 'finding', edgeEvent('finding', data))
+  if (files.length) {
+    const now = iso(Date.now())
+    const manifest = {
+      findingId: data.findingId,
+      pointId: 'P-01',
+      cameraId: data.cameraId,
+      files: files.map(f => ({ kind: f.kind, sha256: sha(f.bytes), bytes: f.bytes.byteLength, capturedAt: now, capturedUntil: now })),
+    }
+    await deliver(ingestion, broker, 'evidence', edgeEvent('evidence', manifest))
+  }
+  return data.findingId
+}
+
+describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
+  it('answers 404 when the sim mode is off, also with a valid token', async () => {
+    const id = await liveFinding()
+    testRuntimeConfig.ola1.edge.enabled = false
+    expect((await upload({ findingId: id })).status).toBe(404)
+  })
+
+  it('answers 401 without a token, with a wrong token and with a user session instead of a token', async () => {
+    const id = await liveFinding()
+    expect((await upload({ findingId: id, token: null })).status).toBe(401)
+    expect((await upload({ findingId: id, token: `${TEST_UPLOAD_TOKEN}x` })).status).toBe(401)
+    expect((await upload({ findingId: id, token: 'short' })).status).toBe(401)
+    expect((await upload({ findingId: id, token: null, as: USERS.admin })).status).toBe(401)
+  })
+
+  it('answers 400 to invalid params and headers, 411 without Content-Length, 415 to a wrong type', async () => {
+    const id = await liveFinding()
+    expect((await upload({ findingId: id, kind: 'image' })).status).toBe(400)
+    expect((await upload({ findingId: id.toUpperCase() })).status).toBe(400)
+    expect((await upload({ findingId: id, pointId: 'P-1' })).status).toBe(400)
+    expect((await upload({ findingId: id, sha256: 'abc' })).status).toBe(400)
+    expect((await upload({ findingId: id, contentLength: null })).status).toBe(411)
+    expect((await upload({ findingId: id, contentType: 'video/mp4' })).status).toBe(415)
+    expect((await upload({ findingId: id, contentType: 'multipart/form-data; boundary=x' })).status).toBe(400)
+  })
+
+  it('refuses path traversal in the params', async () => {
+    for (const findingId of ['..%2F..%2Fetc%2Fpasswd', '..', '%2e%2e', `${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}%2F..`]) {
+      const res = await upload({ findingId })
+      expect([400, 404], findingId).toContain(res.status)
+    }
+    const id = await liveFinding()
+    expect([400, 404]).toContain((await upload({ findingId: id, kind: '..%2Fthumbnail' })).status)
+    expect(await readdir(evidenceDir)).toEqual([])
+  })
+
+  it('answers 404 for an unknown finding, a fixture finding, another point and a kind without manifest', async () => {
+    expect((await upload({ findingId: crypto.randomUUID() })).status).toBe(404)
+    expect((await upload({ findingId: ds.findings[0]!.id })).status).toBe(404)
+    const id = await liveFinding()
+    expect((await upload({ findingId: id, pointId: 'P-02' })).status).toBe(404)
+    expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(404)
+    const withoutManifest = await liveFinding([])
+    expect((await upload({ findingId: withoutManifest })).status).toBe(404)
+  })
+
+  it('answers 413 when the body is larger than the manifest', async () => {
+    const id = await liveFinding()
+    const bigger = Buffer.concat([JPEG, Buffer.from([0])])
+    expect((await upload({ findingId: id, body: bigger, sha256: sha(JPEG) })).status).toBe(413)
+    expect(await readdir(evidenceDir)).toEqual([])
+  })
+
+  it('answers 422 and writes a security log line when the hash does not match', async () => {
+    const id = await liveFinding()
+    const altered = Buffer.from(JPEG)
+    altered[10] = (altered[10]! + 1) % 256
+    const log = vi.mocked(console.info)
+    log.mockClear()
+    // The header copies the manifest hash, but one byte of the body changed.
+    expect((await upload({ findingId: id, body: altered, sha256: sha(JPEG) })).status).toBe(422)
+    expect(log.mock.calls.map(c => String(c[0])).some(line => line.includes('"type":"security"') && line.includes('edge_evidence_rejected') && line.includes('hash_mismatch'))).toBe(true)
+    // The header hash differs from the manifest.
+    expect((await upload({ findingId: id, body: altered })).status).toBe(422)
+    expect(await readdir(evidenceDir)).toEqual([])
+  })
+
+  it('stores a verified thumbnail and clip (201), is idempotent (200) and refuses another file (409)', async () => {
+    const id = await liveFinding([{ kind: 'thumbnail', bytes: JPEG }, { kind: 'clip', bytes: MP4 }])
+    expect((await upload({ findingId: id })).status).toBe(201)
+    expect((await upload({ findingId: id })).status).toBe(200)
+    expect((await upload({ findingId: id, body: MP4, contentType: 'image/jpeg' })).status).toBe(409)
+    let detail = (await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}` })).json as FindingDetail
+    expect(detail.evidence).toMatchObject({ clipUrl: null, complete: false })
+
+    expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(201)
+    detail = (await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}` })).json as FindingDetail
+    expect(detail.evidence).toMatchObject({ clipUrl: `/api/ola1/findings/${id}/evidence/clip`, complete: true })
+    expect(detail.trace.filter(t => t.label.includes('verificad'))).toHaveLength(2)
+    // File names come from the finding id and the kind, never from the request.
+    expect((await readdir(evidenceDir)).sort()).toEqual([`${id}.clip.mp4`, `${id}.thumbnail.jpg`])
+  })
+
+  it('serves the uploaded evidence with the same permission, scope and audit as the fixtures', async () => {
+    const id = await liveFinding([{ kind: 'thumbnail', bytes: JPEG }, { kind: 'clip', bytes: MP4 }])
+    // Before the upload: the placeholder image and no clip.
+    const before = await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}/evidence/thumbnail` })
+    expect(before.headers.get('content-type')).toContain('image/svg+xml')
+    expect((await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}/evidence/clip` })).status).toBe(404)
+
+    expect((await upload({ findingId: id })).status).toBe(201)
+    expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(201)
+    const image = await fetch(new Request(new URL(`/api/ola1/findings/${id}/evidence/image`, testRuntimeConfig.public.appOrigin)), { auth: authFor(USERS.viewer) })
+    expect(image.status).toBe(200)
+    expect(image.headers.get('content-type')).toBe('image/jpeg')
+    expect(image.headers.get('cache-control')).toBe('private, no-store')
+    expect(Buffer.from(await image.arrayBuffer()).equals(JPEG)).toBe(true)
+    const clip = await request(fetch, { as: USERS.scopedAnalyst, path: `/api/ola1/findings/${id}/evidence/clip` })
+    expect(clip.status).toBe(200)
+    expect(clip.headers.get('content-type')).toBe('video/mp4')
+    expect(ola1State().audit.filter(e => e.target?.id === id).map(e => e.action)).toEqual(expect.arrayContaining(['evidence_view_image', 'evidence_view_clip']))
+
+    // A user without P-01 in scope gets 404, like for an unknown finding.
+    expect((await request(fetch, { as: P03_ONLY, path: `/api/ola1/findings/${id}/evidence/image` })).status).toBe(404)
+    expect((await request(fetch, { as: P03_ONLY, path: `/api/ola1/findings/${id}/evidence/clip` })).status).toBe(404)
+    expect((await request(fetch, { path: `/api/ola1/findings/${id}/evidence/clip` })).status).toBe(401)
+  })
+
+  it('accepts a manifest that arrives before its finding', async () => {
+    const data = findingData({ thumbnail: { sha256: sha(JPEG), bytes: JPEG.byteLength } })
+    const now = iso(Date.now())
+    const manifest = { findingId: data.findingId, pointId: 'P-01', cameraId: data.cameraId, files: [{ kind: 'thumbnail', sha256: sha(JPEG), bytes: JPEG.byteLength, capturedAt: now, capturedUntil: now }] }
+    await deliver(ingestion, broker, 'evidence', edgeEvent('evidence', manifest))
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', data))
+    expect((await upload({ findingId: data.findingId })).status).toBe(201)
+  })
+
+  it('does not accept a thumbnail larger than the contract limit from a manifest', async () => {
+    const id = await liveFinding([])
+    const now = iso(Date.now())
+    const manifest = { findingId: id, pointId: 'P-01', cameraId: 'P-01-PTZ-1', files: [{ kind: 'thumbnail', sha256: 'b'.repeat(64), bytes: 2_000_000, capturedAt: now, capturedUntil: now }] }
+    await deliver(ingestion, broker, 'evidence', edgeEvent('evidence', manifest))
+    expect((await upload({ findingId: id, sha256: 'b'.repeat(64), contentLength: '2000000' })).status).toBe(404)
+  })
+})
+
+describe('storeEvidence', () => {
+  async function* chunks(...parts: Uint8Array[]) {
+    for (const part of parts) yield part
+  }
+
+  it('stops while streaming when the body passes the expected size, and leaves no file', async () => {
+    const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
+    await expect(storeEvidence(chunks(JPEG, Buffer.from([1])), { dir: evidenceDir, findingId: crypto.randomUUID(), kind: 'thumbnail', expected }))
+      .rejects.toEqual(new UploadError('too_large'))
+    await expect(storeEvidence(chunks(JPEG.subarray(0, 10)), { dir: evidenceDir, findingId: crypto.randomUUID(), kind: 'thumbnail', expected }))
+      .rejects.toEqual(new UploadError('size_mismatch'))
+    expect(await readdir(evidenceDir)).toEqual([])
+  })
+
+  it('refuses a finding id that is not a UUID (no path from the request)', async () => {
+    await expect(storeEvidence(chunks(JPEG), { dir: evidenceDir, findingId: '../../x', kind: 'thumbnail', expected: { sha256: sha(JPEG), bytes: JPEG.byteLength } }))
+      .rejects.toThrow(RangeError)
+  })
+
+  it('writes the file with owner-only permissions', async () => {
+    const id = crypto.randomUUID()
+    const file = await storeEvidence(chunks(JPEG), { dir: evidenceDir, findingId: id, kind: 'thumbnail', expected: { sha256: sha(JPEG), bytes: JPEG.byteLength } })
+    expect((await readFile(file)).equals(JPEG)).toBe(true)
+    expect((await stat(file)).mode & 0o077).toBe(0)
+    await rm(file)
+  })
+})

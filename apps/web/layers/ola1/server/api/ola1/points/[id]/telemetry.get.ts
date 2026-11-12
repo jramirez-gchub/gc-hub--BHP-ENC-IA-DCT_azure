@@ -1,6 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import type { TelemetryResponse } from '../../../../../shared/ola1'
 import { pointIdParamsSchema, telemetryQuerySchema } from '../../../../../shared/ola1'
+import { liveSamples } from '../../../../edge/live'
 import { envelope, pointInScope } from '../../../../utils/ola1-mock'
 
 /** 5-minute samples. `noData` marks a gap: the chart draws a hole and does not interpolate. */
@@ -16,6 +17,7 @@ export default defineEventHandler(async (event): Promise<TelemetryResponse> => {
     ...telemetry,
     ...envelope(ds),
     from: new Date(from).toISOString(),
-    samples: telemetry.samples.filter(s => Date.parse(s.at) > from),
+    // Sim mode: the samples of the live edge follow the fixture samples (same time base).
+    samples: [...telemetry.samples, ...liveSamples(id)].filter(s => Date.parse(s.at) > from),
   }
 })

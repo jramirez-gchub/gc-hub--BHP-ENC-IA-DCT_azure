@@ -1,14 +1,86 @@
 # Camera simulator stack (development only). Use `make sim`.
 # Secrets come from .env (`make sim` adds the missing SIM_* variables). Every port is published on 127.0.0.1 only.
 # The raw video port (8710) is internal: only the mediamtx container reaches it.
+# Simulated edge: `pki` fills the sim-pki volume once (private CA, certificates, command signing keys),
+# `mqtt` is the Mosquitto broker with mutual TLS on 127.0.0.1:8883, and the simulator opens the connection to it.
+# ONVIF: each camera is an ONVIF device on port 8720 of the simulator (internal network only, HTTP Digest).
+# The simulated edge is their only client. To reach them from the host with an external ONVIF tool, add
+# the override file: docker compose --env-file .env -f infra/compose.sim.yaml -f infra/compose.sim-onvif-debug.yaml up
 name: gchub-sim
 
+x-simulator-image: &simulator-image
+  image: gchub-simulator:dev
+  build:
+    context: ..
+    dockerfile: apps/simulator/Dockerfile
+
 services:
-  simulator:
-    build:
-      context: ..
-      dockerfile: apps/simulator/Dockerfile
+  pki:
+    <<: *simulator-image
+    # Root is needed to give each key to the user that reads it (broker 1883, apps 1000). No network is used.
+    user: '0:0'
+    command: ['node', 'src/edge/pki-init.ts']
     environment:
+      PKI_DIR: /pki
+      PKI_POINTS: P-01
+      PKI_BROKER_UID: '1883'
+      PKI_APP_UID: '1000'
+    volumes:
+      - sim-pki:/pki
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ['no-new-privileges:true']
+    restart: 'no'
+
+  mqtt:
+    # Eclipse Mosquitto 2.1.2. Tag and digest are pinned. It runs as uid 1883, so it needs no capability.
+    image: eclipse-mosquitto:2.1.2-alpine@sha256:75d6662dee52c947dc9dd9c29f1d8d7ffef78ddaf38001caa09755681e8bbc98
+    user: '1883:1883'
+    command: ['mosquitto', '-c', '/mosquitto/config/mosquitto.conf']
+    ports:
+      - '127.0.0.1:8883:8883'
+    volumes:
+      - ./sim/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./sim/mosquitto.acl:/mosquitto/config/acl.conf:ro
+      - type: volume
+        source: sim-pki
+        target: /pki/broker
+        read_only: true
+        volume:
+          subpath: broker
+      - mqtt-data:/mosquitto/data
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    healthcheck:
+      # The port answers only after the broker loaded its certificate. A TCP connect is enough.
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '8883']
+      # Each check opens a TLS connection without a certificate, so the broker logs one error line per check.
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+
+  simulator:
+    <<: *simulator-image
+    environment:
+      SIM_EDGE: 'on'
+      SIM_EDGE_POINT: P-01
+      SIM_EDGE_MQTT_URL: mqtts://mqtt:8883
+      SIM_EDGE_TLS_DIR: /pki/edge
+      # Empty: the edge does not upload evidence. The cloud stack (compose.sim-web.yaml) sets the URL.
+      SIM_EDGE_CLOUD_URL: ${SIM_EDGE_CLOUD_URL:-}
+      SIM_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim to create the SIM_* variables}
       SIM_DATA_DIR: /data
       SIM_CONTROL_HOST: 0.0.0.0
       SIM_CONTROL_PORT: '8700'
@@ -17,10 +89,32 @@ services:
       SIM_RAW_PORT: '8710'
       SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim to create the SIM_* variables}
       SIM_VIDEO: 'on'
+      # ONVIF devices of the cameras. No WS-Discovery on a bridge network: the edge uses a static registry
+      # (SIM_EDGE_CAMERAS, default derived from the scenario). GetStreamUri points to the media server.
+      SIM_ONVIF: 'on'
+      SIM_ONVIF_HOST: 0.0.0.0
+      SIM_ONVIF_PORT: '8720'
+      SIM_ONVIF_USER: ${SIM_ONVIF_USER:?run make sim to create the SIM_* variables}
+      SIM_ONVIF_PASS: ${SIM_ONVIF_PASS:?run make sim to create the SIM_* variables}
+      SIM_ONVIF_RTSP_BASE: rtsp://mediamtx:8554
+      SIM_EDGE_CAMERA_MODE: onvif
     ports:
       - '127.0.0.1:8700:8700'
+      # 8720 (ONVIF) is not published. See infra/compose.sim-onvif-debug.yaml.
     volumes:
       - sim-data:/data
+      # Only the certificate and keys of this point. The cloud key and the CA key stay out of reach.
+      - type: volume
+        source: sim-pki
+        target: /pki/edge
+        read_only: true
+        volume:
+          subpath: edge/P-01
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+      mqtt:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp
@@ -69,3 +163,5 @@ services:
 
 volumes:
   sim-data:
+  sim-pki:
+  mqtt-data:

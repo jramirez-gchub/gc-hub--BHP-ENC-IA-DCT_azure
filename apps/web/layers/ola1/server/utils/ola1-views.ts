@@ -37,6 +37,7 @@ import type {
   TraceEntry,
 } from '../../shared/ola1'
 import { POINT_STATUS_LABELS, STALE_AFTER_MINUTES } from '../../shared/ola1'
+import { liveTrace, overlayDetail, overlayRow } from '../edge/live'
 import type { MockPointDetail, Ola1Dataset } from './ola1-mock'
 import { currentFinding, envelope, ola1State } from './ola1-mock'
 
@@ -90,7 +91,10 @@ export function findingDetail(ds: Ola1Dataset, f: DatasetFinding): FindingDetail
     { step: 'detected', label: 'Detección y anonimización en el borde', at: f.detectedAt, actor: edge, detail: { modelVersion: f.modelVersion, rulesVersion: f.rulesVersion } },
   ]
   if (f.queuedLocally) trace.push({ step: 'queued', label: 'En cola local por falta de enlace', at: f.detectedAt, actor: edge })
-  if (f.publishedAt) trace.push({ step: 'published', label: 'Publicado en la plataforma', at: f.publishedAt, actor: { kind: 'system', id: 'platform' } })
+  // Sim mode: a live finding adds its source, the clock skew flag, its end and the verified uploads.
+  const live = liveTrace(f)
+  if (f.publishedAt) trace.push({ step: 'published', label: 'Publicado en la plataforma', at: f.publishedAt, actor: { kind: 'system', id: 'platform' }, ...(live.published ? { detail: live.published } : {}) })
+  trace.push(...live.extra)
   if (f.review.decidedAt && f.review.decidedBy) {
     const label = { pending: 'Pendiente', confirmed: 'Hallazgo confirmado', dismissed: 'Hallazgo descartado', escalated: `Escalado a ${f.review.escalatedTo ?? 'HSS'}` }[f.review.status]
     trace.push({ step: 'decided', label, at: f.review.decidedAt, actor: { kind: 'user', ...f.review.decidedBy } })
@@ -126,7 +130,8 @@ export function findingDetail(ds: Ola1Dataset, f: DatasetFinding): FindingDetail
 
 // ---------------------------------------------------------------- P4 and P5 points
 function pointRows(ds: Ola1Dataset, scope: PointScope): PointRow[] {
-  return ds.api.points.items.filter(p => p.status === 'not_activated' || inScope(scope, p.id))
+  // Sim mode: a point with a live edge shows its live status, signal, cameras and telemetry.
+  return ds.api.points.items.filter(p => p.status === 'not_activated' || inScope(scope, p.id)).map(overlayRow)
 }
 
 function healthRows(rows: PointRow[], ds: Ola1Dataset): HealthRow[] {
@@ -246,7 +251,8 @@ function cameraView(camera: MockPointDetail['cameras'][number]): CameraDetail {
   }
 }
 
-export function pointDetail(ds: Ola1Dataset, detail: MockPointDetail): PointDetail {
+export function pointDetail(ds: Ola1Dataset, fixture: MockPointDetail): PointDetail {
+  const detail = overlayDetail(fixture)
   const recent = allFindings(ds)
     .filter(f => f.pointId === detail.id && f.publishedAt)
     .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))

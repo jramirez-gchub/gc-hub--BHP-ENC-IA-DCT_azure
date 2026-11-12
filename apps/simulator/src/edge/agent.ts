@@ -1,0 +1,478 @@
+/**
+ * The simulated edge device of one monitoring point. It sits between the simulator (world, detector) and
+ * the cloud and talks to the cloud only through the contract `@gchub/edge-contract`:
+ * MQTT events (outbox, QoS 1), commands with a signed JWS, evidence files over HTTPS.
+ *
+ * Time: `clock` is the edge wall clock. `capturedAt` of a finding is `clock()` at the moment it opens,
+ * never the fictional time of the scenario. A later phase injects a skewed clock here.
+ * Privacy: no message carries an actor id. The finding store gives none.
+ */
+import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { join } from 'node:path'
+import {
+  buildTopic,
+  edgeSource,
+  edgeSubscriptionFilters,
+  eventSchemaForTopic,
+  makeEvent,
+  MESSAGE_TYPES,
+  parseTopic,
+  pointIdOfZone,
+  TOPIC_SPECS,
+} from '@gchub/edge-contract'
+import type { CommandName, EdgeState, EvidenceDescriptor, Finding as ContractFinding, Health, PtzRequest, ReplayGuard, Telemetry, TopicKind } from '@gchub/edge-contract'
+import type { KeyObject } from 'node:crypto'
+import { CLIP_SECONDS } from '../evidence/recorder.ts'
+import type { Finding, FindingsStore, Logger } from '../runtime/context.ts'
+import type { Simulation } from '../runtime/simulation.ts'
+import { createFileAuditLog } from './audit.ts'
+import { CommandHandler, RESPONSE_TYPES } from './commands.ts'
+import type { CommandResponseData } from './commands.ts'
+import type { MqttLink } from './link.ts'
+import type { CameraChange, CameraGateway } from './onvif/gateway.ts'
+import { CONDITION_MAP, confidenceFor, EVENT_TYPE_MAP, SEVERITY_MAP, toContractCameraId } from './mapping.ts'
+import { Outbox } from './outbox.ts'
+import type { OutboxClass } from './outbox.ts'
+import type { EvidenceFileKind, EvidenceUploader } from './uploader.ts'
+
+export const SOFTWARE_VERSION = 'sim-edge/0.1.0'
+export const MODEL_VERSION = 'sim-ground-truth-1'
+export const RULES_VERSION = 'builtin-1'
+export const TELEMETRY_PERIOD_MS = 10_000
+export const CAMERA_POLL_MS = 1000
+export const STATE_HEARTBEAT_MS = 60_000
+const FLUSH_DEADLINE_MS = 3000
+const MAX_TRACKED_FINDINGS = 2000
+/** Seconds of battery capacity model: 1200 Wh. */
+const BATTERY_WH = 1200
+/** Solar panel output by ambient look, in W. */
+const SOLAR_W = { day: 320, dusk: 80, dust: 220, night: 0 } as const
+
+export interface EdgeAgentDeps {
+  pointId: string
+  link: MqttLink
+  simulation: Simulation
+  /** Absent when the detector is off: the agent then reports no findings. */
+  findings: FindingsStore | undefined
+  dataDir: string
+  publicKey: KeyObject
+  replayGuard: ReplayGuard
+  /** Edge wall clock. */
+  clock: () => Date
+  uploader: EvidenceUploader | null
+  log: Logger
+  outboxMax?: number
+  /**
+   * The cameras over ONVIF (`SIM_EDGE_CAMERA_MODE=onvif`): PTZ commands, reachability and image health.
+   * Without it the agent reads the world directly (`world` mode, unit tests).
+   */
+  cameras?: CameraGateway
+}
+
+interface FindingTrack {
+  cameraId: string
+  zoneId: string | null
+  condition: ContractFinding['condition']
+  capturedAt: string
+  closedAt: string | null
+  openSent: boolean
+  closeSent: boolean
+  started: Set<EvidenceFileKind>
+  files: { thumbnail?: { sha256: string, bytes: number }, clip?: { sha256: string, bytes: number } }
+}
+
+export class EdgeAgent {
+  readonly #d: EdgeAgentDeps
+  readonly outbox: Outbox
+  readonly #source: string
+  readonly #bootId = randomUUID()
+  readonly #bootAt: Date
+  readonly #bootMonotonic = performance.now()
+  readonly #tracks = new Map<string, FindingTrack>()
+  readonly #cameras = new Map<string, boolean>()
+  readonly #skippedCameras = new Set<string>()
+  readonly #timers: ReturnType<typeof setInterval>[] = []
+  readonly #commands: CommandHandler
+  #unsubscribe: (() => void) | null = null
+  #offCameras: (() => void) | null = null
+  #retry: ReturnType<typeof setTimeout> | null = null
+  #draining = false
+  #stopping = false
+  #battery = 85
+  #lastTelemetry = performance.now()
+
+  constructor(deps: EdgeAgentDeps) {
+    this.#d = deps
+    this.#source = edgeSource(deps.pointId)
+    this.#bootAt = deps.clock()
+    this.outbox = new Outbox({ dir: join(deps.dataDir, 'edge', 'outbox'), maxItems: deps.outboxMax, log: deps.log })
+    this.#commands = new CommandHandler({
+      pointId: deps.pointId,
+      publicKey: deps.publicKey,
+      replayGuard: deps.replayGuard,
+      clock: deps.clock,
+      simulation: deps.simulation,
+      audit: createFileAuditLog(join(deps.dataDir, 'edge', 'audit', 'commands.jsonl')),
+      respond: (name, data, correlation) => this.#respond(name, data, correlation),
+      log: deps.log,
+      bootAt: this.#bootAt,
+      ...(deps.cameras === undefined ? {} : { ptz: (request: PtzRequest) => (deps.cameras as CameraGateway).ptz(request) }),
+    })
+  }
+
+  /** Random id of this process run. It changes at every start. */
+  get bootId(): string { return this.#bootId }
+
+  /** Hooks the link and the sources. `intervals: false` leaves the timers to the caller (tests). */
+  start(options: { intervals?: boolean } = {}): void {
+    const { link, findings, cameras } = this.#d
+    if (cameras !== undefined) {
+      for (const camera of cameras.list()) this.#cameras.set(camera.cameraId, camera.online)
+      this.#offCameras = cameras.onChange(change => this.#onCameraChange(change))
+      cameras.start()
+    }
+    this.pollCameras(false)
+    link.onConnect(() => this.#onConnect())
+    link.onMessage(message => {
+      const topic = parseTopic(message.topic)
+      // cfg/zones and cfg/rules belong to a later phase. Only commands run today.
+      if (topic?.kind === 'cmd_req') this.#commands.handle(message)
+    })
+    if (findings !== undefined) this.#unsubscribe = findings.onChange(finding => this.onFinding(finding))
+    if (options.intervals !== false) {
+      const every = (fn: () => void, ms: number): void => {
+        const timer = setInterval(fn, ms)
+        timer.unref()
+        this.#timers.push(timer)
+      }
+      every(() => this.pollCameras(true), CAMERA_POLL_MS)
+      every(() => this.sendTelemetry(), TELEMETRY_PERIOD_MS)
+      every(() => { if (this.#d.link.connected) this.publishState(true) }, STATE_HEARTBEAT_MS)
+      this.#d.uploader?.start()
+    }
+  }
+
+  /** Clean shutdown: offline state, flush the outbox (bounded wait), close the link. */
+  async stop(): Promise<void> {
+    if (this.#stopping) return
+    this.#stopping = true
+    this.#unsubscribe?.()
+    this.#offCameras?.()
+    await this.#d.cameras?.stop()
+    for (const timer of this.#timers) clearInterval(timer)
+    if (this.#retry !== null) clearTimeout(this.#retry)
+    this.#d.uploader?.stop()
+    this.publishState(false)
+    const deadline = performance.now() + FLUSH_DEADLINE_MS
+    while (this.#d.link.connected && this.outbox.length > 0 && performance.now() < deadline) {
+      await this.drain()
+      if (this.outbox.length > 0) await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    await this.#d.link.end()
+  }
+
+  // ------------------------------------------------------------------ sending
+
+  /** Sends pending events in `seq` order. Removes each one after the broker confirmed it. */
+  async drain(): Promise<void> {
+    if (this.#draining) return
+    this.#draining = true
+    try {
+      while (this.#d.link.connected) {
+        const item = this.outbox.peek()
+        if (item === undefined) return
+        const event = makeEvent({
+          type: item.type,
+          source: this.#source,
+          data: item.data,
+          seq: item.seq,
+          id: item.id,
+          time: item.time,
+          // The send time changes at every attempt. `time` and `capturedAt` never change.
+          sentAt: this.#d.clock().toISOString(),
+        })
+        try {
+          await this.#d.link.publish(item.topic, JSON.stringify(event), {
+            qos: item.qos,
+            retain: item.retain,
+            ...(item.correlation === null ? {} : { correlationData: Buffer.from(item.correlation, 'base64') }),
+          })
+        }
+        catch {
+          this.#scheduleRetry()
+          return
+        }
+        this.outbox.ack(item.seq)
+      }
+    }
+    finally {
+      this.#draining = false
+    }
+  }
+
+  #scheduleRetry(): void {
+    if (this.#retry !== null || this.#stopping) return
+    this.#retry = setTimeout(() => {
+      this.#retry = null
+      void this.drain()
+    }, 1000)
+    this.#retry.unref()
+  }
+
+  /** Validates against the contract, persists, then tries to send. */
+  #emit(cls: OutboxClass, kind: TopicKind, type: string, data: unknown, time: string, options: { name?: CommandName, correlation?: Uint8Array | null } = {}): void {
+    const topic = buildTopic(this.#d.pointId, kind, options.name)
+    const schema = eventSchemaForTopic(kind, options.name)
+    const candidate = makeEvent({ type, source: this.#source, data, seq: 1, time, sentAt: time })
+    const check = schema?.safeParse(candidate)
+    if (check === undefined || !check.success) {
+      const issues = check?.error.issues.slice(0, 3).map(issue => `${issue.path.join('.')}: ${issue.code}`).join('; ')
+      this.#d.log.error('event rejected by the contract schema', { type, issues })
+      return
+    }
+    const spec = TOPIC_SPECS[kind]
+    const { dropped } = this.outbox.enqueue({
+      class: cls,
+      topic,
+      qos: spec.qos,
+      retain: spec.retain,
+      type,
+      time,
+      correlation: options.correlation == null ? null : Buffer.from(options.correlation).toString('base64'),
+      data,
+    })
+    if (dropped.length > 0 && this.outbox.dropped % 100 === 1) {
+      this.#d.log.warn('outbox is full: dropped events', { total: this.outbox.dropped, lastClass: dropped.at(-1)?.class })
+    }
+    if (this.#d.link.connected) void this.drain()
+  }
+
+  #onConnect(): void {
+    this.#d.link.subscribe(edgeSubscriptionFilters(this.#d.pointId)).catch((error: unknown) => {
+      this.#d.log.error('subscription failed', { error: error instanceof Error ? error.message : 'unknown' })
+    })
+    this.publishState(true)
+    void this.drain()
+  }
+
+  // ------------------------------------------------------------------ state, health, telemetry
+
+  publishState(online: boolean): void {
+    const state: EdgeState = {
+      online,
+      softwareVersion: SOFTWARE_VERSION,
+      modelVersion: MODEL_VERSION,
+      rulesVersion: RULES_VERSION,
+      zonesVersion: 0,
+      bootId: this.#bootId,
+      uptimeSec: Math.floor((performance.now() - this.#bootMonotonic) / 1000),
+      cameras: [...this.#cameras].slice(0, 8).map(([cameraId, up]) => ({ cameraId, online: up })),
+      queuedEvents: this.outbox.length,
+    }
+    this.#emit('state', 'state', MESSAGE_TYPES.state, state, this.#d.clock().toISOString())
+  }
+
+  /** ONVIF mode: reachability and image health of one camera changed. */
+  #onCameraChange(change: CameraChange): void {
+    if (this.#stopping) return
+    const before = this.#cameras.get(change.cameraId)
+    this.#cameras.set(change.cameraId, change.online)
+    if (change.health !== null) this.#health(change.cameraId, change.health.status, change.health.reason)
+    if (before !== change.online) this.publishState(true)
+  }
+
+  /**
+   * World mode: compares the cameras of the world with the last poll. A camera that goes or returns gives a
+   * health event. ONVIF mode: the camera links report their changes, so there is nothing to poll.
+   */
+  pollCameras(report: boolean): void {
+    if (this.#d.cameras !== undefined) return
+    const present = new Map<string, string>()
+    for (const camera of this.#d.simulation.world.cameras) {
+      const contractId = toContractCameraId(camera.id, this.#d.pointId)
+      if (contractId === null) {
+        if (!this.#skippedCameras.has(camera.id)) {
+          this.#skippedCameras.add(camera.id)
+          this.#d.log.warn('camera has no contract id and is not reported', { cameraId: camera.id })
+        }
+        continue
+      }
+      present.set(contractId, camera.id)
+    }
+    let changed = false
+    for (const contractId of present.keys()) {
+      if (this.#cameras.get(contractId) !== true) {
+        const known = this.#cameras.has(contractId)
+        this.#cameras.set(contractId, true)
+        changed = changed || known
+        if (known && report) this.#health(contractId, 'ok', null)
+      }
+    }
+    for (const [contractId, up] of this.#cameras) {
+      if (up && !present.has(contractId)) {
+        this.#cameras.set(contractId, false)
+        changed = true
+        if (report) this.#health(contractId, 'down', 'video_loss')
+      }
+    }
+    if (changed && report) this.publishState(true)
+  }
+
+  #health(cameraId: string, status: Health['status'], reason: Health['reason']): void {
+    const observedAt = this.#d.clock().toISOString()
+    this.#emit('health', 'health', MESSAGE_TYPES.health, { component: 'camera', cameraId, status, reason, observedAt }, observedAt)
+  }
+
+  sendTelemetry(): void {
+    const clock = this.#d.clock()
+    const look = this.#d.simulation.world.look.name
+    const elapsedSec = (performance.now() - this.#lastTelemetry) / 1000
+    this.#lastTelemetry = performance.now()
+    const phase = (clock.getTime() / 1000) % 600
+    const solarW = Math.round(SOLAR_W[look] * (0.95 + 0.05 * Math.sin(phase / 95)))
+    const loadW = Math.round(92 + 6 * Math.sin(phase / 40))
+    this.#battery = Math.min(100, Math.max(20, this.#battery + ((solarW - loadW) * elapsedSec / 3600 / BATTERY_WH) * 100))
+    const latency = this.#d.link.latencyMs()
+    const telemetry: Telemetry = {
+      batteryPct: Math.round(this.#battery * 10) / 10,
+      solarW,
+      loadW,
+      link: { type: 'lte', latencyMs: latency === null ? null : Math.round(latency * 10) / 10 },
+      edgeTempC: Math.round((32 + 10 * (solarW / SOLAR_W.day) + 1.5 * Math.sin(phase / 60)) * 10) / 10,
+      inferenceFps: 5,
+      camerasOnline: [...this.#cameras.values()].filter(Boolean).length,
+      queueLength: this.outbox.length,
+      clockOffsetMs: Math.round(clock.getTime() - Date.now()),
+      observedAt: clock.toISOString(),
+    }
+    this.#emit('telemetry', 'tel', MESSAGE_TYPES.telemetry, telemetry, telemetry.observedAt)
+  }
+
+  // ------------------------------------------------------------------ findings and evidence
+
+  /** Called for every change of a finding: open, close, evidence ready. */
+  onFinding(finding: Finding): void {
+    const cameraId = toContractCameraId(finding.cameraId, this.#d.pointId)
+    if (cameraId === null) {
+      if (!this.#skippedCameras.has(finding.cameraId)) {
+        this.#skippedCameras.add(finding.cameraId)
+        this.#d.log.warn('finding of a camera without contract id is not reported', { cameraId: finding.cameraId })
+      }
+      return
+    }
+    let track = this.#tracks.get(finding.id)
+    if (track === undefined) {
+      track = {
+        cameraId,
+        zoneId: this.#zoneContractId(finding.zoneId),
+        condition: CONDITION_MAP[this.#d.simulation.world.look.name],
+        capturedAt: this.#d.clock().toISOString(),
+        closedAt: null,
+        openSent: false,
+        closeSent: false,
+        started: new Set(),
+        files: {},
+      }
+      this.#tracks.set(finding.id, track)
+      this.#trim()
+    }
+    if (!track.openSent) {
+      track.openSent = true
+      this.#emitFinding(finding, track, 'open')
+    }
+    if (finding.status === 'closed' && !track.closeSent) {
+      track.closeSent = true
+      track.closedAt = this.#d.clock().toISOString()
+      this.#emitFinding(finding, track, 'closed')
+    }
+    for (const kind of ['thumbnail', 'clip'] as const) {
+      if (finding.evidence[kind] && !track.started.has(kind)) {
+        track.started.add(kind)
+        void this.#processEvidence(finding, track, kind)
+      }
+    }
+  }
+
+  #zoneContractId(simZoneId: string | null): string | null {
+    if (simZoneId === null) return null
+    const id = this.#d.simulation.scenario.zones.find(zone => zone.id === simZoneId)?.contractId
+    return id !== undefined && pointIdOfZone(id) === this.#d.pointId ? id : null
+  }
+
+  #emitFinding(finding: Finding, track: FindingTrack, status: 'open' | 'closed'): void {
+    const evidence: EvidenceDescriptor = {
+      thumbnail: status === 'closed' && track.files.thumbnail !== undefined ? track.files.thumbnail : null,
+      clip: status === 'closed' && track.files.clip !== undefined ? { ...track.files.clip, durationMs: CLIP_SECONDS * 1000 } : null,
+    }
+    const data: ContractFinding = {
+      findingId: finding.id,
+      eventTypeId: EVENT_TYPE_MAP[finding.type],
+      severity: SEVERITY_MAP[finding.severity],
+      pointId: this.#d.pointId,
+      cameraId: track.cameraId,
+      zoneId: track.zoneId,
+      capturedAt: track.capturedAt,
+      confidence: confidenceFor(finding),
+      condition: track.condition,
+      frame: finding.frame,
+      boxes: finding.boxes,
+      anonymized: true,
+      anonymizedAt: 'edge',
+      evidence,
+      status,
+      closedAt: status === 'closed' ? track.closedAt : null,
+    }
+    this.#emit('finding', 'finding', MESSAGE_TYPES.finding, data, status === 'closed' ? (track.closedAt ?? track.capturedAt) : track.capturedAt)
+  }
+
+  /** Hashes the file, publishes the manifest, then queues the upload (only with a cloud URL). */
+  async #processEvidence(finding: Finding, track: FindingTrack, kind: EvidenceFileKind): Promise<void> {
+    const path = this.#d.findings?.evidencePath(finding.id, kind) ?? null
+    if (path === null) return
+    try {
+      const { sha256, bytes } = await hashFile(path)
+      track.files[kind] = { sha256, bytes }
+      const capturedUntil = kind === 'clip' ? new Date(Date.parse(track.capturedAt) + CLIP_SECONDS * 1000).toISOString() : track.capturedAt
+      const manifest = {
+        findingId: finding.id,
+        pointId: this.#d.pointId,
+        cameraId: track.cameraId,
+        files: [{ kind, sha256, bytes, capturedAt: track.capturedAt, capturedUntil }],
+      }
+      this.#emit('evidence', 'evidence', MESSAGE_TYPES.evidence, manifest, this.#d.clock().toISOString())
+      if (this.#d.uploader !== null) {
+        this.#d.uploader.enqueue({ findingId: finding.id, kind, path, sha256, bytes })
+        void this.#d.uploader.runDue()
+      }
+    }
+    catch (error) {
+      this.#d.log.error('evidence processing failed', { findingId: finding.id, kind, error: error instanceof Error ? error.message : 'unknown' })
+    }
+  }
+
+  #trim(): void {
+    while (this.#tracks.size > MAX_TRACKED_FINDINGS) {
+      const oldest = this.#tracks.keys().next()
+      if (oldest.done) return
+      this.#tracks.delete(oldest.value)
+    }
+  }
+
+  // ------------------------------------------------------------------ commands
+
+  #respond(name: CommandName, data: CommandResponseData, correlation: Uint8Array | null): void {
+    this.#emit('response', 'cmd_res', RESPONSE_TYPES[name], data, data.completedAt, { name, correlation })
+  }
+}
+
+async function hashFile(path: string): Promise<{ sha256: string, bytes: number }> {
+  const hash = createHash('sha256')
+  let bytes = 0
+  for await (const chunk of createReadStream(path)) {
+    const buffer = chunk as Buffer
+    hash.update(buffer)
+    bytes += buffer.length
+  }
+  return { sha256: hash.digest('hex'), bytes }
+}

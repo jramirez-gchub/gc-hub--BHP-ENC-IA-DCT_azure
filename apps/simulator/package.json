@@ -13,6 +13,7 @@
   "dependencies": {
     "@gchub/edge-contract": "workspace:*",
     "mqtt": "^5.16.1",
+    "onvif": "0.8.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

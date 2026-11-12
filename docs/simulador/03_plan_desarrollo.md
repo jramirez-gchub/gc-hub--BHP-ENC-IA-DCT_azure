@@ -2,7 +2,16 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **aprobado en sus decisiones base** (sección 7). La prueba S3 de la Fase 0 está hecha. El código no empezó. La evidencia está en `01_bap.md`. El protocolo está en `02_propuesta_protocolo_seguridad.md`.
+Estado: **aprobado en sus decisiones base** (sección 7). La prueba S3 de la Fase 0 está hecha. El código del simulador existe desde la Fase 1. La evidencia está en `01_bap.md`. El protocolo está en `02_propuesta_protocolo_seguridad.md`.
+
+Estado de las fases (2026-11-12):
+
+| Fase | Estado |
+| --- | --- |
+| Fase 0. Pruebas de factibilidad | S3 hecha. S1 parcial: la ruta RTSP está verificada y falta WebRTC hasta el navegador. S4, S5, S6 y S7 pendientes. |
+| Fase 1. Mundo 3D en vivo | **Hecha.** |
+| Fase 2. Contrato entre el borde y la nube | **Hecha.** Borrador v0, pendiente del ADR 0018. |
+| Fases 3 a 8 | En curso. |
 
 ## 1. Qué es el simulador
 
@@ -266,7 +275,25 @@ Detalle en `04_mundo_3d.md`, sección 10.
 
 **Hito 4:** el catálogo de fallas y las pruebas de seguridad están completos.
 
-Total estimado: 27 a 28 días de trabajo.
+### Fase 9. Realismo del mundo: faena, equipos y paisaje (pedido del usuario, 2026-11-12)
+
+Objetivo: que el mundo se parezca más a un frente de trabajo real de la minería en Chile, sin subir el consumo de recursos.
+
+1. **Investigación.** Cómo es un frente de este tipo: equipos y maquinaria, cantidad de personas por cuadrilla, tipos de vehículos, relieve y paisaje del norte de Chile. Usa fuentes públicas y consultas genéricas. Una imagen satelital pública sirve solo como referencia.
+2. **Componentes nuevos.** Agrega al mundo los elementos que faltan y que aportan valor a la simulación. La investigación define la lista.
+3. **Formas y texturas.** Mejora la forma de cada equipo, de las personas y del terreno, y agrega textura al paisaje.
+4. **Validación completa.** Tests, medición de CPU, revisión visual de cada cámara y de la consola, y prueba de la integración con la aplicación.
+
+Reglas de la fase:
+
+- El criterio de rendimiento no cambia: 4 cámaras a 1280 × 720 y 15 fps con menos de 2 núcleos, y cerca de 0 sin lectores.
+- Sin dependencias nuevas de render. Sin GPU.
+- ADVERTENCIA: no agregues al repositorio imágenes satelitales ni fotos reales de la faena (`AGENTS.md` §6). Las personas siguen sin rasgos y sin identificadores.
+- El resultado de la investigación queda en `docs/simulador/06_investigacion_faena.md`.
+
+**Hito 5:** el mundo muestra un frente con equipos, cuadrillas y relieve verosímiles, y el rendimiento cumple el criterio.
+
+Total estimado: 27 a 28 días de trabajo, más la Fase 9.
 
 ## 6. Reglas de construcción
 

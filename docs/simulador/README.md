@@ -2,7 +2,7 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **decisiones base aprobadas**. No hay código del simulador en el repositorio. Hay un prototipo medido del renderizador, fuera del repositorio.
+Estado: **en desarrollo**. El código está en `apps/simulator` y `packages/edge-contract`. La Fase 1 (mundo 3D, video RTSP, consola, hallazgos) y la Fase 2 (contrato) están hechas. Las Fases 3 a 8 están en curso.
 
 El simulador es un "sitio simulado" de caja negra. Reemplaza a las cámaras, al borde y al enlace mientras no hay hardware. Sirve para validar la integración de la aplicación con RTSP, con ONVIF y con el protocolo entre el borde y la nube.
 
@@ -14,6 +14,7 @@ Lee los archivos en este orden:
 | [02_propuesta_protocolo_seguridad.md](02_propuesta_protocolo_seguridad.md) | Borrador del protocolo entre el borde y la nube, y de sus mecanismos de seguridad. |
 | [03_plan_desarrollo.md](03_plan_desarrollo.md) | Arquitectura, capacidades, enfoque de presentación, fases y decisiones abiertas. |
 | [04_mundo_3d.md](04_mundo_3d.md) | Mundo 3D: decisiones del usuario, medición del prototipo, diseño del renderizador y pasos de desarrollo. |
+| [05_guia_de_uso.md](05_guia_de_uso.md) | Guía de uso: arranque con `make sim`, puertos, consola, video RTSP, escenarios, tests y problemas comunes. |
 
 Resumen de la propuesta:
 

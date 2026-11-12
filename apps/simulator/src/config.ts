@@ -3,11 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
+import { parseCameraRegistry, RegistryError } from './edge/onvif/registry.ts'
+import type { CameraEndpoint } from './edge/onvif/registry.ts'
 
 const DEFAULT_SCENARIO = fileURLToPath(new URL('../scenarios/p01-turno-normal.json', import.meta.url))
 
 const port = z.coerce.number().int().min(1).max(65535)
 const secret = z.string().min(24).max(200)
+/** An empty variable (for example from a compose default) counts as not set. */
+const optional = <T extends z.ZodType>(schema: T) => z.preprocess(v => (v === '' ? undefined : v), schema.optional())
 
 const envSchema = z.object({
   SIM_SCENARIO: z.string().min(1).max(500).default(DEFAULT_SCENARIO),
@@ -29,6 +33,47 @@ const envSchema = z.object({
   /** `on`: detector, ledger and evidence. */
   SIM_DETECTOR: z.enum(['on', 'off']).default('on'),
   SIM_FFMPEG_PATH: z.string().min(1).max(300).default('ffmpeg'),
+  /** `on`: simulated edge device (MQTT with mutual TLS, outbox, evidence upload, commands). */
+  SIM_EDGE: z.enum(['on', 'off']).default('off'),
+  SIM_EDGE_POINT: z.string().regex(/^P-\d{2}$/).default('P-01'),
+  SIM_EDGE_MQTT_URL: z.string().max(200).regex(/^mqtts:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/).default('mqtts://mqtt:8883'),
+  /** Folder with ca.crt, client.crt, client.key and cmd-signing.pub. Default: /pki/edge/<point>. */
+  SIM_EDGE_TLS_DIR: optional(z.string().min(1).max(500)),
+  /** Base URL of the cloud HTTP API that receives the evidence files. Without it, nothing is uploaded. */
+  SIM_EDGE_CLOUD_URL: optional(z.url({ protocol: /^https?$/ }).max(300)),
+  SIM_EDGE_UPLOAD_TOKEN: optional(secret),
+  /** `onvif`: the edge drives the cameras through ONVIF (default). `world`: direct calls (unit tests). */
+  SIM_EDGE_CAMERA_MODE: z.enum(['onvif', 'world']).default('onvif'),
+  /** Static camera registry. Default: the scenario cameras on the ONVIF server of this process. */
+  SIM_EDGE_CAMERAS: optional(z.string().min(1).max(2000)),
+  /** Simulated ONVIF devices (one per camera). Internal network only, never published on the host by default. */
+  SIM_ONVIF: z.enum(['on', 'off']).default('off'),
+  SIM_ONVIF_HOST: z.string().min(1).max(100).default('127.0.0.1'),
+  SIM_ONVIF_PORT: port.default(8720),
+  SIM_ONVIF_USER: optional(z.string().regex(/^[A-Za-z0-9._-]{1,32}$/)),
+  SIM_ONVIF_PASS: optional(secret),
+  /** Legacy WS-UsernameToken (Profile S). Off by default: HTTP Digest only. */
+  SIM_ONVIF_ALLOW_WSSE: z.enum(['on', 'off']).default('off'),
+  /** Also offer Digest MD5 (old clients). Off by default: SHA-256 only. */
+  SIM_ONVIF_DIGEST_MD5: z.enum(['on', 'off']).default('off'),
+  /** RTSP base of the site media server returned by GetStreamUri. Never with credentials. */
+  SIM_ONVIF_RTSP_BASE: z.string().max(200).regex(/^rtsp:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/).default('rtsp://127.0.0.1:8554'),
+}).superRefine((env, ctx) => {
+  if (env.SIM_EDGE === 'on' && env.SIM_EDGE_CLOUD_URL !== undefined && env.SIM_EDGE_UPLOAD_TOKEN === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'required with SIM_EDGE_CLOUD_URL', path: ['SIM_EDGE_UPLOAD_TOKEN'] })
+  }
+  const needsCredentials = env.SIM_ONVIF === 'on' || (env.SIM_EDGE === 'on' && env.SIM_EDGE_CAMERA_MODE === 'onvif')
+  if (needsCredentials && env.SIM_ONVIF_USER === undefined) ctx.addIssue({ code: 'custom', message: 'required', path: ['SIM_ONVIF_USER'] })
+  if (needsCredentials && env.SIM_ONVIF_PASS === undefined) ctx.addIssue({ code: 'custom', message: 'required', path: ['SIM_ONVIF_PASS'] })
+  if (env.SIM_EDGE_CAMERAS !== undefined) {
+    try {
+      parseCameraRegistry(env.SIM_EDGE_CAMERAS, env.SIM_EDGE_POINT)
+    }
+    catch (error) {
+      if (!(error instanceof RegistryError)) throw error
+      ctx.addIssue({ code: 'custom', message: error.message, path: ['SIM_EDGE_CAMERAS'] })
+    }
+  }
 })
 
 export interface SimConfig {
@@ -42,6 +87,35 @@ export interface SimConfig {
   video: boolean
   detector: boolean
   ffmpegPath: string
+  /** Always set by `loadConfig`. Optional so that hand-made test configs need not carry it. */
+  edge?: EdgeConfig
+  /** Always set by `loadConfig`. Optional for the same reason. */
+  onvif?: OnvifConfig
+}
+
+export interface OnvifConfig {
+  enabled: boolean
+  host: string
+  port: number
+  /** Device credentials. The edge uses the same ones. `null` only when nothing needs them. */
+  username: string | null
+  password: string | null
+  allowWsse: boolean
+  digestAlgorithms: ('SHA-256' | 'MD5')[]
+  rtspBase: string
+}
+
+export interface EdgeConfig {
+  enabled: boolean
+  point: string
+  mqttUrl: string
+  tlsDir: string
+  /** Without a cloud URL the edge skips the evidence upload. */
+  cloudUrl: string | null
+  uploadToken: string | null
+  cameraMode: 'onvif' | 'world'
+  /** Static ONVIF registry, or `null` for the default derived from the scenario. */
+  cameras: CameraEndpoint[] | null
 }
 
 export class ConfigError extends Error {
@@ -67,5 +141,25 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     video: e.SIM_VIDEO === 'on',
     detector: e.SIM_DETECTOR === 'on',
     ffmpegPath: e.SIM_FFMPEG_PATH,
+    edge: {
+      enabled: e.SIM_EDGE === 'on',
+      point: e.SIM_EDGE_POINT,
+      mqttUrl: e.SIM_EDGE_MQTT_URL,
+      tlsDir: e.SIM_EDGE_TLS_DIR ?? `/pki/edge/${e.SIM_EDGE_POINT}`,
+      cloudUrl: e.SIM_EDGE_CLOUD_URL ?? null,
+      uploadToken: e.SIM_EDGE_UPLOAD_TOKEN ?? null,
+      cameraMode: e.SIM_EDGE_CAMERA_MODE,
+      cameras: e.SIM_EDGE_CAMERAS === undefined ? null : parseCameraRegistry(e.SIM_EDGE_CAMERAS, e.SIM_EDGE_POINT),
+    },
+    onvif: {
+      enabled: e.SIM_ONVIF === 'on',
+      host: e.SIM_ONVIF_HOST,
+      port: e.SIM_ONVIF_PORT,
+      username: e.SIM_ONVIF_USER ?? null,
+      password: e.SIM_ONVIF_PASS ?? null,
+      allowWsse: e.SIM_ONVIF_ALLOW_WSSE === 'on',
+      digestAlgorithms: e.SIM_ONVIF_DIGEST_MD5 === 'on' ? ['SHA-256', 'MD5'] : ['SHA-256'],
+      rtspBase: e.SIM_ONVIF_RTSP_BASE,
+    },
   }
 }

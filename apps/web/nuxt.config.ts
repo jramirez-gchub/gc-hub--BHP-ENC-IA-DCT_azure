@@ -22,6 +22,11 @@ export default defineNuxtConfig({
   routeRules: {
     '/': { redirect: '/app' },
     '/app/**': { ssr: false },
+    // Machine endpoint of the edge (sim mode). A clip can be larger than the global body limit.
+    // The handler enforces the exact size of the evidence manifest while it streams the body.
+    '/api/edge/v1/evidence/**': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 500_000_001, maxUploadFileRequestInBytes: 1 } },
+    },
   },
 
   // AGENTS.md: no server islands (2026 advisories), no server sourcemaps in production.
@@ -43,6 +48,26 @@ export default defineNuxtConfig({
       // Point scope for users missing in fixtures/ola1/dataset/users.json. '' = no points (deny by default).
       // Only `make dev` and the dev .env set 'all', so the dev IdP users see every point.
       mockDefaultScope: '',
+      // Data mode `sim` (docs/dashboards/ola1/04_contrato_api.md §8): mock data plus live data of a
+      // simulated edge over MQTT 5 with mutual TLS. Off by default. It needs mock=true. The server
+      // refuses to start with enabled=true and NODE_ENV=production, unless allowInProduction=true.
+      edge: {
+        enabled: false,
+        allowInProduction: false,
+        // Fixed broker URL (mqtts://). The server never connects to a URL from a request (SSRF).
+        mqttUrl: '',
+        caFile: '',
+        certFile: '',
+        keyFile: '',
+        // Command signing key (Fase 6). Not used yet.
+        cmdSigningKeyFile: '',
+        // Folder for the uploaded evidence of live findings.
+        evidenceDir: '',
+        // Bearer token of PUT /api/edge/v1/evidence. Secret: only from NUXT_OLA1_EDGE_UPLOAD_TOKEN.
+        uploadToken: '',
+        // Presence: no message for 2 periods sets the point "offline".
+        heartbeatSeconds: 30,
+      },
     },
     // nuxt-auth-utils session cookie. Override name/secure only for local plain HTTP.
     session: {

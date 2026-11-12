@@ -29,6 +29,11 @@ htmlcov/
 infra/ola1-media/*
 !infra/ola1-media/README.md
 
+# Simulator output (development only). The ledger and the clips default to the OS temp dir or a Docker volume.
+# This guards a local SIM_DATA_DIR inside the repository (ADR 0016).
+apps/simulator/.data/
+apps/simulator/**/*.ndjson
+
 # Tooling
 coverage/
 *.log

@@ -9,6 +9,8 @@ type SecurityAction =
   | 'origin_rejected'
   | 'session_revoked'
   | 'rate_limited'
+  | 'edge_auth_failed'
+  | 'edge_evidence_rejected'
 
 /** Structured security event. Never include tokens, cookies or user content. */
 export function logSecurity(event: H3Event, action: SecurityAction, data: Record<string, string | number | undefined> = {}) {

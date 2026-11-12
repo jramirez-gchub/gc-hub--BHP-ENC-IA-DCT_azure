@@ -7,6 +7,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 - Interfaz de usuario (Torre de Control HSS de la Ola 1).
 - BFF: login OIDC, sesión y tokens OAuth en Valkey.
 - API de datos de negocio. Hoy en modo mock sobre `fixtures/ola1` (ADR 0011). Sin base de datos (ADR 0013).
+- Modo `sim` (opcional, solo desarrollo): el modo mock más los datos en vivo de un borde simulado por MQTT 5 con mTLS (`docs/dashboards/ola1/04_contrato_api.md` §8).
 
 ## 2. Estructura
 
@@ -37,6 +38,7 @@ Reglas de estructura:
 - Las rutas públicas están en la lista `PUBLIC_API_PATHS` de ese middleware. Agregar una ruta a esa lista necesita un ADR.
 - Cada handler llama a `requirePermission(event, '<permiso>')` como primera instrucción.
 - Excepción: `/api/me` y `/api/health` solo exigen sesión. Todo usuario con sesión los necesita, también un usuario sin permisos (página `/app`). No devuelven datos de negocio.
+- Excepción de máquina: `PUT /api/edge/v1/evidence/:findingId/:kind` no usa sesión ni verificación de origen. Su primera instrucción es `requireEdgeUploader(event)` (token bearer). La lista está en `server/utils/machine-routes.ts`. Agregar una ruta ahí necesita un ADR.
 - Valida la entrada con Zod: `readValidatedBody(event, schema.parse)`, `getValidatedQuery`, `getValidatedRouterParams`.
 - Los métodos que cambian datos (POST, PUT, PATCH, DELETE) pasan por la verificación de origen (`server/middleware/02.origin.ts`). No la saltes.
 - Devuelve objetos con campos explícitos. No devuelvas filas completas.
@@ -89,6 +91,8 @@ Los tests montan los handlers reales en una app de `h3`, sin Nuxt, sin Valkey y 
 | `layers/ola1/server/tests/state.ts` | Reinicia el estado en memoria del modo mock entre tests. |
 | `server/tests/api.spec.ts`, `origin.spec.ts` | Tests de `/api/me`, `/api/health` y de los middlewares de sesión y de origen. |
 | `server/tests/structure.spec.ts` | Lista fija de rutas fuera de `/api`, middlewares y plugins. |
+| `server/tests/machine-routes.spec.ts` | La excepción de máquina es exacta: toda otra ruta exige sesión y origen. |
+| `layers/ola1/server/tests/edge-*.spec.ts` | Modo `sim`: ingesta con un broker simulado y subida de evidencia. |
 
 Para agregar un handler al layer `ola1`:
 
@@ -103,6 +107,8 @@ Para agregar un handler al layer `ola1`:
 3. Ejecuta `pnpm test`. El spec genera los tests de 401, 403, 404, 400, caso correcto y privacidad.
 4. Si el handler tiene una regla propia (por ejemplo un 409), agrega un test en "more cases" de `handlers.spec.ts`.
 
+Un handler de máquina (lo llama un dispositivo, no un navegador) va en `MACHINE_HANDLER_CASES` de `handlers.cases.ts`, con su propio spec. Su primera instrucción es la función de autenticación de la fila.
+
 Reglas:
 
 - El test de cobertura falla si un handler no tiene fila, o si la fila no coincide con el código del handler.
@@ -116,7 +122,10 @@ Reglas:
 ## 9. Layer `ola1` (dashboards HSS)
 
 - Plan y contrato: `docs/dashboards/ola1/`. Lee `01_principios.md` antes de cambiar una pantalla.
-- Sin `NUXT_OLA1_MOCK=true`, los handlers responden 503. No hay fuente de datos real todavía (ADR 0011).
+- Modos de datos:
+  - `mock`: `NUXT_OLA1_MOCK=true`. Sin esta variable, los handlers responden 503. No hay fuente de datos real todavía (ADR 0011).
+  - `sim`: `NUXT_OLA1_MOCK=true` y `NUXT_OLA1_EDGE_ENABLED=true`. Ingesta del borde simulado en `server/edge/` y plugin `server/plugins/ola1-edge.ts`. El servidor no inicia con el modo `sim` en producción sin `NUXT_OLA1_EDGE_ALLOW_IN_PRODUCTION=true`.
+- `server/edge/` no es una carpeta de auto-imports de Nitro. Importa sus funciones de forma explícita. La lógica de mapeo es pura (`map.ts`) y tiene tests.
 - Nunca agregues campos por persona (`personId`, `faceId`, nombre de trabajador). El test de privacidad de `ola1-views.spec.ts` falla si aparecen.
 - Cada lectura y escritura filtra por el alcance por punto del usuario. Un recurso fuera de alcance responde 404.
 - Las vistas de evidencia, exportaciones, descargas, PTZ, sesiones en vivo y cambios de configuración escriben auditoría con `audit()`.
@@ -127,7 +136,8 @@ Reglas:
 - Las zonas tienen borrador y versión publicada. Las otras pantallas leen `publishedZones()`, nunca el borrador.
 - La fuente de datos y el estado en memoria están en `server/utils/ola1-mock.ts`. El estado se pierde al reiniciar Nuxt.
 - Usa `mockNow()` como hora actual. El reloj del modo mock empieza en el "ahora" de los datos simulados (`2027-02-11T17:36:00Z`) y avanza desde ahí. No uses `Date.now()` para filtrar datos.
+- En modo `mock`, `ds.now` queda fijo. En modo `sim`, `ds.now` es `mockNow()` y la ingesta convierte las horas reales con `datasetTime()` (§8.3 del contrato).
 - Los ajustes globales y los agregados de todos los puntos (KPI, reportes, reglas, usuarios, auditoría) exigen alcance total. Usa `requireFullScope()` o `hasFullScope()`.
-- Las diferencias entre el código y el plan están en `docs/dashboards/ola1/04_contrato_api.md` §6 y §7. Registra ahí cada diferencia nueva.
+- Las diferencias entre el código y el plan están en `docs/dashboards/ola1/04_contrato_api.md` §6, §7 y §8. Registra ahí cada diferencia nueva.
 - Los datos simulados salen de `scripts/ola1-fixtures/generate.mjs`. No edites los JSON de `fixtures/ola1` a mano.
 

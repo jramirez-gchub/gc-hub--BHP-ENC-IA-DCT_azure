@@ -7,6 +7,7 @@ import type { PointScope } from '../../shared/ola1-compute'
 import { inScope } from '../../shared/ola1-compute'
 import type { AuditQuery, AuditResponse, AuditRow, EventRule, ModelsResponse, UsersResponse, Zone, ZoneCreate, ZoneDelivery, ZonesResponse, ZoneUpdate, ZoneVersion } from '../../shared/ola1-config'
 import { auditActionLabel, zoneChanges, zoneIdFor } from '../../shared/ola1-config'
+import { overlayRow } from '../edge/live'
 import type { Ola1Dataset, ZoneStore } from './ola1-mock'
 import { envelope, mockNow, ola1State, userRef } from './ola1-mock'
 
@@ -42,7 +43,11 @@ export function zoneStore(ds: Ola1Dataset): ZoneStore {
 }
 
 const publishedVersion = (store: ZoneStore, pointId: string) => store.versions.get(pointId)?.[0]?.version ?? 0
-const isOnline = (ds: Ola1Dataset, pointId: string) => ds.api.points.items.find(p => p.id === pointId)?.status !== 'offline'
+const isOnline = (ds: Ola1Dataset, pointId: string) => {
+  const row = ds.api.points.items.find(p => p.id === pointId)
+  // Sim mode: the live status of the edge decides if a zone version is delivered.
+  return (row ? overlayRow(row) : undefined)?.status !== 'offline'
+}
 
 /** Zones of the published version. The other screens (P3) read the zones from here. */
 export function publishedZones(ds: Ola1Dataset, pointId: string): Zone[] {
