@@ -1,0 +1,25 @@
+# Reviewed exceptions of OSV-Scanner (.github/workflows/dependencies.yml). AGENTS.md section 7:
+# every exception has a reason and an expiry date of 90 days or less. When a date passes, the job
+# fails again: review the advisory, then update the dependency or renew the exception.
+# `pnpm audit --audit-level high` runs in the same workflow and has no exceptions.
+
+[[IgnoredVulns]]
+id = "GHSA-vjh5-4x84-xrqp"
+# Short expiry: the project uses route rules (`ssr`, `redirect`). Review the advisory again in 30 days.
+ignoreUntil = 2026-12-12
+reason = "Nuxt route rules and case-variant paths. The advisory fixes the 4.x line in 4.6.2 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. pnpm audit does not report it."
+
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+ignoreUntil = 2027-02-10
+reason = "glob 13 comes from nitropack (@vercel/nft) and runs at build time only, on our own files. The fix needs glob 14 (major). Medium severity. Remove when Nitro updates the dependency."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-02-10
+reason = "minimatch 10 comes from build and lint tools only: glob 13 and archiver (nitropack), eslint and typescript-eslint. The patterns are ours, not user input. The fix needs minimatch 11 (major). Medium severity."
+
+[[IgnoredVulns]]
+id = "GHSA-gcqx-w48m-w2h4"
+ignoreUntil = 2027-02-10
+reason = "deepmerge 4.3.1 comes from @rollup/plugin-node-resolve (nitropack, build time only). No fixed version exists. Low in the GitHub advisory, medium by CVSS."

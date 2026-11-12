@@ -293,6 +293,16 @@ Reglas de configuración:
 - En CI usa `pnpm install --frozen-lockfile`.
 - En GitHub Actions, fija cada action por SHA completo con un comentario de versión.
 - Las imágenes Docker usan tag y digest fijos.
+- La etapa `runtime` de un Dockerfile no tiene gestores de paquetes (`npm`, `corepack`, `yarn`). Ejecuta solo la aplicación.
+
+Excepciones de vulnerabilidades (`osv-scanner.toml`):
+
+1. Primero intenta actualizar la dependencia. Una excepción es el último recurso.
+2. Cada excepción tiene el ID del aviso, un motivo (`reason`) y una fecha de vencimiento (`ignoreUntil`) de 90 días o menos.
+3. No agregues una excepción para un aviso alto o crítico sin una orden explícita del usuario. Usa la severidad más alta entre el aviso de GitHub y el CVSS.
+4. `pnpm audit --audit-level high` y el escaneo de la imagen de contenedor no tienen excepciones.
+5. Cuando una excepción vence, el job falla otra vez. Revisa el aviso y actualiza la dependencia o renueva la fecha con un motivo nuevo.
+6. Declara cada excepción nueva o renovada en la descripción del pull request, en "Dependencias nuevas".
 
 ---
 
