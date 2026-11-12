@@ -163,9 +163,24 @@ describe('commands', () => {
     expect(m.ptzRequestSchema.safeParse({ ...home, action: 'fly' }).success).toBe(false)
   })
 
-  it('rejects a bad live publish path and an over-long token', () => {
+  it('rejects a bad live publish path and a bad token', () => {
     expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishPath: 'rtsp://x' })).toBe(false)
-    expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishToken: 't'.repeat(513) })).toBe(false)
+    expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishPath: `/live/${s.UUID_C}` })).toBe(false)
+    // The path names the session of the command, never another one.
+    expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishPath: `live/${s.UUID_A}` })).toBe(false)
+    expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishToken: 't'.repeat(129) })).toBe(false)
+    expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishToken: 'short' })).toBe(false)
+    expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishToken: `${'t'.repeat(31)}@` })).toBe(false)
+    expect(bad(m.liveStartRequestSchema, s.liveStartSample, { publishToken: 't'.repeat(128) })).toBe(true)
+  })
+
+  it('needs the anonymization flag on a snapshot', () => {
+    const ok = s.snapshotResponseSample
+    expect(m.snapshotResponseSchema.safeParse(ok).success).toBe(true)
+    expect(m.snapshotResponseSchema.safeParse({ ...ok, result: { ...ok.result, anonymized: false } }).success).toBe(false)
+    const without: Record<string, unknown> = { ...ok.result }
+    delete without.anonymized
+    expect(m.snapshotResponseSchema.safeParse({ ...ok, result: without }).success).toBe(false)
   })
 
   it('checks that status, errorCode and result agree', () => {

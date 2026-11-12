@@ -94,7 +94,7 @@ export interface Ola1State {
   extraTrace: Map<string, TraceEntry[]>
   preserved: Set<string>
   ptzLocks: Map<string, { by: UserRef, expiresAt: number, position: { panDeg: number, tiltDeg: number, zoom: number } }>
-  liveSessions: Map<string, { cameraId: string, sub: string, expiresAt: number }>
+  liveSessions: Map<string, { cameraId: string, sub: string, expiresAt: number, transport: 'file' | 'webrtc' }>
   incidents: Incident[]
   audit: AuditEntry[]
   listeners: Set<(event: StreamEvent) => void>

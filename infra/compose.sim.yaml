@@ -98,6 +98,11 @@ services:
       SIM_ONVIF_PASS: ${SIM_ONVIF_PASS:?run make sim to create the SIM_* variables}
       SIM_ONVIF_RTSP_BASE: rtsp://mediamtx:8554
       SIM_EDGE_CAMERA_MODE: onvif
+      # Read credential of the camera streams: the edge reads them for live video and snapshots (Fase 6).
+      SIM_EDGE_RTSP_USER: ${SIM_RTSP_READ_USER:-viewer}
+      SIM_EDGE_RTSP_PASS: ${SIM_RTSP_READ_PASS:?run make sim to create the SIM_* variables}
+      # Cloud media relay of compose.sim-web.yaml. Empty here: live.start answers unsupported.
+      SIM_EDGE_RELAY_URL: ${SIM_EDGE_RELAY_URL:-}
     ports:
       - '127.0.0.1:8700:8700'
       # 8720 (ONVIF) is not published. See infra/compose.sim-onvif-debug.yaml.

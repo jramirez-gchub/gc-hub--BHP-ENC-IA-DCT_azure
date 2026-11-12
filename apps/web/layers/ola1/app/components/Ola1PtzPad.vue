@@ -55,20 +55,22 @@ async function lock(take: boolean) {
   }
 }
 
+const sending = ref(false)
 async function send(command: PtzCommand) {
+  sending.value = true
   try {
-    await $api(`${base.value}/command`, { method: 'POST', body: command })
-    const p = { ...state.value.position }
-    if (command.action === 'move') {
-      p.panDeg = (((p.panDeg + command.panDelta) % 360) + 360) % 360
-      p.tiltDeg = Math.min(20, Math.max(-90, p.tiltDeg + command.tiltDelta))
-    }
-    if (command.action === 'zoom') p.zoom = Math.min(30, Math.max(1, p.zoom + command.zoomDelta))
-    if (command.action === 'home') Object.assign(p, props.ptz.position)
-    state.value = { ...state.value, position: p, lockExpiresAt: new Date(Date.now() + 300_000).toISOString() }
+    // The server answers the new state. Sim mode: the position the edge read back from the camera.
+    state.value = await $api<PtzState>(`${base.value}/command`, { method: 'POST', body: command })
+    emit('update', state.value)
   }
   catch (error) {
-    toast.error(code(error) === 423 ? 'Otra persona tiene el control.' : 'Toma el control antes de mover la cámara.')
+    const reason = (error as { data?: { data?: { reason?: unknown } } })?.data?.data?.reason
+    if (code(error) === 423) toast.error('Otra persona tiene el control.')
+    else if (typeof reason === 'string' && reason) toast.error(reason)
+    else toast.error('No se pudo mover la cámara.')
+  }
+  finally {
+    sending.value = false
   }
 }
 </script>
@@ -91,44 +93,44 @@ async function send(command: PtzCommand) {
     <div class="flex flex-wrap items-center gap-4">
       <div class="grid grid-cols-3 gap-1" aria-label="Dirección">
         <span />
-        <Button size="icon-sm" variant="outline" :disabled="!mine" aria-label="Arriba" @click="send({ action: 'move', panDelta: 0, tiltDelta: 5 })">
+        <Button size="icon-sm" variant="outline" :disabled="!mine || sending" aria-label="Arriba" @click="send({ action: 'move', panDelta: 0, tiltDelta: 5 })">
           <ArrowUp class="size-4" />
         </Button>
         <span />
-        <Button size="icon-sm" variant="outline" :disabled="!mine" aria-label="Izquierda" @click="send({ action: 'move', panDelta: -10, tiltDelta: 0 })">
+        <Button size="icon-sm" variant="outline" :disabled="!mine || sending" aria-label="Izquierda" @click="send({ action: 'move', panDelta: -10, tiltDelta: 0 })">
           <ArrowLeft class="size-4" />
         </Button>
-        <Button size="icon-sm" variant="outline" :disabled="!mine" aria-label="HOME" @click="send({ action: 'home' })">
+        <Button size="icon-sm" variant="outline" :disabled="!mine || sending" aria-label="HOME" @click="send({ action: 'home' })">
           <Home class="size-4" />
         </Button>
-        <Button size="icon-sm" variant="outline" :disabled="!mine" aria-label="Derecha" @click="send({ action: 'move', panDelta: 10, tiltDelta: 0 })">
+        <Button size="icon-sm" variant="outline" :disabled="!mine || sending" aria-label="Derecha" @click="send({ action: 'move', panDelta: 10, tiltDelta: 0 })">
           <ArrowRight class="size-4" />
         </Button>
         <span />
-        <Button size="icon-sm" variant="outline" :disabled="!mine" aria-label="Abajo" @click="send({ action: 'move', panDelta: 0, tiltDelta: -5 })">
+        <Button size="icon-sm" variant="outline" :disabled="!mine || sending" aria-label="Abajo" @click="send({ action: 'move', panDelta: 0, tiltDelta: -5 })">
           <ArrowDown class="size-4" />
         </Button>
         <span />
       </div>
       <div class="flex flex-col gap-1">
-        <Button size="sm" variant="outline" :disabled="!mine" @click="send({ action: 'zoom', zoomDelta: 1 })">
+        <Button size="sm" variant="outline" :disabled="!mine || sending" @click="send({ action: 'zoom', zoomDelta: 1 })">
           <Plus class="size-4" /> Zoom
         </Button>
-        <Button size="sm" variant="outline" :disabled="!mine" @click="send({ action: 'zoom', zoomDelta: -1 })">
+        <Button size="sm" variant="outline" :disabled="!mine || sending" @click="send({ action: 'zoom', zoomDelta: -1 })">
           <Minus class="size-4" /> Zoom
         </Button>
       </div>
       <div class="flex flex-col gap-1">
         <span class="text-xs text-muted-foreground">Presets</span>
         <div class="flex flex-wrap gap-1">
-          <Button v-for="p in state.presets" :key="p.id" size="xs" variant="secondary" :disabled="!mine" @click="send({ action: 'preset', presetId: p.id })">
+          <Button v-for="p in state.presets" :key="p.id" size="xs" variant="secondary" :disabled="!mine || sending" @click="send({ action: 'preset', presetId: p.id })">
             {{ p.name }}
           </Button>
         </div>
       </div>
     </div>
     <p class="text-xs text-muted-foreground tabular-nums">
-      Pan {{ state.position.panDeg }}° · tilt {{ state.position.tiltDeg }}° · zoom {{ state.position.zoom }}× · cada movimiento queda en la auditoría
+      <span data-testid="ptz-position">Pan {{ state.position.panDeg }}° · tilt {{ state.position.tiltDeg }}° · zoom {{ state.position.zoom }}×</span> · cada movimiento queda en la auditoría
     </p>
   </div>
 </template>

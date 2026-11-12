@@ -20,7 +20,22 @@ export interface BrokerHandlers {
   onStatus: (status: 'connected' | 'disconnected' | 'error', detail?: string) => void
 }
 
+export interface PublishOptions {
+  qos: 0 | 1
+  retain: boolean
+  /** MQTT 5 user properties. The detached JWS of a command goes here. */
+  userProperties?: Record<string, string>
+  correlationData?: Buffer
+  responseTopic?: string
+  /** MQTT 5 Message Expiry Interval, in seconds. */
+  messageExpirySeconds?: number
+}
+
 export interface BrokerConnection {
+  /** True while the client is connected to the broker. */
+  connected: () => boolean
+  /** Resolves when the broker confirmed the message (PUBACK for QoS 1). Rejects when not connected or on error. */
+  publish: (topic: string, payload: string, options: PublishOptions) => Promise<void>
   close: () => Promise<void>
 }
 
@@ -85,6 +100,23 @@ export const connectMqtt: BrokerConnector = (settings, handlers) => {
   })
 
   return {
+    connected: () => client.connected,
+    publish: (topic, payload, publishOptions) => new Promise<void>((resolve, reject) => {
+      if (!client.connected) {
+        reject(new Error('not_connected'))
+        return
+      }
+      const properties = {
+        ...(publishOptions.userProperties ? { userProperties: publishOptions.userProperties } : {}),
+        ...(publishOptions.correlationData ? { correlationData: publishOptions.correlationData } : {}),
+        ...(publishOptions.responseTopic ? { responseTopic: publishOptions.responseTopic } : {}),
+        ...(publishOptions.messageExpirySeconds ? { messageExpiryInterval: publishOptions.messageExpirySeconds } : {}),
+      }
+      client.publish(topic, payload, { qos: publishOptions.qos, retain: publishOptions.retain, properties }, (error) => {
+        if (error) reject(new Error(errorCode(error)))
+        else resolve()
+      })
+    }),
     close: () => new Promise<void>((resolve) => {
       closed = true
       if (timer) clearTimeout(timer)

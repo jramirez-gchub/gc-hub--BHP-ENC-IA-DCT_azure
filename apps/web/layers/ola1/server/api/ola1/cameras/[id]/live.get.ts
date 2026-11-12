@@ -13,7 +13,8 @@ export default defineEventHandler(async (event) => {
   const { session } = await getValidatedQuery(event, querySchema.parse)
   const { camera } = await cameraInScope(id, auth)
   const open = ola1State().liveSessions.get(session)
-  if (!open || open.cameraId !== id || open.sub !== auth.user.sub || open.expiresAt <= Date.now()) {
+  // A WebRTC session (sim mode) has no file: its video goes through live/whep.
+  if (!open || open.cameraId !== id || open.sub !== auth.user.sub || open.expiresAt <= Date.now() || open.transport !== 'file') {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
   const file = await syntheticMediaPath(cameraVideoName(camera))

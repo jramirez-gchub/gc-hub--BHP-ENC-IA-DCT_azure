@@ -38,7 +38,9 @@ Reglas de estructura:
 - Las rutas públicas están en la lista `PUBLIC_API_PATHS` de ese middleware. Agregar una ruta a esa lista necesita un ADR.
 - Cada handler llama a `requirePermission(event, '<permiso>')` como primera instrucción.
 - Excepción: `/api/me` y `/api/health` solo exigen sesión. Todo usuario con sesión los necesita, también un usuario sin permisos (página `/app`). No devuelven datos de negocio.
-- Excepción de máquina: `PUT /api/edge/v1/evidence/:findingId/:kind` no usa sesión ni verificación de origen. Su primera instrucción es `requireEdgeUploader(event)` (token bearer). La lista está en `server/utils/machine-routes.ts`. Agregar una ruta ahí necesita un ADR.
+- Excepciones de máquina: no usan sesión ni verificación de origen. La lista está en `server/utils/machine-routes.ts`. Agregar una ruta ahí necesita un ADR.
+  - `PUT /api/edge/v1/evidence/:findingId/:kind` y `PUT /api/edge/v1/snapshots/:requestId`: primera instrucción `requireEdgeUploader(event)` (token bearer del borde).
+  - `POST /api/edge/v1/relay/auth`: primera instrucción `requireRelayHook(event)` (credencial Basic del relé de medios, ADR 0019).
 - Valida la entrada con Zod: `readValidatedBody(event, schema.parse)`, `getValidatedQuery`, `getValidatedRouterParams`.
 - Los métodos que cambian datos (POST, PUT, PATCH, DELETE) pasan por la verificación de origen (`server/middleware/02.origin.ts`). No la saltes.
 - Devuelve objetos con campos explícitos. No devuelvas filas completas.
@@ -92,7 +94,7 @@ Los tests montan los handlers reales en una app de `h3`, sin Nuxt, sin Valkey y 
 | `server/tests/api.spec.ts`, `origin.spec.ts` | Tests de `/api/me`, `/api/health` y de los middlewares de sesión y de origen. |
 | `server/tests/structure.spec.ts` | Lista fija de rutas fuera de `/api`, middlewares y plugins. |
 | `server/tests/machine-routes.spec.ts` | La excepción de máquina es exacta: toda otra ruta exige sesión y origen. |
-| `layers/ola1/server/tests/edge-*.spec.ts` | Modo `sim`: ingesta con un broker simulado y subida de evidencia. |
+| `layers/ola1/server/tests/edge-*.spec.ts` | Modo `sim`: ingesta con un broker simulado, subida de evidencia, video en vivo con un relé simulado, PTZ, snapshots y zonas. |
 
 Para agregar un handler al layer `ola1`:
 

@@ -2,6 +2,7 @@
 import type { AuthContext } from '~~/server/utils/authz'
 import type { PtzCommand, PtzState } from '../../shared/ola1'
 import { PTZ_LOCK_SECONDS } from '../../shared/ola1'
+import { livePtzPosition } from '../edge/live'
 import type { MockCamera } from './ola1-mock'
 import { ola1State, userRef } from './ola1-mock'
 
@@ -24,7 +25,8 @@ export function ptzState(camera: MockCamera): PtzState {
     ...ptz,
     lockedBy: lock?.by ?? null,
     lockExpiresAt: lock ? new Date(lock.expiresAt).toISOString() : null,
-    position: lock?.position ?? ptz.position,
+    // Sim mode: the last position read back by the edge.
+    position: lock?.position ?? livePtzPosition(camera.id) ?? ptz.position,
   }
 }
 
@@ -43,7 +45,7 @@ export function takeLock(camera: MockCamera, auth: AuthContext): PtzState {
   ola1State().ptzLocks.set(camera.id, {
     by: userRef(auth),
     expiresAt: Date.now() + PTZ_LOCK_SECONDS * 1000,
-    position: current?.position ?? { ...ptz.position },
+    position: current?.position ?? { ...(livePtzPosition(camera.id) ?? ptz.position) },
   })
   return ptzState(camera)
 }
@@ -57,10 +59,25 @@ export function releaseLock(camera: MockCamera, auth: AuthContext): PtzState {
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
+/** The lock of this user: 423 if another user has it, 409 without control. */
+export function requireOwnLock(camera: MockCamera, auth: AuthContext) {
+  requirePtz(camera)
+  const lock = assertNotLockedByOther(camera, auth)
+  if (!lock) throw createError({ statusCode: 409, statusMessage: 'Take control first', data: { reason: 'Toma el control antes de mover la cámara.' } })
+  return lock
+}
+
+/** Sim mode: the position the edge read back after a command. The command also extends the lock. */
+export function setLockPosition(camera: MockCamera, auth: AuthContext, position: { panDeg: number, tiltDeg: number, zoom: number }): void {
+  const lock = requireOwnLock(camera, auth)
+  lock.position = { ...position }
+  lock.expiresAt = Date.now() + PTZ_LOCK_SECONDS * 1000
+}
+
+/** Mock mode: moves the position in memory. */
 export function applyCommand(camera: MockCamera, auth: AuthContext, command: PtzCommand) {
   const ptz = requirePtz(camera)
-  const lock = assertNotLockedByOther(camera, auth)
-  if (!lock) throw createError({ statusCode: 409, statusMessage: 'Take control first' })
+  const lock = requireOwnLock(camera, auth)
   const p = lock.position
   switch (command.action) {
     case 'move':

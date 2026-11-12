@@ -31,8 +31,26 @@ describe('loadConfig', () => {
 
   it('keeps the edge off by default and fills its defaults', () => {
     expect(loadConfig(base).edge).toEqual({
-      enabled: false, point: 'P-01', mqttUrl: 'mqtts://mqtt:8883', tlsDir: '/pki/edge/P-01', cloudUrl: null, uploadToken: null, cameraMode: 'onvif', cameras: null,
+      enabled: false, point: 'P-01', mqttUrl: 'mqtts://mqtt:8883', tlsDir: '/pki/edge/P-01', cloudUrl: null, uploadToken: null, cameraMode: 'onvif', cameras: null, relayUrl: null, cameraCredential: null,
     })
+  })
+
+  it('reads the relay URL and the camera stream credential, and needs both parts of the credential', () => {
+    const pass = 'r'.repeat(32)
+    const ok = loadConfig({ ...base, SIM_EDGE_RELAY_URL: 'rtsp://media-relay:8554', SIM_EDGE_RTSP_USER: 'viewer', SIM_EDGE_RTSP_PASS: pass })
+    expect(ok.edge).toMatchObject({ relayUrl: 'rtsp://media-relay:8554', cameraCredential: { user: 'viewer', password: pass } })
+    expect(() => loadConfig({ ...base, SIM_EDGE_RELAY_URL: 'rtsp://media-relay:8554' })).toThrow(/SIM_EDGE_RTSP_USER/)
+    expect(() => loadConfig({ ...base, SIM_EDGE_RTSP_USER: 'viewer' })).toThrow(/SIM_EDGE_RTSP_PASS/)
+    // A relay URL with a credential or a path is refused: the token comes from the command, the path is fixed.
+    expect(() => loadConfig({ ...base, SIM_EDGE_RELAY_URL: 'rtsp://u:p@media-relay:8554', SIM_EDGE_RTSP_USER: 'viewer', SIM_EDGE_RTSP_PASS: pass })).toThrow(/SIM_EDGE_RELAY_URL/)
+    expect(() => loadConfig({ ...base, SIM_EDGE_RELAY_URL: 'rtsp://media-relay:8554/x', SIM_EDGE_RTSP_USER: 'viewer', SIM_EDGE_RTSP_PASS: pass })).toThrow(/SIM_EDGE_RELAY_URL/)
+    try {
+      loadConfig({ ...base, SIM_EDGE_RTSP_USER: 'viewer', SIM_EDGE_RTSP_PASS: 'short-rtsp-pass' })
+      expect.unreachable()
+    }
+    catch (error) {
+      expect(String(error)).not.toContain('short-rtsp-pass')
+    }
   })
 
   it('reads the edge variables, treats empty ones as unset and requires the upload token with a cloud URL', () => {

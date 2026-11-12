@@ -41,6 +41,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | RTSP (MediaMTX) | 8554 | Video por TCP, con usuario y contraseña |
 | WebRTC (MediaMTX) | 8889 | Señalización de WebRTC |
 | WebRTC (MediaMTX) | 8189/udp | Medios de WebRTC |
+| Relé de medios (`make sim-app`) | 8190/udp | Medios WebRTC del video en vivo de la aplicación (ADR 0019) |
 
 El puerto 8710 (video sin comprimir) es interno. Solo el contenedor `mediamtx` lo alcanza.
 
@@ -89,6 +90,26 @@ En VLC, abre la URL como flujo de red. Fuerza RTSP sobre TCP en las preferencias
 ADVERTENCIA: no escribas la contraseña en un script que entre al repositorio.
 
 El formato del video es H.264 Constrained Baseline, 1280 × 720 a 15 fps. La ruta de otra cámara cambia el último tramo, por ejemplo `p01-ptz2` o `p01-top`.
+
+## 5.1 Cómo ver el video en vivo en la aplicación
+
+Requisito: el stack completo con `make sim-app` (simulador, relé de medios y aplicación en modo `sim`).
+
+1. Ejecuta `make sim-app`. Si falta `SIM_RELAY_HOOK_SECRET` en `.env`, `make sim-env` lo agrega.
+2. Abre `http://localhost:3100` e inicia sesión con un usuario de prueba, por ejemplo "Ana Admin".
+3. Abre P5 de `P-01`: menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
+4. Espera unos 30 s. Las 4 cámaras muestran snapshots reales del mundo simulado.
+5. Haz clic en "En vivo" en una cámara. El video aparece en 2 s a 4 s. El texto de la esquina muestra el estado y el tiempo que queda.
+6. Para mover la cámara superior, haz clic en "Tomar control" y usa las flechas y el zoom. La imagen en vivo se mueve. La posición que muestra P5 es la que leyó el borde.
+7. Haz clic en "Volver a snapshot" para cerrar la sesión. "Liberar control" lleva la cámara a la posición de vigilancia.
+
+- Una sesión dura 300 s. Para una prueba más corta, define `SIM_LIVE_SESSION_SECONDS=30` (mínimo 20) antes de `make sim-app`.
+- El período de los snapshots es `SIM_SNAPSHOT_SECONDS` (por defecto 30 s).
+- El navegador necesita UDP hacia `127.0.0.1:8190`. Un navegador en otro equipo no recibe video: el relé anuncia solo `127.0.0.1`.
+- Si el punto no tiene enlace o la cámara no tiene video, la aplicación muestra el motivo y no abre la sesión.
+- Los presets de P5 no existen en las cámaras simuladas. Un preset muestra "El borde no tiene esta acción disponible".
+
+PRECAUCIÓN: no ejecutes `make sim-app` junto con `make dev`. Los 2 usan el puerto 3100.
 
 ## 6. Escenarios
 

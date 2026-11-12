@@ -15,7 +15,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/world/` | Modelo del mundo: actores, zonas, cámaras, PTZ, línea de tiempo y reloj simulado. |
 | `src/render/` | Rasterizador por software, búfer de identificadores, OSD y codificador PNG. |
 | `src/scenario/` | Esquema Zod del escenario y carga del archivo. |
-| `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia. |
+| `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots (`snapshots.ts`) y zonas (`desired-config.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
 | `src/edge/onvif/` | Cliente ONVIF del borde: un `CameraLink` por cámara, registro estático, PTZ y salud de cámara. |
 | `src/onvif/` | Dispositivos ONVIF simulados (subconjunto del Perfil T): un dispositivo por cámara del mundo. |
 | `src/testing/` | Utilidades de los tests. Solo los archivos `*.spec.ts` las importan. |

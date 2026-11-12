@@ -9,13 +9,16 @@ import {
   CLOUD_SOURCE,
   eventSchemaForTopic,
   JWS_USER_PROPERTY,
+  liveStartRequestSchema,
+  liveStopRequestSchema,
   MESSAGE_TYPES,
   parseEvent,
   parseTopic,
   ptzRequestSchema,
+  snapshotRequestSchema,
   verifyCommand,
 } from '@gchub/edge-contract'
-import type { CommandErrorCode, CommandName, PtzRequest, ReplayGuard } from '@gchub/edge-contract'
+import type { CommandErrorCode, CommandName, LiveStartRequest, LiveStopRequest, PtzRequest, ReplayGuard, SnapshotRequest } from '@gchub/edge-contract'
 import { z } from 'zod'
 import type { Logger } from '../runtime/context.ts'
 import type { Simulation } from '../runtime/simulation.ts'
@@ -66,6 +69,10 @@ export interface CommandHandlerDeps {
    * (`SIM_EDGE_CAMERA_MODE=world`, unit tests).
    */
   ptz?: (request: PtzRequest) => Promise<CommandOutcome>
+  /** Live video publishers (ONVIF mode with a relay URL). Without it, `live.*` answers `unsupported`. */
+  live?: { start: (request: LiveStartRequest) => CommandOutcome, stop: (request: LiveStopRequest) => CommandOutcome }
+  /** Snapshot capture and upload (ONVIF mode with a cloud URL). Without it, `snapshot` answers `unsupported`. */
+  snapshot?: (request: SnapshotRequest, requestId: string) => Promise<CommandOutcome>
 }
 
 /** The fields every request carries. Read from the validated event. */
@@ -148,7 +155,7 @@ export class CommandHandler {
     }
     let outcome: CommandOutcome | Promise<CommandOutcome>
     try {
-      outcome = this.#execute(name, parsed.event)
+      outcome = this.#execute(name, parsed.event, event.id)
     }
     catch (error) {
       outcome = failed(error)
@@ -166,13 +173,24 @@ export class CommandHandler {
     this.#d.respond(name, { requestId, status, errorCode, completedAt: this.#d.clock().toISOString(), result }, message.correlationData)
   }
 
-  #execute(name: CommandName, event: unknown): CommandOutcome | Promise<CommandOutcome> {
-    if (name !== 'ptz') {
-      // live.start, live.stop, snapshot and config.apply arrive in a later phase.
-      return { status: 'rejected', errorCode: 'unsupported', result: null, reason: 'not implemented in this phase' }
+  #execute(name: CommandName, event: unknown, requestId: string): CommandOutcome | Promise<CommandOutcome> {
+    const data = (event as { data: unknown }).data
+    const unsupported: CommandOutcome = { status: 'rejected', errorCode: 'unsupported', result: null, reason: 'not available on this edge' }
+    switch (name) {
+      case 'ptz': {
+        const request = ptzRequestSchema.parse(data)
+        return this.#d.ptz === undefined ? this.#ptz(request) : this.#d.ptz(request)
+      }
+      case 'live.start':
+        return this.#d.live === undefined ? unsupported : this.#d.live.start(liveStartRequestSchema.parse(data))
+      case 'live.stop':
+        return this.#d.live === undefined ? unsupported : this.#d.live.stop(liveStopRequestSchema.parse(data))
+      case 'snapshot':
+        return this.#d.snapshot === undefined ? unsupported : this.#d.snapshot(snapshotRequestSchema.parse(data), requestId)
+      case 'config.apply':
+        // The desired configuration travels as the retained `cfg/zones` message, not as a command.
+        return unsupported
     }
-    const data = ptzRequestSchema.parse((event as { data: unknown }).data)
-    return this.#d.ptz === undefined ? this.#ptz(data) : this.#d.ptz(data)
   }
 
   /** Direct world move (mode `world`). */

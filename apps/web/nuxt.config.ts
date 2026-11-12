@@ -32,6 +32,14 @@ export default defineNuxtConfig({
     '/api/edge/v1/evidence/**': {
       security: { requestSizeLimiter: { maxRequestSizeInBytes: 500_000_001, maxUploadFileRequestInBytes: 1 } },
     },
+    // WHEP offer of the browser (sim mode, ADR 0019): an SDP of at most 32 KiB.
+    '/api/ola1/cameras/*/live/whep': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 33_000, maxUploadFileRequestInBytes: 1 } },
+    },
+    // Snapshot of the edge (sim mode, ADR 0019): at most 1 MiB, the contract limit of a thumbnail.
+    '/api/edge/v1/snapshots/**': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 1_048_577, maxUploadFileRequestInBytes: 1 } },
+    },
   },
 
   // AGENTS.md: no server islands (2026 advisories), no server sourcemaps in production.
@@ -64,7 +72,7 @@ export default defineNuxtConfig({
         caFile: '',
         certFile: '',
         keyFile: '',
-        // Command signing key (Fase 6). Not used yet.
+        // Ed25519 key that signs every command to the edge (Fase 6). Secret file: only its path is configured.
         cmdSigningKeyFile: '',
         // Folder for the uploaded evidence of live findings.
         evidenceDir: '',
@@ -72,6 +80,15 @@ export default defineNuxtConfig({
         uploadToken: '',
         // Presence: no message for 2 periods sets the point "offline".
         heartbeatSeconds: 30,
+        // Live video (ADR 0019): fixed WHEP base URL of the cloud media relay. The server never calls a URL
+        // from a request (SSRF). The browser never talks to the relay HTTP API: the app forwards the SDP.
+        relayWhepUrl: '',
+        // Basic credential of the relay for POST /api/edge/v1/relay/auth. Secret: only from the environment.
+        relayHookSecret: '',
+        // Live session length in sim mode (20 to 300 s). Only a test config shortens it.
+        liveSessionSeconds: 300,
+        // Snapshot command per camera and point with link, in seconds (DIF-02). 0 turns it off.
+        snapshotSeconds: 30,
       },
     },
     // nuxt-auth-utils session cookie. Override name/secure only for local plain HTTP.

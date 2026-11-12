@@ -1,7 +1,9 @@
 // Test helper: clears the in-memory state of the mock mode between cases.
 // It is in the tests folder on purpose: Nitro auto-imports every export of `server/utils`, and no handler
 // may get a function that deletes the audit log.
-import { emptyStats, liveStore } from '../edge/live'
+import { clearLiveMedia, emptyStats, liveStore } from '../edge/live'
+import { clearSnapshotExpectations } from '../edge/snapshots'
+import { clearVideoSessions } from '../edge/video'
 import type { Ola1Dataset } from '../utils/ola1-mock'
 import { ola1State } from '../utils/ola1-mock'
 
@@ -39,4 +41,7 @@ export function resetOla1Live(ds: Ola1Dataset): void {
   store.pendingManifests.clear()
   store.nextCode = null
   Object.assign(store.stats, emptyStats())
+  clearLiveMedia()
+  clearVideoSessions()
+  clearSnapshotExpectations()
 }

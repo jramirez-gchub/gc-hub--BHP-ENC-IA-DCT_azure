@@ -6,10 +6,14 @@ import type { SimContext } from '../runtime/context.ts'
 import { EdgeAgent } from './agent.ts'
 import { createMqttLink } from './link.ts'
 import type { MqttLink } from './link.ts'
+import { LiveSessions } from './live.ts'
 import { toContractCameraId } from './mapping.ts'
 import { OnvifCameras } from './onvif/gateway.ts'
 import type { CameraGateway } from './onvif/gateway.ts'
 import { defaultCameraRegistry } from './onvif/registry.ts'
+import { spawnChild } from './process.ts'
+import type { ProcessSpawner } from './process.ts'
+import { Snapshots } from './snapshots.ts'
 import { EvidenceUploader } from './uploader.ts'
 
 export interface EdgeHandle {
@@ -24,6 +28,8 @@ export interface StartEdgeDeps {
   link?: MqttLink
   /** Replaces the ONVIF cameras (tests). */
   cameras?: CameraGateway
+  /** Replaces the process spawner of live video and snapshots (tests). */
+  spawner?: ProcessSpawner
 }
 
 /** ONVIF mode: one link per camera of the registry (configured, or the scenario cameras on the local devices). */
@@ -69,6 +75,29 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     })
     : null
   const cameras = deps.cameras ?? (edge.cameraMode === 'onvif' ? onvifCameras(ctx) : undefined)
+  const spawner = deps.spawner ?? spawnChild
+  const credential = edge.cameraCredential
+  // The stream URIs of the cameras must point to the site media server (GetStreamUri of the devices).
+  const streamBase = ctx.config.onvif?.rtspBase ?? 'rtsp://127.0.0.1:8554'
+  // Live video and snapshots read the camera streams: ONVIF mode and the read credential are needed.
+  const live = cameras !== undefined && credential !== null && edge.relayUrl !== null
+    ? new LiveSessions({ pointId: edge.point, relayUrl: edge.relayUrl, cameraCredential: credential, streamBase, cameras, spawner, ffmpegPath: ctx.config.ffmpegPath, clock, log: ctx.log })
+    : undefined
+  const snapshots = cameras !== undefined && credential !== null && edge.cloudUrl !== null && edge.uploadToken !== null
+    ? new Snapshots({
+      pointId: edge.point,
+      dir: join(ctx.config.dataDir, 'edge', 'snapshots'),
+      cameraCredential: credential,
+      streamBase,
+      cameras,
+      spawner,
+      ffmpegPath: ctx.config.ffmpegPath,
+      cloudUrl: edge.cloudUrl,
+      token: edge.uploadToken,
+      clock,
+      log: ctx.log,
+    })
+    : undefined
   const agent = new EdgeAgent({
     pointId: edge.point,
     link,
@@ -81,8 +110,17 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     uploader,
     log: ctx.log,
     ...(cameras === undefined ? {} : { cameras }),
+    ...(live === undefined ? {} : { live }),
+    ...(snapshots === undefined ? {} : { snapshots }),
   })
   agent.start()
-  ctx.log.info('edge started', { point: edge.point, source: edgeSource(edge.point), uploads: uploader !== null, cameraMode: cameras === undefined ? 'world' : 'onvif' })
+  ctx.log.info('edge started', {
+    point: edge.point,
+    source: edgeSource(edge.point),
+    uploads: uploader !== null,
+    cameraMode: cameras === undefined ? 'world' : 'onvif',
+    liveVideo: live !== undefined,
+    snapshots: snapshots !== undefined,
+  })
   return { agent, close: () => agent.stop() }
 }

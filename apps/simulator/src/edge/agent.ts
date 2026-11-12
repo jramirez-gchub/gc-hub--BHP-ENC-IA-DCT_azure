@@ -21,19 +21,23 @@ import {
   pointIdOfZone,
   TOPIC_SPECS,
 } from '@gchub/edge-contract'
-import type { CommandName, EdgeState, EvidenceDescriptor, Finding as ContractFinding, Health, PtzRequest, ReplayGuard, Telemetry, TopicKind } from '@gchub/edge-contract'
+import type { CommandName, EdgeState, EvidenceDescriptor, Finding as ContractFinding, Health, PtzRequest, ReplayGuard, SnapshotRequest, Telemetry, TopicKind } from '@gchub/edge-contract'
 import type { KeyObject } from 'node:crypto'
 import { CLIP_SECONDS } from '../evidence/recorder.ts'
 import type { Finding, FindingsStore, Logger } from '../runtime/context.ts'
 import type { Simulation } from '../runtime/simulation.ts'
 import { createFileAuditLog } from './audit.ts'
+import type { AuditLog } from './audit.ts'
 import { CommandHandler, RESPONSE_TYPES } from './commands.ts'
 import type { CommandResponseData } from './commands.ts'
-import type { MqttLink } from './link.ts'
+import { DesiredConfig } from './desired-config.ts'
+import type { IncomingMessage, MqttLink } from './link.ts'
+import type { LiveSessions } from './live.ts'
 import type { CameraChange, CameraGateway } from './onvif/gateway.ts'
 import { CONDITION_MAP, confidenceFor, EVENT_TYPE_MAP, SEVERITY_MAP, toContractCameraId } from './mapping.ts'
 import { Outbox } from './outbox.ts'
 import type { OutboxClass } from './outbox.ts'
+import type { Snapshots } from './snapshots.ts'
 import type { EvidenceFileKind, EvidenceUploader } from './uploader.ts'
 
 export const SOFTWARE_VERSION = 'sim-edge/0.1.0'
@@ -68,6 +72,10 @@ export interface EdgeAgentDeps {
    * Without it the agent reads the world directly (`world` mode, unit tests).
    */
   cameras?: CameraGateway
+  /** Live video publishers (`live.start`, `live.stop`). Without it, these commands answer `unsupported`. */
+  live?: LiveSessions
+  /** Snapshot capture and upload (`snapshot`). Without it, the command answers `unsupported`. */
+  snapshots?: Snapshots
 }
 
 interface FindingTrack {
@@ -94,6 +102,8 @@ export class EdgeAgent {
   readonly #skippedCameras = new Set<string>()
   readonly #timers: ReturnType<typeof setInterval>[] = []
   readonly #commands: CommandHandler
+  readonly #audit: AuditLog
+  readonly #config: DesiredConfig
   #unsubscribe: (() => void) | null = null
   #offCameras: (() => void) | null = null
   #retry: ReturnType<typeof setTimeout> | null = null
@@ -107,17 +117,21 @@ export class EdgeAgent {
     this.#source = edgeSource(deps.pointId)
     this.#bootAt = deps.clock()
     this.outbox = new Outbox({ dir: join(deps.dataDir, 'edge', 'outbox'), maxItems: deps.outboxMax, log: deps.log })
+    this.#audit = createFileAuditLog(join(deps.dataDir, 'edge', 'audit', 'commands.jsonl'))
+    this.#config = new DesiredConfig({ file: join(deps.dataDir, 'edge', 'config', 'zones.json'), pointId: deps.pointId })
     this.#commands = new CommandHandler({
       pointId: deps.pointId,
       publicKey: deps.publicKey,
       replayGuard: deps.replayGuard,
       clock: deps.clock,
       simulation: deps.simulation,
-      audit: createFileAuditLog(join(deps.dataDir, 'edge', 'audit', 'commands.jsonl')),
+      audit: this.#audit,
       respond: (name, data, correlation) => this.#respond(name, data, correlation),
       log: deps.log,
       bootAt: this.#bootAt,
       ...(deps.cameras === undefined ? {} : { ptz: (request: PtzRequest) => (deps.cameras as CameraGateway).ptz(request) }),
+      ...(deps.live === undefined ? {} : { live: deps.live }),
+      ...(deps.snapshots === undefined ? {} : { snapshot: (request: SnapshotRequest, requestId: string) => (deps.snapshots as Snapshots).take(request, requestId) }),
     })
   }
 
@@ -136,8 +150,9 @@ export class EdgeAgent {
     link.onConnect(() => this.#onConnect())
     link.onMessage(message => {
       const topic = parseTopic(message.topic)
-      // cfg/zones and cfg/rules belong to a later phase. Only commands run today.
       if (topic?.kind === 'cmd_req') this.#commands.handle(message)
+      else if (topic?.kind === 'cfg_zones' && topic.pointId === this.#d.pointId) this.#onZones(message)
+      // cfg/rules: the rules of the simulated detector are fixed (RULES_VERSION). Not applied.
     })
     if (findings !== undefined) this.#unsubscribe = findings.onChange(finding => this.onFinding(finding))
     if (options.intervals !== false) {
@@ -163,6 +178,7 @@ export class EdgeAgent {
     for (const timer of this.#timers) clearInterval(timer)
     if (this.#retry !== null) clearTimeout(this.#retry)
     this.#d.uploader?.stop()
+    await this.#d.live?.stopAll()
     this.publishState(false)
     const deadline = performance.now() + FLUSH_DEADLINE_MS
     while (this.#d.link.connected && this.outbox.length > 0 && performance.now() < deadline) {
@@ -264,7 +280,7 @@ export class EdgeAgent {
       softwareVersion: SOFTWARE_VERSION,
       modelVersion: MODEL_VERSION,
       rulesVersion: RULES_VERSION,
-      zonesVersion: 0,
+      zonesVersion: this.#config.zonesVersion,
       bootId: this.#bootId,
       uptimeSec: Math.floor((performance.now() - this.#bootMonotonic) / 1000),
       cameras: [...this.#cameras].slice(0, 8).map(([cameraId, up]) => ({ cameraId, online: up })),
@@ -457,6 +473,32 @@ export class EdgeAgent {
       if (oldest.done) return
       this.#tracks.delete(oldest.value)
     }
+  }
+
+  // ------------------------------------------------------------------ desired configuration
+
+  #onZones(message: IncomingMessage): void {
+    const at = this.#d.clock().toISOString()
+    const outcome = this.#config.applyZones(message.payload)
+    if (outcome.kind === 'ignored') {
+      this.#audit.append({ at, requestId: null, command: 'cfg.zones', cameraId: null, issuedBy: null, verified: false, outcome: 'ignored', status: null, errorCode: null, reason: outcome.reason })
+      return
+    }
+    const { ack } = outcome
+    this.#audit.append({
+      at,
+      requestId: null,
+      command: 'cfg.zones',
+      cameraId: null,
+      issuedBy: null,
+      verified: false,
+      outcome: ack.status === 'applied' ? 'accepted' : 'rejected',
+      status: ack.status === 'applied' ? 'ok' : ack.status,
+      errorCode: null,
+      reason: `zones version ${ack.version}`,
+    })
+    this.#emit('ack', 'cfg_ack', MESSAGE_TYPES.cfgAck, { ...ack, appliedAt: at }, at)
+    if (ack.status === 'applied') this.publishState(true)
   }
 
   // ------------------------------------------------------------------ commands

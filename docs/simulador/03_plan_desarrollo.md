@@ -11,7 +11,8 @@ Estado de las fases (2026-11-12):
 | Fase 0. Pruebas de factibilidad | S3 hecha. S1 parcial: la ruta RTSP está verificada y falta WebRTC hasta el navegador. S4, S5, S6 y S7 pendientes. |
 | Fase 1. Mundo 3D en vivo | **Hecha.** |
 | Fase 2. Contrato entre el borde y la nube | **Hecha.** Borrador v0, pendiente del ADR 0018. |
-| Fases 3 a 8 | En curso. |
+| Fase 6. Video en vivo y PTZ de extremo a extremo | **Hecha** (ADR 0019, propuesta). WebRTC verificado en Chrome 157 sin interfaz: 1280 × 720 a 15 cuadros/s, primer cuadro en 2,3 s a 3,2 s. |
+| Fases 3 a 5, 7 y 8 | En curso. |
 
 ## 1. Qué es el simulador
 

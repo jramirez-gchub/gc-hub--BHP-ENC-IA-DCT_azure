@@ -82,12 +82,14 @@ export interface HandlerCase {
 export interface MachineHandlerCase {
   file: string
   /** The function that the first instruction of the handler calls. */
-  auth: 'requireEdgeUploader'
+  auth: 'requireEdgeUploader' | 'requireRelayHook'
   spec: string
 }
 
 export const MACHINE_HANDLER_CASES: MachineHandlerCase[] = [
   { file: 'edge/v1/evidence/[findingId]/[kind].put.ts', auth: 'requireEdgeUploader', spec: 'edge-upload.spec.ts' },
+  { file: 'edge/v1/relay/auth.post.ts', auth: 'requireRelayHook', spec: 'edge-video.spec.ts' },
+  { file: 'edge/v1/snapshots/[requestId].put.ts', auth: 'requireEdgeUploader', spec: 'edge-video.spec.ts' },
 ]
 
 const json = (res: TestResponse) => res.json as Record<string, unknown>
@@ -245,7 +247,7 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/cameras/[id]/live-session.post.ts',
     permission: 'ola1-cameras:live',
-    ok: { params: { id: 'P-01-PTZ-1' }, check: res => expect(json(res).streamUrl).toContain('/api/ola1/cameras/P-01-PTZ-1/live?session=') },
+    ok: { params: { id: 'P-01-PTZ-1' }, check: res => expect(json(res)).toMatchObject({ transport: 'file', streamUrl: expect.stringContaining('/api/ola1/cameras/P-01-PTZ-1/live?session=') }) },
     scope: 'object',
     outOfScope: { params: { id: 'P-03-PTZ-1' } },
     invalid: { params: { id: 'camara' } },
@@ -266,6 +268,23 @@ export const HANDLER_CASES: HandlerCase[] = [
     ok: {
       // The tests have no synthetic videos: with a valid live session the handler answers 404 (no file).
       // `handlers.spec.ts` has one more test with a video file, which expects 200.
+      status: 404,
+      params: { id: 'P-01-PTZ-1' },
+      setup: async ({ call, user }) => {
+        const session = await call(user, 'POST', '/api/ola1/cameras/P-01-PTZ-1/live-session')
+        return { query: { session: (session.json as { sessionId: string }).sessionId } }
+      },
+    },
+    scope: 'object',
+    outOfScope: { params: { id: 'P-03-PTZ-1' }, query: { session: '00000000-0000-4000-8000-000000000000' } },
+    invalid: { params: { id: 'P-01-PTZ-1' }, query: { session: 'abc' } },
+  },
+  {
+    file: 'ola1/cameras/[id]/live/whep.post.ts',
+    permission: 'ola1-cameras:live',
+    ok: {
+      // Mock mode has no WebRTC session: a valid file session of the user answers 404 here.
+      // `edge-video.spec.ts` has the sim mode cases with a fake relay (201, 409, 415, 504, other user, expiry).
       status: 404,
       params: { id: 'P-01-PTZ-1' },
       setup: async ({ call, user }) => {
@@ -305,9 +324,9 @@ export const HANDLER_CASES: HandlerCase[] = [
     file: 'ola1/cameras/[id]/ptz/command.post.ts',
     permission: 'ola1-cameras:ptz',
     ok: {
-      status: 204,
       params: { id: 'P-01-TOP' },
       body: { action: 'move', panDelta: 10 },
+      check: res => expect(json(res)).toMatchObject({ position: { panDeg: 224 }, lockedBy: expect.any(Object) }),
       setup: async ({ call, user }) => {
         await call(user, 'POST', '/api/ola1/cameras/P-01-TOP/ptz/lock')
         return {}

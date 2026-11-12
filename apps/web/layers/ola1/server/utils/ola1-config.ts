@@ -7,6 +7,7 @@ import type { PointScope } from '../../shared/ola1-compute'
 import { inScope } from '../../shared/ola1-compute'
 import type { AuditQuery, AuditResponse, AuditRow, EventRule, ModelsResponse, UsersResponse, Zone, ZoneCreate, ZoneDelivery, ZonesResponse, ZoneUpdate, ZoneVersion } from '../../shared/ola1-config'
 import { auditActionLabel, zoneChanges, zoneIdFor } from '../../shared/ola1-config'
+import { isEdgePoint } from '../edge/cloud'
 import { overlayRow } from '../edge/live'
 import type { Ola1Dataset, ZoneStore } from './ola1-mock'
 import { envelope, mockNow, ola1State, userRef } from './ola1-mock'
@@ -158,7 +159,8 @@ export function publishZones(ds: Ola1Dataset, auth: AuthContext, pointId: string
   const changes = draft ? zoneChanges(store.published.get(pointId) ?? [], draft) : []
   if (!draft || !changes.length) return null
   const version = publishedVersion(store, pointId) + 1
-  const delivery: ZoneDelivery = isOnline(ds, pointId) ? 'delivered' : 'pending_delivery'
+  // Sim mode: a version for an edge point is delivered only when the edge confirms it (cfg/ack).
+  const delivery: ZoneDelivery = !isEdgePoint(pointId) && isOnline(ds, pointId) ? 'delivered' : 'pending_delivery'
   const zones = clone(draft).map(z => ({ ...z, publishedVersion: version, draftVersion: null }))
   const entry: ZoneVersion = { version, pointId, publishedAt: new Date(mockNow()).toISOString(), by: userRef(auth), reason, status: delivery, changes }
   store.published.set(pointId, zones)

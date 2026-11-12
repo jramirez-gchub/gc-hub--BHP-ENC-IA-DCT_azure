@@ -21,6 +21,10 @@ export const testRuntimeConfig = {
       evidenceDir: '',
       uploadToken: '',
       heartbeatSeconds: 30,
+      relayWhepUrl: '',
+      relayHookSecret: '',
+      liveSessionSeconds: 300,
+      snapshotSeconds: 30,
     },
   },
 }

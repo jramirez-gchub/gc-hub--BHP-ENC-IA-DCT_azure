@@ -490,7 +490,11 @@ export type IncidentsResponse = Page<Incident>
 
 export interface MaintenanceResponse extends Envelope { items: Maintenance[] }
 
-export interface LiveSession { sessionId: string, streamUrl: string, expiresAt: string }
+/**
+ * Live session (VIS-03). `file`: mock mode, `streamUrl` is a video file for `<video src>`.
+ * `webrtc`: sim mode, `streamUrl` is the WHEP endpoint of the app (POST an SDP offer, get the answer).
+ */
+export interface LiveSession { sessionId: string, streamUrl: string, expiresAt: string, transport: 'file' | 'webrtc' }
 
 /** SSE events sent by /api/ola1/stream. */
 export type StreamEvent =

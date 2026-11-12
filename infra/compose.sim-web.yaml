@@ -5,10 +5,37 @@
 #     -f infra/compose.sim.yaml -f infra/compose.sim-web.yaml up --watch
 # Use `make sim-app`.
 services:
-  # The edge uploads the evidence of each finding to the app.
+  # The edge uploads the evidence of each finding and the snapshots to the app, and pushes live video to the relay.
   simulator:
     environment:
       SIM_EDGE_CLOUD_URL: http://web:3100
+      SIM_EDGE_RELAY_URL: rtsp://media-relay:8554
+
+  # Cloud media relay of the live video (ADR 0019). Same image and digest as the site media server.
+  # Only the WebRTC UDP port is published, on 127.0.0.1. RTSP (edge) and HTTP (WHEP, app) stay on the Compose network.
+  media-relay:
+    image: bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f1740a09a5ee63b6308e77ce0d54fce0456462f640e6bd9acfc62ebb5a2
+    entrypoint: ['/mediamtx', '/config/mediamtx.yml']
+    environment:
+      # External HTTP authentication: the relay asks the app for every publish and read. The Basic credential of
+      # the relay is in the user info of the URL (Go sends it as Authorization: Basic). Never logged by the app.
+      MTX_AUTHHTTPADDRESS: http://mediamtx:${SIM_RELAY_HOOK_SECRET:?run make sim to create the SIM_* variables}@web:3100/api/edge/v1/relay/auth
+    volumes:
+      - ./sim/media-relay.yml:/config/mediamtx.yml:ro
+    ports:
+      - '127.0.0.1:8190:8190/udp'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9997/v3/paths/list']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
   web:
     environment:
       # Sim mode = mock data (NUXT_OLA1_MOCK=true in compose.dev.yaml) plus live data of the edge.
@@ -21,8 +48,14 @@ services:
       NUXT_OLA1_EDGE_CA_FILE: /pki/cloud/ca.crt
       NUXT_OLA1_EDGE_CERT_FILE: /pki/cloud/client.crt
       NUXT_OLA1_EDGE_KEY_FILE: /pki/cloud/client.key
-      # Command signing key (Fase 6). Not used yet.
+      # Ed25519 key that signs every command to the edge (Fase 6, ADR 0019).
       NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE: /pki/cloud/cmd-signing.key
+      # Live video (ADR 0019): fixed WHEP URL of the relay and the credential of its hook.
+      NUXT_OLA1_EDGE_RELAY_WHEP_URL: http://media-relay:8889
+      NUXT_OLA1_EDGE_RELAY_HOOK_SECRET: ${SIM_RELAY_HOOK_SECRET:?run make sim to create the SIM_* variables}
+      # Length of a live session (20 to 300 s) and period of the snapshot command per camera.
+      NUXT_OLA1_EDGE_LIVE_SESSION_SECONDS: ${SIM_LIVE_SESSION_SECONDS:-300}
+      NUXT_OLA1_EDGE_SNAPSHOT_SECONDS: ${SIM_SNAPSHOT_SECONDS:-30}
       NUXT_OLA1_EDGE_EVIDENCE_DIR: /evidence
       # Bearer token of PUT /api/edge/v1/evidence. The same value as the simulator (make sim creates it).
       NUXT_OLA1_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim to create the SIM_* variables}

@@ -149,6 +149,11 @@ function signal(pointId: string, receivedWallMs: number): LivePoint {
   return p
 }
 
+/** A command response or a config ack is a signal of life too (only for a known, active point). */
+export function noteSignal(ds: Ola1Dataset, pointId: string, receivedWallMs: number): void {
+  if (store.points.has(pointId) && activePoint(ds, pointId)) signal(pointId, receivedWallMs)
+}
+
 function activePoint(ds: Ola1Dataset, pointId: string) {
   return ds.points.find(p => p.id === pointId && p.activation === 'active')
 }
@@ -468,7 +473,9 @@ export function overlayRow(row: PointRow): PointRow {
   if (!p) return row
   const total = row.cameras?.total ?? p.cameras.size
   const online = row.cameras && p.cameras.size ? total - [...p.cameras.values()].filter(v => !v).length : row.cameras?.online ?? 0
-  return { ...row, ...liveFields(p, row), cameras: { online: Math.max(0, online), total } }
+  const shot = row.lastSnapshot ? liveSnapshot(row.lastSnapshot.cameraId) : undefined
+  const lastSnapshot = row.lastSnapshot && shot ? { ...row.lastSnapshot, at: shot.at, stale: false } : row.lastSnapshot
+  return { ...row, ...liveFields(p, row), cameras: { online: Math.max(0, online), total }, ...(lastSnapshot ? { lastSnapshot } : {}) }
 }
 
 /** Point detail with the live data of its edge. Unchanged without live data (mock mode). */
@@ -477,9 +484,62 @@ export function overlayDetail(detail: MockPointDetail): MockPointDetail {
   if (!p) return detail
   const camera = (c: MockPointDetail['cameras'][number]): MockPointDetail['cameras'][number] => {
     const online = p.cameras.get(c.id)
-    return online === undefined ? c : { ...c, online, live: online ? c.live : { ...c.live, available: false, reasonUnavailable: 'Cámara sin video' } as CameraDetail['live'] }
+    const state = liveCameraState(c.id)
+    const shot = liveSnapshot(c.id)
+    const position = livePtzPosition(c.id)
+    return {
+      ...c,
+      online: online ?? c.online,
+      live: state && !state.available ? { ...c.live, available: false, reasonUnavailable: state.reason } as CameraDetail['live'] : c.live,
+      snapshot: shot ? { ...c.snapshot, at: shot.at } : c.snapshot,
+      ...(c.ptz && position ? { ptz: { ...c.ptz, position } } : {}),
+    }
   }
   return { ...detail, ...liveFields(p, detail), cameras: detail.cameras.map(camera) }
+}
+
+/**
+ * Live state of a camera of an edge point (sim mode), for live video, PTZ and snapshots.
+ * Null when the point has no live data: the camera then follows the mock mode.
+ * `reason` is a fixed Spanish text for the UI (409 of the camera handlers).
+ */
+export function liveCameraState(cameraId: string, nowWallMs = Date.now()): { available: true } | { available: false, reason: string } | null {
+  const p = store.points.get(cameraId.slice(0, 4))
+  if (!p) return null
+  if (currentStatus(p, nowWallMs).status === 'offline') return { available: false, reason: 'Punto sin enlace' }
+  if (p.cameras.get(cameraId) === false) return { available: false, reason: 'Cámara sin video' }
+  return { available: true }
+}
+
+/** Points with live data whose edge is not offline (snapshot scheduler). */
+export function onlineEdgePoints(nowWallMs = Date.now()): { pointId: string, cameras: string[] }[] {
+  return [...store.points.values()]
+    .filter(p => currentStatus(p, nowWallMs).status !== 'offline')
+    .map(p => ({ pointId: p.pointId, cameras: [...p.cameras].filter(([, online]) => online).map(([id]) => id) }))
+}
+
+// ---------------------------------------------------------------- PTZ position and snapshots read back from the edge
+/** Last PTZ position the edge read back through ONVIF, in the units of the app (pan 0 to 360). */
+const ptzPositions = new Map<string, { panDeg: number, tiltDeg: number, zoom: number }>()
+/** Last verified snapshot per camera: file and dataset time (ISO). */
+const snapshots = new Map<string, { file: string, at: string }>()
+
+export function livePtzPosition(cameraId: string) {
+  return ptzPositions.get(cameraId)
+}
+export function setLivePtzPosition(cameraId: string, position: { panDeg: number, tiltDeg: number, zoom: number }): void {
+  ptzPositions.set(cameraId, position)
+}
+export function liveSnapshot(cameraId: string) {
+  return snapshots.get(cameraId)
+}
+export function setLiveSnapshot(cameraId: string, file: string, capturedWallMs: number): void {
+  snapshots.set(cameraId, { file, at: iso(datasetTime(Math.min(capturedWallMs, Date.now()))) })
+}
+/** Tests: forget the positions and the snapshots. */
+export function clearLiveMedia(): void {
+  ptzPositions.clear()
+  snapshots.clear()
 }
 
 /** Telemetry samples of the live edge of a point, in dataset time. */

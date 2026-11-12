@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { permissionsFor } from '#shared/auth/permissions'
 import type { Permission } from '#shared/auth/permissions'
 import { createHandlerApp, fill, handlerFiles, request, routeOf } from '~~/server/tests/harness'
-import { isEdgeUploadRequest } from '~~/server/utils/machine-routes'
+import { isMachineRequest } from '~~/server/utils/machine-routes'
 import type { TestFetch, TestResponse, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import { findPersonFields } from '../../shared/ola1-compute'
@@ -99,7 +99,7 @@ describe('coverage of the Ola 1 handlers', () => {
     expect(existsSync(fileURLToPath(new URL(row.spec, import.meta.url)))).toBe(true)
     // The session middleware skips exactly this route (server/utils/machine-routes.ts).
     const route = routeOf(row.file)
-    expect(isEdgeUploadRequest(route.method.toUpperCase(), fill(route.path, { findingId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', kind: 'clip' }))).toBe(true)
+    expect(isMachineRequest(route.method.toUpperCase(), fill(route.path, { findingId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', requestId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', kind: 'clip' }))).toBe(true)
   })
 
   it('has no session handler on a machine route', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DatasetZone } from '../../shared/ola1-compute'
 import type { EdgeConfig } from './config'
-import { edgeStartDecision } from './config'
+import { edgeStartDecision, relayConfigured } from './config'
 import {
   chooseZone,
   CLOCK_SKEW_TOLERANCE_SECONDS,
@@ -157,6 +157,10 @@ describe('edgeStartDecision', () => {
     evidenceDir: '/tmp/evidence',
     uploadToken: 'x'.repeat(32),
     heartbeatSeconds: 30,
+    relayWhepUrl: '',
+    relayHookSecret: '',
+    liveSessionSeconds: 300,
+    snapshotSeconds: 30,
   }
   const dev = { mock: true, production: false }
 
@@ -191,5 +195,17 @@ describe('backoffDelay', () => {
   it('doubles from 1 s up to 30 s, with at most 20 % jitter', () => {
     expect([0, 1, 2, 5, 20].map(n => backoffDelay(n, () => 0))).toEqual([1000, 2000, 4000, 30_000, 30_000])
     expect(backoffDelay(0, () => 1)).toBe(1200)
+  })
+})
+
+describe('relayConfigured', () => {
+  const base = { relayWhepUrl: 'http://media-relay:8889', relayHookSecret: 's'.repeat(32) } as EdgeConfig
+
+  it('needs a plain http(s) base URL and a hook secret of 32 characters or more', () => {
+    expect(relayConfigured(base)).toBe(true)
+    expect(relayConfigured({ ...base, relayHookSecret: 's'.repeat(31) })).toBe(false)
+    for (const relayWhepUrl of ['', 'ftp://media-relay:8889', 'http://u:p@media-relay:8889', 'http://media-relay:8889/x', 'http://media-relay:8889/?a=1', 'not a url']) {
+      expect(relayConfigured({ ...base, relayWhepUrl }), relayWhepUrl).toBe(false)
+    }
   })
 })

@@ -1,30 +1,9 @@
-import type { H3Event } from 'h3'
 import { requireEdgeUploader } from '../../../../../edge/auth'
 import { edgeConfig } from '../../../../../edge/config'
-import { EVIDENCE_CONTENT_TYPES, edgeEvidenceParamsSchema, edgeUploadHeadersSchema, storeEvidence, UploadError } from '../../../../../edge/evidence'
+import { bodyChunks, EVIDENCE_CONTENT_TYPES, edgeEvidenceParamsSchema, edgeUploadHeadersSchema, storeEvidence, UploadError } from '../../../../../edge/evidence'
 import { edgeLog, liveFindingOf, markStored } from '../../../../../edge/live'
 import { logSecurity } from '~~/server/utils/security-log'
 import { ola1Dataset } from '../../../../../utils/ola1-mock'
-
-/** Raw request body as chunks. In Nitro it is the Node stream (with back pressure). */
-async function* bodyChunks(event: H3Event): AsyncGenerator<Uint8Array> {
-  const web = event.web?.request?.body
-  if (!web) {
-    yield* event.node.req as AsyncIterable<Uint8Array>
-    return
-  }
-  const reader = web.getReader()
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) return
-      yield value
-    }
-  }
-  finally {
-    await reader.cancel().catch(() => undefined)
-  }
-}
 
 /**
  * Evidence upload of the edge (sim mode, 04_contrato_api.md §8). Machine endpoint: a bearer token,

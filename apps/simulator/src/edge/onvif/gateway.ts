@@ -30,6 +30,11 @@ export interface CameraGateway {
   list(): { cameraId: string, online: boolean }[]
   onChange(listener: (change: CameraChange) => void): () => void
   ptz(request: PtzRequest): Promise<CommandOutcome>
+  /**
+   * Reachability and RTSP stream URI (from ONVIF `GetStreamUri`, without credentials) of one camera.
+   * `null` for a camera that is not in the registry.
+   */
+  stream(cameraId: string): { online: boolean, uri: string | null } | null
   start(): void
   stop(): Promise<void>
 }
@@ -80,6 +85,11 @@ export class OnvifCameras implements CameraGateway {
 
   list(): { cameraId: string, online: boolean }[] {
     return [...this.#links.values()].map(link => ({ cameraId: link.cameraId, online: link.online }))
+  }
+
+  stream(cameraId: string): { online: boolean, uri: string | null } | null {
+    const link = this.#links.get(cameraId)
+    return link === undefined ? null : { online: link.online, uri: link.streamUri }
   }
 
   onChange(listener: (change: CameraChange) => void): () => void {

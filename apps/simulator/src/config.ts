@@ -44,6 +44,14 @@ const envSchema = z.object({
   SIM_EDGE_UPLOAD_TOKEN: optional(secret),
   /** `onvif`: the edge drives the cameras through ONVIF (default). `world`: direct calls (unit tests). */
   SIM_EDGE_CAMERA_MODE: z.enum(['onvif', 'world']).default('onvif'),
+  /**
+   * RTSP base of the cloud media relay (Fase 6, ADR 0019). The edge pushes live video only here, never to a URL
+   * of a command. Without it, `live.start` answers `unsupported`.
+   */
+  SIM_EDGE_RELAY_URL: optional(z.string().max(200).regex(/^rtsp:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/)),
+  /** Read credential of the camera streams (site media server). Live video and snapshots need it. */
+  SIM_EDGE_RTSP_USER: optional(z.string().regex(/^[A-Za-z0-9._-]{1,32}$/)),
+  SIM_EDGE_RTSP_PASS: optional(secret),
   /** Static camera registry. Default: the scenario cameras on the ONVIF server of this process. */
   SIM_EDGE_CAMERAS: optional(z.string().min(1).max(2000)),
   /** Simulated ONVIF devices (one per camera). Internal network only, never published on the host by default. */
@@ -59,6 +67,12 @@ const envSchema = z.object({
   /** RTSP base of the site media server returned by GetStreamUri. Never with credentials. */
   SIM_ONVIF_RTSP_BASE: z.string().max(200).regex(/^rtsp:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/).default('rtsp://127.0.0.1:8554'),
 }).superRefine((env, ctx) => {
+  if ((env.SIM_EDGE_RTSP_USER === undefined) !== (env.SIM_EDGE_RTSP_PASS === undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'set both or none', path: ['SIM_EDGE_RTSP_PASS'] })
+  }
+  if (env.SIM_EDGE_RELAY_URL !== undefined && env.SIM_EDGE_RTSP_USER === undefined) {
+    ctx.addIssue({ code: 'custom', message: 'required with SIM_EDGE_RELAY_URL', path: ['SIM_EDGE_RTSP_USER'] })
+  }
   if (env.SIM_EDGE === 'on' && env.SIM_EDGE_CLOUD_URL !== undefined && env.SIM_EDGE_UPLOAD_TOKEN === undefined) {
     ctx.addIssue({ code: 'custom', message: 'required with SIM_EDGE_CLOUD_URL', path: ['SIM_EDGE_UPLOAD_TOKEN'] })
   }
@@ -116,6 +130,10 @@ export interface EdgeConfig {
   cameraMode: 'onvif' | 'world'
   /** Static ONVIF registry, or `null` for the default derived from the scenario. */
   cameras: CameraEndpoint[] | null
+  /** RTSP base of the cloud media relay, or `null`: no live video. */
+  relayUrl: string | null
+  /** Read credential of the camera streams, or `null`: no live video and no snapshots. */
+  cameraCredential: { user: string, password: string } | null
 }
 
 export class ConfigError extends Error {
@@ -150,6 +168,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       uploadToken: e.SIM_EDGE_UPLOAD_TOKEN ?? null,
       cameraMode: e.SIM_EDGE_CAMERA_MODE,
       cameras: e.SIM_EDGE_CAMERAS === undefined ? null : parseCameraRegistry(e.SIM_EDGE_CAMERAS, e.SIM_EDGE_POINT),
+      relayUrl: e.SIM_EDGE_RELAY_URL ?? null,
+      cameraCredential: e.SIM_EDGE_RTSP_USER !== undefined && e.SIM_EDGE_RTSP_PASS !== undefined ? { user: e.SIM_EDGE_RTSP_USER, password: e.SIM_EDGE_RTSP_PASS } : null,
     },
     onvif: {
       enabled: e.SIM_ONVIF === 'on',

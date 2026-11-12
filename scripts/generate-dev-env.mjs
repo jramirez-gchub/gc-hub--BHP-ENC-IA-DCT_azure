@@ -18,6 +18,8 @@ const simVariables = () => ({
   // Credentials of the simulated ONVIF cameras. Only the simulated edge uses them.
   SIM_ONVIF_USER: 'edge',
   SIM_ONVIF_PASS: secret(),
+  // Credential of the cloud media relay for the app hook POST /api/edge/v1/relay/auth (ADR 0019).
+  SIM_RELAY_HOOK_SECRET: secret(32),
 })
 
 if (addMissing && existsSync(target)) {

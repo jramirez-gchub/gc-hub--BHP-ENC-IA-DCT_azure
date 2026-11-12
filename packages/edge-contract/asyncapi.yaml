@@ -545,9 +545,15 @@ components:
           properties:
             cameraId: { $ref: '#/components/schemas/cameraId' }
             sessionId: { type: string, format: uuid }
-            publishPath: { type: string, maxLength: 200, description: Ruta de publicación en el relé de medios. Valor provisional. }
-            publishToken: { type: string, minLength: 1, maxLength: 512, description: Token de vida corta. Valor provisional. No lo registres en logs. }
-            sessionExpiresAt: { $ref: '#/components/schemas/isoTime' }
+            publishPath:
+              type: string
+              pattern: '^live/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              description: Ruta de la sesión en el relé de medios. Siempre `live/<sessionId>`. El host del relé está en la configuración del borde, no en el comando.
+            publishToken:
+              type: string
+              pattern: '^[A-Za-z0-9_-]{32,128}$'
+              description: Credencial de publicación de un solo uso de esta sesión. El relé la valida con la nube. No la registres en logs.
+            sessionExpiresAt: { $ref: '#/components/schemas/isoTime', description: Fin de la sesión. El borde detiene el publicador a esta hora, aunque no reciba `live.stop`. }
     liveStopRequest:
       allOf:
         - $ref: '#/components/schemas/commandBase'
@@ -578,7 +584,8 @@ components:
         `errorCode` existe solo si `status` no es `ok`. `result` existe solo si `status` es `ok`.
         El resultado de `ptz` es `{ position: { pan, tilt, zoom } }`.
         El de `live.start` y `live.stop` es `{ sessionId }`.
-        El de `snapshot` es `{ thumbnail: { sha256, bytes }, capturedAt }`.
+        El de `snapshot` es `{ thumbnail: { sha256, bytes }, capturedAt, anonymized: true }`. El borde sube el JPEG después con
+        `PUT /api/edge/v1/snapshots/{requestId}` (HTTP, token bearer). La nube verifica el tamaño y la suma de esta respuesta.
         El de `config.apply` es `{ kind, version }`.
       required: [requestId, status, errorCode, completedAt, result]
       properties:

@@ -13,9 +13,19 @@ export interface EdgeConfig {
   evidenceDir: string
   uploadToken: string
   heartbeatSeconds: number
+  /** WHEP base URL of the cloud media relay (Fase 6, ADR 0019). Empty: no live video in sim mode. */
+  relayWhepUrl: string
+  /** Basic credential that the relay sends to POST /api/edge/v1/relay/auth. Empty: the hook answers 401. */
+  relayHookSecret: string
+  /** Length of a live session in sim mode. 300 s; a test config may shorten it (minimum 20 s). */
+  liveSessionSeconds: number
+  /** Period of the snapshot command per camera. 0 turns the snapshots off. */
+  snapshotSeconds: number
 }
 
 export const MIN_UPLOAD_TOKEN_LENGTH = 32
+/** The relay hook credential has the same minimum length as the upload token. */
+export const MIN_RELAY_SECRET_LENGTH = 32
 
 interface RawConfig { ola1?: { mock?: unknown, edge?: Partial<Record<keyof EdgeConfig, unknown>> } }
 
@@ -27,6 +37,8 @@ const flag = (value: unknown) => value === true || value === 'true'
 export function edgeConfig(): EdgeConfig {
   const raw = (useRuntimeConfig() as RawConfig).ola1?.edge ?? {}
   const heartbeat = Number(raw.heartbeatSeconds)
+  const live = Number(raw.liveSessionSeconds)
+  const snapshots = Number(raw.snapshotSeconds)
   return {
     enabled: flag(raw.enabled),
     allowInProduction: flag(raw.allowInProduction),
@@ -38,6 +50,10 @@ export function edgeConfig(): EdgeConfig {
     evidenceDir: text(raw.evidenceDir),
     uploadToken: text(raw.uploadToken),
     heartbeatSeconds: Number.isInteger(heartbeat) && heartbeat >= 5 && heartbeat <= 3600 ? heartbeat : 30,
+    relayWhepUrl: text(raw.relayWhepUrl),
+    relayHookSecret: text(raw.relayHookSecret),
+    liveSessionSeconds: Number.isInteger(live) && live >= 20 && live <= 300 ? live : 300,
+    snapshotSeconds: Number.isInteger(snapshots) && (snapshots === 0 || (snapshots >= 10 && snapshots <= 3600)) ? snapshots : 30,
   }
 }
 
@@ -70,6 +86,17 @@ export function edgeStartDecision(cfg: EdgeConfig, env: EdgeEnvironment): EdgeSt
   if (!cfg.evidenceDir) missing.push('NUXT_OLA1_EDGE_EVIDENCE_DIR')
   if (cfg.uploadToken.length < MIN_UPLOAD_TOKEN_LENGTH) missing.push(`NUXT_OLA1_EDGE_UPLOAD_TOKEN (min. ${MIN_UPLOAD_TOKEN_LENGTH} characters)`)
   return missing.length ? { start: false, reason: 'missing_settings', missing } : { start: true }
+}
+
+/**
+ * Live video of the sim mode needs the relay URL (http://host:port, no credential, no path) and the hook secret.
+ * Pure. Without them, the ingestion runs and a live session answers 503.
+ */
+export function relayConfigured(cfg: EdgeConfig): boolean {
+  const url = URL.canParse(cfg.relayWhepUrl) ? new URL(cfg.relayWhepUrl) : null
+  return !!url && (url.protocol === 'http:' || url.protocol === 'https:') && !!url.hostname && !url.username && !url.password
+    && (url.pathname === '/' || url.pathname === '') && !url.search && !url.hash
+    && cfg.relayHookSecret.length >= MIN_RELAY_SECRET_LENGTH
 }
 
 /** The environment of this process. */

@@ -66,7 +66,9 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 - El borde acepta un desfase de reloj de 30 s por defecto.
 - La respuesta usa `requestId` igual al `id` del evento del comando.
 - Todo comando lleva `issuedBy` (`sub` y nombre del usuario) y `reason`. El borde los registra.
-- `live.start` lleva `publishPath` y `publishToken` provisionales. No los registres en logs.
+- `live.start` lleva `publishPath` (`live/<sessionId>`) y `publishToken` (credencial de un solo uso, base64url, 32 a 128 caracteres). No registres el token en logs. El host del relé está en la configuración del borde, nunca en el comando (ADR 0019).
+- `live.start` lleva también `sessionExpiresAt`. El borde detiene el publicador a esa hora, aunque no llegue `live.stop`.
+- La respuesta de `snapshot` lleva `anonymized: true`. El borde sube el JPEG después por HTTPS. La nube compara el tamaño y la suma con la respuesta.
 
 ### Evidencia
 

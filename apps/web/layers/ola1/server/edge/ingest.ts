@@ -1,10 +1,11 @@
 // Ingestion of the I2 messages (sim mode). Every message goes through the contract:
 // parseTopic -> parseEvent (strict schema of the topic, size first) -> source check -> duplicates -> sequence.
 // Message content is data: it is never evaluated, never rendered as HTML and never written to a log.
-import type { CloudEvent, EdgeState, EvidenceManifest, Finding, Health, StateMessage, Telemetry, Will } from '@gchub/edge-contract'
+import type { CfgAck, CloudEvent, CommandName, EdgeState, EvidenceManifest, Finding, Health, StateMessage, Telemetry, Will } from '@gchub/edge-contract'
+import type { CommandResponse } from './commands'
 import { eventSchemaForTopic, expectedSource, parseEvent, parseTopic, SeenSet, SequenceGapDetector, TOPIC_SPECS } from '@gchub/edge-contract'
 import type { Ola1Dataset } from '../utils/ola1-mock'
-import { applyFinding, applyHealth, applyManifest, applyState, applyTelemetry, count, edgeLog, liveStore } from './live'
+import { applyFinding, applyHealth, applyManifest, applyState, applyTelemetry, count, edgeLog, liveStore, noteSignal } from './live'
 
 export type IngestOutcome = 'accepted' | 'duplicate' | 'invalid' | 'rejected' | 'ignored'
 
@@ -13,6 +14,10 @@ export interface IngestorOptions {
   dataset: () => Promise<Ola1Dataset>
   /** Cloud clock (wall clock, ms). Tests inject a fixed clock. */
   now?: () => number
+  /** A validated command response of an edge (Fase 6). */
+  onCommandResponse?: (pointId: string, name: CommandName | undefined, response: CommandResponse) => void
+  /** A validated configuration ack of an edge (Fase 6). */
+  onCfgAck?: (ds: Ola1Dataset, pointId: string, ack: CfgAck) => void
 }
 
 export interface Ingestor {
@@ -73,6 +78,7 @@ export function createIngestor(options: IngestorOptions): Ingestor {
 
     const receivedWallMs = now()
     const ds = await options.dataset()
+    const signalOf = (pointId: string) => noteSignal(ds, pointId, receivedWallMs)
     switch (parsed.kind) {
       case 'finding': {
         const { outcome, finding, live } = applyFinding(ds, event as CloudEvent<Finding>, receivedWallMs)
@@ -106,8 +112,23 @@ export function createIngestor(options: IngestorOptions): Ingestor {
       case 'tel':
         if (applyTelemetry(ds, event as CloudEvent<Telemetry>, receivedWallMs, parsed.pointId) === 'unknown_point') return rejected('unknown_point', where)
         break
+      case 'cmd_res':
+        signalOf(parsed.pointId)
+        if (!options.onCommandResponse) {
+          stats.ignored++
+          return 'ignored'
+        }
+        options.onCommandResponse(parsed.pointId, parsed.name, event.data as CommandResponse)
+        break
+      case 'cfg_ack':
+        signalOf(parsed.pointId)
+        if (!options.onCfgAck) {
+          stats.ignored++
+          return 'ignored'
+        }
+        options.onCfgAck(ds, parsed.pointId, event.data as CfgAck)
+        break
       default:
-        // Command responses and configuration acks: valid, not used before Fase 6.
         stats.ignored++
         return 'ignored'
     }

@@ -218,15 +218,28 @@ export const ptzRequestSchema = z.discriminatedUnion('action', [
 ])
 export type PtzRequest = z.infer<typeof ptzRequestSchema>
 
+/** Path of a live session on the cloud media relay: `live/<sessionId>`. */
+export const LIVE_PATH = /^live\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/** One-time publish credential: base64url, so it fits in an RTSP URL without encoding. */
+export const PUBLISH_TOKEN = /^[\w-]{32,128}$/
+
 export const liveStartRequestSchema = z.strictObject({
   ...requestBase,
   cameraId: cameraIdSchema,
   sessionId: uuid,
-  /** Path on the media relay where the edge publishes (placeholder until the relay is chosen). */
-  publishPath: z.string().max(200).regex(/^\/[A-Za-z0-9._~\-/]*$/),
-  /** Short-lived publish token (placeholder). It travels over mTLS. Never log it. */
-  publishToken: z.string().min(1).max(512),
+  /**
+   * Path on the media relay where the edge publishes. Always `live/<sessionId>`. The relay host is part of the
+   * edge configuration, never of the command: the edge pushes only to its configured relay.
+   */
+  publishPath: z.string().max(60).regex(LIVE_PATH),
+  /** One-time publish credential of this session. It travels over mTLS. Never log it. The relay checks it with the cloud. */
+  publishToken: z.string().regex(PUBLISH_TOKEN),
+  /** End of the session. The edge stops the publisher at this time even without `live.stop`. */
   sessionExpiresAt: isoTimeSchema,
+}).superRefine((value, ctx) => {
+  if (value.publishPath !== `live/${value.sessionId}`) {
+    ctx.addIssue({ code: 'custom', message: 'publishPath must be live/<sessionId>', path: ['publishPath'] })
+  }
 })
 export type LiveStartRequest = z.infer<typeof liveStartRequestSchema>
 
@@ -276,6 +289,8 @@ export const liveStopResponseSchema = responseSchema(z.strictObject({ sessionId:
 export const snapshotResponseSchema = responseSchema(z.strictObject({
   thumbnail: z.strictObject({ sha256, bytes: z.number().int().min(1).max(1_048_576) }),
   capturedAt: isoTimeSchema,
+  /** Same rule as a finding: the image is anonymized on the edge before it leaves. */
+  anonymized: z.literal(true),
 }))
 export const configApplyResponseSchema = responseSchema(z.strictObject({
   kind: z.enum(CONFIG_KINDS),

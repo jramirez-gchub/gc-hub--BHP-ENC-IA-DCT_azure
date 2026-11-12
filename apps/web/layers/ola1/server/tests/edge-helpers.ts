@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { buildTopic, edgeSource, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
 import type { CloudEvent, TopicKind } from '@gchub/edge-contract'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
-import type { BrokerConnector, BrokerHandlers } from '../edge/mqtt'
+import type { RelayFetch } from '../edge/cloud'
+import type { BrokerConnector, BrokerHandlers, PublishOptions } from '../edge/mqtt'
 import type { EdgeIngestion } from '../edge/runtime'
 import { startEdgeIngestion } from '../edge/runtime'
 import { ola1Dataset } from '../utils/ola1-mock'
@@ -30,19 +31,38 @@ export async function enableSimMode(): Promise<string> {
   return evidenceDir
 }
 
+export interface PublishedMessage { topic: string, payload: string, options: PublishOptions }
+
 export interface FakeBroker {
   connector: BrokerConnector
   handlers: () => BrokerHandlers
   closed: () => boolean
+  /** Messages the app published (commands, desired configuration). */
+  published: PublishedMessage[]
+  /** False: `publish` rejects and `connected()` is false (broker link down). */
+  online: boolean
+  /** Called for every publish, after it is recorded (a fake edge answers here). */
+  onPublish?: (message: PublishedMessage) => void
 }
 
 export function fakeBroker(): FakeBroker {
   let handlers: BrokerHandlers | undefined
   let closed = false
-  return {
+  const broker: FakeBroker = {
+    published: [],
+    online: true,
     connector: (_settings, h) => {
       handlers = h
-      return { close: async () => { closed = true } }
+      return {
+        connected: () => broker.online,
+        publish: async (topic, payload, options) => {
+          if (!broker.online) throw new Error('not_connected')
+          const message = { topic, payload, options }
+          broker.published.push(message)
+          queueMicrotask(() => broker.onPublish?.(message))
+        },
+        close: async () => { closed = true },
+      }
     },
     handlers: () => {
       if (!handlers) throw new Error('The ingestion did not connect')
@@ -50,9 +70,19 @@ export function fakeBroker(): FakeBroker {
     },
     closed: () => closed,
   }
+  return broker
 }
 
-export async function startTestIngestion(broker: FakeBroker, now?: () => number): Promise<EdgeIngestion> {
+export interface TestIngestionOptions {
+  now?: () => number
+  /** PEM of the command signing key. Without it, commands answer 503. */
+  signingKeyPem?: string
+  relayFetch?: RelayFetch
+}
+
+export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() => number) | TestIngestionOptions): Promise<EdgeIngestion> {
+  const options: TestIngestionOptions = typeof nowOrOptions === 'function' ? { now: nowOrOptions } : nowOrOptions ?? {}
+  const { now } = options
   const ingestion = await startEdgeIngestion({
     config: {
       enabled: true,
@@ -61,15 +91,21 @@ export async function startTestIngestion(broker: FakeBroker, now?: () => number)
       caFile: 'ca',
       certFile: 'cert',
       keyFile: 'key',
-      cmdSigningKeyFile: '',
+      cmdSigningKeyFile: options.signingKeyPem ? 'cmd-signing.key' : '',
       evidenceDir: testRuntimeConfig.ola1.edge.evidenceDir,
       uploadToken: TEST_UPLOAD_TOKEN,
       heartbeatSeconds: 30,
+      relayWhepUrl: testRuntimeConfig.ola1.edge.relayWhepUrl,
+      relayHookSecret: testRuntimeConfig.ola1.edge.relayHookSecret,
+      liveSessionSeconds: testRuntimeConfig.ola1.edge.liveSessionSeconds,
+      snapshotSeconds: 30,
     },
     connector: broker.connector,
     dataset: ola1Dataset,
-    readPem: async () => Buffer.from('test pem'),
+    readPem: async path => Buffer.from(path === 'cmd-signing.key' && options.signingKeyPem ? options.signingKeyPem : 'test pem'),
     now,
+    relayFetch: options.relayFetch,
+    timers: false,
   })
   if (!ingestion) throw new Error('The ingestion did not start')
   return ingestion

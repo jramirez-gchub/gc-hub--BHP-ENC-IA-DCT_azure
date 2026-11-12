@@ -25,7 +25,11 @@ const snapshotTick = ref(0)
 let snapTimer: ReturnType<typeof setInterval> | undefined
 let teleTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  snapTimer = setInterval(() => snapshotTick.value++, 30_000)
+  snapTimer = setInterval(() => {
+    snapshotTick.value++
+    // The snapshot time and the camera state change with the live data of the edge (sim mode).
+    void refresh()
+  }, 30_000)
   teleTimer = setInterval(() => void refreshTelemetry(), 5 * 60_000)
 })
 onBeforeUnmount(() => {
@@ -55,8 +59,10 @@ async function startLive(camera: CameraDetail) {
     liveTimers.set(camera.id, setTimeout(() => void stopLive(camera.id, true), Date.parse(session.expiresAt) - Date.now()))
     toast.success(`Video en vivo de ${camera.code} por 5 min · ${camera.live.estimatedMbps} Mbps`)
   }
-  catch {
-    toast.error('No se pudo abrir el video en vivo.')
+  catch (error) {
+    const reason = (error as { data?: { data?: { reason?: unknown } } })?.data?.data?.reason
+    toast.error(typeof reason === 'string' && reason ? `No se pudo abrir el video en vivo: ${reason}.` : 'No se pudo abrir el video en vivo.')
+    void refresh()
   }
 }
 async function stopLive(cameraId: string, expired: boolean) {
@@ -69,7 +75,7 @@ async function stopLive(cameraId: string, expired: boolean) {
   catch {
     // The session expires on the server anyway.
   }
-  if (expired) toast.info('La sesión de 5 min terminó. La cámara vuelve a snapshot.')
+  if (expired) toast.info('La sesión en vivo terminó. La cámara vuelve a snapshot.')
 }
 const snapshotUrl = (c: CameraDetail) => `${c.snapshot.url}?t=${snapshotTick.value}`
 
@@ -156,14 +162,18 @@ const incidentOpen = ref(false)
           <CardContent class="grid gap-3" :class="layout === '2x2' ? 'sm:grid-cols-2' : ''">
             <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :data-testid="`camera-${c.code}`">
               <div class="relative bg-muted">
-                <video v-if="live[c.id]" :src="live[c.id]!.streamUrl" autoplay muted playsinline controls class="aspect-video w-full bg-black" />
+                <Ola1LivePlayer v-if="live[c.id]?.transport === 'webrtc'" :session="live[c.id]!" :label="c.label" />
+                <video v-else-if="live[c.id]" :src="live[c.id]!.streamUrl" autoplay muted playsinline controls class="aspect-video w-full bg-black" />
                 <button v-else type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
                   <img :src="snapshotUrl(c)" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
                 </button>
                 <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : `snapshot ${fmtTime(c.snapshot.at)}` }}</span>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                <span class="text-muted-foreground">{{ c.label }} · pan {{ c.panDeg }}° · {{ c.rangeM }} m</span>
+                <span class="text-muted-foreground">
+                  {{ c.label }} · pan {{ c.panDeg }}° · {{ c.rangeM }} m
+                  <span v-if="!c.live.available && c.live.reasonUnavailable" class="text-status-warning" :data-testid="`camera-${c.code}-unavailable`"> · {{ c.live.reasonUnavailable }}</span>
+                </span>
                 <template v-if="can('ola1-cameras:live')">
                   <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
                     Volver a snapshot

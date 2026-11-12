@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, realpath, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { H3Event } from 'h3'
 import { z } from 'zod'
 import type { EvidenceKind, ExpectedFile } from './live'
 
@@ -54,8 +55,14 @@ export class UploadError extends Error {
  * On any failure the temp file is deleted. Returns the absolute path of the final file.
  */
 export async function storeEvidence(chunks: AsyncIterable<Uint8Array>, target: { dir: string, findingId: string, kind: EvidenceKind, expected: ExpectedFile }): Promise<string> {
+  return storeVerified(chunks, { dir: target.dir, name: evidenceFileName(target.findingId, target.kind), expected: target.expected })
+}
+
+/** Same as `storeEvidence`, with a file name fixed by the caller (never from the request). */
+export async function storeVerified(chunks: AsyncIterable<Uint8Array>, target: { dir: string, name: string, expected: ExpectedFile }): Promise<string> {
+  if (!/^[\w.-]{1,80}$/.test(target.name) || target.name.startsWith('.')) throw new RangeError('Invalid file name')
   const root = await prepareEvidenceDir(target.dir)
-  const final = join(root, evidenceFileName(target.findingId, target.kind))
+  const final = join(root, target.name)
   if (dirname(final) !== root) throw new RangeError('Invalid evidence path')
   const temp = join(root, `.${randomUUID()}.part`)
   const handle = await open(temp, 'wx', 0o600)
@@ -80,5 +87,25 @@ export async function storeEvidence(chunks: AsyncIterable<Uint8Array>, target: {
     if (isOpen) await handle.close().catch(() => undefined)
     await rm(temp, { force: true })
     throw error
+  }
+}
+
+/** Raw request body as chunks. In Nitro it is the Node stream (with back pressure). */
+export async function* bodyChunks(event: H3Event): AsyncGenerator<Uint8Array> {
+  const web = event.web?.request?.body
+  if (!web) {
+    yield* event.node.req as AsyncIterable<Uint8Array>
+    return
+  }
+  const reader = web.getReader()
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return
+      yield value
+    }
+  }
+  finally {
+    await reader.cancel().catch(() => undefined)
   }
 }

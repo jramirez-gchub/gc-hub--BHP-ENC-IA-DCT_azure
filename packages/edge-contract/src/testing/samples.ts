@@ -83,8 +83,8 @@ export const liveStartSample = {
   ...requestBase,
   cameraId: 'P-01-PTZ-1',
   sessionId: UUID_C,
-  publishPath: '/live/P-01-PTZ-1',
-  publishToken: 'placeholder-token',
+  publishPath: `live/${UUID_C}`,
+  publishToken: 'test-publish-token-0123456789abcdef',
   sessionExpiresAt: '2026-11-12T10:05:00-03:00',
 }
 export const liveStopSample = { ...requestBase, cameraId: 'P-01-PTZ-1', sessionId: UUID_C }
@@ -95,7 +95,7 @@ const responseBase = { requestId: UUID_A, status: 'ok', errorCode: null, complet
 export const ptzResponseSample = { ...responseBase, result: { position: { pan: 10, tilt: -5, zoom: 1 } } }
 export const liveStartResponseSample = { ...responseBase, result: { sessionId: UUID_C } }
 export const liveStopResponseSample = { ...responseBase, result: { sessionId: UUID_C } }
-export const snapshotResponseSample = { ...responseBase, result: { thumbnail: { sha256: SHA, bytes: 1000 }, capturedAt: T0 } }
+export const snapshotResponseSample = { ...responseBase, result: { thumbnail: { sha256: SHA, bytes: 1000 }, capturedAt: T0, anonymized: true } }
 export const configApplyResponseSample = { ...responseBase, result: { kind: 'zones', version: 4 } }
 
 export const zonesSample = {

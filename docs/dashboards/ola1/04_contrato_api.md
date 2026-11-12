@@ -105,9 +105,11 @@ Etiquetas en español para la interfaz:
 | GET | `/api/ola1/points/:id` | `ola1:read` | P5 | `api/points.detail.P-0N.json` |
 | GET | `/api/ola1/points/:id/telemetry?hours=24` | `ola1:read` | P5 | `api/points.telemetry.P-0N.json` |
 | GET | `/api/ola1/cameras/:id/snapshot` | `ola1:read` | P4, P5 | binario |
-| POST / DELETE | `/api/ola1/cameras/:id/live-session` | `ola1-cameras:live` | P5 | — (devuelve `{ sessionId, streamUrl, expiresAt }`) |
+| POST / DELETE | `/api/ola1/cameras/:id/live-session` | `ola1-cameras:live` | P5 | — (devuelve `{ sessionId, streamUrl, expiresAt, transport }`) |
+| GET | `/api/ola1/cameras/:id/live?session=` | `ola1-cameras:live` | P5 | binario (modo `mock`, `transport: 'file'`) |
+| POST | `/api/ola1/cameras/:id/live/whep?session=` | `ola1-cameras:live` | P5 | `application/sdp` (modo `sim`, `transport: 'webrtc'`, §8.5) |
 | POST / DELETE | `/api/ola1/cameras/:id/ptz/lock` | `ola1-cameras:ptz` | P5 | — (devuelve `ptz` del detalle de cámara) |
-| POST | `/api/ola1/cameras/:id/ptz/command` | `ola1-cameras:ptz` | P5 | — (204) |
+| POST | `/api/ola1/cameras/:id/ptz/command` | `ola1-cameras:ptz` | P5 | — (devuelve `ptz` del detalle de cámara) |
 | GET / POST | `/api/ola1/incidents` | `ola1:read` / `ola1-incidents:write` | P4 | `api/incidents.json` |
 | GET | `/api/ola1/maintenance` | `ola1:read` | P4, P5 | `api/maintenance.json` |
 | GET | `/api/ola1/analytics/compliance` | `ola1:read` | P6 | `api/analytics.compliance.{7d,30d}.json` |
@@ -300,7 +302,7 @@ interface TelemetryResponse extends Envelope {
 PTZ:
 
 - `POST /ptz/lock` bloquea la cámara superior por 300 s. Si otro usuario la tiene, responde `423`.
-- `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home', panDelta?, tiltDelta?, zoomDelta?, presetId? }`. Responde `204`.
+- `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home', panDelta?, tiltDelta?, zoomDelta?, presetId? }`. Responde `200` con el estado PTZ nuevo (antes `204`, cambio de la Fase 6). Sin control: `409`.
 - `DELETE /ptz/lock` libera la cámara y la lleva a `homePreset`.
 
 ### 4.7 Analítica de cumplimiento · `GET /api/ola1/analytics/compliance` (P6)
@@ -507,7 +509,11 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 | --- | --- |
 | `NUXT_OLA1_EDGE_MQTT_URL` | URL fija del broker, `mqtts://host:puerto`. Sin usuario ni contraseña en la URL. |
 | `NUXT_OLA1_EDGE_CA_FILE`, `NUXT_OLA1_EDGE_CERT_FILE`, `NUXT_OLA1_EDGE_KEY_FILE` | CA y certificado de cliente de la identidad `cloud` (mTLS, TLS 1.3). |
-| `NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE` | Llave de firma de comandos. Sin uso hasta la Fase 6. |
+| `NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE` | Llave Ed25519 que firma cada comando al borde. Sin ella, los comandos responden `503`. |
+| `NUXT_OLA1_EDGE_RELAY_WHEP_URL` | URL fija del relé de medios, `http://host:puerto`, sin ruta ni credencial (ADR 0019). |
+| `NUXT_OLA1_EDGE_RELAY_HOOK_SECRET` | Credencial del relé para `POST /api/edge/v1/relay/auth`. Mínimo 32 caracteres. Es un secreto. |
+| `NUXT_OLA1_EDGE_LIVE_SESSION_SECONDS` | Duración de una sesión en vivo, de 20 s a 300 s. Por defecto 300 s. Solo una configuración de prueba la acorta. |
+| `NUXT_OLA1_EDGE_SNAPSHOT_SECONDS` | Período del snapshot por cámara. Por defecto 30 s. `0` lo apaga. |
 | `NUXT_OLA1_EDGE_EVIDENCE_DIR` | Carpeta de la evidencia subida por el borde. |
 | `NUXT_OLA1_EDGE_UPLOAD_TOKEN` | Token del endpoint de subida. Mínimo 32 caracteres. Es un secreto. |
 | `NUXT_OLA1_EDGE_HEARTBEAT_SECONDS` | Período de presencia. Por defecto 30 s. |
@@ -579,6 +585,84 @@ Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` 
 
 - El servidor escribe el cuerpo en un archivo temporal de `NUXT_OLA1_EDGE_EVIDENCE_DIR`, corta al pasar el tamaño del manifiesto, verifica la suma y renombra. El nombre del archivo es el UUID del hallazgo más el tipo. La petición no elige rutas.
 - El middleware de sesión y el de origen saltan solo `PUT` en esta ruta exacta (`server/utils/machine-routes.ts`). Toda otra ruta y método siguen con sesión y verificación de origen. Un test lo comprueba.
-- El limitador de tasa aplica un cupo propio: 120 peticiones por minuto e IP.
+- El limitador de tasa aplica un cupo propio a los endpoints de máquina: 240 peticiones por minuto e IP (antes 120 solo para la evidencia; ADR 0019).
 - `GET /findings/:id/evidence/*` entrega la miniatura o el clip subidos, con el mismo permiso, alcance por punto y auditoría. Antes de la subida entrega la imagen de reemplazo. El clip responde `404` y `clipUrl` es `null` hasta que el clip está verificado.
 - `PointRow.liveSource` (`'simulated_edge'`) es un campo nuevo. P5 muestra "Reporta desde el borde simulado".
+
+### 8.5 Video en vivo, PTZ, snapshots y zonas (Fase 6, 12-nov-2026)
+
+Decisión y flujo completo: ADR 0019. Aplica a los puntos que informan desde el borde (hoy `P-01`). Los otros puntos siguen en modo `mock`.
+
+Sesión en vivo:
+
+- `POST /cameras/:id/live-session` responde `{ sessionId, streamUrl, expiresAt, transport: 'webrtc' }`. `streamUrl` es `/api/ola1/cameras/:id/live/whep?session=…`.
+- La aplicación responde después de que el borde inició el publicador. Envía `live.start` firmado con el usuario (`sub` y nombre).
+- `DELETE /cameras/:id/live-session` cierra el lector en el relé y envía `live.stop` firmado.
+- Una sesión nueva del mismo usuario y cámara reemplaza a la anterior. Al vencer, la sesión termina sola en la aplicación, en el borde y en el relé.
+- `GET /cameras/:id/live` responde `404` para una sesión `webrtc`.
+
+`POST /cameras/:id/live/whep?session=` (WHEP):
+
+| Entrada | Valor |
+| --- | --- |
+| `Content-Type` | `application/sdp` |
+| Cuerpo | Oferta SDP. Máximo 32 768 caracteres, ASCII imprimible, empieza con `v=0`. Sin trickle ICE. |
+| Respuesta `201` | Respuesta SDP (`application/sdp`, `Cache-Control: no-store`). |
+
+Códigos de la sesión, el WHEP y el PTZ en modo `sim`:
+
+| Código | Caso |
+| --- | --- |
+| `400` | Parámetros, consulta, cuerpo o SDP inválidos. |
+| `401` | Sin sesión. |
+| `403` | Sin permiso, o verificación de origen fallida. |
+| `404` | Cámara fuera de alcance. Sesión desconocida, vencida, de otro usuario o de otra cámara. |
+| `409` | Punto sin enlace, cámara sin video, cámara desconocida u ocupada, acción no disponible, sesión ya en reproducción, PTZ sin control. `data.reason` tiene el texto en español. |
+| `415` | `Content-Type` distinto de `application/sdp`. |
+| `423` | Otro usuario tiene el control PTZ. |
+| `502` | El borde rechazó el comando (firma, repetición, vencimiento) o falló. Relé no disponible. |
+| `503` | Sin conexión al broker, sin llave de firma o relé sin configurar. |
+| `504` | El borde no respondió a tiempo, o el video no llegó al relé en 12 s. |
+
+PTZ:
+
+- `POST /ptz/command` envía un comando `ptz` firmado. Responde con la posición que el borde leyó por ONVIF.
+- `POST /ptz/lock` lee la posición real con un movimiento de 0°. `DELETE /ptz/lock` envía `home`.
+- Los presets de P5 no existen en las cámaras simuladas: un preset responde `409`.
+
+Snapshots:
+
+- Cada 30 s, la aplicación envía un comando `snapshot` a cada cámara en línea de cada punto con enlace.
+- El borde sube el JPEG con `PUT /api/edge/v1/snapshots/:requestId` (endpoint de máquina, token del borde). La aplicación compara el tamaño y la suma con la respuesta del comando.
+- `GET /cameras/:id/snapshot` entrega el último JPEG verificado. Antes del primero, la imagen de reemplazo. El permiso y el alcance no cambian.
+- `PointRow.lastSnapshot.at` y `camera.snapshot.at` pasan a la hora del último snapshot verificado.
+
+| Respuesta de `PUT /api/edge/v1/snapshots/:requestId` | Caso |
+| --- | --- |
+| `201` | Archivo guardado y verificado. |
+| `400`, `411`, `415` | Parámetros o cabeceras inválidos, sin `Content-Length`, tipo distinto de `image/jpeg`. |
+| `401` | Sin token o con un token incorrecto. Una sesión de usuario no sirve. |
+| `404` | Modo `sim` apagado, comando desconocido, vencido (2 min), ya usado o de otro punto. El borde reintenta. |
+| `413`, `422` | Más grande que la respuesta, o suma o tamaño distinto. `422` escribe `edge_snapshot_rejected`. |
+
+`POST /api/edge/v1/relay/auth` (endpoint de máquina del relé):
+
+| Respuesta | Caso |
+| --- | --- |
+| `200` | Permitido. Cuerpo `{ expireAt }` = fin de la sesión. |
+| `400` | Cuerpo con un campo desconocido o un tipo inválido. |
+| `401` | Sin la credencial Basic del relé o con una incorrecta. También sin credencial del cliente RTSP (pide una). |
+| `403` | Cualquier otra acción, ruta, protocolo, token o usuario. Escribe `relay_access_denied`. |
+| `404` | Modo `sim` o relé apagados. |
+
+Zonas:
+
+- `POST /zones/publish` de un punto del borde envía `cfg/zones` retenido. La versión queda `pending_delivery` hasta el `cfg/ack` del borde con `applied`.
+- Un punto sin enlace recibe la versión al conectarse. `pointOnline` sigue en la respuesta.
+
+Diferencias con el plan:
+
+- `POST /ptz/command` responde `200` con el estado PTZ en los 2 modos (antes `204`).
+- `LiveSession` tiene el campo nuevo `transport`.
+- Los snapshots usan el comando `snapshot`, no un evento periódico del borde (ADR 0019 §4).
+
