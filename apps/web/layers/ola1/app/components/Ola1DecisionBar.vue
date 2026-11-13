@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import type { DismissReason, FindingDetail, PreserveReason } from '../../shared/ola1'
 import { DISMISS_REASON_LABELS, DISMISS_REASONS, ESCALATION_TARGETS, PRESERVE_REASON_LABELS, PRESERVE_REASONS, REVIEW_LABELS } from '../../shared/ola1'
+import { useEvidenceExport } from '../composables/useEvidenceExport'
 import { fmtTime } from '../utils/ola1-format'
 
 /**
@@ -85,12 +86,37 @@ async function addNote() {
   }
 }
 
+const evidenceExport = useEvidenceExport()
+const EXPORT_STAGE_TEXT = { image: 'Cargando la imagen…', record: 'Registrando la exportación…', file: 'Generando el archivo…' } as const
+const exportProgress = computed(() => (evidenceExport.stage.value ? EXPORT_STAGE_TEXT[evidenceExport.stage.value] : null))
+
+/** ADR 0021: the server records the export (reason, audit, id); the browser draws and downloads the watermarked file. */
 async function exportEvidence() {
-  const result = await post<{ downloadUrl: string, expiresAt: string }>('export', { reason: form.exportReason.trim() })
-  if (result) {
+  busy.value = true
+  try {
+    const outcome = await evidenceExport.run(props.finding, form.exportReason.trim())
+    if (!outcome.ok) {
+      toast.error(outcome.message)
+      if (outcome.stage === 'file') dialog.value = null
+      return
+    }
     dialog.value = null
-    toast.success('Evidencia exportada. El enlace vence a las ' + fmtTime(result.expiresAt) + '.')
-    window.open(result.downloadUrl, '_blank', 'noopener')
+    toast.success(`Archivo ${outcome.fileName} generado. La exportación ${outcome.exportId} y el motivo quedan en la auditoría.`)
+    await refreshDetail()
+  }
+  finally {
+    busy.value = false
+  }
+}
+
+/** The export adds a step to the trace: read the detail again to show it. A failure keeps the old detail. */
+async function refreshDetail() {
+  try {
+    const url: string = `/api/ola1/findings/${props.finding.id}`
+    emit('updated', await $api<FindingDetail>(url))
+  }
+  catch {
+    // The file and the audit entry exist already; the trace updates on the next load.
   }
 }
 
@@ -183,7 +209,10 @@ async function preserve() {
         <template v-else-if="dialog === 'escalate'">
           <DialogHeader>
             <DialogTitle>Escalar {{ props.finding.code }} a HSS BHP</DialogTitle>
-            <DialogDescription>El destinatario recibe un aviso con el enlace al hallazgo.</DialogDescription>
+            <DialogDescription>
+              El hallazgo queda en estado "Escalada a HSS", con el destinatario y tu nota. La decisión queda en la trazabilidad y en la auditoría.
+              La plataforma no envía correos ni avisos: comunica el escalamiento al destinatario por el canal de tu turno.
+            </DialogDescription>
           </DialogHeader>
           <div class="grid gap-1.5">
             <Label for="escalate-to">Destinatario</Label>
@@ -231,18 +260,27 @@ async function preserve() {
         <template v-else-if="dialog === 'export'">
           <DialogHeader>
             <DialogTitle>Exportar evidencia de {{ props.finding.code }}</DialogTitle>
-            <DialogDescription>El archivo lleva marca de agua. La exportación y el motivo quedan en la auditoría.</DialogDescription>
+            <DialogDescription>
+              Tu navegador genera una imagen JPEG con la imagen anonimizada, sus recuadros, una marca de agua con el código de exportación y una franja con el hallazgo, tu rol y la hora.
+              La exportación, el código y el motivo quedan en la auditoría.
+            </DialogDescription>
           </DialogHeader>
+          <p v-if="props.finding.evidence.clipUrl" class="text-sm text-muted-foreground" data-testid="export-clip-note">
+            Este hallazgo tiene un clip. La exportación incluye solo la imagen fija: el clip no se exporta.
+          </p>
           <div class="grid gap-1.5">
             <Label for="export-reason">Motivo</Label>
-            <Input id="export-reason" v-model="form.exportReason" maxlength="500" placeholder="Ejemplo: investigación del incidente INC-0008" />
+            <Input id="export-reason" v-model="form.exportReason" maxlength="500" :disabled="busy" placeholder="Ejemplo: investigación del incidente INC-0008" />
           </div>
+          <p v-if="exportProgress" class="text-sm text-muted-foreground" role="status" aria-live="polite">
+            {{ exportProgress }}
+          </p>
           <DialogFooter>
             <Button variant="outline" @click="dialog = null">
               Cancelar
             </Button>
             <Button :disabled="form.exportReason.trim().length < 5 || busy" @click="exportEvidence">
-              Exportar evidencia
+              Generar archivo
             </Button>
           </DialogFooter>
         </template>

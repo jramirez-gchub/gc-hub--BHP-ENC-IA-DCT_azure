@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { EVENT_RULES_META } from '../../../../shared/ola1-catalog'
 import type { EventRulesResponse } from '../../../../shared/ola1-config'
@@ -10,9 +11,10 @@ const MAX_DRAFTS = 20
 /** New use case in draft state (P9-5). It is inactive: it has no detector until a model supports it. */
 export default defineEventHandler(async (event): Promise<EventRulesResponse> => {
   const auth = requirePermission(event, 'ola1-config:write')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const body = await readValidatedBody(event, eventRuleCreateSchema.parse)
   const ds = await ola1Data()
-  requireFullScope(ds, auth)
+  requireFullScope(ds, auth, event)
   const items = eventRules()
   const drafts = items.filter(r => r.draft).length
   if (drafts >= MAX_DRAFTS) throw createError({ statusCode: 409, statusMessage: 'Too many draft event types' })

@@ -2,13 +2,13 @@
 // computed content. No canned response.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { findPersonFields } from '../../shared/ola1-compute'
+import type { ScheduleUpdate } from '../../shared/ola1-reports'
 import { delayMinutes, REPORT_ID, reportsQuerySchema, scheduleUpdateSchema, splitScheduleTime } from '../../shared/ola1-reports'
 import type { Ola1Store } from '../store/store'
 import { resetOla1State, resetOla1Store } from '../tests/state'
 import { SEED_NOW, seedYesterday } from '../tests/seed-data'
 import { ola1State } from './ola1-data'
-import { simplePdf } from './ola1-pdf'
-import { allReports, editableSchedules, reportDetail, reportsPage, requestReport } from './ola1-reports'
+import { allReports, MAX_SCHEDULE_VERSIONS, onDemandPeriod, reportDetail, reportsPage, requestReport, saveSchedule, schedules } from './ola1-reports'
 import { findingsPage } from './ola1-views'
 import { findingsQuerySchema } from '../../shared/ola1'
 
@@ -34,6 +34,12 @@ describe('report schemas', () => {
     expect(scheduleUpdateSchema.safeParse({ ...valid, recipients: [] }).success).toBe(false)
     expect(scheduleUpdateSchema.safeParse({ ...valid, recipients: ['role:hss_bhp', 'role:hss_bhp'] }).success).toBe(false)
     for (const time of ['25:00', '6:00', 'mañana 08:00', 'día 32 09:00', '']) expect(scheduleUpdateSchema.safeParse({ ...valid, time }).success).toBe(false)
+    // The time format depends on the type: a day of the week only for weekly, "día N" only for monthly.
+    for (const [type, time] of [['daily', 'lunes 06:30'], ['daily', 'día 3 06:30'], ['weekly', '08:00'], ['weekly', 'día 3 08:00'], ['monthly', '09:00'], ['monthly', 'lunes 09:00']]) {
+      const result = scheduleUpdateSchema.safeParse({ ...valid, type, time })
+      expect(result.success, `${type} ${time}`).toBe(false)
+      expect(result.error?.issues[0]?.path).toEqual(['time'])
+    }
     expect(scheduleUpdateSchema.safeParse({ ...valid, extra: 1 }).success).toBe(false)
     expect(reportsQuerySchema.safeParse({ pageSize: '101' }).success).toBe(false)
   })
@@ -69,19 +75,15 @@ describe('reports (P8)', () => {
     const list = findingsPage(ds, findingsQuerySchema.parse({ period: 'custom', from: report.periodFrom!, to: new Date(Date.parse(report.periodTo!) - 1).toISOString() }), 'all')
     expect(report.summary).toMatchObject({ critical: list.counts.critical, nonCritical: list.counts.nonCritical })
     const detail = reportDetail(ds, report)
-    expect(detail.sections.find(s => s.id === 'summary')?.text).toContain(`${list.counts.critical} críticos`)
+    expect(detail.sections.find(s => s.id === 'critical')?.text).toContain(`${list.counts.critical} hallazgos críticos`)
+    // The preview lists the sections of the PDF, in its order.
+    expect(detail.sections.map(s => s.id)).toEqual(['by_time', 'by_point', 'by_type', 'critical', 'compliance', 'points', 'pending'])
     expect(detail.downloads.map(d => d.format)).toEqual(['pdf', 'xlsx'])
   })
 
-  it('lists weekly and monthly reports, and moves the due time when the schedule changes', () => {
+  it('lists weekly and monthly reports', () => {
     expect(page({ type: 'weekly' }).items.length).toBeGreaterThan(0)
     expect(page({ type: 'monthly' }).items.length).toBeGreaterThan(0)
-    const before = allReports(ds).find(r => r.id === `RPT-D-${seedYesterday()}`)!
-    editableSchedules().find(s => s.type === 'daily')!.time = '07:30'
-    const after = allReports(ds).find(r => r.id === `RPT-D-${seedYesterday()}`)!
-    expect(Date.parse(after.dueAt!) - Date.parse(before.dueAt!)).toBe(90 * 60_000)
-    editableSchedules().find(s => s.type === 'daily')!.active = false
-    expect(page({ type: 'daily' }).total).toBe(0)
   })
 
   it('computes KPI-05 from the scheduled reports that are due', () => {
@@ -104,6 +106,7 @@ describe('reports (P8)', () => {
     expect(after.items[0]).toMatchObject({ id: report?.id, delivery: 'pending', onDemand: true })
     expect(report?.id).toMatch(REPORT_ID)
     expect(after.kpi).toEqual(before.kpi)
+    expect(report).toMatchObject({ periodFrom: null, periodTo: null })
     // The number of on-demand reports in memory has a limit.
     let more = 0
     while (requestReport('daily', 'Diario · generado a pedido')) more++
@@ -116,18 +119,68 @@ describe('reports (P8)', () => {
   })
 })
 
-describe('simplePdf', () => {
-  it('writes a valid one-page PDF with correct object offsets', () => {
-    const bytes = simplePdf(['Reporte diario (prueba)', 'Línea con acentos: críticos · ñ', 'Emoji 😀 fuera de Latin-1'])
-    const text = Buffer.from(bytes).toString('latin1')
-    expect(text.startsWith('%PDF-1.4\n')).toBe(true)
-    expect(text.trimEnd().endsWith('%%EOF')).toBe(true)
-    expect(text).toContain('(Reporte diario \\(prueba\\)) Tj')
-    expect(text).toContain('Emoji ? fuera de Latin-1')
-    const offsets = [...text.matchAll(/^(\d{10}) 00000 n /gm)].map(m => Number(m[1]))
-    expect(offsets).toHaveLength(5)
-    offsets.forEach((offset, i) => expect(text.slice(offset, offset + 8)).toBe(`${i + 1} 0 obj\n`))
-    const startxref = Number(/startxref\n(\d+)/.exec(text)![1])
-    expect(text.slice(startxref, startxref + 4)).toBe('xref')
+describe('on-demand period', () => {
+  it('covers the current period of the type up to the request', () => {
+    const daily = onDemandPeriod('daily', SEED_NOW)
+    const weekly = onDemandPeriod('weekly', SEED_NOW)
+    const monthly = onDemandPeriod('monthly', SEED_NOW)
+    expect(daily.to).toBe(new Date(SEED_NOW).toISOString())
+    expect(Date.parse(daily.from)).toBeLessThanOrEqual(SEED_NOW)
+    expect(SEED_NOW - Date.parse(daily.from)).toBeLessThan(25 * 3_600_000)
+    expect(Date.parse(weekly.from)).toBeLessThanOrEqual(Date.parse(daily.from))
+    expect(SEED_NOW - Date.parse(weekly.from)).toBeLessThan(8 * 86_400_000)
+    expect(Date.parse(monthly.from)).toBeLessThanOrEqual(Date.parse(daily.from))
+    expect(onDemandPeriod('hss_events', SEED_NOW)).toEqual(weekly)
+    expect(onDemandPeriod('availability', SEED_NOW)).toEqual(monthly)
+    const report = requestReport('availability', 'Disponibilidad · generado a pedido', monthly)
+    expect(report).toMatchObject({ periodFrom: monthly.from, periodTo: monthly.to })
+  })
+})
+
+describe('schedule changes (P8-4): they apply from the next cycle', () => {
+  const daily: ScheduleUpdate = { type: 'daily', time: '07:30', language: 'en', recipients: ['role:hss_bhp'], publishToSharePoint: false, active: true }
+  const yesterday = () => allReports(ds).find(r => r.id === `RPT-D-${seedYesterday()}`)!
+
+  it('keeps every listed report when the change is saved now', () => {
+    const before = allReports(ds)
+    const kpi = page().kpi
+    expect(saveSchedule(daily, SEED_NOW)).toBe(true)
+    expect(saveSchedule({ ...daily, type: 'monthly', time: 'día 5 10:00', active: false }, SEED_NOW)).toBe(true)
+    expect(allReports(ds)).toEqual(before)
+    expect(page().kpi).toEqual(kpi)
+    expect(page({ type: 'monthly' }).total).toBeGreaterThan(0)
+    // The schedule screen shows the new values.
+    expect(schedules().find(s => s.type === 'daily')).toMatchObject({ time: '07:30', language: 'en', publishToSharePoint: false })
+    expect(schedules().find(s => s.type === 'monthly')).toMatchObject({ time: 'día 5 10:00', active: false })
+  })
+
+  it('uses for each period the version in force at its start', () => {
+    const report = yesterday()
+    const dayBefore = allReports(ds).find(r => r.type === 'daily' && r.periodTo === report.periodFrom)!
+    // A change saved at the start of yesterday applies to yesterday and later, not to the day before.
+    expect(saveSchedule(daily, Date.parse(report.periodFrom!))).toBe(true)
+    const changed = yesterday()
+    expect(Date.parse(changed.dueAt!) - Date.parse(report.dueAt!)).toBe(90 * 60_000)
+    expect(changed).toMatchObject({ languages: ['en'], sharepoint: false, generatedAt: changed.dueAt })
+    expect(allReports(ds).find(r => r.id === dayBefore.id)).toEqual(dayBefore)
+  })
+
+  it('stops only the next cycles when a schedule becomes inactive', () => {
+    const report = yesterday()
+    const total = page({ type: 'daily', pageSize: '100' }).total
+    expect(saveSchedule({ ...daily, active: false }, Date.parse(report.periodFrom!))).toBe(true)
+    const after = page({ type: 'daily', pageSize: '100' })
+    // Yesterday and today leave the list. The days before stay.
+    expect(after.total).toBe(total - 2)
+    expect(after.items.some(r => r.id === report.id)).toBe(false)
+    expect(after.items.every(r => Date.parse(r.periodFrom!) < Date.parse(report.periodFrom!))).toBe(true)
+  })
+
+  it('keeps at most MAX_SCHEDULE_VERSIONS versions', () => {
+    for (let i = 0; i < MAX_SCHEDULE_VERSIONS; i++) expect(saveSchedule(daily, SEED_NOW)).toBe(true)
+    expect(saveSchedule(daily, SEED_NOW)).toBe(false)
+    expect(ola1State().scheduleVersions).toHaveLength(MAX_SCHEDULE_VERSIONS)
+    // A version replaced before the window of the listed reports leaves the memory.
+    expect(saveSchedule(daily, SEED_NOW + 200 * 86_400_000)).toBe(true)
   })
 })

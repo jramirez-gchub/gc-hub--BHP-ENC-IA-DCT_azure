@@ -87,6 +87,8 @@ export interface TestResponse {
   status: number
   headers: Headers
   text: string
+  /** Raw body bytes (the text drops a UTF-8 byte order mark; these bytes keep it). */
+  bytes: Uint8Array
   /** Parsed body when the response is JSON, else undefined. */
   json: unknown
 }
@@ -105,10 +107,12 @@ export async function request(fetch: TestFetch, req: TestRequest): Promise<TestR
     new Request(url, { method: req.method ?? 'GET', headers, body }),
     req.as ? { auth: authFor(req.as) } : {},
   )
-  const text = await response.text()
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  // Same decoding as `Response.text()`: UTF-8, without the byte order mark.
+  const text = new TextDecoder().decode(bytes)
   let json: unknown
   if ((response.headers.get('content-type') ?? '').includes('application/json') && text) json = JSON.parse(text)
-  return { status: response.status, headers: response.headers, text, json }
+  return { status: response.status, headers: response.headers, text, bytes, json }
 }
 
 /** Replaces `:name` segments of a route path. Example: `fill('/api/x/:id', { id: 'P-01' })`. */

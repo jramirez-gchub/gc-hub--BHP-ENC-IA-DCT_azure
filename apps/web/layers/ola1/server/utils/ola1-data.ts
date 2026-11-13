@@ -4,8 +4,11 @@
 import type { H3Event } from 'h3'
 import type { InventoryCamera, Inventory } from '@gchub/edge-contract'
 import type { AuthContext } from '~~/server/utils/authz'
+import { requestIdOf } from '~~/server/utils/request-id'
+import { logSecurity } from '~~/server/utils/security-log'
 import type { PointScope } from '../../shared/ola1-compute'
 import type { Envelope, FindingReview, Incident, StreamEvent, TraceEntry, UserRef } from '../../shared/ola1'
+import { formatExportId, localYear } from '../../shared/ola1-evidence'
 import type { EventRule, ZoneDelivery, Zone, ZoneVersion } from '../../shared/ola1-config'
 import type { Report, ReportSchedule } from '../../shared/ola1-reports'
 import { edgeModeActive } from '../edge/config'
@@ -22,7 +25,8 @@ export interface AuditEntry {
   action: string
   user: UserRef
   role: string
-  target: { kind: string, id: string, code?: string, version?: number } | null
+  /** `exportId`: the id printed in the watermark of an exported file (ADR 0021). */
+  target: { kind: string, id: string, code?: string, version?: number, exportId?: string } | null
   reason: string | null
   result: 'ok' | 'denied'
 }
@@ -34,6 +38,8 @@ export interface ZoneStore {
   /** Zones of a version, by `${pointId}:${version}`. A version without a snapshot cannot be restored. */
   snapshots: Map<string, Zone[]>
   delivery: Map<string, ZoneDelivery>
+  /** The user who last changed the draft of a point (P9 history, D-TD-04). Removed with the draft. */
+  draftBy: Map<string, UserRef>
 }
 
 /** State that users create. It overlays the records of the store. Bounds: see each field. */
@@ -56,6 +62,11 @@ export interface Ola1State {
   reports: Report[]
   /** Report schedules after the first change (P8). Defaults in shared/ola1-reports.ts. */
   schedules: ReportSchedule[] | null
+  /**
+   * Every saved schedule version with the store time when it was saved (P8). A version applies to the periods that
+   * start at or after `since`: a past report keeps the schedule it was generated with. At most 100 versions.
+   */
+  scheduleVersions: { since: number, schedule: ReportSchedule }[]
   /** Zone drafts, published versions and history after the first read (P9). */
   zones: ZoneStore | null
   /** Event rules after the first change (P9). Defaults in shared/ola1-catalog.ts. */
@@ -65,6 +76,11 @@ export interface Ola1State {
    * scope, and it survives a seed reload (it is user state, not part of the store).
    */
   scopes: Map<string, 'all' | string[]>
+  /**
+   * Last evidence export id of the local year (ADR 0021): `EXP-<year>-<sequence>`. One counter, no list: the audit
+   * entry `evidence_export` is the record of each export. It is lost on restart like the rest of this state (ADR 0013).
+   */
+  exportSequence: { year: number, last: number } | null
 }
 
 export const AUDIT_MAX = 5000
@@ -83,9 +99,11 @@ function emptyState(): Ola1State {
     streamClosers: new Map(),
     reports: [],
     schedules: null,
+    scheduleVersions: [],
     zones: null,
     rules: null,
     scopes: new Map(),
+    exportSequence: null,
   }
 }
 
@@ -182,8 +200,19 @@ export function pointScope(ds: Ola1Store, auth: AuthContext): PointScope {
 export function hasFullScope(ds: Ola1Store, auth: AuthContext): boolean {
   return pointScope(ds, auth) === 'all'
 }
-export function requireFullScope(ds: Ola1Store, auth: AuthContext): void {
-  if (!hasFullScope(ds, auth)) throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
+/**
+ * Security event of an access that the point scope refuses (AGENTS.md 5.6, "acceso denegado"): an existing object of
+ * a point outside the scope, or a global resource for a partial scope. The answer does not change (404 or 403). Only
+ * the server log knows that the object exists. Without `event` (a call outside a request) nothing is logged.
+ */
+export function logScopeDenied(event: H3Event | undefined, auth: AuthContext, target: string): void {
+  if (event) logSecurity(event, 'scope_denied', { sub: auth.user.sub, target })
+}
+
+export function requireFullScope(ds: Ola1Store, auth: AuthContext, event?: H3Event): void {
+  if (hasFullScope(ds, auth)) return
+  logScopeDenied(event, auth, 'full_scope')
+  throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
 }
 
 /** Finding with the decisions and preservations of the users applied. */
@@ -194,27 +223,41 @@ export function currentFinding(f: StoredFinding): StoredFinding {
 
 const notFound = () => createError({ statusCode: 404, statusMessage: 'Not found' })
 
-/** Finding by id inside the user scope. Out of scope, unpublished and unknown ids are the same 404. */
-export async function findingInScope(id: string, auth: AuthContext): Promise<{ ds: Ola1Store, finding: StoredFinding }> {
+/**
+ * Finding by id inside the user scope. Out of scope, unpublished and unknown ids are the same 404. With `event`, an
+ * existing finding out of scope writes a security event.
+ */
+export async function findingInScope(id: string, auth: AuthContext, event?: H3Event): Promise<{ ds: Ola1Store, finding: StoredFinding }> {
   const ds = await ola1Data()
   const raw = ds.findingsById.get(id)
   const scope = pointScope(ds, auth)
-  if (!raw || !raw.publishedAt || (scope !== 'all' && !scope.includes(raw.pointId))) throw notFound()
+  if (!raw || !raw.publishedAt) throw notFound()
+  if (scope !== 'all' && !scope.includes(raw.pointId)) {
+    logScopeDenied(event, auth, `finding:${id}`)
+    throw notFound()
+  }
   return { ds, finding: currentFinding(raw) }
 }
 
-/** An activated point inside the user scope. A point that is not activated has no data: 404 like an unknown point. */
-export async function pointInScope(id: string, auth: AuthContext): Promise<{ ds: Ola1Store, inventory: Inventory }> {
+/**
+ * An activated point inside the user scope. A point that is not activated has no data: 404 like an unknown point.
+ * With `event`, an activated point out of scope writes a security event (`target`: the object of the request).
+ */
+export async function pointInScope(id: string, auth: AuthContext, event?: H3Event, target = `point:${id}`): Promise<{ ds: Ola1Store, inventory: Inventory }> {
   const ds = await ola1Data()
   const inventory = ds.inventory.get(id)?.data
   const scope = pointScope(ds, auth)
-  if (!inventory || !ds.isActivated(id) || (scope !== 'all' && !scope.includes(id))) throw notFound()
+  if (!inventory || !ds.isActivated(id)) throw notFound()
+  if (scope !== 'all' && !scope.includes(id)) {
+    logScopeDenied(event, auth, target)
+    throw notFound()
+  }
   return { ds, inventory }
 }
 
 /** Camera by id inside the user scope. The camera id starts with its point id (P-01-TOP). */
-export async function cameraInScope(id: string, auth: AuthContext): Promise<{ ds: Ola1Store, inventory: Inventory, camera: InventoryCamera }> {
-  const { ds, inventory } = await pointInScope(id.slice(0, 4), auth)
+export async function cameraInScope(id: string, auth: AuthContext, event?: H3Event): Promise<{ ds: Ola1Store, inventory: Inventory, camera: InventoryCamera }> {
+  const { ds, inventory } = await pointInScope(id.slice(0, 4), auth, event, `camera:${id}`)
   const camera = inventory.cameras.find(c => c.cameraId === id)
   if (!camera) throw notFound()
   return { ds, inventory, camera }
@@ -242,8 +285,10 @@ export function audit(event: H3Event, auth: AuthContext, action: string, target:
   console.info(JSON.stringify({
     type: 'audit',
     action,
+    requestId: requestIdOf(event),
     sub: auth.user.sub,
     target: target ? `${target.kind}:${target.id}` : undefined,
+    exportId: target?.exportId,
     result,
     path: getRequestURL(event).pathname,
     at: entry.at,
@@ -253,6 +298,14 @@ export function audit(event: H3Event, auth: AuthContext, action: string, target:
 
 export function publish(event: StreamEvent) {
   for (const listener of state.listeners) listener(event)
+}
+
+/** Next evidence export id (ADR 0021). The sequence restarts on the first export of a new local year. */
+export function nextExportId(nowMs: number): string {
+  const year = localYear(nowMs)
+  const last = state.exportSequence?.year === year ? state.exportSequence.last : 0
+  state.exportSequence = { year, last: last + 1 }
+  return formatExportId(year, last + 1)
 }
 
 const MAX_TRACE_PER_FINDING = 200

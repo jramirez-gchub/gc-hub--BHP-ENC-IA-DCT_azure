@@ -1,0 +1,31 @@
+<div class="gchub-boot" role="status" aria-live="polite">
+  <svg viewBox="0 0 158 110" width="92" height="64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <g fill="none" stroke="var(--boot-arc)" stroke-width="9">
+      <path d="M56 8A47 47 0 0 0 9 55A47 47 0 0 0 56 102" />
+      <path d="M51.5 27V106.5" />
+      <path d="M118 8A47 47 0 0 0 71 55A47 47 0 0 0 118 102" />
+    </g>
+    <circle cx="120" cy="55" r="33" fill="var(--boot-disc)" />
+    <path d="M102 48V62M110 48V62M102 55H110M116 48V60.4H124V48M130 49.6H137.5V60.4H130ZM130 55H137.5" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round" />
+  </svg>
+  <p class="gchub-boot-title">Torre de Control HSS</p>
+  <div class="gchub-boot-track" aria-hidden="true"><div class="gchub-boot-bar"></div></div>
+  <span class="gchub-boot-sr">Cargando la aplicación</span>
+</div>
+<style>
+  /* Brand tokens of main.css, repeated here: the app stylesheet is not loaded yet. No script: the theme follows the system. */
+  .gchub-boot {
+    --boot-bg: #F5F7FA; --boot-fg: #1B2532; --boot-track: #EEF2F6; --boot-bar: #1F5CA8; --boot-arc: #687888; --boot-disc: #2671CB;
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    background: var(--boot-bg); color: var(--boot-fg); font-family: 'Jost Variable', Jost, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    .gchub-boot { --boot-bg: #0B1320; --boot-fg: #E8EEF6; --boot-track: #18243A; --boot-bar: #6FA0F0; --boot-arc: #9FB0C3; --boot-disc: #2F7BD9; }
+  }
+  .gchub-boot-title { margin: 0; font-size: 15px; font-weight: 600; }
+  .gchub-boot-track { width: 180px; height: 4px; border-radius: 2px; background: var(--boot-track); overflow: hidden; }
+  .gchub-boot-bar { width: 45%; height: 4px; border-radius: 2px; background: var(--boot-bar); animation: gchub-boot-slide 1.2s ease-in-out infinite; }
+  .gchub-boot-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @keyframes gchub-boot-slide { from { transform: translateX(-100%); } to { transform: translateX(222%); } }
+  @media (prefers-reduced-motion: reduce) { .gchub-boot-bar { animation: none; } }
+</style>

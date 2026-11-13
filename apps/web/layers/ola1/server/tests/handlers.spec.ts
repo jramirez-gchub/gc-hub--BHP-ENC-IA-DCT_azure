@@ -12,19 +12,19 @@ import { createHandlerApp, fill, handlerFiles, request, routeOf } from '~~/serve
 import { isMachineRequest } from '~~/server/utils/machine-routes'
 import type { TestFetch, TestResponse, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
+import { evidenceExportResponseSchema } from '../../shared/ola1'
 import { findPersonFields } from '../../shared/ola1-compute'
 import { ola1State } from '../utils/ola1-data'
 import type { CaseRequest, HandlerCase } from './handlers.cases'
-import { FINDING_P01_PENDING, FINDING_P03, HANDLER_CASES, MACHINE_HANDLER_CASES, REPORT, SCOPED_POINTS, USERS } from './handlers.cases'
+import { FINDING_P01_PENDING, FINDING_P03, HANDLER_CASES, MACHINE_HANDLER_CASES, REPORT, SCOPED_POINTS, storeTestFile, USERS } from './handlers.cases'
 import { resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /**
- * The active points that are not in the scope of the scoped test users (P-03 and P-04).
- * The points without activation (P-05 to P-10) are places of the fleet map: every user with `ola1:read` sees their id,
- * name and activation status. They have no telemetry and no findings.
+ * The points that are not in the scope of the scoped test users (P-03 to P-10). The points without activation
+ * (P-05 to P-10) are outside a partial scope too: a user sees only the points of the scope (05_roles_permisos.md §3).
  */
-const OUT_OF_SCOPE_POINT = /\bP-0[34]\b/
+const OUT_OF_SCOPE_POINT = /\bP-(?:0[3-9]|10)\b/
 
 let fetch: TestFetch
 
@@ -122,6 +122,12 @@ describe('coverage of the Ola 1 handlers', () => {
     if (row.scope === 'none') expect(row.scopeNote, 'scope "none" needs a `scopeNote`').toBeTruthy()
     if (row.auditInOk === false) expect(row.auditNote, '`auditInOk: false` needs an `auditNote`').toBeTruthy()
   })
+
+  // AGENTS.md 5.3: every handler validates its query, also a handler without query parameters (`noQuerySchema`).
+  it.each([...HANDLER_CASES, ...MACHINE_HANDLER_CASES])('$file: validates the query', async (row) => {
+    const source = await readFile(join(API_DIR, row.file), 'utf8')
+    expect(source).toMatch(/getValidatedQuery\(event, \w+\.parse\)/)
+  })
 })
 
 describe.each(HANDLER_CASES)('$file', (row) => {
@@ -206,6 +212,35 @@ describe('more cases of the Ola 1 handlers', () => {
     expect((await request(fetch, { as: USERS.analyst, method: 'POST', path, body: { decision: 'dismiss', reason: 'duplicate' } })).status).toBe(409)
   })
 
+  it('numbers each evidence export and writes the id, the reason and the user in the audit (ADR 0021)', async () => {
+    const path = `/api/ola1/findings/${FINDING_P01_PENDING}/export`
+    const first = await request(fetch, { as: USERS.analyst, method: 'POST', path, body: { reason: 'Investigación del incidente.' } })
+    const second = await request(fetch, { as: USERS.admin, method: 'POST', path, body: { reason: 'Requerimiento legal.' } })
+    expect([first.status, second.status]).toEqual([200, 200])
+    const a = evidenceExportResponseSchema.parse(first.json)
+    const b = evidenceExportResponseSchema.parse(second.json)
+    expect(a.exportId).toMatch(/^EXP-\d{4}-000001$/)
+    expect(b.exportId).toMatch(/^EXP-\d{4}-000002$/)
+    expect(a.exporterRole).toBe('Analista')
+    expect(b.exporterRole).toBe('Administrador')
+    expect(a.fileName).toBe(`GC-HUB_${a.findingCode}_${a.exportId}.jpg`)
+    // The file shows the role, never the name of the person (PR-1).
+    expect(JSON.stringify(first.json)).not.toContain(USERS.analyst.name)
+    const entry = ola1State().audit.find(e => e.action === 'evidence_export' && e.target?.exportId === a.exportId)
+    expect(entry).toMatchObject({ reason: 'Investigación del incidente.', result: 'ok', target: { kind: 'finding', id: FINDING_P01_PENDING, code: a.findingCode } })
+    expect(entry?.user.sub).toBe(USERS.analyst.sub)
+    expect(ola1State().extraTrace.get(FINDING_P01_PENDING)?.map(t => t.label)).toContain(`Evidencia exportada · ${a.exportId}`)
+  })
+
+  it('writes no export record without a valid reason (PR-5)', async () => {
+    const path = `/api/ola1/findings/${FINDING_P01_PENDING}/export`
+    for (const body of [{ reason: 'abc' }, { reason: 'x'.repeat(501) }, { reason: 'Motivo válido.', exportId: 'EXP-2026-999999' }]) {
+      expect((await request(fetch, { as: USERS.analyst, method: 'POST', path, body })).status).toBe(400)
+    }
+    expect(ola1State().audit.some(e => e.action === 'evidence_export')).toBe(false)
+    expect(ola1State().exportSequence).toBeNull()
+  })
+
   it('answers 423 when another user has the PTZ control, and 409 to a command without control', async () => {
     const lock = '/api/ola1/cameras/P-01-TOP/ptz/lock'
     const command = { method: 'POST', path: '/api/ola1/cameras/P-01-TOP/ptz/command', body: { action: 'home' } }
@@ -230,6 +265,48 @@ describe('more cases of the Ola 1 handlers', () => {
     const res = await request(fetch, { as: USERS.scopedAnalyst, path: `/api/ola1/reports/${REPORT}/download`, query: { format: 'pdf' } })
     expect(res.status).toBe(404)
     expect(ola1State().audit.find(e => e.action === 'report_download')?.result).toBe('denied')
+  })
+
+  it('writes a "denied" audit entry and a security event when the point scope refuses a report preview, like a download', async () => {
+    const log = vi.mocked(console.info)
+    log.mockClear()
+    const res = await request(fetch, { as: USERS.scopedAnalyst, path: `/api/ola1/reports/${REPORT}` })
+    expect(res.status).toBe(404)
+    expect(ola1State().audit.find(e => e.action === 'report_view')).toMatchObject({ result: 'denied', target: { kind: 'report', id: REPORT }, user: { sub: USERS.scopedAnalyst.sub } })
+    expect(log.mock.calls.some(c => String(c[0]).includes('"action":"scope_denied"') && String(c[0]).includes('"target":"full_scope"'))).toBe(true)
+  })
+
+  it('applies a schedule change from the next cycle: delivered reports stay as they were', async () => {
+    const list = async () => (await request(fetch, { as: USERS.admin, path: '/api/ola1/reports', query: { type: 'monthly' } })).json as { items: unknown[], kpi: unknown }
+    const before = await list()
+    expect(before.items.length).toBeGreaterThan(0)
+    const body = { type: 'monthly', time: 'día 5 10:00', language: 'en', recipients: ['role:hss_bhp'], publishToSharePoint: false, active: false }
+    expect((await request(fetch, { as: USERS.admin, method: 'PUT', path: '/api/ola1/report-schedules', body })).status).toBe(200)
+    const after = await list()
+    expect(after.items).toEqual(before.items)
+    expect(after.kpi).toEqual(before.kpi)
+    // A weekday is not part of a daily schedule time.
+    const daily = { ...body, type: 'daily', time: 'lunes 06:30', active: true }
+    expect((await request(fetch, { as: USERS.admin, method: 'PUT', path: '/api/ola1/report-schedules', body: daily })).status).toBe(400)
+  })
+
+  it('sends every CSV export with the UTF-8 byte order mark as the first bytes of the HTTP body', async () => {
+    for (const path of ['/api/ola1/points/export', '/api/ola1/analytics/compliance/export', '/api/ola1/audit/export']) {
+      const res = await request(fetch, { as: USERS.admin, method: 'POST', path })
+      expect(res.status, path).toBe(200)
+      expect(res.headers.get('content-type'), path).toBe('text/csv; charset=utf-8')
+      expect([...res.bytes.subarray(0, 3)], path).toEqual([0xEF, 0xBB, 0xBF])
+      expect(res.text.includes('\r\n'), path).toBe(true)
+    }
+  })
+
+  it('serves the XLSX of a report as a real spreadsheet and audits it', async () => {
+    const res = await request(fetch, { as: USERS.viewer, path: `/api/ola1/reports/${REPORT}/download`, query: { format: 'xlsx' } })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="${REPORT}.xlsx"`)
+    expect(res.text.startsWith('PK')).toBe(true)
+    expect(ola1State().audit.find(e => e.action === 'report_download')).toMatchObject({ reason: 'xlsx', result: 'ok', target: { kind: 'report', id: REPORT } })
   })
 
   it('does not give the zone draft to a user without ola1-config:write', async () => {
@@ -300,6 +377,78 @@ describe('more cases of the Ola 1 handlers', () => {
 
   it('answers 404 for a snapshot that the cloud does not have (the UI shows "Sin imagen")', async () => {
     expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-PTZ-2/snapshot' })).status).toBe(404)
+  })
+
+  it('accepts only the numeric cache buster `t` in the snapshot query', async () => {
+    storeTestFile({ cameraId: 'P-01-TOP' })
+    const path = '/api/ola1/cameras/P-01-TOP/snapshot'
+    expect((await request(fetch, { as: USERS.viewer, path, query: { t: 1731500000000 } })).status).toBe(200)
+    for (const query of [{ t: 'abc' }, { t: '1'.repeat(17) }, { t: 1, x: 1 }] as Record<string, string | number>[]) expect((await request(fetch, { as: USERS.viewer, path, query })).status).toBe(400)
+  })
+
+  it('pages the incidents with at most 100 per page (D-TB-02)', async () => {
+    const all = (await request(fetch, { as: USERS.viewer, path: '/api/ola1/incidents' })).json as { items: unknown[], total: number }
+    expect(all.items).toHaveLength(Math.min(all.total, 100))
+    const second = (await request(fetch, { as: USERS.viewer, path: '/api/ola1/incidents', query: { page: 2, pageSize: 1 } })).json as { items: unknown[], page: number, pageSize: number }
+    expect(second).toMatchObject({ page: 2, pageSize: 1 })
+    expect(second.items).toEqual(all.items.slice(1, 2))
+    for (const query of [{ pageSize: 0 }, { pageSize: 101 }, { page: 0 }, { x: 1 }] as Record<string, number>[]) expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/incidents', query })).status).toBe(400)
+  })
+
+  it('writes no live_session_end entry when the user has no session to close (D-TC-01)', async () => {
+    expect((await request(fetch, { as: USERS.analyst, method: 'DELETE', path: '/api/ola1/cameras/P-01-PTZ-1/live-session' })).status).toBe(204)
+    expect(ola1State().audit.some(e => e.action === 'live_session_end')).toBe(false)
+  })
+
+  it('answers 409 to a restore of the published version, like the history marks it (D-TD-03)', async () => {
+    const versions = (await request(fetch, { as: USERS.admin, path: '/api/ola1/zones/versions', query: { pointId: 'P-02' } })).json as { items: { version: number, restorable: boolean }[] }
+    const published = versions.items[0]!
+    expect(published.restorable).toBe(false)
+    expect((await request(fetch, { as: USERS.admin, method: 'POST', path: '/api/ola1/zones/restore', body: { pointId: 'P-02', version: published.version } })).status).toBe(409)
+    expect(ola1State().audit.some(e => e.action === 'zone_restore')).toBe(false)
+  })
+
+  it('names the user who saved the draft in the draft row of the history (D-TD-04)', async () => {
+    const zone = HANDLER_CASES.find(row => row.file === 'ola1/zones/[id].put.ts')!.ok
+    expect((await request(fetch, { as: USERS.admin, method: 'PUT', path: `/api/ola1/zones/${zone.params!.id}`, body: zone.body })).status).toBe(200)
+    const versions = (await request(fetch, { as: USERS.admin, path: '/api/ola1/zones/versions', query: { pointId: 'P-02' } })).json as { items: { status: string, by: { sub: string, name: string } }[] }
+    expect(versions.items[0]).toMatchObject({ status: 'draft', by: { sub: USERS.admin.sub, name: USERS.admin.name } })
+  })
+
+  it('writes a security event for every access that the point scope refuses, without changing the answer', async () => {
+    const log = vi.mocked(console.info)
+    const denied = () => log.mock.calls.map(c => String(c[0])).filter(line => line.includes('"action":"scope_denied"')).map(line => JSON.parse(line) as Record<string, unknown>)
+    log.mockClear()
+    const user = USERS.scopedAdmin
+    const cases: [string, string, unknown, number, string][] = [
+      ['GET', `/api/ola1/findings/${FINDING_P03}/evidence/image`, undefined, 404, `finding:${FINDING_P03}`],
+      ['POST', `/api/ola1/findings/${FINDING_P03}/export`, { reason: 'Motivo de prueba.' }, 404, `finding:${FINDING_P03}`],
+      ['POST', '/api/ola1/cameras/P-03-PTZ-1/live-session', undefined, 404, 'camera:P-03-PTZ-1'],
+      ['POST', '/api/ola1/cameras/P-03-TOP/ptz/lock', undefined, 404, 'camera:P-03-TOP'],
+      ['PUT', '/api/ola1/zones/Z-P03-ACO', HANDLER_CASES.find(row => row.file === 'ola1/zones/[id].put.ts')!.ok.body, 404, 'point:P-03'],
+      ['PUT', '/api/ola1/event-rules', { id: 'no_helmet', severity: 'critical', minConfidence: 0.85, active: true }, 403, 'full_scope'],
+      ['POST', '/api/ola1/audit/export', undefined, 403, 'full_scope'],
+      ['POST', '/api/ola1/kpis/export', undefined, 404, 'full_scope'],
+    ]
+    for (const [method, path, body, status, target] of cases) {
+      log.mockClear()
+      expect((await request(fetch, { as: user, method, path, body })).status, path).toBe(status)
+      expect(denied(), path).toEqual([expect.objectContaining({ type: 'security', sub: user.sub, target })])
+    }
+    // An unknown object is a plain 404: no event (it does not exist, nothing was refused).
+    log.mockClear()
+    expect((await request(fetch, { as: user, path: '/api/ola1/findings/00000000-0000-4000-8000-000000000000' })).status).toBe(404)
+    expect(denied()).toEqual([])
+  })
+
+  it('answers 400 to a zone with a vertex outside the site plan of the point, and keeps no draft', async () => {
+    const body = { name: 'Z-Lejos', kind: 'monitoring', polygon: [[900, 900], [950, 900], [950, 950]], activeEventTypeIds: [], schedule: 'always' }
+    expect((await request(fetch, { as: USERS.admin, method: 'POST', path: '/api/ola1/zones', body: { ...body, pointId: 'P-04' } })).status).toBe(400)
+    expect((await request(fetch, { as: USERS.admin, method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body })).status).toBe(400)
+    for (const pointId of ['P-02', 'P-04']) {
+      expect(((await request(fetch, { as: USERS.admin, path: '/api/ola1/zones', query: { pointId } })).json as { draft: unknown }).draft).toBeNull()
+    }
+    expect(ola1State().audit.some(e => e.action === 'zone_draft_save')).toBe(false)
   })
 })
 

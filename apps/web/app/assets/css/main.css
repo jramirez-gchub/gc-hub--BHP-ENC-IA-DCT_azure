@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 /* Jost, self-hosted (CSP font-src is 'self'). Latin and Cyrillic subsets, weights 100 to 900. */
 @import "@fontsource-variable/jost/wght.css";
+/* Print rules (page layout and light colors). */
+@import "./print.css";
 
 /* Domain layers live outside app/: tell Tailwind to scan them. */
 @source "../../../layers";
@@ -50,8 +52,8 @@
   /* Live data indicator ("en vivo"). Only for live-data marks. */
   --brand-live: #0E7C9A;
   /* Chart series: blue and orange. Not red or green. */
-  --series-1: #2671CB;
-  --series-2: #CC7722;
+  --series-1: #1F5CA8;
+  --series-2: #8492A4;
   --heat-low: #E3EDFB;
   --heat-high: #17467F;
   /* Logo colors (AppLogo.vue). */
@@ -98,7 +100,7 @@
   --status-muted: #6B7A8F;
   --brand-live: #4DD4F0;
   --series-1: #6FA0F0;
-  --series-2: #F0A35E;
+  --series-2: #5F7186;
   --heat-low: #18243A;
   --heat-high: #8DB8F8;
   --logo-arc: #9FB0C3;

@@ -8,6 +8,6 @@ import { envelope, pointInScope } from '../../../utils/ola1-data'
 export default defineEventHandler(async (event): Promise<ZoneVersionsResponse> => {
   const auth = requirePermission(event, 'ola1:read')
   const { pointId } = await getValidatedQuery(event, zonesQuerySchema.parse)
-  const { ds } = await pointInScope(pointId, auth)
+  const { ds } = await pointInScope(pointId, auth, event)
   return { ...envelope(ds), pointId, items: zoneVersions(ds, pointId, auth.permissions.includes('ola1-config:write')) }
 })

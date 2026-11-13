@@ -32,9 +32,12 @@ export function availabilityOf(ds: Ola1Store, points: readonly DatasetPoint[], f
   return availability(points, ds.outages, from, to, excludedWindows(ds))
 }
 
-/** Points of the fleet visible to the user: activated points of the scope, and every point that is not activated. */
+/**
+ * Points of the fleet visible to the user: the points of the scope only (05_roles_permisos.md §3). A point that is not
+ * activated is visible only with a full scope: a partial scope lists only activated points (P9 accepts only those).
+ */
 export function visiblePoints(ds: Ola1Store, scope: PointScope): DatasetPoint[] {
-  return ds.points.filter(p => !ds.isActivated(p.id) || inScope(scope, p.id))
+  return ds.points.filter(p => inScope(scope, p.id))
 }
 
 export function pointRow(ds: Ola1Store, p: DatasetPoint): PointRow {

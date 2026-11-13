@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { cameraIdParamsSchema } from '../../../../../../shared/ola1'
 import { isEdgePoint } from '../../../../../edge/cloud'
@@ -10,8 +11,9 @@ import { assertNotLockedByOther, releaseLock } from '../../../../../utils/ola1-p
 /** Releases the control. With a live edge the camera goes back to the home position (`ptz home`). */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-cameras:ptz')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
-  const { ds, camera } = await cameraInScope(id, auth)
+  const { ds, camera } = await cameraInScope(id, auth, event)
   const held = !!assertNotLockedByOther(camera, auth)
   const state = releaseLock(ds, camera, auth)
   audit(event, auth, 'ptz_release', { kind: 'camera', id })

@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { LiveSession } from '../../../../../shared/ola1'
 import { cameraIdParamsSchema } from '../../../../../shared/ola1'
@@ -16,8 +17,9 @@ import { audit, cameraInScope, ola1State, userRef } from '../../../../utils/ola1
  */
 export default defineEventHandler(async (event): Promise<LiveSession> => {
   const auth = requirePermission(event, 'ola1-cameras:live')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
-  const { camera } = await cameraInScope(id, auth)
+  const { camera } = await cameraInScope(id, auth, event)
   requireEdgeCloud()
   requireEdgeCameraAvailable(camera.cameraId)
   const sessions = ola1State().liveSessions

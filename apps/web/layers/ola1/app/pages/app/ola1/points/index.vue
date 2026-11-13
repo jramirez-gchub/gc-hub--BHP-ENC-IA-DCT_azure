@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { IncidentsResponse, MaintenanceResponse, PointRow, PointsResponse, PointStatus } from '../../../../../shared/ola1'
 import { POINT_STATUS_LABELS, POINT_STATUSES } from '../../../../../shared/ola1'
 import { KPI_DEFINITIONS } from '../../../../utils/ola1-definitions'
+import { downloadText } from '../../../../utils/ola1-download'
 import { fmtDateTime, fmtInt, fmtPct, fmtTime } from '../../../../utils/ola1-format'
 
 definePageMeta({ title: 'Ola 1 · Flota de puntos', permission: 'ola1:read' })
@@ -19,7 +20,7 @@ const { can } = useCan()
 const { $api } = useNuxtApp()
 const { wall } = useWallMode('/app/ola1')
 
-const { data, status, refresh } = useApi<PointsResponse>('/api/ola1/points')
+const { data, status, error, refresh } = useApi<PointsResponse>('/api/ola1/points')
 const { data: incidents, refresh: refreshIncidents } = useApi<IncidentsResponse>('/api/ola1/incidents')
 const { data: maintenance } = useApi<MaintenanceResponse>('/api/ola1/maintenance')
 const { stale } = useStaleData(computed(() => data.value))
@@ -70,12 +71,7 @@ function slaLeft(dueAt: string): string {
 async function exportCsv() {
   try {
     const csv = await $api<string>('/api/ola1/points/export', { method: 'POST', responseType: 'text' })
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'ola1-flota.csv'
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadText('ola1-flota.csv', csv)
     toast.success('Tabla exportada. La exportación queda en la auditoría.')
   }
   catch {
@@ -97,6 +93,7 @@ const incidentOpen = ref(false)
       <template v-if="data">
         <Ola1KpiTile v-for="tile in data.kpis" :key="tile.id" :tile="tile" :definition="KPI_DEFINITIONS[tile.id]" />
       </template>
+      <Ola1LoadError v-else-if="error" class="sm:col-span-2 lg:col-span-3 2xl:col-span-6" :error="error" :loading="status === 'pending'" @retry="refresh()" />
       <template v-else>
         <Skeleton v-for="i in 6" :key="i" class="h-28" />
       </template>
@@ -146,7 +143,11 @@ const incidentOpen = ref(false)
         </div>
       </CardHeader>
       <CardContent class="px-0">
-        <Table data-testid="fleet-table">
+        <Ola1LoadError v-if="error && !data" class="mx-4" :error="error" :loading="status === 'pending'" @retry="refresh()" />
+        <p v-else-if="data && !activePoints.length" class="px-4 pb-2 text-sm text-muted-foreground">
+          No hay puntos activados dentro de tu alcance.
+        </p>
+        <Table v-if="!(error && !data)" data-testid="fleet-table">
           <TableHeader>
             <TableRow>
               <TableHead class="pl-4">
@@ -299,6 +300,9 @@ const incidentOpen = ref(false)
           </CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-2">
+          <p v-if="maintenance && !maintenance.items.length" class="text-sm text-muted-foreground">
+            Sin mantenciones programadas.
+          </p>
           <details v-for="m in maintenance?.items ?? []" :key="m.id" class="rounded-md border px-3 py-2">
             <summary class="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
               <span class="font-mono text-xs">{{ m.pointId }}</span>

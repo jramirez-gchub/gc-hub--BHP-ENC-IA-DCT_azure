@@ -105,7 +105,7 @@ const pointLabel = computed(() => (selected.value.size ? [...selected.value].joi
         <PopoverAnchor as-child>
           <span class="inline-flex">
             <ToggleGroup type="single" variant="outline" size="sm" :model-value="filters.period.value" aria-label="Período" @update:model-value="onPeriod">
-              <ToggleGroupItem v-for="p in props.periods" :key="p" :value="p" class="px-3">
+              <ToggleGroupItem v-for="p in props.periods" :key="p" :value="p" class="px-3 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground">
                 <CalendarRange v-if="p === 'custom'" class="size-4" />
                 {{ PERIOD_LABELS[p] }}
               </ToggleGroupItem>

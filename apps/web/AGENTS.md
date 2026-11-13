@@ -45,6 +45,9 @@ Reglas de estructura:
   - `PUT /api/edge/v1/evidence/:findingId/:kind` y `PUT /api/edge/v1/snapshots/:requestId`: primera instrucción `requireEdgeUploader(event)` (token bearer del borde).
   - `POST /api/edge/v1/relay/auth`: primera instrucción `requireRelayHook(event)` (credencial Basic del relé de medios, ADR 0019).
 - Valida la entrada con Zod: `readValidatedBody(event, schema.parse)`, `getValidatedQuery`, `getValidatedRouterParams`.
+- Todo handler valida su query. Un handler sin parámetros usa `getValidatedQuery(event, noQuerySchema.parse)` (`shared/http/query.ts`). Un test de `handlers.spec.ts` lo comprueba.
+- El cuerpo de error JSON sale de `server/error-handler.ts`: estado, mensaje genérico y `correlationId` (ADR 0023). No agregues `stack`, rutas ni mensajes internos.
+- No llames a `getUserSession` sin comprobar antes `hasSessionCookie(event)`: la lectura crea una sesión y una cookie para una petición anónima (ADR 0023).
 - El middleware `server/middleware/00.body-limit.ts` es el primero. Responde `411` a un cuerpo con `Transfer-Encoding` y `413` a un `Content-Length` sobre el límite de la ruta (`server/utils/body-limit.ts`). Una ruta con un límite propio necesita una entrada en ese archivo y en `routeRules`.
 - Un handler que lee un cuerpo grande o sin el `xssValidator` de nuxt-security cuenta los bytes mientras lee. No uses `readRawBody` sin límite.
 - Los métodos que cambian datos (POST, PUT, PATCH, DELETE) pasan por la verificación de origen (`server/middleware/02.origin.ts`). No la saltes.

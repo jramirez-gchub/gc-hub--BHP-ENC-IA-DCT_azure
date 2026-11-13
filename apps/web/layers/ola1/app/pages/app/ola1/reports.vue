@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Play, Save } from '@lucide/vue'
+import { Check, Download, Play, Save } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,7 +29,7 @@ const delivery = computed<Delivery | 'all'>(() => ((DELIVERIES as readonly strin
 const setDelivery = (value: string) => router.replace({ query: { ...route.query, delivery: value === 'all' ? undefined : value } })
 
 const listQuery = computed(() => ({ type: type.value, delivery: delivery.value === 'all' ? undefined : delivery.value, pageSize: 50 }))
-const { data, status, refresh } = useApi<ReportsResponse>('/api/ola1/reports', { query: listQuery })
+const { data, status, error, refresh } = useApi<ReportsResponse>('/api/ola1/reports', { query: listQuery })
 const { data: schedules, refresh: refreshSchedules } = useApi<SchedulesResponse>('/api/ola1/report-schedules')
 const { stale } = useStaleData(computed(() => data.value))
 const now = computed(() => Date.parse(data.value?.generatedAt ?? new Date().toISOString()))
@@ -70,8 +70,8 @@ async function download(format: ReportFormat) {
   if (!detail.value) return
   try {
     const blob = await $api<Blob>(`/api/ola1/reports/${detail.value.id}/download`, { query: { format }, responseType: 'blob' })
-    downloadBlob(`${detail.value.id}.${format === 'xlsx' ? 'csv' : format}`, blob)
-    toast.success(format === 'xlsx' ? 'Descarga lista. En modo simulado, el formato XLSX se entrega como CSV. La descarga queda en la auditoría.' : 'Descarga lista. La descarga queda en la auditoría.')
+    downloadBlob(`${detail.value.id}.${format}`, blob)
+    toast.success(`Descarga lista: ${detail.value.id}.${format}. La descarga queda en la auditoría.`)
   }
   catch {
     toast.error('No se pudo descargar el reporte.')
@@ -217,7 +217,8 @@ onBeforeUnmount(() => clearTimeout(poll))
           </Select>
         </CardHeader>
         <CardContent>
-          <Table v-if="data">
+          <Ola1LoadError v-if="error && !data" :error="error" :loading="status === 'pending'" @retry="refresh()" />
+          <Table v-else-if="data">
             <TableHeader>
               <TableRow>
                 <TableHead>Reporte</TableHead>
@@ -385,11 +386,12 @@ onBeforeUnmount(() => clearTimeout(poll))
                     type="button"
                     size="sm"
                     class="h-8 rounded-full"
-                    :variant="form.recipients.includes(role) ? 'secondary' : 'outline'"
+                    :variant="form.recipients.includes(role) ? 'default' : 'outline'"
                     :aria-pressed="form.recipients.includes(role)"
                     :disabled="!editable"
                     @click="toggleRecipient(role)"
                   >
+                    <Check v-if="form.recipients.includes(role)" class="size-3.5" aria-hidden="true" />
                     {{ RECIPIENT_LABELS[role] }}
                   </Button>
                 </div>
@@ -397,6 +399,9 @@ onBeforeUnmount(() => clearTimeout(poll))
                   Los destinatarios son perfiles. No se escriben nombres de personas.
                 </p>
               </fieldset>
+              <p class="rounded-md border bg-muted/50 px-3 py-2 text-xs text-muted-foreground" data-testid="schedule-delivery-note">
+                Esta versión guarda la programación. El envío a los destinatarios y la copia en SharePoint no están conectados.
+              </p>
               <label class="flex items-center justify-between gap-3 text-sm">
                 Publicar copia en SharePoint
                 <Switch v-model="form.publishToSharePoint" :disabled="!editable" />

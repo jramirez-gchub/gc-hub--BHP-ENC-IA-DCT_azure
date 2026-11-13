@@ -123,7 +123,8 @@ async function confirmDelete() {
   if (zone) await run(() => $api<ZonesResponse>(`/api/ola1/zones/${zone.id}`, { method: 'DELETE' }), `Zona ${zone.name} eliminada en el borrador.`)
 }
 const discardOpen = ref(false)
-const confirmDiscard = () => run(() => $api<ZonesResponse>('/api/ola1/zones/discard', { method: 'POST', body: { pointId: pointId.value } }), 'Borrador descartado.')
+const confirmDiscard = () => (server.value?.draft ? discardServerDraft() : load())
+const discardServerDraft = () => run(() => $api<ZonesResponse>('/api/ola1/zones/discard', { method: 'POST', body: { pointId: pointId.value } }), 'Borrador descartado.')
 
 // ---- publish (P9-4)
 const publishOpen = ref(false)
@@ -192,7 +193,7 @@ const deliveryLabel = computed(() => (server.value?.delivery === 'pending_delive
           <Button variant="ghost" size="sm" @click="historyOpen = true">
             <History class="size-4" /> Ver historial
           </Button>
-          <Button variant="ghost" size="sm" :disabled="busy || (!server?.draft && !dirty.length)" @click="dirty.length && !server?.draft ? load() : (discardOpen = true)">
+          <Button variant="ghost" size="sm" :disabled="busy || (!server?.draft && !dirty.length)" @click="discardOpen = true">
             <Undo2 class="size-4" /> Descartar borrador
           </Button>
           <Button variant="outline" size="sm" :disabled="busy || !dirty.length || !!nameError" data-testid="zones-save" @click="saveDraft">

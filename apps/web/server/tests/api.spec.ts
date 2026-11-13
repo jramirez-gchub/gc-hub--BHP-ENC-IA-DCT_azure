@@ -14,6 +14,9 @@ const ping = vi.fn()
 vi.mock('../utils/valkey', () => ({ valkey: () => ({ ping }) }))
 vi.mock('../utils/session-store', () => ({ getServerSession: vi.fn() }))
 vi.mock('../utils/session-refresh', () => ({ ensureFreshSession: vi.fn() }))
+// Every request of this spec carries a session cookie: the session middleware reads the (simulated) session.
+// session-cookie.spec.ts tests a request without the cookie.
+vi.mock('../utils/session-cookie', () => ({ hasSessionCookie: () => true }))
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 const getUserSession = vi.fn()
@@ -98,9 +101,18 @@ describe('base API handlers', () => {
 
   it('does not ask for a session on the public session route or outside /api', async () => {
     getUserSession.mockResolvedValue({})
+    // A cookie without a user: the session route answers an empty session and expires the cookie.
+    const session = await request(fetch, { path: '/api/_auth/session' })
+    expect([session.status, session.json]).toEqual([200, {}])
+    expect(clearUserSession).toHaveBeenCalledOnce()
     // No handler in this test app: 404 means that the middleware let the request pass.
-    expect((await request(fetch, { path: '/api/_auth/session' })).status).toBe(404)
     expect((await request(fetch, { path: '/login' })).status).toBe(404)
     expect((await request(fetch, { path: '/api/_auth/session/extra' })).status).toBe(401)
+    // Only GET and HEAD of the session route are public: the DELETE of nuxt-auth-utils needs a session.
+    expect((await request(fetch, { method: 'DELETE', path: '/api/_auth/session' })).status).toBe(401)
+  })
+
+  it.each(['/api/me', '/api/health'])('%s answers 400 to an unknown query parameter (AGENTS.md 5.3)', async (path) => {
+    expect((await request(fetch, { path, query: { x: 1 } })).status).toBe(400)
   })
 })

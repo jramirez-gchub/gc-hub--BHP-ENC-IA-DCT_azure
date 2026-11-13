@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { expect } from 'vitest'
 import type { Permission } from '#shared/auth/permissions'
 import type { TestFetch, TestResponse, TestUser } from '~~/server/tests/harness'
+import { EXPORT_ID, evidenceExportResponseSchema } from '../../shared/ola1'
 import { ola1Store } from '../store/store'
 import { seedFindingId, seedMonths, seedYesterday } from './seed-data'
 
@@ -211,7 +212,12 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/findings/[id]/export.post.ts',
     permission: 'ola1-evidence:export',
-    ok: { params: { id: FINDING_P01_PENDING }, body: { reason: 'Motivo de prueba.' } },
+    ok: {
+      params: { id: FINDING_P01_PENDING },
+      body: { reason: 'Motivo de prueba.' },
+      // ADR 0021: the answer has the export id for the watermark and the role of the user, never the name.
+      check: res => expect(evidenceExportResponseSchema.parse(res.json)).toMatchObject({ exportId: expect.stringMatching(EXPORT_ID), findingId: FINDING_P01_PENDING }),
+    },
     scope: 'object',
     outOfScope: { params: { id: FINDING_P03 }, body: { reason: 'Motivo de prueba.' } },
     // PR-5: an export needs a reason.
@@ -249,6 +255,7 @@ export const HANDLER_CASES: HandlerCase[] = [
     permission: 'ola1:read',
     ok: { check: res => expect(res.headers.get('content-type')).toContain('text/csv') },
     scope: 'filtered',
+    invalid: { query: { extra: 1 } },
     audit: 'fleet_export',
   },
   {
@@ -272,12 +279,14 @@ export const HANDLER_CASES: HandlerCase[] = [
     permission: 'ola1:read',
     ok: {},
     scope: 'filtered',
+    invalid: { query: { extra: 1 } },
   },
   {
     file: 'ola1/incidents/index.get.ts',
     permission: 'ola1:read',
-    ok: {},
+    ok: { check: res => expect(json(res)).toMatchObject({ page: 1, pageSize: 100 }) },
     scope: 'filtered',
+    invalid: { query: { pageSize: 101 } },
   },
   {
     file: 'ola1/incidents/index.post.ts',
@@ -318,11 +327,14 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/cameras/[id]/live-session.delete.ts',
     permission: 'ola1-cameras:live',
+    // Nothing to close (no live ingestion, so no session): 204 and no audit entry (D-TC-01).
     ok: { status: 204, params: { id: 'P-01-PTZ-1' } },
     scope: 'object',
     outOfScope: { params: { id: 'P-03-PTZ-1' } },
     invalid: { params: { id: 'camara' } },
     audit: 'live_session_end',
+    auditInOk: false,
+    auditNote: 'Only a real close writes it: edge-video.spec.ts closes a session with a fake edge, and handlers.spec.ts checks that a call without a session writes nothing.',
   },
   {
     file: 'ola1/cameras/[id]/live/whep.post.ts',
@@ -442,7 +454,9 @@ export const HANDLER_CASES: HandlerCase[] = [
       query: { format: 'pdf' },
       check: (res) => {
         expect(res.headers.get('content-type')).toBe('application/pdf')
+        expect(res.headers.get('content-disposition')).toBe(`attachment; filename="${REPORT}.pdf"`)
         expect(res.text.startsWith('%PDF-1.4')).toBe(true)
+        expect(res.text.trimEnd().endsWith('%%EOF')).toBe(true)
       },
     },
     scope: 'full',
@@ -463,6 +477,7 @@ export const HANDLER_CASES: HandlerCase[] = [
     file: 'ola1/report-schedules/index.get.ts',
     permission: 'ola1-reports:read',
     ok: { check: res => expect((json(res).items as unknown[]).length).toBeGreaterThan(0) },
+    invalid: { query: { x: '1' } },
     scope: 'none',
     scopeNote: 'The schedules are settings by report type. They have no data of a point.',
   },
@@ -575,6 +590,7 @@ export const HANDLER_CASES: HandlerCase[] = [
     ok: { check: res => expect((json(res).items as unknown[]).length).toBeGreaterThan(0) },
     scope: 'none',
     scopeNote: 'The event rules are the same for every point. They have no data of a point.',
+    invalid: { query: { extra: 1 } },
   },
   {
     file: 'ola1/event-rules/index.put.ts',
@@ -599,6 +615,7 @@ export const HANDLER_CASES: HandlerCase[] = [
     permission: 'ola1:read',
     ok: { check: res => expect((json(res).items as unknown[]).length).toBeGreaterThan(0) },
     scope: 'filtered',
+    invalid: { query: { extra: 1 } },
   },
   {
     file: 'ola1/users/index.get.ts',
@@ -606,6 +623,7 @@ export const HANDLER_CASES: HandlerCase[] = [
     ok: { check: res => expect((json(res).items as unknown[]).length).toBeGreaterThan(0) },
     scope: 'full',
     partialStatus: 403,
+    invalid: { query: { extra: 1 } },
   },
   {
     file: 'ola1/users/[sub]/scope.put.ts',
@@ -622,7 +640,8 @@ export const HANDLER_CASES: HandlerCase[] = [
     ok: { check: res => expect((json(res).items as unknown[]).length).toBeGreaterThan(0) },
     scope: 'full',
     partialStatus: 403,
-    invalid: { query: { pageSize: 101 } },
+    // An unknown action is not an empty filter (D-TB-02 campaign, observation of TA).
+    invalid: { query: { action: 'bogus' } },
     audit: 'audit_view',
   },
   {
@@ -640,5 +659,6 @@ export const HANDLER_CASES: HandlerCase[] = [
     permission: 'ola1:read',
     ok: { stream: true, check: res => expect(res.headers.get('content-type')).toContain('text/event-stream') },
     scope: 'filtered',
+    invalid: { query: { extra: 1 } },
   },
 ]

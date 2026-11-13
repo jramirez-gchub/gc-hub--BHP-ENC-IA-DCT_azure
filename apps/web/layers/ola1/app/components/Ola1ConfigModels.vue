@@ -7,7 +7,7 @@ import type { ModelsResponse } from '../../shared/ola1-config'
 import { fmtDateTime } from '../utils/ola1-format'
 
 /** P9 · Modelos y versiones: active version per point and history (IA-11). Read only. */
-const { data } = useApi<ModelsResponse>('/api/ola1/models')
+const { data, error, refresh } = useApi<ModelsResponse>('/api/ola1/models')
 const STATUS: Record<string, { status: KpiStatus, label: string }> = {
   active: { status: 'ok', label: 'Activo' },
   retired: { status: 'neutral', label: 'Retirado' },
@@ -50,8 +50,14 @@ const KIND: Record<string, string> = { detector: 'Detector', anonymizer: 'Anonim
                 {{ p.rulesVersion }}
               </TableCell>
             </TableRow>
+            <TableRow v-if="!data.byPoint.length">
+              <TableCell colspan="3" class="py-6 text-center text-muted-foreground">
+                Sin puntos con modelo activo.
+              </TableCell>
+            </TableRow>
           </TableBody>
         </Table>
+        <Ola1LoadError v-else-if="error" :error="error" @retry="refresh()" />
         <Skeleton v-else class="h-40 w-full" />
       </CardContent>
     </Card>
@@ -67,11 +73,15 @@ const KIND: Record<string, string> = { detector: 'Detector', anonymizer: 'Anonim
       </CardHeader>
       <CardContent>
         <ul v-if="data" class="flex flex-col gap-2 text-sm">
+          <li v-if="!data.rules.length" class="text-muted-foreground">
+            Sin versiones de reglas.
+          </li>
           <li v-for="r in data.rules" :key="r.id" class="flex items-center justify-between rounded-md border px-3 py-2">
             <span class="font-mono text-xs">{{ r.id }}</span>
             <Ola1StatusMark :status="r.status === 'active' ? 'ok' : 'neutral'" :label="r.status === 'active' ? 'Activa' : 'Retirada'" />
           </li>
         </ul>
+        <Ola1LoadError v-else-if="error" :error="error" @retry="refresh()" />
         <Skeleton v-else class="h-24 w-full" />
       </CardContent>
     </Card>
@@ -120,8 +130,14 @@ const KIND: Record<string, string> = { detector: 'Detector', anonymizer: 'Anonim
                 {{ m.notes }}
               </TableCell>
             </TableRow>
+            <TableRow v-if="!data.items.length">
+              <TableCell colspan="8" class="py-6 text-center text-muted-foreground">
+                Sin modelos en el historial.
+              </TableCell>
+            </TableRow>
           </TableBody>
         </Table>
+        <Ola1LoadError v-else-if="error" :error="error" @retry="refresh()" />
         <Skeleton v-else class="h-40 w-full" />
       </CardContent>
     </Card>

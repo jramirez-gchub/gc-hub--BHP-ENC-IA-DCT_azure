@@ -3,15 +3,17 @@
 //   past. Their id comes from the period (`RPT-D-2026-11-09`, `RPT-W-2026-11-02`, `RPT-M-2026-10`). Their content is
 //   computed on demand from the store. The app is the generator: `generatedAt` is the due time of the schedule.
 // - The report of the current period appears as `pending` until its due time.
-// - "Generar ahora" and the schedule changes are user state (in memory).
+// - "Generar ahora" and the schedule changes are user state (in memory). An on-demand report covers the current
+//   period of its type up to the request: day (daily), week (weekly, HSS events) or month (monthly, availability).
 import type { PointScope } from '../../shared/ola1-compute'
-import { bucketsIn, complianceRate, DAY, HOUR, localDayStart, localHourOn, localParts, MINUTE, pct } from '../../shared/ola1-compute'
-import type { Report, ReportDetail, ReportSchedule, ReportsQuery, ReportsResponse, ReportType } from '../../shared/ola1-reports'
-import { DEFAULT_REPORT_SCHEDULES, REPORT_TYPE_LABELS, REPORT_TYPES, splitScheduleTime } from '../../shared/ola1-reports'
+import { DAY, HOUR, localDayStart, localHourOn, localParts, MINUTE, pct } from '../../shared/ola1-compute'
+import type { Report, ReportDetail, ReportSchedule, ReportsQuery, ReportsResponse, ReportType, ScheduleUpdate } from '../../shared/ola1-reports'
+import { DEFAULT_REPORT_SCHEDULES, REPORT_TYPES, splitScheduleTime } from '../../shared/ola1-reports'
 import type { Ola1Store } from '../store/store'
 import { ola1Now } from '../store/store'
-import { currentFinding, envelope, ola1State } from './ola1-data'
-import { availabilityOf, historyStart } from './ola1-points'
+import { envelope, ola1State } from './ola1-data'
+import { historyStart } from './ola1-points'
+import { periodStats, reportContent } from './ola1-report-content'
 
 /** An on-demand report is ready 4 s after the request (the job of the app). */
 const JOB_SECONDS = 4
@@ -34,11 +36,41 @@ export function schedules(): ReportSchedule[] {
   return state.schedules ?? DEFAULT_REPORT_SCHEDULES.map(s => ({ ...s, recipients: [...s.recipients] }))
 }
 
-/** Schedules for a change: a copy of the defaults becomes user state on the first change. */
-export function editableSchedules(): ReportSchedule[] {
+/** Saved schedule versions kept in memory. Over the limit a change answers 409. */
+export const MAX_SCHEDULE_VERSIONS = 100
+/** A version older than this and replaced by another one before this limit no longer decides a listed report. */
+const VERSION_KEEP_MS = 100 * DAY
+
+const copySchedule = (s: ReportSchedule): ReportSchedule => ({ ...s, recipients: [...s.recipients] })
+
+/**
+ * Saves the schedule of one type. It applies from the next cycle: to the periods that start at or after `sinceMs`
+ * (the store time of the change). The reports of earlier periods keep the version they were generated with.
+ * Returns false at the version limit.
+ */
+export function saveSchedule(update: ScheduleUpdate, sinceMs: number): boolean {
   const state = ola1State()
-  state.schedules ??= schedules()
-  return state.schedules
+  const current = schedules()
+  const index = current.findIndex(s => s.type === update.type)
+  if (index < 0) return false
+  // Drop versions that no listed report can use: replaced by a newer version of the same type before the window.
+  const oldest = sinceMs - VERSION_KEEP_MS
+  state.scheduleVersions = state.scheduleVersions.filter((v, i, all) =>
+    !(v.since <= oldest && all.some((w, j) => j > i && w.schedule.type === v.schedule.type && w.since <= oldest)))
+  if (state.scheduleVersions.length >= MAX_SCHEDULE_VERSIONS) return false
+  const next: ReportSchedule = { ...current[index]!, time: update.time, language: update.language, recipients: [...update.recipients], publishToSharePoint: update.publishToSharePoint, active: update.active }
+  state.schedules = current.map((s, i) => (i === index ? next : copySchedule(s)))
+  state.scheduleVersions.push({ since: sinceMs, schedule: copySchedule(next) })
+  return true
+}
+
+/** The schedule of a type in force for a period that starts at `fromMs`: the newest version saved before it. */
+function scheduleAt(type: ReportType, fromMs: number): ReportSchedule | undefined {
+  let found = DEFAULT_REPORT_SCHEDULES.find(s => s.type === type)
+  for (const v of ola1State().scheduleVersions) {
+    if (v.schedule.type === type && v.since <= fromMs) found = v.schedule
+  }
+  return found
 }
 
 /** Local time "HH:MM" on the day of `dayMs`. */
@@ -101,34 +133,15 @@ function periodsOf(type: ReportType, fromMs: number, nowMs: number): { id: strin
   return out
 }
 
-interface PeriodStats { critical: number, nonCritical: number, complianceRate: number | null, pending: number, dayCompliance: number | null, nightCompliance: number | null, availability: { pointId: string, value: number | null }[] }
-
-function periodStats(ds: Ola1Store, from: number, to: number): PeriodStats {
-  const findings = ds.findings.map(currentFinding).filter((f) => {
-    const at = Date.parse(f.capturedAt)
-    return f.publishedAt !== null && at >= from && at < to
-  })
-  const epp = new Set(ds.zones.filter(z => z.activeEventTypeIds.includes('no_helmet')).map(z => z.id))
-  const rate = (shift: 'all' | 'day' | 'night') => complianceRate(bucketsIn(ds.buckets, from, to, { shift }, 'all'), epp).rate
-  const critical = findings.filter(f => f.severity === 'critical').length
-  return {
-    critical,
-    nonCritical: findings.length - critical,
-    complianceRate: rate('all'),
-    pending: findings.filter(f => f.review.status === 'pending').length,
-    dayCompliance: rate('day'),
-    nightCompliance: rate('night'),
-    availability: ds.points.filter(p => ds.isActivated(p.id)).map(p => ({ pointId: p.id, value: availabilityOf(ds, [p], from, Math.min(to, ds.now)) })),
-  }
-}
-
 function scheduledReports(ds: Ola1Store): Report[] {
   const now = ds.now
   const start = historyStart(ds)
   const reports: Report[] = []
-  for (const schedule of schedules()) {
-    if (!schedule.active || !schedule.time || schedule.tbdId) continue
-    for (const period of periodsOf(schedule.type, start, now)) {
+  for (const type of DEFAULT_REPORT_SCHEDULES.map(d => d.type)) {
+    for (const period of periodsOf(type, start, now)) {
+      // A schedule change applies from the next cycle: each period uses the version in force at its start.
+      const schedule = scheduleAt(type, period.from)
+      if (!schedule?.active || !schedule.time || schedule.tbdId) continue
       const due = dueOf(schedule.type, period.to, schedule.time)
       const generated = due <= now
       // A period that ended after its due time (the current period) is listed as pending.
@@ -185,24 +198,9 @@ export function reportsPage(ds: Ola1Store, q: ReportsQuery, scope: PointScope): 
   }
 }
 
-const es = (n: number | null) => (n === null ? 'sin datos' : `${String(n).replace('.', ',')} %`)
-
-/** Sections of a report, computed from the store for its period. */
+/** Sections of a report: the same list, names and order as the PDF (`reportContent`). */
 export function reportSections(ds: Ola1Store, report: Report): ReportDetail['sections'] {
-  if (!report.periodFrom || !report.periodTo) {
-    return [{ id: 'summary', title: 'Resumen', text: `${REPORT_TYPE_LABELS[report.type]} generado a pedido con los datos disponibles al momento de la solicitud.` }]
-  }
-  const s = periodStats(ds, Date.parse(report.periodFrom), Date.parse(report.periodTo))
-  const availability = s.availability.map(a => `${a.pointId} ${es(a.value)}`).join(' · ') || 'sin puntos activados'
-  const incidents = [...ola1State().incidents, ...ds.incidents].filter(i => i.openedAt >= report.periodFrom! && i.openedAt < report.periodTo!)
-  return [
-    { id: 'summary', title: 'Resumen del período', text: `${s.critical} críticos · ${s.nonCritical} no críticos · cumplimiento EPP ${es(s.complianceRate)}` },
-    { id: 'critical', title: 'Hallazgos críticos', text: `${s.critical} hallazgos con evidencia anonimizada y decisión humana.` },
-    { id: 'non_critical', title: 'Hallazgos no críticos', text: `${s.nonCritical} hallazgos (PUB-03).` },
-    { id: 'trends', title: 'Tendencias', text: `Cumplimiento EPP: día ${es(s.dayCompliance)} · noche ${es(s.nightCompliance)}.` },
-    { id: 'points', title: 'Estado de puntos y cámaras', text: `Disponibilidad: ${availability}. Incidentes abiertos en el período: ${incidents.length}.` },
-    { id: 'pending', title: 'Pendientes', text: `${s.pending} hallazgos sin revisión.` },
-  ]
+  return reportContent(ds, report).sections.map(({ id, title, text }) => ({ id, title, text }))
 }
 
 export function reportDetail(ds: Ola1Store, report: Report): ReportDetail {
@@ -217,16 +215,27 @@ export function reportDetail(ds: Ola1Store, report: Report): ReportDetail {
 const MAX_ON_DEMAND = 50
 let requestCounter = 0
 
+/**
+ * Period of an on-demand report: from the start of the current period of its type to `nowMs` (the data available at
+ * the request). HSS events go with the weekly report and availability with the monthly report (P8-4).
+ */
+export function onDemandPeriod(type: ReportType, nowMs: number): { from: string, to: string } {
+  const from = type === 'daily' || type === 'timelapse'
+    ? localDayStart(nowMs)
+    : type === 'weekly' || type === 'hss_events' ? weekStart(nowMs) : monthStart(nowMs)
+  return { from: iso(from), to: iso(Math.max(from, nowMs)) }
+}
+
 /** New on-demand report in state, or null at the limit. `requestedAt` drives the job. */
-export function requestReport(type: ReportType, label: string): Report | null {
+export function requestReport(type: ReportType, label: string, period: { from: string, to: string } | null = null): Report | null {
   if (ola1State().reports.length >= MAX_ON_DEMAND) return null
   const now = Date.now()
   const report: Report = {
     id: `RPT-X-${type.slice(0, 1).toUpperCase()}-${now.toString(36).toUpperCase()}-${(requestCounter++ % 1296).toString(36).toUpperCase()}`,
     type,
     label,
-    periodFrom: null,
-    periodTo: null,
+    periodFrom: period?.from ?? null,
+    periodTo: period?.to ?? null,
     generatedAt: null,
     dueAt: null,
     delivery: 'pending',

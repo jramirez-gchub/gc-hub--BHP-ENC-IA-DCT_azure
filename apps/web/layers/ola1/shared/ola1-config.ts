@@ -113,15 +113,27 @@ export function zoneChanges(published: readonly ZoneShape[], draft: readonly Zon
   return changes
 }
 
-/** Zone id from its name: "Z-P01-" plus 2 to 4 letters. `taken` avoids duplicates. */
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
+/**
+ * Zone id from its name: "Z-P01-" plus 2 to 4 letters. `taken` avoids duplicates: first the 3 letters of the name, then
+ * those letters plus one letter (26 ids), then the first 2 letters plus two letters (676 ids). Many zones with the same
+ * start of the name never run out of ids before the limit of zones per point.
+ */
 export function zoneIdFor(pointId: string, name: string, taken: ReadonlySet<string>): string {
   const prefix = `Z-${pointId.replace('-', '')}-`
   const letters = name.normalize('NFD').replace(/[^A-Za-z]/g, '').replace(/^Z/i, '').toUpperCase()
   const base = (letters.slice(0, 3) || 'ZON').padEnd(2, 'X')
   if (!taken.has(prefix + base)) return prefix + base
-  for (const suffix of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+  for (const suffix of LETTERS) {
     const candidate = prefix + base.slice(0, 3) + suffix
     if (!taken.has(candidate)) return candidate
+  }
+  for (const first of LETTERS) {
+    for (const second of LETTERS) {
+      const candidate = prefix + base.slice(0, 2) + first + second
+      if (!taken.has(candidate)) return candidate
+    }
   }
   throw new Error('No free zone id')
 }
@@ -177,7 +189,8 @@ export interface AuditRow {
   actionLabel: string
   user: UserRef
   role: string
-  target: { kind: string, id: string, code?: string, version?: number } | null
+  /** `exportId`: id of an evidence export, printed in the watermark of the file (ADR 0021). */
+  target: { kind: string, id: string, code?: string, version?: number, exportId?: string } | null
   reason: string | null
   result: 'ok' | 'denied'
   /** `seed`: a line of the simulated history (development seed). `live`: an action of this server process. */
@@ -188,7 +201,8 @@ export interface AuditResponse extends Page<AuditRow> {
   users: UserRef[]
 }
 export const auditQuerySchema = z.strictObject({
-  action: z.string().regex(/^[a-z_.]{2,40}$/).optional(),
+  // A known audit action only (AUDIT_ACTION_LABELS): an unknown filter answers 400, not an empty list.
+  action: z.string().regex(/^[a-z_.]{2,40}$/).refine(isAuditAction, 'Unknown audit action').optional(),
   user: z.string().regex(/^[\w.@-]{1,64}$/).optional(),
   result: z.enum(['ok', 'denied']).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
@@ -245,3 +259,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'ptz_home': 'Cámara PTZ a posición de vigilancia',
 }
 export const auditActionLabel = (action: string) => AUDIT_ACTION_LABELS[action] ?? action
+/** True for an action of the audit log: the ones that the server writes and the ones of the seed history. */
+export function isAuditAction(action: string): boolean {
+  return Object.hasOwn(AUDIT_ACTION_LABELS, action)
+}

@@ -24,7 +24,7 @@ Nota: desde el ADR 0013 la matriz existe solo en `apps/web/shared/auth/permissio
 | `ola1-findings:review` | Confirmar, descartar, escalar y anotar un hallazgo | — | Sí | Sí | PUB-08, IA-13 |
 | `ola1-cameras:live` | Abrir video en vivo bajo demanda | — | Sí | Sí | VIS-03 |
 | `ola1-cameras:ptz` | Controlar la cámara superior | — | Sí | Sí | VIS-04 |
-| `ola1-evidence:export` | Exportar evidencia con motivo | — | Sí | Sí | DAT-11 |
+| `ola1-evidence:export` | Exportar evidencia con motivo. El archivo lleva una marca de agua de trazabilidad con el código de exportación, no un control de copia (ADR 0021) | — | Sí | Sí | DAT-11 |
 | `ola1-evidence:preserve` | Preservar evidencia más allá de 60 días | — | — | Sí | DAT-05 |
 | `ola1-incidents:write` | Registrar un incidente técnico | — | Sí | Sí | OPS-11 |
 | `ola1-reports:read` | Ver y descargar reportes | Sí | Sí | Sí | VIS-09 |
@@ -38,6 +38,8 @@ Nota: desde el ADR 0013 la matriz existe solo en `apps/web/shared/auth/permissio
 1. Un usuario puede tener alcance sobre todos los puntos (`pointScope: 'all'`) o sobre una lista.
 2. El servidor filtra por alcance en cada consulta. Un recurso fuera de alcance responde `404`.
 3. Los KPI agregados se calculan solo con los puntos del alcance del usuario.
+4. Un punto sin activar está fuera de un alcance parcial: solo el alcance total lo lista (flota, mapa de P1, CSV de flota). P9 asigna solo puntos activados.
+5. Un acceso que el alcance rechaza escribe el evento de seguridad `scope_denied` en el log. La respuesta no cambia (`404` o `403`).
 
 ## 4. Reglas
 

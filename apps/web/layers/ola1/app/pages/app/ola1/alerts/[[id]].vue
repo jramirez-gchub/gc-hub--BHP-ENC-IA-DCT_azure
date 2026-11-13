@@ -63,7 +63,7 @@ const listQuery = computed(() => ({
   page: page.value,
   pageSize: PAGE_SIZE,
 }))
-const { data, status, refresh } = useApi<FindingsPage>('/api/ola1/findings', { query: listQuery })
+const { data, status, error, refresh } = useApi<FindingsPage>('/api/ola1/findings', { query: listQuery })
 const { data: fleet } = useApi<PointsResponse>('/api/ola1/points')
 const activePoints = computed(() => (fleet.value?.items ?? []).filter(p => p.status !== 'not_activated'))
 const { stale } = useStaleData(computed(() => data.value))
@@ -221,7 +221,8 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
           </span>
         </CardHeader>
         <CardContent class="px-0">
-          <Table data-testid="findings-table">
+          <Ola1LoadError v-if="error && !data" class="mx-4" :error="error" :loading="status === 'pending'" @retry="refresh()" />
+          <Table v-else data-testid="findings-table">
             <TableHeader>
               <TableRow>
                 <TableHead class="pl-4">
@@ -288,7 +289,7 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
               </TableRow>
             </TableBody>
           </Table>
-          <div class="flex items-center justify-between px-4 pt-3 text-sm text-muted-foreground">
+          <div v-if="!(error && !data)" class="flex items-center justify-between px-4 pt-3 text-sm text-muted-foreground">
             <span>Página {{ page }} de {{ pages }} · {{ data?.total ?? 0 }} hallazgos</span>
             <div class="flex gap-2">
               <Button variant="outline" size="sm" :disabled="page <= 1" @click="goPage(page - 1)">

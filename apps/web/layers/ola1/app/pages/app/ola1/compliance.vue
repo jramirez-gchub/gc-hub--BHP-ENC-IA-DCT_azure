@@ -153,8 +153,8 @@ async function exportCsv() {
     <Ola1StaleBanner v-if="data && stale" :data-as-of="data.dataAsOf" />
 
     <Card v-if="error && !data" class="shadow-none">
-      <CardContent class="py-10 text-center text-sm text-muted-foreground">
-        No se pudo cargar la analítica. Revisa los filtros e intenta de nuevo.
+      <CardContent class="py-6">
+        <Ola1LoadError :error="error" :loading="status === 'pending'" @retry="refresh()" />
       </CardContent>
     </Card>
 

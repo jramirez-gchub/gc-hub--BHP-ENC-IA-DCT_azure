@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { StreamEvent } from '../../../shared/ola1'
 import { inScope } from '../../../shared/ola1-compute'
@@ -12,6 +13,7 @@ const MAX_STREAMS_PER_USER = 5
 /** Server-sent events for P1 and P2 (FD-4). Only events inside the user scope are sent. */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const ds = await ola1Data()
   const scope = pointScope(ds, auth)
   const state = ola1State()

@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-cameras:live')
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
   const { session } = await getValidatedQuery(event, querySchema.parse)
-  await cameraInScope(id, auth)
+  await cameraInScope(id, auth, event)
   const open = ola1State().liveSessions.get(session)
   if (!open || open.cameraId !== id || open.sub !== auth.user.sub || open.expiresAt <= Date.now() || open.transport !== 'webrtc') {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })

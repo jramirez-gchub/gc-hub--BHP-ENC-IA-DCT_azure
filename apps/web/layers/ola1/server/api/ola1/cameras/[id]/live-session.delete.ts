@@ -1,13 +1,19 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { cameraIdParamsSchema } from '../../../../../shared/ola1'
 import { closeVideoSession } from '../../../../edge/video'
 import { audit, cameraInScope, ola1State, userRef } from '../../../../utils/ola1-data'
 
-/** Ends the live sessions of the user on this camera: the relay reader closes and `live.stop` goes to the edge. */
+/**
+ * Ends the live sessions of the user on this camera: the relay reader closes and `live.stop` goes to the edge.
+ * Idempotent: 204 also when the user has no session on the camera (none, expired, or of another user). Only a real
+ * close writes the audit entry `live_session_end` (D-TC-01).
+ */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-cameras:live')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
-  await cameraInScope(id, auth)
+  await cameraInScope(id, auth, event)
   const sessions = ola1State().liveSessions
   const closing: Promise<void>[] = []
   for (const [key, s] of sessions) {
@@ -16,7 +22,7 @@ export default defineEventHandler(async (event) => {
       closing.push(closeVideoSession(key, 'stopped', userRef(auth)))
     }
   }
-  audit(event, auth, 'live_session_end', { kind: 'camera', id })
+  if (closing.length) audit(event, auth, 'live_session_end', { kind: 'camera', id })
   await Promise.all(closing)
   setResponseStatus(event, 204)
   return null

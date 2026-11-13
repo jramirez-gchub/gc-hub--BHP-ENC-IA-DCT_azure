@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { findingIdParamsSchema, noteBodySchema } from '../../../../../shared/ola1'
 import { addTrace, audit, findingInScope, userRef } from '../../../../utils/ola1-data'
@@ -5,9 +6,10 @@ import { findingDetail } from '../../../../utils/ola1-views'
 
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-findings:review')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id } = await getValidatedRouterParams(event, findingIdParamsSchema.parse)
   const { note } = await readValidatedBody(event, noteBodySchema.parse)
-  const { ds, finding } = await findingInScope(id, auth)
+  const { ds, finding } = await findingInScope(id, auth, event)
   addTrace(id, { step: 'noted', label: `Nota: ${note}`, at: new Date(ds.now).toISOString(), actor: { kind: 'user', ...userRef(auth) } })
   audit(event, auth, 'finding_note', { kind: 'finding', id, code: finding.code })
   return findingDetail(ds, finding)

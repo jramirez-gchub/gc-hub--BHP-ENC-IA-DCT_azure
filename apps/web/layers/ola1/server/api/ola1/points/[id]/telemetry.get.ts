@@ -16,7 +16,7 @@ export default defineEventHandler(async (event): Promise<TelemetryResponse> => {
   const auth = requirePermission(event, 'ola1:read')
   const { id } = await getValidatedRouterParams(event, pointIdParamsSchema.parse)
   const { hours } = await getValidatedQuery(event, telemetryQuerySchema.parse)
-  const { ds } = await pointInScope(id, auth)
+  const { ds } = await pointInScope(id, auth, event)
   const from = ds.now - hours * 3_600_000
   const samples: TelemetrySample[] = []
   for (const s of ds.samples.get(id) ?? []) {

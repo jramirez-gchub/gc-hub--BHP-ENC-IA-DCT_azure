@@ -306,6 +306,18 @@ describe('end of a live session', () => {
     expect(verdicts.every(v => v.ok)).toBe(true)
     expect((await hook(hookBody({ user: 'P-01', password: token, path: `live/${session.sessionId}` }))).status).toBe(403)
     expect((await whep(USERS.analyst, 'P-01-PTZ-1', session.sessionId)).status).toBe(404)
+    expect(ola1State().audit.filter(e => e.action === 'live_session_end').map(e => [e.user.sub, e.result])).toEqual([[USERS.analyst.sub, 'ok']])
+  })
+
+  it('a close without a session of the caller is idempotent (204), keeps the session of another user and writes no audit (D-TC-01)', async () => {
+    const { session } = await openLive()
+    // The admin has no session on this camera: the session of the analyst stays.
+    expect((await request(fetch, { as: USERS.admin, method: 'DELETE', path: '/api/ola1/cameras/P-01-PTZ-1/live-session' })).status).toBe(204)
+    // The analyst has no session on another camera.
+    expect((await request(fetch, { as: USERS.analyst, method: 'DELETE', path: '/api/ola1/cameras/P-01-PTZ-2/live-session' })).status).toBe(204)
+    expect(commands('live.stop')).toHaveLength(0)
+    expect(ola1State().liveSessions.has(session.sessionId)).toBe(true)
+    expect(ola1State().audit.some(e => e.action === 'live_session_end')).toBe(false)
   })
 
   it('a new session of the same user and camera replaces the old one and stops it on the edge', async () => {
@@ -485,6 +497,18 @@ describe('PTZ in sim mode', () => {
     // The point detail shows the same position.
     const detail = (await request(fetch, { as: USERS.analyst, path: '/api/ola1/points/P-01' })).json as PointDetail
     expect(detail.cameras.find(c => c.id === 'P-01-TOP')?.ptz?.position).toEqual({ panDeg: 214, tiltDeg: -9, zoom: 12 })
+  })
+
+  it('refuses the lock of a camera without video or of a point without link (409), and takes no lock', async () => {
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-TOP', online: false }])))
+    const offlineCamera = await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })
+    expect(offlineCamera.status).toBe(409)
+    expect(JSON.stringify(offlineCamera.json)).toContain('Cámara sin video')
+    await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(409)
+    expect(ola1State().ptzLocks.size).toBe(0)
+    expect(ola1State().audit.filter(e => e.action === 'ptz_lock').map(e => e.result)).toEqual(['denied', 'denied'])
+    expect(commands('ptz')).toHaveLength(0)
   })
 
   it('keeps the lock rules: 409 without control, 423 for another user, and no command goes out', async () => {

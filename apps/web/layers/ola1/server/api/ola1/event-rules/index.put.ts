@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { EVENT_RULES_META } from '../../../../shared/ola1-catalog'
 import type { EventRulesResponse } from '../../../../shared/ola1-config'
@@ -8,9 +9,10 @@ import { audit, envelope, ola1Data, requireFullScope } from '../../../utils/ola1
 /** Changes severity, minimum confidence, state and parameters of one event rule (P9-5). Writes audit. */
 export default defineEventHandler(async (event): Promise<EventRulesResponse> => {
   const auth = requirePermission(event, 'ola1-config:write')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const body = await readValidatedBody(event, eventRuleUpdateSchema.parse)
   const ds = await ola1Data()
-  requireFullScope(ds, auth)
+  requireFullScope(ds, auth, event)
   const items = eventRules()
   const rule = items.find(r => r.id === body.id)
   if (!rule) throw createError({ statusCode: 404, statusMessage: 'Not found' })

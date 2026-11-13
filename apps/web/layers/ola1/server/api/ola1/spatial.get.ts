@@ -7,6 +7,6 @@ import { spatial } from '../../utils/ola1-spatial'
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
   const query = await getValidatedQuery(event, spatialQuerySchema.parse)
-  const { ds, inventory } = await pointInScope(query.pointId, auth)
+  const { ds, inventory } = await pointInScope(query.pointId, auth, event)
   return spatial(ds, inventory, query, pointScope(ds, auth))
 })

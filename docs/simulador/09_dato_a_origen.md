@@ -123,10 +123,11 @@ Un indicador "Sin datos" devuelve `value: null`, `status: 'no_data'` y `noDataRe
 | Dato de pantalla | Origen |
 | --- | --- |
 | Lista de reportes | Cálculo: un reporte por período (diario, semanal, mensual) de la ventana del historial. Id desde la fecha (`RPT-D-2026-11-09`). |
-| Generado, plazo, entrega | Cálculo desde la programación: `dueAt` = hora programada; `generatedAt` = `dueAt` cuando ya pasó; si no, `pending`. |
-| Resumen y secciones | Cálculo sobre los hallazgos, observaciones, cortes e incidentes del período. |
+| Generado, plazo, entrega | Cálculo desde la programación vigente al inicio del período (un cambio aplica desde el próximo ciclo): `dueAt` = hora programada; `generatedAt` = `dueAt` cuando ya pasó; si no, `pending`. La aplicación es el generador y no tiene un trabajo que pueda fallar. Por eso un reporte programado nunca queda `late` y KPI-05 da 100 % con el mundo simulado. Es un límite de los datos simulados, no un cálculo: no se inventan atrasos. |
+| Resumen y secciones | Cálculo sobre los hallazgos, observaciones, cortes e incidentes del período (`reportContent()`). |
+| Archivos PDF y XLSX | El mismo cálculo que la vista previa (`reportContent()`), en cada descarga (ADR 0022). |
 | Programación | Estado de usuario, con valores por defecto en código (`DEFAULT_REPORT_SCHEDULES`). |
-| Reportes a pedido | Estado de usuario. |
+| Reportes a pedido | Estado de usuario. El período es el período en curso de su tipo hasta la hora del pedido. |
 
 ## 9. P9 · Configuración
 

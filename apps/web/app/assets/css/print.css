@@ -1,0 +1,88 @@
+/*
+ * Print stylesheet. Imported by main.css. White paper and dark text in both themes, no navigation or controls,
+ * tables fully expanded, cards not split across pages where possible. The page title (h1 of the layout) and the
+ * "Datos simulados" notice stay visible.
+ */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  /* Light tokens, whatever the theme is. `html:root` is more specific than the `:root` and `.dark` blocks of
+     main.css, which come later in the file. */
+  html:root,
+  html:root.dark {
+    color-scheme: light;
+    --background: #FFFFFF;
+    --foreground: #1B2532;
+    --card: #FFFFFF;
+    --card-foreground: #1B2532;
+    --muted: #EEF2F6;
+    --muted-foreground: #566475;
+    --border: #D9E0E9;
+    --primary: #1F5CA8;
+    --status-ok: #1A7F4B;
+    --status-warning: #A85B00;
+    --status-critical: #C2332B;
+    --status-muted: #7A8797;
+    --logo-arc: #687888;
+    --logo-disc: #2671CB;
+    --logo-word: #1F5CA8;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #1B2532 !important;
+  }
+
+  /* Navigation, controls and notifications. Sort buttons inside table headers keep their text. */
+  [data-slot="sidebar"],
+  [data-sidebar="trigger"],
+  [data-slot="separator"],
+  [data-sonner-toaster],
+  main button:not(th button),
+  main [role="combobox"],
+  main [role="tablist"],
+  main input,
+  main nav[aria-label="Ruta"] {
+    display: none !important;
+  }
+
+  /* Layout: full width, header as a plain title line. */
+  [data-slot="sidebar-wrapper"],
+  [data-slot="sidebar-inset"] {
+    display: block !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+  }
+  [data-slot="sidebar-inset"] > header {
+    height: auto !important;
+    padding: 0 0 8px !important;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Cards: flat, kept whole when they fit in a page. */
+  [data-slot="card"] {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+  /* A card with a table may be longer than a page: let it break between rows. */
+  [data-slot="card"]:has(table) {
+    break-inside: auto;
+  }
+
+  /* Tables and lists: no inner scroll. */
+  [data-slot="table-container"],
+  main [class*="overflow-y-auto"],
+  main [class*="overflow-auto"] {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
+  }
+}

@@ -8,6 +8,7 @@ import { authFor, createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { FindingDetail } from '../../shared/ola1'
+import { EVIDENCE_REASONS } from '../edge/evidence-fetch'
 import { evidenceUsage, onFetchedEvidenceEvicted, reconcileEvidenceDir, storeEvidence, storeVerified, touchEvidenceFile, UploadError } from '../edge/evidence'
 import type { EdgeIngestion } from '../edge/runtime'
 import { applySeedBundle } from '../store/seed'
@@ -171,6 +172,31 @@ describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
     // The header hash differs from the manifest.
     expect((await upload({ findingId: id, body: altered })).status).toBe(422)
     expect(await readdir(evidenceDir)).toEqual([])
+  })
+
+  it('ends the wait of the viewer after a refused upload: 409 with the reason, never `pending` (evidence_tamper)', async () => {
+    const id = await liveFinding()
+    const altered = Buffer.from(JPEG)
+    altered[10] = (altered[10]! + 1) % 256
+    expect((await upload({ findingId: id, body: altered, sha256: sha(JPEG) })).status).toBe(422)
+    const started = Date.now()
+    const res = await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}/evidence/image/status` })
+    // No wait for the own upload of the live finding: it was refused.
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect(res.status).toBe(409)
+    expect(res.json).toMatchObject({ state: 'unavailable', reason: EVIDENCE_REASONS.rejected, url: null })
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
+    // The verified file still wins: the edge sends it again and the viewer gets it.
+    expect((await upload({ findingId: id })).status).toBe(201)
+    expect((await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}/evidence/image/status` })).json).toMatchObject({ state: 'ready' })
+  })
+
+  it('answers 400 to an unknown query parameter, after the token check', async () => {
+    const id = await liveFinding()
+    const url = new URL(`/api/edge/v1/evidence/${id}/thumbnail?x=1`, testRuntimeConfig.public.appOrigin)
+    const headers = { 'authorization': `Bearer ${TEST_UPLOAD_TOKEN}`, 'content-type': 'image/jpeg', 'content-length': String(JPEG.byteLength), 'x-content-sha256': sha(JPEG), 'x-point-id': 'P-01' }
+    expect((await fetch(new Request(url, { method: 'PUT', headers, body: new Uint8Array(JPEG) }))).status).toBe(400)
+    expect((await fetch(new Request(url, { method: 'PUT', headers: { ...headers, authorization: 'Bearer wrong' }, body: new Uint8Array(JPEG) }))).status).toBe(401)
   })
 
   it('stores a verified thumbnail and clip (201), is idempotent (200) and refuses another file (409)', async () => {

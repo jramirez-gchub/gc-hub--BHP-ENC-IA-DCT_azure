@@ -10,7 +10,7 @@ import { createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { EvidenceStatus, FindingDetail } from '../../shared/ola1'
-import { EVIDENCE_REASONS, evidenceFlightCount, FETCHES_PER_DAY, FETCHES_PER_MINUTE, takeFetchBudget } from '../edge/evidence-fetch'
+import { EVIDENCE_REASONS, evidenceFlightCount, FETCHES_PER_DAY, FETCHES_PER_MINUTE, REJECTED_MS, takeFetchBudget, UPLOAD_WAIT_MS } from '../edge/evidence-fetch'
 import type { EdgeIngestion } from '../edge/runtime'
 import { applySeedBundle } from '../store/seed'
 import { Ola1Store, swapOla1Store } from '../store/store'
@@ -119,7 +119,7 @@ describe('evidence on demand', () => {
     expect((await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${f.id}` })).json).toMatchObject({ evidence: { image: 'on_demand', boxes: [] } })
     const res = await status(f.id)
     expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ state: 'ready', url: `/api/ola1/findings/${f.id}/evidence/image`, reason: null })
+    expect(res.body).toMatchObject({ state: 'ready', url: `/api/ola1/findings/${f.id}/evidence/image`, reason: null, code: null })
     // Boxes in pixels of the frame of the response, normalized once: 640 / 1280, 360 / 720, 128 / 1280, 144 / 720.
     expect(res.body.boxes[0]).toMatchObject({ kind: 'person', bbox: [0.5, 0.5, 0.1, 0.2] })
     expect(res.body.boxes[1]).toMatchObject({ kind: 'vehicle', label: 'Equipo móvil' })
@@ -156,7 +156,7 @@ describe('evidence on demand', () => {
     const first = await status(f.id)
     expect(first.status).toBe(202)
     expect(first.headers.get('retry-after')).toBe('2')
-    expect(first.body).toMatchObject({ state: 'pending', reason: 'Evidencia en camino…', url: null })
+    expect(first.body).toMatchObject({ state: 'pending', reason: 'Evidencia en camino…', code: 'pending', url: null })
     // The browser cannot use a 202 as an image: the file GET answers the same JSON state.
     const file = await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${f.id}/evidence/image` })
     expect(file.status).toBe(202)
@@ -180,11 +180,57 @@ describe('evidence on demand', () => {
     expect(await upload(f.id, 'thumbnail')).toBe(201)
   }, 15_000)
 
+  it('answers 409 with the reason after a refused upload, and sends a new command after REJECTED_MS (retry path)', async () => {
+    uploads = false
+    const f = historyFinding()
+    expect((await status(f.id)).status).toBe(202)
+    const altered = Buffer.from(JPEG)
+    altered[20] = (altered[20]! + 1) % 256
+    expect(await upload(f.id, 'thumbnail', altered)).toBe(422)
+    const refused = await status(f.id)
+    expect(refused.status).toBe(409)
+    expect(refused.body).toMatchObject({ state: 'unavailable', reason: EVIDENCE_REASONS.rejected, code: 'rejected' })
+    expect(fetches()).toHaveLength(1)
+    uploads = true
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + REJECTED_MS + 1000)
+      expect((await status(f.id)).body.state).toBe('ready')
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    expect(fetches()).toHaveLength(2)
+  }, 15_000)
+
+  it('answers 409 once when the edge never uploads after an ok response, then sends a new command', async () => {
+    uploads = false
+    const f = historyFinding()
+    expect((await status(f.id)).status).toBe(202)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + UPLOAD_WAIT_MS + 1000)
+      const missing = await status(f.id)
+      expect(missing.status).toBe(409)
+      expect(missing.body.reason).toBe(EVIDENCE_REASONS.failed)
+      expect(fetches()).toHaveLength(1)
+      uploads = true
+      vi.setSystemTime(Date.now() + 6000)
+      // The point is still live: a fresh state message (the clock moved past the presence timeout).
+      await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
+      expect((await status(f.id)).body.state).toBe('ready')
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    expect(fetches()).toHaveLength(2)
+  }, 15_000)
+
   it('answers 409 with the reason when the point has no link, and sends no command', async () => {
     // P-02 has no live edge (its last signal is the end of the history).
     const res = await status(historyFinding('P-02').id)
     expect(res.status).toBe(409)
-    expect(res.body).toMatchObject({ state: 'unavailable', reason: 'El punto no tiene enlace: la evidencia no está disponible ahora.' })
+    expect(res.body).toMatchObject({ state: 'unavailable', reason: 'El punto no tiene enlace: la evidencia no está disponible ahora.', code: 'point_offline' })
     await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
     expect((await status(historyFinding('P-01', 1).id)).status).toBe(409)
     expect(fetches()).toHaveLength(0)

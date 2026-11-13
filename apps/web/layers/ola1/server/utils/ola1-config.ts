@@ -42,7 +42,7 @@ function ensurePoint(ds: Ola1Store, store: ZoneStore, pointId: string): void {
 
 export function zoneStore(ds: Ola1Store, pointId?: string): ZoneStore {
   const state = ola1State()
-  state.zones ??= { published: new Map(), drafts: new Map(), versions: new Map(), snapshots: new Map(), delivery: new Map() }
+  state.zones ??= { published: new Map(), drafts: new Map(), versions: new Map(), snapshots: new Map(), delivery: new Map(), draftBy: new Map() }
   if (pointId) ensurePoint(ds, state.zones, pointId)
   else for (const p of ds.points) ensurePoint(ds, state.zones, p.id)
   return state.zones
@@ -87,27 +87,44 @@ function workingCopy(store: ZoneStore, pointId: string): Zone[] {
   }
   return draft
 }
-/** A draft equal to the published version is not a draft. */
-function prune(store: ZoneStore, pointId: string) {
+/** Removes the draft of a point and its author. */
+function dropDraft(store: ZoneStore, pointId: string): boolean {
+  store.draftBy.delete(pointId)
+  return store.drafts.delete(pointId)
+}
+/** A draft equal to the published version is not a draft. Else `by` (when given) becomes the author of the draft. */
+function prune(store: ZoneStore, pointId: string, by?: UserRef) {
   const draft = store.drafts.get(pointId)
-  if (draft && !zoneChanges(store.published.get(pointId) ?? [], draft).length) store.drafts.delete(pointId)
+  if (draft && !zoneChanges(store.published.get(pointId) ?? [], draft).length) dropDraft(store, pointId)
+  else if (draft && by) store.draftBy.set(pointId, by)
 }
 
-/** Saves a zone in the draft of its point. Returns false if the zone does not exist. */
-export function saveZone(ds: Ola1Store, zoneId: string, update: ZoneUpdate): boolean {
+/**
+ * True when every vertex is inside the site plan of the point (`inventory.plan.extent`, the terrain of the point).
+ * A zone outside the terrain cannot be watched by a camera of the point. A point without a plan accepts the schema
+ * limit only (`VERTEX_LIMIT_M`).
+ */
+export function polygonInsidePlan(ds: Ola1Store, pointId: string, polygon: readonly (readonly number[])[]): boolean {
+  const extent = ds.inventory.get(pointId)?.data.plan?.extent
+  if (!extent) return true
+  return polygon.every(([x = Number.NaN, y = Number.NaN]) => x >= extent.minX && x <= extent.maxX && y >= extent.minY && y <= extent.maxY)
+}
+
+/** Saves a zone in the draft of its point. Returns false if the zone does not exist. `by`: the user who saves it. */
+export function saveZone(ds: Ola1Store, zoneId: string, update: ZoneUpdate, by?: UserRef): boolean {
   const pointId = zonePointId(zoneId)
   const store = zoneStore(ds, pointId)
   const zone = workingCopy(store, pointId).find(z => z.id === zoneId)
   if (zone) Object.assign(zone, { ...update, kindLabel: ZONE_KIND_LABELS[update.kind] })
-  prune(store, pointId)
+  prune(store, pointId, by)
   return !!zone
 }
 
 export const MAX_ZONES_PER_POINT = 40
 const MAX_VERSIONS_PER_POINT = 100
 
-/** New zone in the draft, or null at the limit of zones per point. */
-export function createZone(ds: Ola1Store, body: ZoneCreate): Zone | null {
+/** New zone in the draft, or null at the limit of zones per point. `by`: the user who creates it. */
+export function createZone(ds: Ola1Store, body: ZoneCreate, by?: UserRef): Zone | null {
   const store = zoneStore(ds, body.pointId)
   const draft = workingCopy(store, body.pointId)
   if (draft.length >= MAX_ZONES_PER_POINT) return null
@@ -136,21 +153,22 @@ export function createZone(ds: Ola1Store, body: ZoneCreate): Zone | null {
     referenceImageUrl: cameras[0] ? `/api/ola1/cameras/${cameras[0]}/snapshot` : '',
   }
   draft.push(zone)
+  prune(store, body.pointId, by)
   return zone
 }
 
-export function deleteZone(ds: Ola1Store, zoneId: string): boolean {
+export function deleteZone(ds: Ola1Store, zoneId: string, by?: UserRef): boolean {
   const pointId = zonePointId(zoneId)
   const store = zoneStore(ds, pointId)
   const draft = workingCopy(store, pointId)
   const index = draft.findIndex(z => z.id === zoneId)
   if (index >= 0) draft.splice(index, 1)
-  prune(store, pointId)
+  prune(store, pointId, index >= 0 ? by : undefined)
   return index >= 0
 }
 
 export function discardDraft(ds: Ola1Store, pointId: string): boolean {
-  return zoneStore(ds, pointId).drafts.delete(pointId)
+  return dropDraft(zoneStore(ds, pointId), pointId)
 }
 
 /** Publishes the draft as a new version. Null if there is no change to publish. */
@@ -171,17 +189,20 @@ export function publishZones(ds: Ola1Store, auth: AuthContext, pointId: string, 
   // Keep the newest versions. The zones of a dropped version are dropped too.
   for (const old of history.splice(MAX_VERSIONS_PER_POINT)) store.snapshots.delete(key(pointId, old.version))
   store.versions.set(pointId, history)
-  store.drafts.delete(pointId)
+  dropDraft(store, pointId)
   return entry
 }
 
-/** Copies the zones of an old version to the draft. False if the server has no snapshot of it. */
-export function restoreVersion(ds: Ola1Store, pointId: string, version: number): boolean {
+/**
+ * Copies the zones of an old version to the draft. False if the server has no snapshot of it, or if it is the
+ * published version (the history marks both `restorable: false`). `by`: the user who restores it.
+ */
+export function restoreVersion(ds: Ola1Store, pointId: string, version: number, by?: UserRef): boolean {
   const store = zoneStore(ds, pointId)
   const snapshot = store.snapshots.get(key(pointId, version))
-  if (!snapshot) return false
+  if (!snapshot || version === publishedVersion(store, pointId)) return false
   store.drafts.set(pointId, clone(snapshot))
-  prune(store, pointId)
+  prune(store, pointId, by)
   return true
 }
 
@@ -189,7 +210,8 @@ export function zoneVersions(ds: Ola1Store, pointId: string, withDraft = true): 
   const store = zoneStore(ds, pointId)
   const view = zonesView(ds, pointId, withDraft)
   const published = (store.versions.get(pointId) ?? []).map(v => ({ ...v, restorable: store.snapshots.has(key(pointId, v.version)) && v.version !== view.publishedVersion }))
-  return view.draft ? [{ version: view.draft.version, pointId, publishedAt: null, by: SYSTEM, reason: null, status: 'draft', changes: view.draft.changes }, ...published] : published
+  // The draft row names the user who last changed the draft, like the rows of the published versions.
+  return view.draft ? [{ version: view.draft.version, pointId, publishedAt: null, by: store.draftBy.get(pointId) ?? SYSTEM, reason: null, status: 'draft', changes: view.draft.changes }, ...published] : published
 }
 
 // ---------------------------------------------------------------- event rules

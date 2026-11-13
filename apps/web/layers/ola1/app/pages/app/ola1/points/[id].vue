@@ -123,7 +123,8 @@ const incidentOpen = ref(false)
   <div class="flex flex-col gap-4">
     <Ola1TopBar :page="`Punto ${id}`" :envelope="data" :periods="[]" :show-shift="false" :stale="stale" :loading="status === 'pending'" @refresh="refresh(); refreshTelemetry()" />
 
-    <p v-if="error" class="py-10 text-center text-sm text-muted-foreground">
+    <Ola1LoadError v-if="error && error.statusCode !== 404" :error="error" :loading="status === 'pending'" @retry="refresh()" />
+    <p v-else-if="error" class="py-10 text-center text-sm text-muted-foreground">
       El punto no existe, no está activado o no está en tu alcance.
       <NuxtLink to="/app/ola1/points" class="underline">
         Volver a la flota

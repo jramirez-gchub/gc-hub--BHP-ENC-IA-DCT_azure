@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AuthContext } from '~~/server/utils/authz'
 import { findPersonFields } from '../../shared/ola1-compute'
-import { auditQuerySchema, eventRuleCreateSchema, eventRuleUpdateSchema, userScopeSchema, zoneChanges, zoneCreateSchema, zoneIdFor, zonePublishSchema, zoneUpdateSchema } from '../../shared/ola1-config'
+import { auditQuerySchema, eventRuleCreateSchema, isAuditAction, eventRuleUpdateSchema, userScopeSchema, zoneChanges, zoneCreateSchema, zoneIdFor, zonePublishSchema, zoneUpdateSchema } from '../../shared/ola1-config'
 import type { Ola1Store } from '../store/store'
 import { resetOla1State, resetOla1Store } from '../tests/state'
 import { SEED_MANIFEST } from '../tests/seed-data'
-import { auditPage, createZone, MAX_ZONES_PER_POINT, deleteZone, discardDraft, eventRules, modelsView, publishedZones, publishZones, restoreVersion, saveZone, usersView, zonePointId, zonesView, zoneVersions } from './ola1-config'
+import { ZONE_ID } from '../../shared/ola1'
+import { auditPage, createZone, MAX_ZONES_PER_POINT, deleteZone, discardDraft, eventRules, modelsView, polygonInsidePlan, publishedZones, publishZones, restoreVersion, saveZone, usersView, zonePointId, zonesView, zoneVersions } from './ola1-config'
 
 const auth = { user: { sub: 'admin', name: 'Ana Admin', roles: ['admin'] }, permissions: [] } as unknown as AuthContext
 
@@ -80,6 +81,10 @@ describe('zoneChanges and zoneIdFor', () => {
   it('builds a valid, free zone id', () => {
     expect(zoneIdFor('P-01', 'Z-Bodega norte', new Set())).toBe('Z-P01-BOD')
     expect(zoneIdFor('P-01', 'Z-Bodega norte', new Set(['Z-P01-BOD']))).toBe('Z-P01-BODA')
+    // 27 zones with the same start of the name still get an id (campaign TD: "Too many zones" before the limit).
+    const taken = new Set(['Z-P01-BOD', ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(l => `Z-P01-BOD${l}`)])
+    expect(zoneIdFor('P-01', 'Z-Bodega sur', taken)).toBe('Z-P01-BOAA')
+    expect(zoneIdFor('P-01', 'Z-Bodega sur', taken)).toMatch(ZONE_ID)
     expect(zoneIdFor('P-02', '12', new Set())).toMatch(/^Z-P02-[A-Z]{2,4}$/)
     expect(zonePointId('Z-P03-ACO')).toBe('P-03')
   })
@@ -141,6 +146,13 @@ describe('zones (P9)', () => {
     expect(zonesView(ds, 'P-01').draft).not.toBeNull()
   })
 
+  it('creates zones with the same start of the name up to the limit of zones per point', () => {
+    const start = publishedZones(ds, 'P-02').length
+    let created = 0
+    while (createZone(ds, { pointId: 'P-02', name: `Z-Lim ${created}`, kind: 'monitoring', polygon: [[0, 0], [5, 0], [5, 5]], activeEventTypeIds: [], schedule: 'always' })) created++
+    expect(created).toBe(MAX_ZONES_PER_POINT - start)
+  })
+
   it('limits the zones of a point', () => {
     const zone = { pointId: 'P-02', name: 'Z-Extra', kind: 'monitoring' as const, polygon: [[0, 0], [5, 0], [5, 5]] as [number, number][], activeEventTypeIds: [], schedule: 'always' }
     const start = publishedZones(ds, 'P-02').length
@@ -167,6 +179,66 @@ describe('zones (P9)', () => {
     expect(zonesView(ds, 'P-03').draft?.changes).toEqual([`Cambia el nombre de Z-Acopio nuevo a ${z.name}`])
     // A version that the server never stored cannot be restored.
     expect(restoreVersion(ds, 'P-01', 1)).toBe(false)
+  })
+
+  it('does not restore the published version, which the history marks as not restorable (D-TD-03)', () => {
+    const published = zonesView(ds, 'P-03').publishedVersion
+    expect(zoneVersions(ds, 'P-03').find(v => v.version === published)?.restorable).toBe(false)
+    expect(restoreVersion(ds, 'P-03', published)).toBe(false)
+    expect(zonesView(ds, 'P-03').draft).toBeNull()
+  })
+
+  it('names the user who last changed the draft in the draft row of the history (D-TD-04)', () => {
+    const z = publishedZones(ds, 'P-03')[0]!
+    const ana = { sub: 'admin', name: 'Ana Admin', initials: 'AA' }
+    const otro = { sub: 'u-test-admin-2', name: 'Otra Admin', initials: 'OA' }
+    saveZone(ds, z.id, { name: 'Z-Borrador uno', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule }, ana)
+    expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: ana })
+    createZone(ds, { pointId: 'P-03', name: 'Z-Nueva', kind: 'monitoring', polygon: [[0, 0], [5, 0], [5, 5]], activeEventTypeIds: [], schedule: 'always' }, otro)
+    expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: otro })
+    // A new draft after a discard has a new author.
+    discardDraft(ds, 'P-03')
+    deleteZone(ds, z.id, ana)
+    expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: ana })
+    publishZones(ds, auth, 'P-03', 'Publicación de prueba.')
+    expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'delivered', by: { sub: 'admin' } })
+    restoreVersion(ds, 'P-03', 1, otro)
+    expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: otro })
+  })
+
+  it('accepts a polygon only inside the site plan of the point', () => {
+    const extent = ds.inventory.get('P-04')!.data.plan!.extent
+    expect(polygonInsidePlan(ds, 'P-04', [[0, 0], [10, 0], [10, 10]])).toBe(true)
+    expect(polygonInsidePlan(ds, 'P-04', [[extent.minX, extent.minY], [extent.maxX, extent.minY], [extent.maxX, extent.maxY]])).toBe(true)
+    // The case of the test campaign: a vertex at 900 m.
+    expect(polygonInsidePlan(ds, 'P-04', [[900, 900], [950, 900], [950, 950]])).toBe(false)
+    expect(polygonInsidePlan(ds, 'P-04', [[0, 0], [10, 0], [10, extent.maxY + 0.1]])).toBe(false)
+    expect(polygonInsidePlan(ds, 'P-04', [[0, 0], [extent.minX - 0.1, 0], [10, 10]])).toBe(false)
+    // Every zone of the inventory is inside its plan.
+    for (const pointId of ['P-01', 'P-02', 'P-03', 'P-04']) {
+      for (const z of publishedZones(ds, pointId)) expect(polygonInsidePlan(ds, pointId, z.polygon), z.id).toBe(true)
+    }
+  })
+})
+
+describe('audit actions', () => {
+  it('knows every action that the server writes and every action of the seed, and refuses any other filter', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const root = new URL('..', import.meta.url).pathname
+    const sources = readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter(e => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.spec.ts') && !e.parentPath.includes('tests'))
+      .map(e => readFileSync(join(e.parentPath, e.name), 'utf8'))
+    const literal = sources.flatMap(text => [...text.matchAll(/audit\(event, auth, '([a-z_.]+)'/g)].map(m => m[1]!))
+    // Actions built from a template in the handlers.
+    const built = ['evidence_view_image', 'evidence_view_clip', 'evidence_view_thumbnail', 'finding_confirmed', 'finding_dismissed', 'finding_escalated', 'ptz_move', 'ptz_zoom', 'ptz_preset', 'ptz_home']
+    const seeded = ds.seedAudit.map(e => e.action)
+    expect(literal.length).toBeGreaterThan(15)
+    for (const action of [...literal, ...built, ...seeded]) expect(isAuditAction(action), action).toBe(true)
+    for (const action of ['bogus', 'DROP TABLE', 'toString', '__proto__', 'constructor']) {
+      expect(auditQuerySchema.safeParse({ action }).success, action).toBe(false)
+    }
+    expect(auditQuerySchema.safeParse({ action: 'zone_publish' }).success).toBe(true)
   })
 })
 

@@ -37,9 +37,25 @@ interface Page<T> extends Envelope { items: T[]; total: number; page: number; pa
 
 Usa `createError({ statusCode, statusMessage })`. Los tests de handlers (`server/tests/`) tienen ejemplos.
 
+Cuerpo JSON de todo error (`server/error-handler.ts`, AGENTS.md 5.6):
+
+```ts
+interface ErrorBody {
+  statusCode: number
+  statusMessage: string   // frase corta en inglés; si trae una ruta o datos, la frase estándar del código
+  message: string         // igual a statusMessage
+  correlationId: string   // UUID aleatorio del servidor; igual a la cabecera X-Request-Id y al requestId de los logs
+  data?: Record<string, unknown>  // solo en un error que la aplicación lanza con datos para la interfaz (reason, lockedBy)
+}
+```
+
+- El cuerpo nunca tiene `stack`, `url`, rutas internas, SQL ni el mensaje de un servicio externo. Un error no controlado responde `500` con `Server Error` y sin `data`. El detalle queda en el log del servidor (`type: 'error'`, con el `requestId`).
+- Toda respuesta tiene la cabecera `X-Request-Id`. El servidor ignora el `X-Request-Id` que envía el cliente.
+- Una navegación de página (`Accept: text/html`) fuera de `/api/` y `/auth/` recibe la página de error de la aplicación (`app/error.vue`), con el mismo mensaje seguro y sin los datos de validación. `/api/` y `/auth/` responden siempre JSON.
+
 | Código | Caso |
 | --- | --- |
-| 400 | Validación Zod. `data.issues` lista los campos. |
+| 400 | Validación Zod, o un parámetro de query desconocido. El cuerpo no lista los campos. |
 | 401 | Sin sesión. |
 | 403 | Sin permiso. |
 | 404 | El recurso no existe o el usuario no tiene alcance sobre el punto. |
@@ -97,7 +113,7 @@ Etiquetas en español para la interfaz:
 | GET | `/api/ola1/findings/:id` | `ola1:read` | P2 | `api/findings.detail.{pending,escalated,dismissed}.json` |
 | POST | `/api/ola1/findings/:id/decision` | `ola1-findings:review` | P2 | `api/findings.decision.response.json` |
 | POST | `/api/ola1/findings/:id/notes` | `ola1-findings:review` | P2 | — (devuelve el detalle) |
-| POST | `/api/ola1/findings/:id/export` | `ola1-evidence:export` | P2 | — (devuelve `{ downloadUrl, expiresAt }`) |
+| POST | `/api/ola1/findings/:id/export` | `ola1-evidence:export` | P2 | `EvidenceExport` (§8.9). El navegador genera el archivo con marca de agua (ADR 0021) |
 | POST | `/api/ola1/findings/:id/preserve` | `ola1-evidence:preserve` | P2 | — (devuelve el detalle) |
 | GET | `/api/ola1/findings/:id/evidence/{image,clip,thumbnail}` | `ola1:read` | P2 | binario del borde, o el estado JSON mientras llega (§8.7) |
 | GET | `/api/ola1/findings/:id/evidence/{image,clip,thumbnail}/status` | `ola1:read` | P2 | `EvidenceStatus` (§8.7) |
@@ -301,14 +317,14 @@ interface TelemetryResponse extends Envelope {
 
 PTZ:
 
-- `POST /ptz/lock` bloquea la cámara superior por 300 s. Si otro usuario la tiene, responde `423`.
+- `POST /ptz/lock` bloquea la cámara superior por 300 s. Si otro usuario la tiene, responde `423`. Con la ingesta en vivo, una cámara sin video o un punto sin enlace responde `409` (como todo comando PTZ).
 - `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home', panDelta?, tiltDelta?, zoomDelta?, presetId? }`. Responde `200` con el estado PTZ nuevo (antes `204`, cambio de la Fase 6). Sin control: `409`.
 - Signos: `panDelta` positivo gira a la derecha. `tiltDelta` positivo sube la vista y negativo la baja. `tiltDeg` es la elevación: un valor negativo mira hacia abajo.
 - `DELETE /ptz/lock` libera la cámara y la lleva a `homePreset`.
 
 ### 4.7 Analítica de cumplimiento · `GET /api/ola1/analytics/compliance` (P6)
 
-Query: filtros comunes + `eppTypes` (`no_helmet,no_vest`) + `condition`. Por defecto `period=7d`.
+Query: filtros comunes + `typeIds` (`no_helmet,no_vest`, cualquier tipo de evento; ver §7.2) + `condition`. Por defecto `period=7d`.
 
 ```ts
 interface ComplianceResponse extends Envelope {
@@ -467,7 +483,7 @@ La Fase 1 está en `apps/web/layers/ola1/`. Estos puntos cambian o completan el 
 | `SummaryResponse.hourlyMode` | Campo nuevo. Con períodos de más de 24 h, `hourly` suma por hora del día (24 barras). | 7 o 30 días por hora real dan cientos de barras. |
 | `trace.step` | Valores nuevos `noted` y `exported`. | "Agregar nota" y "Exportar" escriben en la trazabilidad. |
 | `evidence.syntheticSource` | No sale en la API. | Son nombres de archivos internos del modo mock. |
-| `POST /api/ola1/points/export` | Endpoint nuevo (`ola1:read`). Devuelve el CSV de la flota y escribe auditoría. | P4-2 exige auditoría de la exportación. |
+| `POST /api/ola1/points/export` | Endpoint nuevo (`ola1:read`). Devuelve el CSV de la flota y escribe auditoría. Todo CSV de la aplicación empieza con el BOM de UTF-8, usa CRLF y bloquea fórmulas (`=`, `+`, `-`, `@`). | P4-2 exige auditoría de la exportación. Sin BOM, Excel muestra mal los acentos (ADR 0022). |
 | `GET /api/ola1/cameras/:id/live?session=` | Eliminado por el ADR 0020 (era el video sintético del modo mock). | El video en vivo usa WebRTC (§8.5). |
 | `POST /cameras/:id/live-session` | `409` si la cámara no tiene enlace (`data.reason`). | Estado "Enlace insuficiente" de P5. |
 | `POST /cameras/:id/ptz/command` | `423` si otro usuario tiene el control. `409` si nadie lo tiene. | Debe tomar el control antes de mover. |
@@ -523,9 +539,11 @@ Las Fases 2 y 3 están en `apps/web/layers/ola1/`. Los tipos de cada pantalla es
 | --- | --- | --- |
 | `ReportsResponse` | Campos nuevos: `countsByType`, `fullAccess`, `kpi.onTime` y `kpi.committed`. | Contadores de las pestañas y texto del KPI. |
 | Alcance por punto | Un reporte cubre todos los puntos. Un usuario sin alcance total ve la lista sin `summary`. El detalle y la descarga responden `404`. | Los totales de un reporte incluyen puntos fuera de su alcance. |
-| `GET /api/ola1/reports/:id/download?format=` | Endpoint nuevo (`ola1-reports:read`). Escribe auditoría. `pdf` es un PDF de una página con las secciones calculadas y `xlsx` se entrega como CSV. | P8-2. Sin librería de PDF ni de hojas de cálculo. |
-| `POST /api/ola1/reports/generate` | Body `{ type }`. Responde `202` con `{ jobId, reportId }`. El reporte aparece como "En generación" y termina en unos segundos. No cuenta en KPI-05. `409` si el tipo está por definir. | P8-4 "Generar ahora". |
-| `PUT /api/ola1/report-schedules` | Body con `type`, `time`, `language`, `recipients`, `publishToSharePoint` y `active`. `recipients` es una lista cerrada de perfiles. | Un texto libre podría llevar el nombre de una persona (PR-1). |
+| `GET /api/ola1/reports/:id/download?format=` | Endpoint nuevo (`ola1-reports:read`). Escribe auditoría (también si el alcance la rechaza). `pdf`: PDF A4 de varias páginas con el diseño de marca (`application/pdf`, `<id>.pdf`). `xlsx`: libro real (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `<id>.xlsx`) con las hojas "Resumen", "Hallazgos" y "Por punto" ("Caídas" en disponibilidad). Máximo 40 páginas y 20 000 hallazgos. | P8-2. Generadores propios, sin dependencias (ADR 0022). |
+| `ReportDetail.sections` | Las secciones son las del PDF, con los mismos `id`, títulos y orden: `by_time`, `by_point`, `by_type`, `critical`, `compliance`, `points`, `pending` (diario, semanal, mensual); sin `compliance` ni `points` en eventos HSS; `availability`, `outages`, `incidents` en disponibilidad. | Un solo modelo (`reportContent()`) da los números de la vista previa, del PDF y del XLSX (ADR 0022). |
+| Idioma del reporte | El PDF y el XLSX están solo en español. `language: 'en'` de la programación no cambia el archivo todavía. | Traducir exige las etiquetas compartidas en inglés (ADR 0022). |
+| `POST /api/ola1/reports/generate` | Body `{ type }`. Responde `202` con `{ jobId, reportId }`. El reporte aparece como "En generación" y termina en unos segundos. No cuenta en KPI-05. `409` si el tipo está por definir. El reporte cubre el período en curso de su tipo hasta la hora del pedido: día (diario), semana (semanal, eventos HSS) o mes (mensual, disponibilidad). | P8-4 "Generar ahora". Sin período, el reporte no tendría datos. |
+| `PUT /api/ola1/report-schedules` | Body con `type`, `time`, `language`, `recipients`, `publishToSharePoint` y `active`. `recipients` es una lista cerrada de perfiles. `time` depende del tipo: `HH:MM` (diario), `<día de la semana> HH:MM` (semanal), `día N HH:MM` (mensual); otro formato responde `400`. El cambio aplica desde el próximo ciclo: un período que empezó antes del cambio conserva la programación con la que se generó (hora, idioma, SharePoint, activa). Máximo 100 versiones en memoria; sobre el límite responde `409`. | Un texto libre podría llevar el nombre de una persona (PR-1). Un reporte entregado no cambia (D-TD-01, D-TD-02). |
 | `ReportDetail` | No extiende `Envelope`: `generatedAt` es la hora del reporte y puede ser `null`. | El fixture ya usa `generatedAt` así. |
 
 ### 7.5 P9 · Configuración
@@ -535,7 +553,9 @@ Las Fases 2 y 3 están en `apps/web/layers/ola1/`. Los tipos de cada pantalla es
 | `GET /api/ola1/zones` | `pointId` es obligatorio. Devuelve `items` (el borrador, o la versión publicada), `published`, `publishedVersion`, `delivery`, `draft` (versión y lista de cambios) y `pointOnline`. | El editor compara el borrador con la versión publicada. |
 | Endpoints nuevos de zonas | `POST /zones` (crea una zona en el borrador), `DELETE /zones/:id`, `POST /zones/discard` y `POST /zones/restore`. Todos con `ola1-config:write` y auditoría. | Dibujar, eliminar, descartar el borrador y volver a una versión (P9-2, P9-4). |
 | `POST /zones/publish` | `409` si no hay cambios. La versión queda `pending_delivery` si el punto no tiene enlace. | Estados de P9. |
-| `ZoneVersion` | Campos nuevos: `status` admite `delivered` y `pending_delivery`, y `restorable`. | "Guardado", "publicado" y "entregado" son estados distintos. |
+| `ZoneVersion` | Campos nuevos: `status` admite `delivered` y `pending_delivery`, y `restorable`. La fila `draft` lleva en `by` al usuario que cambió el borrador por última vez. | "Guardado", "publicado" y "entregado" son estados distintos. |
+| `POST /zones/restore` | `409` para una versión sin zonas guardadas y para la versión publicada. Las dos tienen `restorable: false` en el historial. | Restaurar la versión publicada no cambia nada. |
+| Polígono de una zona | `POST /zones` y `PUT /zones/:id` responden `400` si un vértice queda fuera del plano del punto (`inventory.plan.extent`). El esquema limita además cada coordenada a ±1000 m. | Una zona fuera del terreno del punto no la ve ninguna cámara. |
 | Editor de polígonos | Dibuja sobre el plano del punto en metros, no sobre la imagen de la cámara. | El paso de metros a la imagen necesita la calibración de cada cámara, que no existe todavía. |
 | `PUT /api/ola1/event-rules` | Body `{ id, severity, minConfidence, active, distanceM? }`. `minConfidence` de 0,50 a 0,99. | Edición de P9-5. |
 | `POST /api/ola1/event-rules` | Endpoint nuevo. Crea un tipo de evento en borrador, inactivo. | "Agregar tipo de evento" (P9-5). |
@@ -683,7 +703,7 @@ Sesión en vivo:
 
 - `POST /cameras/:id/live-session` responde `{ sessionId, streamUrl, expiresAt, transport: 'webrtc' }`. `streamUrl` es `/api/ola1/cameras/:id/live/whep?session=…`.
 - La aplicación responde después de que el borde inició el publicador. Envía `live.start` firmado con el usuario (`sub` y nombre).
-- `DELETE /cameras/:id/live-session` cierra el lector en el relé y envía `live.stop` firmado.
+- `DELETE /cameras/:id/live-session` cierra el lector en el relé y envía `live.stop` firmado. Es idempotente: responde `204` también si el usuario no tiene una sesión en esa cámara (ninguna, vencida o de otro usuario). Solo un cierre real escribe la auditoría `live_session_end`.
 - Una sesión nueva del mismo usuario y cámara reemplaza a la anterior. Al vencer, la sesión termina sola en la aplicación, en el borde y en el relé.
 - `GET /cameras/:id/live` responde `404` para una sesión `webrtc`.
 
@@ -804,18 +824,23 @@ Flujo:
 | `202` | `pending` | El comando salió o la subida está en camino. `Retry-After: 2`. | "Evidencia en camino…" |
 | `409` | `unavailable` | El punto no tiene enlace (sin presencia en vivo o `offline`). | "El punto no tiene enlace: la evidencia no está disponible ahora." |
 | `202` | `pending` | El borde respondió `busy` (2 dibujos a la vez y 8 en espera). Nuevo comando después de 2 s. | "Evidencia en camino…" |
-| `409` | `unavailable` | El borde rechazó o no respondió el comando. Nuevo intento después de 5 s (`Retry-After`). | "El borde no entregó la evidencia. Intenta de nuevo en unos segundos." |
+| `409` | `unavailable` | El borde rechazó o no respondió el comando, o la subida no llegó en 120 s. Nuevo intento después de 5 s (`Retry-After`). | "El borde no entregó la evidencia. Intenta de nuevo en unos segundos." |
+| `409` | `unavailable` | La nube rechazó el archivo subido (verificación de integridad). Nuevo intento después de 30 s (`Retry-After`). | "El archivo de evidencia no pasó la verificación de integridad y se descartó. Intenta de nuevo en un momento." |
+| `409` | `unavailable` | La carpeta de evidencia no tiene espacio (la subida recibió `507`). Nuevo intento después de 30 s. | "La plataforma no tiene espacio para guardar la evidencia ahora. Intenta más tarde." |
 | `503` | `unavailable` | La nube no tiene conexión con el broker o no tiene la llave de firma, o la ingesta está apagada. | "Sin conexión con el borde: la evidencia no está disponible ahora." |
 | `404` | `not_found` | El borde no tiene la evidencia de ese hallazgo. Se recuerda 10 min. | "El borde no tiene la evidencia de este hallazgo." |
 | `410` | `gone` | La retención del borde venció. Se recuerda 10 min. | "La retención de la evidencia venció en el borde." |
 | `429` | `unavailable` | Más de 30 comandos nuevos del mismo usuario en 1 min. `Retry-After: 10`. | "Pediste mucha evidencia en poco tiempo. Espera un momento." |
 | `429` | `unavailable` | Más de 400 comandos nuevos del mismo usuario en el día UTC (`FETCHES_PER_DAY`). `Retry-After` hasta el día siguiente. Escribe `edge_evidence_fetch_daily_limit`. | "Llegaste al máximo diario de evidencia pedida al borde. Intenta mañana o usa la evidencia ya disponible." |
 
+Cada respuesta de estado trae `code`, un código estable del `reason` (`null` si no hay `reason`). Valores: `pending`, `point_offline`, `no_cloud_link`, `edge_failed`, `rejected`, `no_space`, `not_found`, `gone`, `rate_limited`, `daily_limit`. El visor elige el título del `409` por `code`: `point_offline` "Punto sin enlace", `edge_failed` "El borde no entregó la evidencia", `rejected` "Archivo descartado por integridad", `no_space` "Sin espacio para guardar". Un código desconocido usa "Evidencia no disponible". El texto del servidor queda como detalle.
+
 Reglas:
 
 - Un solo comando a la vez por hallazgo y tipo (vuelo único). Las peticiones simultáneas esperan el mismo comando.
-- Después de una respuesta `ok`, la aplicación espera la subida 120 s antes de enviar otro comando.
-- Un hallazgo en vivo sube sus propios archivos: la aplicación espera esa subida 120 s antes de enviar `evidence.fetch`.
+- Después de una respuesta `ok`, la aplicación espera la subida 120 s. Si la subida no llega, responde una vez `409` ("El borde no entregó la evidencia…") y el siguiente pedido, 5 s después, envía otro comando.
+- Si la nube rechaza la subida (tamaño o suma distintos, archivo más grande, `422`/`413`), el estado pasa a `409` con el motivo "El archivo de evidencia no pasó la verificación de integridad y se descartó…" durante 30 s (`Retry-After`). Sin espacio en la carpeta (`507` al borde), el motivo es "La plataforma no tiene espacio para guardar la evidencia ahora…". Después, el siguiente pedido envía un comando nuevo. Un archivo verificado que llega después gana. La evidencia nunca queda en `pending` más que una de estas esperas.
+- Un hallazgo en vivo sube sus propios archivos: la aplicación espera esa subida 120 s antes de enviar `evidence.fetch`. Si la nube rechaza esa subida, la espera termina.
 - El visor (`Ola1EvidenceViewer`) consulta `status`, muestra "Evidencia en camino…" y vuelve a consultar según `retryAfterSeconds` (máximo 30 veces). Con `ready`, muestra la imagen y los recuadros. Con otro estado, muestra el motivo y el botón "Reintentar".
 - `FindingDetail.evidence.image` y `.clip` dicen `stored` u `on_demand`. `clipUrl` siempre tiene la URL.
 - El borde no publica un manifiesto `evt/evidence` para un archivo pedido: la subida se valida con la respuesta del comando.
@@ -837,3 +862,50 @@ La tabla completa "dato de pantalla → origen" está en `docs/simulador/09_dato
 - P9: la primera versión de las zonas de un punto es la del inventario, con su `zonesVersion` (mínimo 1). `ModelVersion.approvedByBhp` es `null` (sin fuente).
 - El video en vivo y el PTZ necesitan la ingesta en vivo. Sin ella responden `503`. Se elimina `GET /api/ola1/cameras/:id/live` y el transporte `file`.
 
+### 8.9 Exportación de evidencia con marca de agua (ADR 0021, 13-nov-2026)
+
+`POST /api/ola1/findings/:id/export` registra la exportación. El navegador genera el archivo.
+
+Body: `{ reason: string }` (5 a 500 caracteres, `z.strictObject`). Respuesta (`evidenceExportResponseSchema`):
+
+```ts
+interface EvidenceExport {
+  exportId: string      // EXP-<año local>-<secuencia de 6 dígitos o más>, por ejemplo EXP-2026-000123
+  findingId: string
+  findingCode: string   // H-02900
+  exportedAt: string    // UTC
+  exporterRole: string  // etiqueta del rol: "Administrador", "Analista" o "Lector". Nunca el nombre (PR-1)
+  fileName: string      // GC-HUB_<código del hallazgo>_<exportId>.jpg
+}
+```
+
+Flujo:
+
+1. El navegador pide `GET .../evidence/image/status` y espera `ready` (como máximo 5 consultas, cerca de 10 s). Después descarga la imagen fija con `GET .../evidence/image`, que escribe `evidence_view_image`.
+2. Si la imagen no llega (`202`, `404`, `409`, `410`, `429`, `503`), el navegador muestra el motivo y no sigue. No hay registro ni archivo.
+3. El navegador llama a `POST .../export`. El servidor valida el motivo, crea el código, agrega el paso `exported` a la trazabilidad ("Evidencia exportada · `<código>`") y escribe `evidence_export` con `target.exportId` y el motivo.
+4. El navegador dibuja el archivo JPEG en un `canvas`: imagen, recuadros, marca de agua diagonal con el código y franja inferior (diseño `EvidenciaExportada`). Después lo descarga con `<a download>`.
+
+Diferencias con el plan:
+
+| Tema | Cambio | Motivo |
+| --- | --- | --- |
+| Respuesta | Se elimina `{ downloadUrl, expiresAt }`. La respuesta trae el código y los datos de la franja. | La URL era la misma imagen sin marca de agua. No existía un enlace con vencimiento. |
+| Marca de agua | La genera el navegador, no el servidor. | Sin librería de imágenes en el servidor (ADR 0021). La persona ya está autorizada a ver la imagen. |
+| Auditoría | `AuditEntry.target` y `AuditRow.target` tienen `exportId` opcional. P9 y el CSV de auditoría lo muestran en la columna del objeto. | El código une el archivo con la auditoría. |
+| Clip | Un clip no se exporta. Solo la imagen fija. | No hay marca de agua para video. |
+| Escalamiento (P2-5) | La plataforma no envía un aviso. El hallazgo queda en estado `escalated` con el perfil destinatario, la nota, la trazabilidad y la auditoría (`finding_escalated`). Las pantallas abiertas reciben `finding.updated` por SSE. | No hay servicio de correo ni de notificaciones (ADR 0013). `03_pantallas.md` P2-5 dice "Envía un aviso". |
+
+### 8.10 Correcciones de la campaña de pruebas funcionales (13-nov-2026)
+
+| Tema | Regla | Motivo |
+| --- | --- | --- |
+| Query de cada endpoint | Todo handler valida su query con `z.strictObject`. Un handler sin parámetros usa `noQuerySchema` (`shared/http/query.ts`). Un parámetro desconocido responde `400`. Excepción: el callback OIDC (`/auth/callback`) acepta los parámetros del IdP. | AGENTS.md 5.3. Antes, varios endpoints ignoraban la query (D-TB-02). |
+| `GET /api/ola1/incidents` | Paginado: `page` (1 a 1000) y `pageSize` (1 a 100, por defecto 100). | Página máxima de 100 elementos (AGENTS.md 5.3). |
+| `GET /api/ola1/cameras/:id/snapshot` | Acepta solo `t` (dígitos, máximo 16): el número que agrega P5 para recargar la imagen. El servidor no lo usa. | La regla de query estricta no rompe la recarga de P5. |
+| `GET /api/ola1/audit` y `POST /audit/export` | `action` acepta solo una acción conocida del registro (`AUDIT_ACTION_LABELS`: las que escribe el servidor y las del historial). Otra acción responde `400`. | Un filtro desconocido no es un filtro vacío. |
+| Puntos sin activar | Un usuario con alcance parcial no ve los puntos fuera de su alcance, tampoco los puntos sin activar (`GET /points`, CSV de flota, mapa de P1). Solo el alcance total los lista. | `05_roles_permisos.md` §3: el servidor filtra por alcance en cada consulta. |
+| Accesos denegados por alcance | Un objeto que existe fuera del alcance (hallazgo, punto, cámara, zona) responde `404` y escribe el evento de seguridad `scope_denied` (`target`, `sub`, `requestId`). Un recurso global con alcance parcial (`requireFullScope`, KPI) escribe `scope_denied` con `target: 'full_scope'`. Un id desconocido no escribe el evento. | AGENTS.md 5.6: registra cada acceso denegado. La respuesta no revela que el objeto existe. |
+| Cookie de sesión | Una petición sin cookie de sesión no lee la sesión y no recibe `Set-Cookie`. `GET /api/_auth/session` sin cookie, o con una sesión del servidor revocada o vencida, responde `{}`. Una cookie sin usuario (sello inválido o vencido) recibe `Set-Cookie` con `Max-Age=0`. `DELETE /api/_auth/session` exige sesión (la salida es `POST /auth/logout`). Todo `clearUserSession`, también el de esa ruta, destruye además la sesión del servidor en Valkey (hook `clear`, `server/plugins/session-clear.ts`). | AGENTS.md 5.1. Antes, una petición anónima recibía una cookie de sesión nueva. |
+| Id de una zona nueva | Después de las 3 letras del nombre y de esas letras más una letra, prueba las 2 primeras letras más 2 letras (676 ids). `409` "Too many zones" sale solo en el límite de 40 zonas por punto. | Antes, 27 zonas con el mismo inicio de nombre daban `409` antes del límite. |
+| ID de correlación | Cabecera `X-Request-Id` en toda respuesta, `correlationId` en el cuerpo de error (§1.2) y `requestId` en las líneas de log `security`, `audit` y `error` de la petición. | AGENTS.md 5.6. |

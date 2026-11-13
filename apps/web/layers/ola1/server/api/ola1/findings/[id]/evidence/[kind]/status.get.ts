@@ -1,7 +1,8 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { EvidenceStatus } from '../../../../../../../shared/ola1'
 import { evidenceParamsSchema } from '../../../../../../../shared/ola1'
-import { ensureEvidence } from '../../../../../../edge/evidence-fetch'
+import { ensureEvidence, evidenceReasonCode } from '../../../../../../edge/evidence-fetch'
 import { audit, findingInScope, userRef } from '../../../../../../utils/ola1-data'
 
 /**
@@ -16,8 +17,9 @@ import { audit, findingInScope, userRef } from '../../../../../../utils/ola1-dat
  */
 export default defineEventHandler(async (event): Promise<EvidenceStatus> => {
   const auth = requirePermission(event, 'ola1:read')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id, kind } = await getValidatedRouterParams(event, evidenceParamsSchema.parse)
-  const { finding } = await findingInScope(id, auth)
+  const { finding } = await findingInScope(id, auth, event)
   const result = await ensureEvidence(finding, kind, userRef(auth))
   if (result.requested) audit(event, auth, 'evidence_request', { kind: 'finding', id, code: finding.code }, kind)
   if (result.status !== 200) setResponseStatus(event, result.status)
@@ -27,7 +29,7 @@ export default defineEventHandler(async (event): Promise<EvidenceStatus> => {
     findingId: id,
     kind,
     state: result.state === 'rate_limited' ? 'unavailable' : result.state,
-    reason: result.reason,
+    reason: result.reason, code: evidenceReasonCode(result.reason),
     url: result.state === 'ready' ? `/api/ola1/findings/${id}/evidence/${kind}` : null,
     retryAfterSeconds: result.retryAfterSeconds,
     boxes: current?.evidence.boxes ?? finding.evidence.boxes,

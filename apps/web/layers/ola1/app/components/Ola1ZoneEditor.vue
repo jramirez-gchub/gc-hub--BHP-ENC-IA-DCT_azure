@@ -233,9 +233,9 @@ const fmt = (n: number) => n.toLocaleString('es-CL', { minimumFractionDigits: 1,
     <p v-else-if="selected && active !== null && selected.polygon[active]" class="absolute top-2 left-2 rounded-md border bg-background px-2 py-1 text-xs tabular-nums" data-testid="vertex-readout">
       Vértice {{ active + 1 }}: x {{ fmt(selected.polygon[active]![0]) }} m · y {{ fmt(selected.polygon[active]![1]) }} m
     </p>
-    <div class="pointer-events-none absolute inset-x-2 bottom-2 text-[11px] text-muted-foreground">
+    <div class="pointer-events-none absolute inset-x-2 bottom-2 text-[11px]">
       <div class="h-1.5 w-1/5 border-x-2 border-b-2 border-foreground" />
-      20 m
+      <span class="inline-block rounded-sm bg-card/85 px-1 font-medium text-muted-foreground">20 m</span>
     </div>
   </div>
 </template>

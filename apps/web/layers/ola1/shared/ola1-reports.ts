@@ -53,14 +53,28 @@ export type ReportsQuery = z.infer<typeof reportsQuerySchema>
 export const reportIdParamsSchema = z.strictObject({ id: z.string().regex(REPORT_ID) })
 export const reportDownloadQuerySchema = z.strictObject({ format: z.enum(REPORT_FORMATS) })
 
+const HOUR_MINUTE = '(?:[01]\\d|2[0-3]):[0-5]\\d'
+/**
+ * Time of the schedule by report type: "HH:MM" (daily), "<día de la semana> HH:MM" (weekly), "día N HH:MM" (monthly).
+ * A type without its own schedule (HSS events, availability, time-lapse) takes "HH:MM"; the handler refuses it later.
+ */
+export const SCHEDULE_TIME_BY_TYPE: Record<ReportType, RegExp> = {
+  daily: new RegExp(`^${HOUR_MINUTE}$`),
+  weekly: new RegExp(`^(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo) ${HOUR_MINUTE}$`),
+  monthly: new RegExp(`^día (?:[1-9]|[12]\\d|3[01]) ${HOUR_MINUTE}$`),
+  hss_events: new RegExp(`^${HOUR_MINUTE}$`),
+  availability: new RegExp(`^${HOUR_MINUTE}$`),
+  timelapse: new RegExp(`^${HOUR_MINUTE}$`),
+}
+
 export const scheduleUpdateSchema = z.strictObject({
   type: z.enum(REPORT_TYPES),
-  time: z.string().trim().regex(SCHEDULE_TIME),
+  time: z.string().trim().max(20).regex(SCHEDULE_TIME),
   language: z.enum(['es', 'en']),
   recipients: z.array(z.enum(RECIPIENT_ROLES)).min(1).max(RECIPIENT_ROLES.length).refine(list => new Set(list).size === list.length, 'Duplicate recipient'),
   publishToSharePoint: z.boolean(),
   active: z.boolean(),
-})
+}).refine(s => SCHEDULE_TIME_BY_TYPE[s.type].test(s.time), { path: ['time'], message: 'Time format does not match the report type' })
 export type ScheduleUpdate = z.infer<typeof scheduleUpdateSchema>
 export const reportGenerateSchema = z.strictObject({ type: z.enum(REPORT_TYPES) })
 
