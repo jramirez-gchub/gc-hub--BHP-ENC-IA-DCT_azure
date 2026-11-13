@@ -26,7 +26,8 @@ Este documento describe 2 piezas del simulador:
 | P-10 | Acceso principal | Acceso | Sin activar | — | — |
 
 - La activación es a las 09:00, hora local, `activatedDaysAgo` días de calendario antes de "ahora". Las fechas siguen a "ahora".
-- Los nombres, frentes y coordenadas de P-01 a P-04 son los de los archivos de ejemplo anteriores (el script `scripts/ola1-fixtures/generate.mjs` se eliminó en la etapa 10.6). Los de P-05 a P-10 son nuevos.
+- Los nombres y frentes de P-01 a P-04 son los de los archivos de ejemplo anteriores (el script `scripts/ola1-fixtures/generate.mjs` se eliminó en la etapa 10.6).
+- Las coordenadas de los 10 puntos son ficticias: un punto en el océano Pacífico (−30,0000; −100,0000) y desplazamientos pequeños entre puntos. No uses coordenadas de una faena real en este archivo.
 - Un punto sin activar publica solo su `inventory`: sin cámaras, sin zonas y con `activatedAt: null`.
 - Cada punto operando tiene 4 cámaras: `pNN-ptz1`, `pNN-ptz2`, `pNN-ptz3` y `pNN-top` (en el contrato: `P-NN-PTZ-1` a `P-NN-TOP`).
 - Los 3 mundos nuevos tienen de 9 a 10 personas con EPP completo y no tienen línea de tiempo. En 5 min simulados producen 0 hallazgos (`scenarios.spec.ts`).

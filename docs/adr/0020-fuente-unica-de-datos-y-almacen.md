@@ -106,7 +106,7 @@ Riesgos residuales aceptados (solo desarrollo):
 - Un solo token de subida para todos los puntos. El punto se declara en `X-Point-Id`. La integridad de un archivo depende de la suma SHA-256 de la respuesta MQTT del propio punto (canal con mTLS por punto). Un proceso con el token puede subir un archivo de otro punto solo si conoce su suma esperada.
 - Un solo proceso del simulador tiene las 10 llaves de los bordes. Un proceso comprometido actúa como cualquier punto.
 - `cfg/zones` y `cfg/rules` no van firmados. Los protege el ACL del broker y el mTLS.
-- Las coordenadas de la faena en `apps/simulator/faena/faena.json` están cerca de una zona minera real. Decisión pendiente del usuario: no se cambian en esta revisión.
+- Las coordenadas de la faena en `apps/simulator/faena/faena.json` son ficticias desde el 2026-11-13 (decisión del usuario): un punto en el océano Pacífico (−30,0000; −100,0000) y desplazamientos pequeños entre puntos. Antes estaban cerca de una zona minera real; los commits anteriores todavía tienen esos valores.
 
 ## Relación con otros ADR
 

@@ -25,7 +25,8 @@ describe('site manifest', () => {
     const faena = await loadFaena()
     const p01 = faena.points[0]?.config
     expect(p01?.name).toBe('Frente Norte · Plataforma 1')
-    expect(p01?.location).toEqual({ lat: -24.2741, lon: -69.0712 })
+    // Fictitious coordinates (open Pacific Ocean): the site manifest never uses the location of a real site.
+    expect(p01?.location).toEqual({ lat: -30, lon: -100 })
     expect(faena.points[3]?.config.name).toBe('Excavación Plataforma 3')
   })
 

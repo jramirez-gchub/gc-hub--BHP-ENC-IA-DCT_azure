@@ -24,4 +24,4 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0019](0019-video-en-vivo-por-webrtc-y-rele.md) | Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados (modo `sim`) | Propuesta |
 | [0020](0020-fuente-unica-de-datos-y-almacen.md) | El mundo simulado como única fuente de datos de la aplicación, con almacén y semilla de desarrollo | Aceptada |
 
-Nota: el ADR 0015 (videos sintéticos) está en la rama `feat/ola1-videos-sinteticos`, que no está fusionada. Por eso falta en este índice y en `docs/adr/`. Desde el ADR 0020 la aplicación no lee videos sintéticos: `infra/ola1-media`, `make media` y las variables de la carpeta de medios se eliminaron. Si el ADR 0015 se fusiona, debe quedar como reemplazado por el ADR 0020.
+Nota: el número 0015 no está en este índice. Lo usó un ADR sobre videos sintéticos en la rama `feat/ola1-videos-sinteticos`, que se eliminó el 2026-11-13 sin fusionar (decisión del usuario). Desde el ADR 0020 la aplicación no usa videos pregrabados: el simulador dibuja la evidencia.

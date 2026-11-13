@@ -9,7 +9,7 @@
       "pointId": "P-01",
       "name": "Frente Norte · Plataforma 1",
       "front": "Plataforma 1",
-      "location": {"lat": -24.2741, "lon": -69.0712},
+      "location": {"lat": -30.0000, "lon": -100.0000},
       "activation": "operating",
       "activatedDaysAgo": 32,
       "scenario": "p01-frente-carguio.json",
@@ -43,7 +43,7 @@
       "pointId": "P-02",
       "name": "Camino de acarreo km 2",
       "front": "Camino de acarreo",
-      "location": {"lat": -24.2688, "lon": -69.0589},
+      "location": {"lat": -29.9947, "lon": -99.9877},
       "activation": "operating",
       "activatedDaysAgo": 24,
       "scenario": "p02-camino-acarreo.json",
@@ -75,7 +75,7 @@
       "pointId": "P-03",
       "name": "Acopio Sur",
       "front": "Acopio Sur",
-      "location": {"lat": -24.2853, "lon": -69.0497},
+      "location": {"lat": -30.0112, "lon": -99.9785},
       "activation": "operating",
       "activatedDaysAgo": 17,
       "scenario": "p03-acopio-sur.json",
@@ -107,7 +107,7 @@
       "pointId": "P-04",
       "name": "Excavación Plataforma 3",
       "front": "Plataforma 3",
-      "location": {"lat": -24.2832, "lon": -69.0655},
+      "location": {"lat": -30.0091, "lon": -99.9943},
       "activation": "operating",
       "activatedDaysAgo": 10,
       "scenario": "p04-plataforma-3.json",
@@ -135,11 +135,11 @@
         "cameraIncidents": []
       }
     },
-    {"pointId": "P-05", "name": "Frente Oeste · Plataforma 2", "front": "Plataforma 2", "location": {"lat": -24.2691, "lon": -69.0797}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Go/No-Go de BHP en evaluación", "profile": null},
-    {"pointId": "P-06", "name": "Botadero Norte", "front": "Botadero Norte", "location": {"lat": -24.2681, "lon": -69.0450}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
-    {"pointId": "P-07", "name": "Chancado primario", "front": "Chancado", "location": {"lat": -24.2771, "lon": -69.0435}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
-    {"pointId": "P-08", "name": "Camino de servicio km 1", "front": "Camino de servicio", "location": {"lat": -24.2871, "lon": -69.0781}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
-    {"pointId": "P-09", "name": "Taller de equipos", "front": "Taller", "location": {"lat": -24.2911, "lon": -69.0558}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
-    {"pointId": "P-10", "name": "Acceso principal", "front": "Acceso", "location": {"lat": -24.2811, "lon": -69.0743}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null}
+    {"pointId": "P-05", "name": "Frente Oeste · Plataforma 2", "front": "Plataforma 2", "location": {"lat": -29.9950, "lon": -100.0085}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Go/No-Go de BHP en evaluación", "profile": null},
+    {"pointId": "P-06", "name": "Botadero Norte", "front": "Botadero Norte", "location": {"lat": -29.9940, "lon": -99.9738}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-07", "name": "Chancado primario", "front": "Chancado", "location": {"lat": -30.0030, "lon": -99.9723}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-08", "name": "Camino de servicio km 1", "front": "Camino de servicio", "location": {"lat": -30.0130, "lon": -100.0069}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-09", "name": "Taller de equipos", "front": "Taller", "location": {"lat": -30.0170, "lon": -99.9846}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-10", "name": "Acceso principal", "front": "Acceso", "location": {"lat": -30.0070, "lon": -100.0031}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null}
   ]
 }
