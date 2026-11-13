@@ -1,25 +1,21 @@
-// Live data of the sim mode, in memory like the mock state (ADR 0013: no database).
-// Live findings go into the dataset arrays, so every Ola 1 view (P1, P2, P3, P6, SSE) sees them.
-// Point status, health and telemetry stay here: the views overlay them on the fixture rows.
-import type { CloudEvent, EdgeState, EvidenceManifest, Finding, Health, StateMessage, Telemetry } from '@gchub/edge-contract'
-import type { DatasetFinding } from '../../shared/ola1-compute'
+// Live ingestion into the store (ADR 0020). Every applied message changes the store of server/store; the views of
+// P1 to P9 read the same store, so a live message reaches every screen. Times are real: no shift of the clock.
+import type { CloudEvent, EdgeState, EvidenceManifest, Finding, Health, Inventory, Observations, StateMessage, Telemetry } from '@gchub/edge-contract'
 import { toListItem } from '../../shared/ola1-compute'
-import type { CameraDetail, Incident, PointRow, PointStatus, TelemetrySample, TraceEntry } from '../../shared/ola1'
+import type { Incident, TraceEntry } from '../../shared/ola1'
 import { EVENT_TYPE_LABELS, INCIDENT_COMPONENT_LABELS } from '../../shared/ola1'
-import type { MockPointDetail, Ola1Dataset } from '../utils/ola1-mock'
-import { datasetTime, ola1State, publish } from '../utils/ola1-mock'
-import { edgeConfig } from './config'
-import type { ZoneChoice } from './map'
+import { ola1State, publish } from '../utils/ola1-data'
+import { pointStatus } from '../store/status'
+import type { Ola1Store, PointPresence, StoredFinding, StoredOutage } from '../store/store'
+import { ola1Now, STORE_LIMITS } from '../store/store'
 import {
   chooseZone,
-  derivePointStatus,
-  fleetLinkType,
   formatFindingCode,
   HEALTH_COMPONENT,
   healthKey,
   healthTitle,
-  highestCodeNumber,
   mapFinding,
+  normalizeBoxes,
   telemetrySample,
 } from './map'
 
@@ -28,49 +24,11 @@ export const EVIDENCE_KINDS: readonly EvidenceKind[] = ['thumbnail', 'clip']
 export interface ExpectedFile { sha256: string, bytes: number }
 
 /** Contract limit of a thumbnail (`evidenceDescriptorSchema`). The manifest allows more: the cloud keeps this one. */
-const MAX_THUMBNAIL_BYTES = 1_048_576
-/** Memory limits of the sim mode. Over the limit, new data is dropped and counted. */
-export const MAX_LIVE_FINDINGS = 20_000
+export const MAX_THUMBNAIL_BYTES = 1_048_576
 const MAX_PENDING_MANIFESTS = 1000
-const MAX_SAMPLES_PER_POINT = 1440
 const SLA = { responseMinutes: 60, resolutionMinutes: 480 } // TBD-18 proposal, same as POST /incidents
 /** A flapping component cannot fill the memory: no automatic incident above this count. */
 const MAX_INCIDENTS = 2000
-
-export interface LiveFinding {
-  pointId: string
-  receivedWallMs: number
-  /** Capture time as the edge sent it. Kept only when the clock skew guard replaced it. */
-  capturedAtEdge: string | null
-  clockSkewSeconds: number | null
-  zoneSource: ZoneChoice['source']
-  /** Dataset time (ISO) when the edge closed the event. */
-  closedAt: string | null
-  /** Kinds that the finding announced in its evidence descriptor or that a manifest added. */
-  expected: Set<EvidenceKind>
-  manifest: Partial<Record<EvidenceKind, ExpectedFile>>
-  /** Absolute path of each verified file, and the dataset time (ISO) of the upload. */
-  stored: Partial<Record<EvidenceKind, { file: string, at: string }>>
-  uploading: Set<EvidenceKind>
-}
-
-export interface LivePoint {
-  pointId: string
-  connected: boolean
-  /** Edge time (ms) of the newest applied state. Older retained states are ignored. */
-  stateTimeMs: number
-  lastSignalWallMs: number
-  state: EdgeState | null
-  telemetry: Telemetry | null
-  queuedEvents: number
-  cameras: Map<string, boolean>
-  health: Map<string, Health>
-  samples: TelemetrySample[]
-  /** Last status sent by SSE `point.status`. */
-  published: { status: PointStatus, statusReason: string | null } | null
-  /** Open incident id per health key. */
-  incidents: Map<string, string>
-}
 
 export interface IngestStats {
   received: number
@@ -92,18 +50,21 @@ export function emptyStats(): IngestStats {
   return { received: 0, accepted: 0, duplicates: 0, ignored: 0, gaps: 0, missing: 0, reordered: 0, late: 0, clockSkew: 0, invalid: {}, rejected: {} }
 }
 
-export interface LiveStore {
-  findings: Map<string, LiveFinding>
-  points: Map<string, LivePoint>
-  pendingManifests: Map<string, EvidenceManifest>
-  nextCode: number | null
-  stats: IngestStats
+const stats: IngestStats = emptyStats()
+/** Manifests that arrived before their finding (bounded). */
+const pendingManifests = new Map<string, EvidenceManifest>()
+/** State messages of a point whose inventory has not arrived yet (retained messages arrive in any order). */
+const pendingStates = new Map<string, { event: CloudEvent<StateMessage>, receivedMs: number }>()
+
+export function ingestStats(): IngestStats {
+  return stats
 }
 
-const store: LiveStore = { findings: new Map(), points: new Map(), pendingManifests: new Map(), nextCode: null, stats: emptyStats() }
-
-export function liveStore(): LiveStore {
-  return store
+/** Tests: forget the counters and the pending manifests. */
+export function resetIngestMemory(): void {
+  Object.assign(stats, emptyStats())
+  pendingManifests.clear()
+  pendingStates.clear()
 }
 
 export function count(bucket: Record<string, number>, reason: string): void {
@@ -117,192 +78,201 @@ export function edgeLog(action: string, data: Record<string, string | number | b
 
 const iso = (ms: number) => new Date(ms).toISOString()
 
-function livePoint(pointId: string): LivePoint {
-  let p = store.points.get(pointId)
-  if (!p) {
-    p = {
-      pointId,
-      connected: true,
-      stateTimeMs: 0,
-      lastSignalWallMs: 0,
-      state: null,
-      telemetry: null,
-      queuedEvents: 0,
-      cameras: new Map(),
-      health: new Map(),
-      samples: [],
-      published: null,
-      incidents: new Map(),
-    }
-    store.points.set(pointId, p)
-  }
-  return p
-}
-
 /** Any valid message of the edge (except the Will) is a signal of life. */
-function signal(pointId: string, receivedWallMs: number): LivePoint {
-  const p = livePoint(pointId)
-  p.lastSignalWallMs = Math.max(p.lastSignalWallMs, receivedWallMs)
-  const state = ola1State()
-  const at = datasetTime(receivedWallMs)
-  if (state.liveDataAsOf === null || at > state.liveDataAsOf) state.liveDataAsOf = at
+function signal(ds: Ola1Store, pointId: string, receivedMs: number): PointPresence {
+  const p = ds.presenceOf(pointId)
+  p.live = true
+  // A live message proves the link: it ends an outage of the history (P-04) or a Will. A later `state` with
+  // `online: false` sets it back.
+  if (p.state?.online !== false) p.connected = true
+  p.lastSignalMs = Math.max(p.lastSignalMs, receivedMs)
+  if (ds.liveDataAsOf === null || receivedMs > ds.liveDataAsOf) ds.liveDataAsOf = receivedMs
   return p
 }
 
-/** A command response or a config ack is a signal of life too (only for a known, active point). */
-export function noteSignal(ds: Ola1Dataset, pointId: string, receivedWallMs: number): void {
-  if (store.points.has(pointId) && activePoint(ds, pointId)) signal(pointId, receivedWallMs)
+/** A command response or a config ack is a signal of life too (only for a known point). */
+export function noteSignal(ds: Ola1Store, pointId: string, receivedMs: number): void {
+  if (ds.knowsPoint(pointId)) {
+    const p = signal(ds, pointId, receivedMs)
+    if (p.state?.online !== false) p.connected = true
+    refreshPoint(ds, pointId, receivedMs)
+  }
 }
 
-function activePoint(ds: Ola1Dataset, pointId: string) {
-  return ds.points.find(p => p.id === pointId && p.activation === 'active')
+// ---------------------------------------------------------------- inventory and observations
+export type InventoryOutcome = 'applied' | 'full'
+
+/** Retained `inventory`: it creates the point, or replaces what the app knows of it (cameras, zones, plan). */
+export function applyInventory(ds: Ola1Store, event: CloudEvent<Inventory>, receivedMs: number): InventoryOutcome {
+  if (!ds.setInventory(event.data, 'live', receivedMs)) return 'full'
+  const pointId = event.data.pointId
+  signal(ds, pointId, receivedMs)
+  const waiting = pendingStates.get(pointId)
+  if (waiting) {
+    pendingStates.delete(pointId)
+    applyState(ds, waiting.event, waiting.receivedMs, pointId)
+  }
+  refreshPoint(ds, pointId, receivedMs)
+  return 'applied'
+}
+
+export type ObservationsOutcome = 'merged' | 'replaced' | 'unknown_point' | 'unknown_zone' | 'overlap' | 'full' | 'out_of_window'
+
+/** A live period must end at most 5 min after the reception and start at most 62 days before it (retention + margin). */
+const OBSERVATIONS_FUTURE_MS = 5 * 60_000
+const OBSERVATIONS_PAST_MS = 62 * 86_400_000
+
+/** `observations` of one zone and period, merged into its hour bucket (idempotent by zone and `periodStart`). */
+export function applyObservations(ds: Ola1Store, event: CloudEvent<Observations>, receivedMs: number): ObservationsOutcome {
+  const o = event.data
+  if (!ds.isActivated(o.pointId)) return 'unknown_point'
+  if (ds.zonesById.get(o.zoneId)?.pointId !== o.pointId) return 'unknown_zone'
+  // A wrong edge clock (or a bad edge) cannot fill the store with buckets far in the past or the future.
+  if (Date.parse(o.periodEnd) > receivedMs + OBSERVATIONS_FUTURE_MS || Date.parse(o.periodStart) < receivedMs - OBSERVATIONS_PAST_MS) return 'out_of_window'
+  signal(ds, o.pointId, receivedMs)
+  return ds.mergeObservations(o)
 }
 
 // ---------------------------------------------------------------- findings and evidence
 export type FindingOutcome = 'created' | 'closed' | 'repeated' | 'conflict' | 'unknown_point' | 'full'
 
-function listItemOf(ds: Ola1Dataset, f: DatasetFinding) {
+function listItemOf(ds: Ola1Store, f: StoredFinding) {
   return toListItem(f, ds.eventTypes.get(f.typeId)?.label ?? EVENT_TYPE_LABELS[f.typeId], ds.zonesById.get(f.zoneId)?.name ?? f.zoneId)
 }
 
-function closedAtOf(f: Finding, receivedWallMs: number): string | null {
-  if (f.status !== 'closed' || f.closedAt === null) return null
-  return iso(datasetTime(Math.min(Date.parse(f.closedAt), receivedWallMs)))
-}
-
 /** Applies a `finding` event. `opened` creates the finding; `closed` sets its end. */
-export function applyFinding(ds: Ola1Dataset, event: CloudEvent<Finding>, receivedWallMs: number): { outcome: FindingOutcome, finding?: DatasetFinding, live?: LiveFinding } {
+export function applyFinding(ds: Ola1Store, event: CloudEvent<Finding>, receivedMs: number): { outcome: FindingOutcome, finding?: StoredFinding } {
   const f = event.data
-  const known = store.findings.get(f.findingId)
+  const known = ds.findingsById.get(f.findingId)
   if (known) {
-    signal(f.pointId, receivedWallMs)
-    if (known.pointId !== f.pointId) return { outcome: 'conflict' }
-    const closedAt = closedAtOf(f, receivedWallMs)
-    if (closedAt === null || known.closedAt !== null) return { outcome: 'repeated' }
-    known.closedAt = closedAt
-    const finding = ds.findingsById.get(f.findingId)
-    if (finding) {
-      publish({ event: 'finding.updated', data: { id: finding.id, reviewStatus: finding.review.status, decidedBy: finding.review.decidedBy, decidedAt: finding.review.decidedAt } })
-    }
-    return { outcome: 'closed', finding, live: known }
+    // A finding of the seed keeps its data: an edge message never overwrites it.
+    if (known.source !== 'live' || known.pointId !== f.pointId) return { outcome: 'conflict' }
+    signal(ds, f.pointId, receivedMs)
+    if (f.status !== 'closed' || f.closedAt === null || known.closedAt !== null) return { outcome: 'repeated' }
+    known.closedAt = iso(Math.min(Date.parse(f.closedAt), receivedMs))
+    publish({ event: 'finding.updated', data: { id: known.id, reviewStatus: known.review.status, decidedBy: known.review.decidedBy, decidedAt: known.review.decidedAt } })
+    return { outcome: 'closed', finding: known }
   }
-  // A fixture finding keeps its data: an edge message never overwrites it.
-  if (ds.findingsById.has(f.findingId)) return { outcome: 'conflict' }
-  const point = activePoint(ds, f.pointId)
-  const zone = point ? chooseZone(ds.zones, f.pointId, f.cameraId, f.zoneId) : null
-  if (!point || !zone) return { outcome: 'unknown_point' }
-  if (store.findings.size >= MAX_LIVE_FINDINGS) return { outcome: 'full' }
-  const p = signal(f.pointId, receivedWallMs)
-
-  store.nextCode ??= highestCodeNumber(ds.findings) + 1
-  const code = formatFindingCode(store.nextCode++)
+  const inventory = ds.inventory.get(f.pointId)?.data
+  const zone = inventory && ds.isActivated(f.pointId) ? chooseZone(ds.currentZones(f.pointId), f.pointId, f.cameraId, f.zoneId) : null
+  if (!inventory || !zone) return { outcome: 'unknown_point' }
+  if (ds.findingsById.size >= STORE_LIMITS.findings) return { outcome: 'full' }
+  const p = signal(ds, f.pointId, receivedMs)
+  const typeLabel = ds.eventTypes.get(f.eventTypeId)?.label ?? EVENT_TYPE_LABELS[f.eventTypeId]
   const { finding, timing } = mapFinding(f, {
-    receivedWallMs,
+    receivedWallMs: receivedMs,
     eventWallMs: Date.parse(event.time),
     sentWallMs: Date.parse(event.sentat),
-    toDataset: datasetTime,
-    code,
+    code: ds.nextCode(),
     zone,
     zones: ds.zonesById,
-    point,
-    typeLabel: ds.eventTypes.get(f.eventTypeId)?.label ?? EVENT_TYPE_LABELS[f.eventTypeId],
-    modelVersion: p.state?.modelVersion ?? point.modelVersion ?? 'sin dato',
-    rulesVersion: p.state?.rulesVersion ?? point.rulesVersion ?? 'sin dato',
+    point: inventory,
+    typeLabel,
+    modelVersion: p.state?.modelVersion ?? inventory.modelVersion,
+    rulesVersion: p.state?.rulesVersion ?? inventory.rulesVersion,
   })
-  const live: LiveFinding = {
-    pointId: f.pointId,
-    receivedWallMs,
+  finding.live = {
+    receivedMs,
     capturedAtEdge: timing.clockSkewSeconds === null ? null : f.capturedAt,
     clockSkewSeconds: timing.clockSkewSeconds,
     zoneSource: zone.source,
-    closedAt: closedAtOf(f, receivedWallMs),
-    expected: new Set(EVIDENCE_KINDS.filter(kind => f.evidence[kind] !== null)),
-    manifest: {},
-    stored: {},
-    uploading: new Set(),
   }
-  ds.findings.push(finding)
-  ds.findingsById.set(finding.id, finding)
-  store.findings.set(finding.id, live)
-  const pending = store.pendingManifests.get(finding.id)
+  if (!ds.addFinding(finding)) return { outcome: 'full' }
+  const evidence = ds.evidenceOf(finding.id)
+  for (const kind of EVIDENCE_KINDS) if (f.evidence[kind] !== null) evidence.announced.add(kind)
+  const pending = pendingManifests.get(finding.id)
   if (pending) {
-    store.pendingManifests.delete(finding.id)
-    registerManifest(live, pending)
+    pendingManifests.delete(finding.id)
+    registerManifest(ds, finding.id, pending)
   }
   publish({ event: 'finding.created', data: listItemOf(ds, finding) })
-  return { outcome: 'created', finding, live }
+  return { outcome: 'created', finding }
 }
 
-function registerManifest(live: LiveFinding, manifest: EvidenceManifest): void {
+function registerManifest(ds: Ola1Store, findingId: string, manifest: EvidenceManifest): void {
+  const evidence = ds.evidenceOf(findingId)
   for (const file of manifest.files) {
     if (file.kind === 'thumbnail' && file.bytes > MAX_THUMBNAIL_BYTES) {
       edgeLog('edge_manifest_file_refused', { findingId: manifest.findingId, kind: file.kind, reason: 'thumbnail_too_large' })
       continue
     }
     // A stored file is final. A later manifest cannot change its expected hash.
-    if (live.stored[file.kind]) continue
-    live.manifest[file.kind] = { sha256: file.sha256, bytes: file.bytes }
-    live.expected.add(file.kind)
+    if (evidence.stored[file.kind]) continue
+    evidence.expected[file.kind] = { sha256: file.sha256, bytes: file.bytes, source: 'manifest' }
+    evidence.announced.add(file.kind)
   }
 }
 
 export type ManifestOutcome = 'registered' | 'pending' | 'conflict' | 'full'
 
 /** Applies an evidence manifest. A manifest before its finding waits (bounded) for the finding. */
-export function applyManifest(ds: Ola1Dataset, event: CloudEvent<EvidenceManifest>, receivedWallMs: number): ManifestOutcome {
+export function applyManifest(ds: Ola1Store, event: CloudEvent<EvidenceManifest>, receivedMs: number): ManifestOutcome {
   const m = event.data
-  signal(m.pointId, receivedWallMs)
-  const live = store.findings.get(m.findingId)
-  if (live) {
-    if (live.pointId !== m.pointId) return 'conflict'
-    registerManifest(live, m)
+  if (!ds.knowsPoint(m.pointId)) return 'conflict'
+  signal(ds, m.pointId, receivedMs)
+  const finding = ds.findingsById.get(m.findingId)
+  if (finding) {
+    if (finding.pointId !== m.pointId || finding.cameraId !== m.cameraId) return 'conflict'
+    registerManifest(ds, finding.id, m)
     return 'registered'
   }
-  if (ds.findingsById.has(m.findingId)) return 'conflict'
-  if (store.pendingManifests.size >= MAX_PENDING_MANIFESTS) return 'full'
-  store.pendingManifests.set(m.findingId, m)
+  if (pendingManifests.size >= MAX_PENDING_MANIFESTS) return 'full'
+  pendingManifests.set(m.findingId, m)
   return 'pending'
 }
 
-/** Live finding of a point, for the upload endpoint. Null for fixture findings and other points. */
-export function liveFindingOf(ds: Ola1Dataset, findingId: string, pointId: string): { finding: DatasetFinding, live: LiveFinding } | null {
-  const live = store.findings.get(findingId)
-  const finding = ds.findingsById.get(findingId)
-  if (!live || !finding || live.pointId !== pointId || finding.pointId !== pointId) return null
-  return { finding, live }
-}
-
-/** Marks a verified upload. The clip URL appears only now, so the UI never shows a missing clip. */
-export function markStored(finding: DatasetFinding, live: LiveFinding, kind: EvidenceKind, file: string): void {
-  live.stored[kind] = { file, at: iso(datasetTime(Date.now())) }
-  if (kind === 'clip') finding.evidence.clipUrl = `/api/ola1/findings/${finding.id}/evidence/clip`
-  finding.evidence.complete = [...live.expected].every(k => live.stored[k] !== undefined)
-}
-
-/** Verified file of a live finding. `image` and `thumbnail` share the thumbnail of the edge. */
-export function liveEvidenceFile(findingId: string, kind: 'image' | 'thumbnail' | 'clip'): { live: true, file: string | null } | { live: false } {
-  const live = store.findings.get(findingId)
-  if (!live) return { live: false }
-  return { live: true, file: live.stored[kind === 'clip' ? 'clip' : 'thumbnail']?.file ?? null }
-}
-
-/** Extra trace entries and the detail of the `published` step of a live finding. */
-export function liveTrace(f: DatasetFinding): { published?: Record<string, unknown>, extra: TraceEntry[] } {
-  const live = store.findings.get(f.id)
-  if (!live) return { extra: [] }
-  const edge = { kind: 'system' as const, id: `${f.pointId}-edge` }
-  const published: Record<string, unknown> = { source: 'borde simulado' }
-  if (live.clockSkewSeconds !== null) {
-    published.clockSkewSeconds = live.clockSkewSeconds
-    published.capturedAtEdge = live.capturedAtEdge
+/**
+ * Registers the file that an edge will upload after an `evidence.fetch` response (it plays the role of the manifest).
+ * The boxes of the response (pixels of its frame) replace the boxes of the finding: they come from the same render.
+ */
+export function registerFetchedEvidence(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKind, file: ExpectedFile & { durationMs?: number }, boxes: Finding['boxes'] | undefined, frame: { width: number, height: number }): void {
+  const evidence = ds.evidenceOf(finding.id)
+  if (!evidence.stored[kind]) evidence.expected[kind] = { sha256: file.sha256, bytes: file.bytes, source: 'fetch', ...(file.durationMs ? { durationMs: file.durationMs } : {}) }
+  if (kind === 'clip' && file.durationMs) finding.evidence.clipSeconds = Math.round(file.durationMs / 1000)
+  // The image boxes win: a clip gives the boxes of its first frame, used only while the image has none.
+  if (boxes && (kind === 'thumbnail' || finding.evidence.boxes.length === 0)) {
+    finding.evidence.boxes = normalizeBoxes({ boxes, frame }, ds.eventTypes.get(finding.typeId)?.label ?? finding.typeId)
+    finding.frame = frame
   }
-  if (live.zoneSource !== 'event') published.zone = live.zoneSource === 'default' ? 'zona por defecto del punto' : 'zona desconocida: zona por defecto'
+}
+
+/** The finding and its expected file for an upload of an edge. Null for an unknown finding, another point or no manifest. */
+export function uploadTarget(ds: Ola1Store, findingId: string, pointId: string, kind: EvidenceKind): { finding: StoredFinding, expected: ExpectedFile } | null {
+  const finding = ds.findingsById.get(findingId)
+  const expected = ds.evidence.get(findingId)?.expected[kind]
+  if (!finding || finding.pointId !== pointId || !expected) return null
+  return { finding, expected }
+}
+
+/** Marks a verified upload. A live finding is complete when every announced file is stored (KPI-17). */
+export function markStored(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKind, file: string): void {
+  const evidence = ds.evidenceOf(finding.id)
+  evidence.stored[kind] = { file, at: iso(ola1Now()) }
+  if (finding.source === 'live') finding.evidence.complete = [...evidence.announced].every(k => evidence.stored[k] !== undefined)
+}
+
+/** Verified file of a finding. `image` and `thumbnail` share the thumbnail of the edge. */
+export function storedEvidenceFile(ds: Ola1Store, findingId: string, kind: 'image' | 'thumbnail' | 'clip'): string | null {
+  return ds.evidence.get(findingId)?.stored[kind === 'clip' ? 'clip' : 'thumbnail']?.file ?? null
+}
+
+/** Extra trace entries and the detail of the `published` step of a finding with live data. */
+export function liveTrace(ds: Ola1Store, f: StoredFinding): { published?: Record<string, unknown>, extra: TraceEntry[] } {
   const extra: TraceEntry[] = []
-  if (live.closedAt) extra.push({ step: 'closed', label: 'Fin del evento informado por el borde', at: live.closedAt, actor: edge })
+  const edge = { kind: 'system' as const, id: `${f.pointId}-edge` }
+  if (f.closedAt) extra.push({ step: 'closed', label: 'Fin del evento informado por el borde', at: f.closedAt, actor: edge })
+  const evidence = ds.evidence.get(f.id)
   for (const kind of EVIDENCE_KINDS) {
-    const stored = live.stored[kind]
+    const stored = evidence?.stored[kind]
     if (stored) extra.push({ step: 'published', label: kind === 'clip' ? 'Clip recibido y verificado (SHA-256)' : 'Miniatura recibida y verificada (SHA-256)', at: stored.at, actor: { kind: 'system', id: 'platform' } })
   }
+  if (!f.live) return { extra }
+  const published: Record<string, unknown> = { source: 'borde simulado' }
+  if (f.live.clockSkewSeconds !== null) {
+    published.clockSkewSeconds = f.live.clockSkewSeconds
+    published.capturedAtEdge = f.live.capturedAtEdge
+  }
+  if (f.live.zoneSource !== 'event') published.zone = f.live.zoneSource === 'default' ? 'zona por defecto del punto' : 'zona desconocida: zona por defecto'
   return { published, extra }
 }
 
@@ -311,18 +281,26 @@ function isEdgeState(data: StateMessage): data is EdgeState {
   return 'softwareVersion' in data
 }
 
-export type StateOutcome = 'applied' | 'stale' | 'unknown_point'
+export type StateOutcome = 'applied' | 'stale' | 'unknown_point' | 'deferred'
 
 /** Retained state or Will. The Will (seq 0) always sets the point offline. */
-export function applyState(ds: Ola1Dataset, event: CloudEvent<StateMessage>, receivedWallMs: number, pointId: string): StateOutcome {
-  if (!activePoint(ds, pointId)) return 'unknown_point'
+export function applyState(ds: Ola1Store, event: CloudEvent<StateMessage>, receivedMs: number, pointId: string): StateOutcome {
+  if (!ds.knowsPoint(pointId)) {
+    // Retained messages arrive in any order: keep the newest state until the inventory of the point arrives.
+    if (pendingStates.has(pointId) || pendingStates.size < STORE_LIMITS.pendingStates) {
+      pendingStates.set(pointId, { event, receivedMs })
+      return 'deferred'
+    }
+    return 'unknown_point'
+  }
   const data = event.data
   if (!isEdgeState(data)) {
-    livePoint(pointId).connected = false
-    refreshPoint(pointId, Date.now())
+    const p = ds.presenceOf(pointId)
+    p.connected = false
+    refreshPoint(ds, pointId, receivedMs)
     return 'applied'
   }
-  const p = signal(pointId, receivedWallMs)
+  const p = signal(ds, pointId, receivedMs)
   const time = Date.parse(event.time)
   if (time < p.stateTimeMs) return 'stale'
   p.stateTimeMs = time
@@ -333,27 +311,26 @@ export function applyState(ds: Ola1Dataset, event: CloudEvent<StateMessage>, rec
   for (const camera of data.cameras) {
     if (camera.cameraId.startsWith(`${pointId}-`)) p.cameras.set(camera.cameraId, camera.online)
   }
-  refreshPoint(pointId, Date.now())
+  refreshPoint(ds, pointId, receivedMs)
   return 'applied'
 }
 
-function openIncident(ds: Ola1Dataset, p: LivePoint, h: Health, receivedWallMs: number): void {
+function openIncident(ds: Ola1Store, p: PointPresence, h: Health, receivedMs: number): void {
   const state = ola1State()
   if (state.incidents.length >= MAX_INCIDENTS) {
     edgeLog('edge_incident_dropped', { pointId: p.pointId, reason: 'limit' })
     return
   }
-  const opened = datasetTime(receivedWallMs)
   const component = HEALTH_COMPONENT[h.component]
   const incident: Incident = {
     id: `INC-${String(ds.incidents.length + state.incidents.length + 1).padStart(4, '0')}`,
     pointId: p.pointId,
-    pointName: ds.points.find(point => point.id === p.pointId)?.name ?? null,
+    pointName: ds.inventory.get(p.pointId)?.data.name ?? null,
     component,
     componentLabel: INCIDENT_COMPONENT_LABELS[component],
     title: healthTitle(h),
-    note: 'Abierto por un evento de salud del borde simulado.',
-    openedAt: iso(opened),
+    note: 'Abierto por un evento de salud del borde.',
+    openedAt: iso(receivedMs),
     status: 'open',
     resolvedAt: null,
     rootCause: null,
@@ -361,8 +338,8 @@ function openIncident(ds: Ola1Dataset, p: LivePoint, h: Health, receivedWallMs: 
     assignee: null,
     sla: {
       ...SLA,
-      responseDueAt: iso(opened + SLA.responseMinutes * 60_000),
-      resolutionDueAt: iso(opened + SLA.resolutionMinutes * 60_000),
+      responseDueAt: iso(receivedMs + SLA.responseMinutes * 60_000),
+      resolutionDueAt: iso(receivedMs + SLA.resolutionMinutes * 60_000),
       proposal: true,
       tbdId: 'TBD-18',
     },
@@ -373,12 +350,15 @@ function openIncident(ds: Ola1Dataset, p: LivePoint, h: Health, receivedWallMs: 
   p.incidents.set(healthKey(h), incident.id)
 }
 
-export function applyHealth(ds: Ola1Dataset, event: CloudEvent<Health>, receivedWallMs: number, pointId: string): 'applied' | 'unknown_point' {
-  if (!activePoint(ds, pointId)) return 'unknown_point'
+export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs: number, pointId: string): 'applied' | 'unknown_point' {
+  if (!ds.knowsPoint(pointId)) return 'unknown_point'
   const h = event.data
   // The health schema does not tie the camera to a point: check it against the point of the topic.
   if (h.cameraId !== null && !h.cameraId.startsWith(`${pointId}-`)) return 'unknown_point'
-  const p = signal(pointId, receivedWallMs)
+  const p = signal(ds, pointId, receivedMs)
+  // The edge clock is not trusted beyond the receive time.
+  const observedAt = iso(Math.min(Date.parse(h.observedAt), receivedMs))
+  ds.addHealth({ ...h, observedAt, pointId, source: 'live' })
   const key = healthKey(h)
   p.health.set(key, h)
   if (h.cameraId !== null) p.cameras.set(h.cameraId, h.status !== 'down')
@@ -387,172 +367,98 @@ export function applyHealth(ds: Ola1Dataset, event: CloudEvent<Health>, received
     const incident = ola1State().incidents.find(i => i.id === open)
     if (incident && incident.status !== 'resolved') {
       incident.status = 'resolved'
-      incident.resolvedAt = iso(datasetTime(receivedWallMs))
+      incident.resolvedAt = iso(receivedMs)
     }
     p.incidents.delete(key)
   }
-  else if (h.status !== 'ok' && !open) {
-    openIncident(ds, p, h, receivedWallMs)
+  else if (h.status !== 'ok' && !open && ds.isActivated(pointId)) {
+    openIncident(ds, p, h, receivedMs)
   }
-  refreshPoint(pointId, Date.now())
+  refreshPoint(ds, pointId, receivedMs)
   return 'applied'
 }
 
-export function applyTelemetry(ds: Ola1Dataset, event: CloudEvent<Telemetry>, receivedWallMs: number, pointId: string): 'applied' | 'unknown_point' {
-  if (!activePoint(ds, pointId)) return 'unknown_point'
+export function applyTelemetry(ds: Ola1Store, event: CloudEvent<Telemetry>, receivedMs: number, pointId: string): 'applied' | 'unknown_point' {
+  if (!ds.knowsPoint(pointId)) return 'unknown_point'
   const t = event.data
-  const p = signal(pointId, receivedWallMs)
-  p.telemetry = t
+  const p = signal(ds, pointId, receivedMs)
   p.queuedEvents = t.queueLength
   // The edge clock is not trusted beyond the receive time (clock skew guard).
-  const at = datasetTime(Math.min(Date.parse(t.observedAt), receivedWallMs))
-  const sample = telemetrySample(t, at)
-  const last = p.samples.at(-1)
-  // One sample per minute: the charts of P5 use 5-minute samples of the fixtures.
-  if (last && Math.floor(Date.parse(last.at) / 60_000) === Math.floor(at / 60_000)) p.samples[p.samples.length - 1] = sample
-  else if (!last || Date.parse(last.at) < at) p.samples.push(sample)
-  if (p.samples.length > MAX_SAMPLES_PER_POINT) p.samples.splice(0, p.samples.length - MAX_SAMPLES_PER_POINT)
-  refreshPoint(pointId, Date.now())
+  const at = Math.min(Date.parse(t.observedAt), receivedMs)
+  ds.latestTelemetry.set(pointId, { data: t, atMs: at })
+  ds.addSample(pointId, telemetrySample(t, at))
+  refreshPoint(ds, pointId, receivedMs)
   return 'applied'
 }
 
-// ---------------------------------------------------------------- point status (SSE point.status)
-function currentStatus(p: LivePoint, nowWallMs: number) {
-  return derivePointStatus(p, nowWallMs, edgeConfig().heartbeatSeconds)
-}
+// ---------------------------------------------------------------- point status, derived outages and SSE
+const DERIVED_NOTE = 'Sin enlace con el borde. Corte calculado por la plataforma desde la presencia del borde.'
 
-function lastSignalAt(p: LivePoint): string | null {
-  return p.lastSignalWallMs ? iso(datasetTime(p.lastSignalWallMs)) : null
-}
-
-/** Sends `point.status` when the status of a live point changes. */
-export function refreshPoint(pointId: string, nowWallMs: number): void {
-  const p = store.points.get(pointId)
+/**
+ * Sends `point.status` when the status of a point changes, and keeps the outages of the link: a change to offline opens
+ * a derived outage (from the last signal, or from the Will); the first status that is not offline closes the open
+ * outage (seed or derived) of the point. Maintenance outages are never closed here.
+ */
+export function refreshPoint(ds: Ola1Store, pointId: string, nowMs: number): void {
+  const p = ds.presence.get(pointId)
   if (!p) return
-  const next = currentStatus(p, nowWallMs)
+  const next = pointStatus(ds, pointId, nowMs)
+  const wasOffline = p.published ? p.published.status === 'offline' : p.openOutage !== null
+  if (next.status === 'offline' && !wasOffline && !p.openOutage && ds.isActivated(pointId)) {
+    const outage: StoredOutage = { pointId, start: iso(p.connected ? p.lastSignalMs || nowMs : nowMs), end: null, cause: 'link', note: DERIVED_NOTE, source: 'derived' }
+    if (ds.addOutage(outage)) p.openOutage = outage
+  }
+  else if (next.status !== 'offline' && p.openOutage && p.openOutage.cause !== 'maintenance' && p.live) {
+    p.openOutage.end = iso(Math.max(nowMs, Date.parse(p.openOutage.start) + 1000))
+    p.openOutage = null
+  }
   if (p.published && p.published.status === next.status && p.published.statusReason === next.statusReason) return
   if (p.published?.status !== next.status) edgeLog('edge_point_status', { pointId, status: next.status })
   p.published = next
-  publish({ event: 'point.status', data: { id: pointId, ...next, lastSignalAt: lastSignalAt(p) } })
+  publish({ event: 'point.status', data: { id: pointId, ...next, lastSignalAt: p.lastSignalMs ? iso(p.lastSignalMs) : null } })
 }
 
 /** Periodic presence check: 2 heartbeat periods without a message set the point offline. */
-export function refreshPresence(nowWallMs: number): void {
-  for (const pointId of store.points.keys()) refreshPoint(pointId, nowWallMs)
-}
-
-// ---------------------------------------------------------------- overlays for the views
-type LiveFields = Pick<PointRow, 'status' | 'statusReason' | 'lastSignalAt' | 'queuedEvents' | 'link' | 'energy' | 'edge' | 'liveSource'>
-
-function liveFields(p: LivePoint, base: Pick<PointRow, 'link' | 'energy' | 'edge' | 'lastSignalAt'>): LiveFields {
-  const { status, statusReason } = currentStatus(p, Date.now())
-  const t = p.telemetry
-  return {
-    status,
-    statusReason,
-    lastSignalAt: lastSignalAt(p) ?? base.lastSignalAt,
-    queuedEvents: p.queuedEvents,
-    link: base.link && t ? { ...base.link, type: fleetLinkType(t.link.type) ?? base.link.type, latencyMs: t.link.latencyMs } : base.link,
-    energy: base.energy && t ? { ...base.energy, batterySocPct: t.batteryPct, solarW: t.solarW, loadW: t.loadW ?? base.energy.loadW } : base.energy,
-    edge: base.edge
-      ? {
-          ...base.edge,
-          tempC: t ? t.edgeTempC : base.edge.tempC,
-          inferenceFps: t ? t.inferenceFps : base.edge.inferenceFps,
-          modelVersion: p.state?.modelVersion ?? base.edge.modelVersion,
-          rulesVersion: p.state?.rulesVersion ?? base.edge.rulesVersion,
-        }
-      : base.edge,
-    liveSource: 'simulated_edge',
-  }
-}
-
-/** Fleet row with the live data of its edge. Unchanged without live data (mock mode). */
-export function overlayRow(row: PointRow): PointRow {
-  const p = store.points.get(row.id)
-  if (!p) return row
-  const total = row.cameras?.total ?? p.cameras.size
-  const online = row.cameras && p.cameras.size ? total - [...p.cameras.values()].filter(v => !v).length : row.cameras?.online ?? 0
-  const shot = row.lastSnapshot ? liveSnapshot(row.lastSnapshot.cameraId) : undefined
-  const lastSnapshot = row.lastSnapshot && shot ? { ...row.lastSnapshot, at: shot.at, stale: false } : row.lastSnapshot
-  return { ...row, ...liveFields(p, row), cameras: { online: Math.max(0, online), total }, ...(lastSnapshot ? { lastSnapshot } : {}) }
-}
-
-/** Point detail with the live data of its edge. Unchanged without live data (mock mode). */
-export function overlayDetail(detail: MockPointDetail): MockPointDetail {
-  const p = store.points.get(detail.id)
-  if (!p) return detail
-  const camera = (c: MockPointDetail['cameras'][number]): MockPointDetail['cameras'][number] => {
-    const online = p.cameras.get(c.id)
-    const state = liveCameraState(c.id)
-    const shot = liveSnapshot(c.id)
-    const position = livePtzPosition(c.id)
-    return {
-      ...c,
-      online: online ?? c.online,
-      live: state && !state.available ? { ...c.live, available: false, reasonUnavailable: state.reason } as CameraDetail['live'] : c.live,
-      snapshot: shot ? { ...c.snapshot, at: shot.at } : c.snapshot,
-      ...(c.ptz && position ? { ptz: { ...c.ptz, position } } : {}),
-    }
-  }
-  return { ...detail, ...liveFields(p, detail), cameras: detail.cameras.map(camera) }
+export function refreshPresence(ds: Ola1Store, nowMs: number): void {
+  for (const pointId of ds.presence.keys()) refreshPoint(ds, pointId, nowMs)
 }
 
 /**
- * Live state of a camera of an edge point (sim mode), for live video, PTZ and snapshots.
- * Null when the point has no live data: the camera then follows the mock mode.
- * `reason` is a fixed Spanish text for the UI (409 of the camera handlers).
+ * Live state of a camera, for live video, PTZ, snapshots and evidence. `reason` is a fixed Spanish text for the UI
+ * (409 of the camera handlers).
  */
-export function liveCameraState(cameraId: string, nowWallMs = Date.now()): { available: true } | { available: false, reason: string } | null {
-  const p = store.points.get(cameraId.slice(0, 4))
-  if (!p) return null
-  if (currentStatus(p, nowWallMs).status === 'offline') return { available: false, reason: 'Punto sin enlace' }
-  if (p.cameras.get(cameraId) === false) return { available: false, reason: 'Cámara sin video' }
+export function liveCameraState(ds: Ola1Store, cameraId: string, nowMs = ola1Now()): { available: true } | { available: false, reason: string } {
+  const pointId = cameraId.slice(0, 4)
+  if (pointStatus(ds, pointId, nowMs).status === 'offline' || !ds.presence.get(pointId)?.live) return { available: false, reason: 'El punto no tiene enlace' }
+  if (ds.presence.get(pointId)?.cameras.get(cameraId) === false) return { available: false, reason: 'Cámara sin video' }
   return { available: true }
 }
 
-/** Points with live data whose edge is not offline (snapshot scheduler). */
-export function onlineEdgePoints(nowWallMs = Date.now()): { pointId: string, cameras: string[] }[] {
-  return [...store.points.values()]
-    .filter(p => currentStatus(p, nowWallMs).status !== 'offline')
-    .map(p => ({ pointId: p.pointId, cameras: [...p.cameras].filter(([, online]) => online).map(([id]) => id) }))
+/** Points with a live edge that is not offline (snapshot scheduler). */
+export function onlineEdgePoints(ds: Ola1Store, nowMs = ola1Now()): { pointId: string, cameras: string[] }[] {
+  return [...ds.presence.values()]
+    .filter(p => p.live && ds.isActivated(p.pointId) && pointStatus(ds, p.pointId, nowMs).status !== 'offline')
+    .map((p) => {
+      const known = ds.inventory.get(p.pointId)?.data.cameras.map(c => c.cameraId) ?? []
+      return { pointId: p.pointId, cameras: known.filter(id => p.cameras.get(id) !== false) }
+    })
 }
 
 // ---------------------------------------------------------------- PTZ position and snapshots read back from the edge
-/** Last PTZ position the edge read back through ONVIF, in the units of the app (pan 0 to 360). */
-const ptzPositions = new Map<string, { panDeg: number, tiltDeg: number, zoom: number }>()
-/** Last verified snapshot per camera: file and dataset time (ISO). */
-const snapshots = new Map<string, { file: string, at: string }>()
-
-export function livePtzPosition(cameraId: string) {
-  return ptzPositions.get(cameraId)
+export function setLivePtzPosition(ds: Ola1Store, cameraId: string, position: { panDeg: number, tiltDeg: number, zoom: number }): void {
+  ds.ptzPositions.set(cameraId, position)
 }
-export function setLivePtzPosition(cameraId: string, position: { panDeg: number, tiltDeg: number, zoom: number }): void {
-  ptzPositions.set(cameraId, position)
+export function setLiveSnapshot(ds: Ola1Store, cameraId: string, file: string, capturedMs: number): void {
+  ds.snapshots.set(cameraId, { file, at: iso(Math.min(capturedMs, ola1Now())) })
 }
-export function liveSnapshot(cameraId: string) {
-  return snapshots.get(cameraId)
-}
-export function setLiveSnapshot(cameraId: string, file: string, capturedWallMs: number): void {
-  snapshots.set(cameraId, { file, at: iso(datasetTime(Math.min(capturedWallMs, Date.now()))) })
-}
-/** Absolute paths of the files that the live data uses: stored evidence and the last snapshot of each camera. */
-export function liveFilesInUse(): Set<string> {
+/** Absolute paths of the files that the store uses: stored evidence and the last snapshot of each camera. */
+export function liveFilesInUse(ds: Ola1Store): Set<string> {
   const files = new Set<string>()
-  for (const live of store.findings.values()) {
-    for (const stored of Object.values(live.stored)) if (stored) files.add(stored.file)
+  for (const evidence of ds.evidence.values()) {
+    for (const stored of Object.values(evidence.stored)) if (stored) files.add(stored.file)
   }
-  for (const shot of snapshots.values()) files.add(shot.file)
+  for (const shot of ds.snapshots.values()) files.add(shot.file)
   return files
 }
 
-/** Tests: forget the positions and the snapshots. */
-export function clearLiveMedia(): void {
-  ptzPositions.clear()
-  snapshots.clear()
-}
-
-/** Telemetry samples of the live edge of a point, in dataset time. */
-export function liveSamples(pointId: string): TelemetrySample[] {
-  return store.points.get(pointId)?.samples ?? []
-}
+export { formatFindingCode }

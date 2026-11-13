@@ -2,7 +2,7 @@ import { requirePermission } from '~~/server/utils/authz'
 import { auditQuerySchema } from '../../../../shared/ola1-config'
 import { auditRows, filterAudit } from '../../../utils/ola1-config'
 import { toCsv } from '../../../utils/ola1-csv'
-import { audit, ola1Dataset, requireFullScope } from '../../../utils/ola1-mock'
+import { audit, ola1Data, requireFullScope } from '../../../utils/ola1-data'
 
 const MAX_ROWS = 5000
 
@@ -10,7 +10,7 @@ const MAX_ROWS = 5000
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-audit:read')
   const query = await getValidatedQuery(event, auditQuerySchema.parse)
-  const ds = await ola1Dataset()
+  const ds = await ola1Data()
   requireFullScope(ds, auth)
   const rows = filterAudit(auditRows(ds), query).slice(0, MAX_ROWS)
   audit(event, auth, 'audit_export', { kind: 'audit', id: 'log' })

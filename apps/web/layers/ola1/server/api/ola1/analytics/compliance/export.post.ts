@@ -2,7 +2,7 @@ import { requirePermission } from '~~/server/utils/authz'
 import { complianceQuerySchema } from '../../../../../shared/ola1-compliance'
 import { compliance } from '../../../../utils/ola1-compliance'
 import { toCsv } from '../../../../utils/ola1-csv'
-import { audit, ola1Dataset, pointScope } from '../../../../utils/ola1-mock'
+import { audit, ola1Data, pointScope } from '../../../../utils/ola1-data'
 
 /**
  * Aggregated compliance data as CSV (P6-1, DAT-12). Same filters as the screen. Only aggregates by
@@ -11,7 +11,7 @@ import { audit, ola1Dataset, pointScope } from '../../../../utils/ola1-mock'
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
   const query = await getValidatedQuery(event, complianceQuerySchema.parse)
-  const ds = await ola1Dataset()
+  const ds = await ola1Data()
   const res = compliance(ds, query, pointScope(ds, auth))
   const rows: unknown[][] = [
     ['seccion', 'punto', 'zona', 'hora_local', 'observaciones', 'incumplimiento_pct', 'cumplimiento_pct', 'muestra_baja'],

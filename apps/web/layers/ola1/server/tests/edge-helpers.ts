@@ -1,4 +1,4 @@
-// Test helpers of the sim mode: configuration, a fake broker and I2 messages built with the contract.
+// Test helpers of the live ingestion: configuration, a fake broker and I2 messages built with the contract.
 // Only *.spec.ts files import this module. It never reaches a build (tests folder).
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,12 +10,12 @@ import type { RelayFetch } from '../edge/cloud'
 import type { BrokerConnector, BrokerHandlers, PublishOptions } from '../edge/mqtt'
 import type { EdgeIngestion } from '../edge/runtime'
 import { startEdgeIngestion } from '../edge/runtime'
-import { ola1Dataset } from '../utils/ola1-mock'
+import { ola1Store } from '../store/store'
 
 /** Test value only. Not a secret of any environment. */
 export const TEST_UPLOAD_TOKEN = 'test-upload-token-0123456789abcdef-not-a-secret'
 
-/** Turns the sim mode on. Call it before the first `ola1Dataset()` of the spec file. */
+/** Turns the live ingestion on. Call it in `beforeAll`, before the first request. */
 export async function enableSimMode(): Promise<string> {
   const evidenceDir = await mkdtemp(join(tmpdir(), 'ola1-edge-'))
   Object.assign(testRuntimeConfig.ola1.edge, {
@@ -101,7 +101,7 @@ export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() 
       snapshotSeconds: 30,
     },
     connector: broker.connector,
-    dataset: ola1Dataset,
+    dataset: async () => ola1Store(),
     readPem: async path => Buffer.from(path === 'cmd-signing.key' && options.signingKeyPem ? options.signingKeyPem : 'test pem'),
     now,
     relayFetch: options.relayFetch,
@@ -114,6 +114,8 @@ export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() 
 let seq = 0
 const TYPES: Partial<Record<TopicKind, string>> = {
   state: MESSAGE_TYPES.state,
+  inventory: MESSAGE_TYPES.inventory,
+  obs: MESSAGE_TYPES.observations,
   finding: MESSAGE_TYPES.finding,
   evidence: MESSAGE_TYPES.evidence,
   health: MESSAGE_TYPES.health,
@@ -190,5 +192,48 @@ export function stateData(cameras: { cameraId: string, online: boolean }[] = [
     uptimeSec: 60,
     cameras,
     queuedEvents: 0,
+  }
+}
+
+/** A valid `inventory` of a point that the seed does not have (P-11), with one camera and one monitoring zone. */
+export function inventoryData(pointId = 'P-11', init: { activatedAt?: string | null, zonesVersion?: number } = {}) {
+  const n = pointId.slice(2)
+  const activatedAt = init.activatedAt === undefined ? iso(Date.now() - 86_400_000) : init.activatedAt
+  return {
+    pointId,
+    name: `Punto de prueba ${n}`,
+    front: 'Frente de prueba',
+    activation: activatedAt ? 'operating' : 'not_activated',
+    activatedAt,
+    location: { lat: -24.3, lon: -69.1 },
+    softwareVersion: 'sim-edge/0.2.0',
+    modelVersion: 'epp-v1.3',
+    rulesVersion: 'r-07',
+    cameras: activatedAt
+      ? [{ cameraId: `${pointId}-PTZ-1`, code: 'PTZ-1', kind: 'ptz_ai', label: 'PTZ-1 · IA', position: { x: 0, y: 0, heightM: 6 }, panDeg: 0, tiltDeg: -6, hfovDeg: 60, rangeM: 60 }]
+      : [],
+    zonesVersion: activatedAt ? (init.zonesVersion ?? 1) : 0,
+    zones: activatedAt
+      ? [{ zoneId: `Z-P${n}-MON`, kind: 'monitoring', name: 'Z-Monitoreo de prueba', polygon: [[0, 0], [20, 0], [20, 20], [0, 20]], cameraIds: [`${pointId}-PTZ-1`], activeEventTypeIds: ['no_helmet', 'no_vest'] }]
+      : [],
+  }
+}
+
+/** A valid `observations` period (5 min) of a zone. */
+export function observationsData(init: { pointId?: string, zoneId?: string, startMs?: number, observations?: number, compliant?: number } = {}) {
+  const start = init.startMs ?? Math.floor((Date.now() - 600_000) / 300_000) * 300_000
+  const observations = init.observations ?? 10
+  const compliant = init.compliant ?? 8
+  return {
+    pointId: init.pointId ?? 'P-01',
+    zoneId: init.zoneId ?? 'Z-P01-ACC',
+    periodStart: iso(start),
+    periodEnd: iso(start + 300_000),
+    condition: 'normal',
+    observations,
+    compliant,
+    noHelmet: observations - compliant,
+    noVest: 0,
+    dataGap: false,
   }
 }

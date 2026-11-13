@@ -112,7 +112,7 @@ const KIND: Record<string, string> = { detector: 'Detector', anonymizer: 'Anonim
               <TableCell class="tabular-nums">
                 {{ fmtDateTime(m.activeTo) }}
               </TableCell>
-              <TableCell>{{ m.approvedByBhp ? 'Sí' : 'No' }}</TableCell>
+              <TableCell>{{ m.approvedByBhp === null ? 'Sin datos' : m.approvedByBhp ? 'Sí' : 'No' }}</TableCell>
               <TableCell class="font-mono text-xs">
                 {{ m.points?.join(' · ') || '—' }}
               </TableCell>

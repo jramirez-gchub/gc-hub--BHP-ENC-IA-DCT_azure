@@ -14,12 +14,12 @@ import type { LiveSession, PointDetail, PtzState } from '../../shared/ola1'
 import type { ZonesResponse } from '../../shared/ola1-config'
 import type { EdgeIngestion } from '../edge/runtime'
 import { videoSessionCount } from '../edge/video'
-import type { Ola1Dataset } from '../utils/ola1-mock'
-import { ola1Dataset, ola1State } from '../utils/ola1-mock'
+import type { Ola1Store } from '../store/store'
+import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker, PublishedMessage } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, startTestIngestion, stateData, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1Live, resetOla1State } from './state'
+import { resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /** Test values only. Not secrets of any environment. */
@@ -51,7 +51,7 @@ const DEFAULTS: Record<CommandName, Behavior> = {
 }
 
 let fetch: TestFetch
-let ds: Ola1Dataset
+let ds: Ola1Store
 let broker: FakeBroker
 let ingestion: EdgeIngestion
 let evidenceDir: string
@@ -65,7 +65,7 @@ beforeAll(async () => {
   evidenceDir = await enableSimMode()
   Object.assign(testRuntimeConfig.ola1.edge, { relayWhepUrl: RELAY_URL, relayHookSecret: RELAY_SECRET, liveSessionSeconds: 300 })
   fetch = (await createHandlerApp(API_DIR)).fetch
-  ds = await ola1Dataset()
+  ds = await resetOla1Store(null)
   broker = fakeBroker()
   broker.onPublish = message => fakeEdge(message)
   ingestion = await startTestIngestion(broker, {
@@ -90,7 +90,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   resetOla1State()
-  resetOla1Live(ds)
+  ds = await resetOla1Store(null)
   behavior = {}
   verdicts = []
   broker.published.length = 0
@@ -184,7 +184,7 @@ describe('live session in sim mode', () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
     const point = await openLive(USERS.analyst, 'P-01-TOP')
     expect(point.res.status).toBe(409)
-    expect(point.res.json).toMatchObject({ data: { reason: 'Punto sin enlace' } })
+    expect(point.res.json).toMatchObject({ data: { reason: 'El punto no tiene enlace' } })
     expect(commands('live.start')).toHaveLength(0)
   })
 
@@ -425,15 +425,16 @@ describe('snapshots', () => {
     const image = await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-TOP/snapshot' })
     expect(image.headers.get('content-type')).toBe('image/jpeg')
     expect(image.headers.get('cache-control')).toBe('private, no-store')
-    const other = await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-PTZ-1/snapshot' })
-    expect(other.headers.get('content-type')).toContain('image/svg+xml')
+    // A camera without a snapshot yet: 404, and the UI shows "Sin imagen".
+    expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-PTZ-1/snapshot' })).status).toBe(404)
     // Out of the point scope: 404, as before.
     const scoped: TestUser = { sub: 'u-test-p03-snap', name: 'Usuario de prueba P-03', roles: ['viewer'] }
-    ds.users.push({ sub: scoped.sub, name: scoped.name, initials: 'UP', roles: scoped.roles, pointScope: ['P-03'] })
+    ola1State().scopes.set(scoped.sub, ['P-03'])
     expect((await request(fetch, { as: scoped, path: '/api/ola1/cameras/P-01-TOP/snapshot' })).status).toBe(404)
     const detail = (await request(fetch, { as: USERS.viewer, path: '/api/ola1/points/P-01' })).json as PointDetail
-    const fixture = ds.api.pointDetails.get('P-01')!.cameras.find(c => c.id === 'P-01-TOP')!
-    expect(detail.cameras.find(c => c.id === 'P-01-TOP')!.snapshot.at > fixture.snapshot.at).toBe(true)
+    expect(detail.cameras.find(c => c.id === 'P-01-TOP')!.snapshot?.url).toBe('/api/ola1/cameras/P-01-TOP/snapshot')
+    expect(detail.cameras.find(c => c.id === 'P-01-PTZ-1')!.snapshot).toBeNull()
+    expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/points' })).json).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: 'P-01', lastSnapshot: expect.objectContaining({ cameraId: 'P-01-TOP', stale: false }) })]) })
   })
 
   it('sends no command for an offline camera or a point without link', async () => {
@@ -458,7 +459,7 @@ describe('snapshots', () => {
     const other = Buffer.from(JPEG)
     other[10] = 7
     expect(await upload(id, other)).toBe(422)
-    expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-PTZ-1/snapshot' })).headers.get('content-type')).toContain('image/svg+xml')
+    expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-PTZ-1/snapshot' })).status).toBe(404)
   })
 })
 
@@ -525,7 +526,7 @@ describe('zone delivery', () => {
   const ZONE = { name: 'Acceso principal', kind: 'restricted', polygon: [[-20, 10], [5, 12], [6, -4], [-18, -6]], activeEventTypeIds: ['no_helmet'], schedule: 'always' }
 
   async function publishDraft() {
-    const zoneId = ds.api.zones.find(z => z.pointId === 'P-01')!.id
+    const zoneId = ds.currentZones('P-01')[0]!.id
     expect((await request(fetch, { as: USERS.admin, method: 'PUT', path: `/api/ola1/zones/${zoneId}`, body: ZONE })).status).toBe(200)
     const res = await request(fetch, { as: USERS.admin, method: 'POST', path: '/api/ola1/zones/publish', body: { pointId: 'P-01', reason: 'Prueba de entrega al borde' } })
     expect(res.status).toBe(200)

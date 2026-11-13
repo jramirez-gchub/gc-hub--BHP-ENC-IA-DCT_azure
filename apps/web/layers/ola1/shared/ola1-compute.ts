@@ -1,5 +1,5 @@
 // Pure functions for the Ola 1 dashboards: time zone, periods, filters and aggregates.
-// No I/O here, so Vitest can test every rule. The server mock (server/utils/ola1-mock.ts) uses them.
+// No I/O here, so Vitest can test every rule. The views of server/utils use them on the records of the store.
 import type {
   Condition,
   EventTypeId,
@@ -22,7 +22,7 @@ export const MINUTE = 60_000
 export const HOUR = 3_600_000
 export const DAY = 86_400_000
 
-// ---------------------------------------------------------------- dataset records (fixtures/ola1/dataset)
+// ---------------------------------------------------------------- records of the store (server/store/store.ts)
 export interface DatasetFinding {
   id: string
   code: string
@@ -51,8 +51,8 @@ export interface DatasetFinding {
     clipUrl: string | null
     clipSeconds: number
     complete: boolean
+    /** Boxes as fractions of the frame (0 to 1). Normalized once, on the server. */
     boxes: { label: string, ok: boolean, bbox: [number, number, number, number] }[]
-    syntheticSource?: { video: string, startSeconds: number, thumbnail: string }
   }
   review: FindingReview
   preserved: boolean
@@ -89,6 +89,8 @@ export interface DatasetPoint {
   name: string | null
   front: string | null
   activation: 'active' | 'go_no_go_pending' | 'available'
+  /** Activation of the contract `inventory`. */
+  inventoryActivation: 'operating' | 'not_activated' | 'maintenance' | 'relocating'
   activatedAt: string | null
   location: { lat: number, lon: number } | null
   mapPosition: { x: number, y: number }
@@ -99,7 +101,7 @@ export interface DatasetPoint {
 
 export interface DatasetOutage { pointId: string, start: string, end: string | null, cause: string, note: string }
 
-export interface DatasetEventType { id: EventTypeId, label: string, severity: Severity, rule: string, minConfidence: number, active: boolean, requirementIds: string[], syntheticType?: string }
+export interface DatasetEventType { id: EventTypeId, label: string, severity: Severity, rule: string, minConfidence: number, active: boolean, requirementIds: string[], params?: Record<string, number> }
 
 // ---------------------------------------------------------------- time zone (America/Santiago)
 const partsFormat = new Intl.DateTimeFormat('en-US', {
@@ -150,7 +152,7 @@ export function localHour(ms: number): number {
   return localParts(ms).hour
 }
 
-/** Day shift 08:00-20:00, night shift 20:00-08:00 (dataset/meta.json). Assigned by capture time. */
+/** Day shift 08:00-20:00, night shift 20:00-08:00. Assigned by capture time. */
 export function shiftOf(ms: number): Shift {
   const h = localHour(ms)
   return h >= 8 && h < 20 ? 'day' : 'night'
@@ -221,7 +223,7 @@ const within = (ms: number, a: number, b: number) => ms >= a && ms < b
 interface CommonFilters { shift: 'all' | Shift, pointIds?: string[], zoneIds?: string[] }
 
 /** Published findings in the window, inside the user scope and the common filters. */
-export function filterFindings(findings: readonly DatasetFinding[], w: Pick<Window, 'from' | 'to'>, filters: CommonFilters, scope: PointScope): DatasetFinding[] {
+export function filterFindings<T extends DatasetFinding>(findings: readonly T[], w: Pick<Window, 'from' | 'to'>, filters: CommonFilters, scope: PointScope): T[] {
   return findings.filter(f =>
     f.publishedAt !== null
     && within(at(f.capturedAt), w.from, w.to + 1)
@@ -234,7 +236,7 @@ export function filterFindings(findings: readonly DatasetFinding[], w: Pick<Wind
 
 const REVIEW_ORDER: Record<ReviewStatus, number> = { pending: 0, escalated: 1, confirmed: 2, dismissed: 3 }
 
-export function sortFindings(items: DatasetFinding[], sort: FindingSort): DatasetFinding[] {
+export function sortFindings<T extends DatasetFinding>(items: T[], sort: FindingSort): T[] {
   const byTime = (a: DatasetFinding, b: DatasetFinding) => b.capturedAt.localeCompare(a.capturedAt)
   if (sort === 'captured_desc') return items.sort(byTime)
   if (sort === 'latency_desc') return items.sort((a, b) => (b.latencySeconds ?? -1) - (a.latencySeconds ?? -1) || byTime(a, b))
@@ -242,7 +244,7 @@ export function sortFindings(items: DatasetFinding[], sort: FindingSort): Datase
 }
 
 /** Type, severity, review, camera and code filters of P2 (applied after the common filters). */
-export function applyFindingFilters(items: DatasetFinding[], q: Pick<FindingsQuery, 'typeIds' | 'severity' | 'review' | 'cameraIds' | 'q' | 'hour' | 'condition' | 'latencyFrom' | 'latencyTo'>): DatasetFinding[] {
+export function applyFindingFilters<T extends DatasetFinding>(items: T[], q: Pick<FindingsQuery, 'typeIds' | 'severity' | 'review' | 'cameraIds' | 'q' | 'hour' | 'condition' | 'latencyFrom' | 'latencyTo'>): T[] {
   const code = q.q?.toUpperCase()
   return items.filter(f =>
     (!q.typeIds?.length || q.typeIds.includes(f.typeId))
@@ -298,23 +300,38 @@ export function bucketsIn(buckets: readonly DatasetBucket[], from: number, to: n
   )
 }
 
-/** Availability (KPI-11) = 1 - down minutes / committed minutes. Committed time starts at activation. */
-export function availability(points: readonly DatasetPoint[], outages: readonly DatasetOutage[], from: number, to: number): number | null {
+/**
+ * Availability (KPI-11) = 1 - down minutes / committed minutes. Committed time starts at activation.
+ * Approved maintenance windows (`excluded`) leave the committed time, and outages of cause `maintenance` are not
+ * down time (02_indicadores.md, rule 4).
+ */
+export function availability(
+  points: readonly Pick<DatasetPoint, 'id' | 'activatedAt'>[],
+  outages: readonly DatasetOutage[],
+  from: number,
+  to: number,
+  excluded: readonly { pointId: string, start: string, end: string }[] = [],
+): number | null {
   let committed = 0
   let down = 0
   for (const p of points) {
     if (!p.activatedAt) continue
     const start = Math.max(from, at(p.activatedAt))
     if (start >= to) continue
-    committed += to - start
+    const windows = excluded
+      .filter(m => m.pointId === p.id)
+      .map(m => [Math.max(at(m.start), start), Math.min(at(m.end), to)] as const)
+      .filter(([a, b]) => b > a)
+    const overlap = (a: number, b: number) => windows.reduce((sum, [wa, wb]) => sum + Math.max(0, Math.min(b, wb) - Math.max(a, wa)), 0)
+    committed += to - start - overlap(start, to)
     for (const o of outages) {
-      if (o.pointId !== p.id) continue
+      if (o.pointId !== p.id || o.cause === 'maintenance') continue
       const a = Math.max(at(o.start), start)
       const b = Math.min(o.end ? at(o.end) : to, to)
-      if (b > a) down += b - a
+      if (b > a) down += b - a - overlap(a, b)
     }
   }
-  return committed ? round1((1 - down / committed) * 100) : null
+  return committed > 0 ? round1(Math.max(0, 1 - down / committed) * 100) : null
 }
 
 /** Bars by hour. Windows up to 24 h use real hours; longer windows add up by hour of the day. */
@@ -357,7 +374,7 @@ export function statusAgainst(value: number | null, target: number, warnBelow = 
 
 /**
  * Data age in minutes. Uses the server clock of the response (`generatedAt`) and the time spent
- * in the browser since then. This works with real data and with the fixed "now" of the mock mode.
+ * in the browser since then, so a skew between the clocks of the server and the browser does not count.
  */
 export function dataAgeMinutes(env: { generatedAt: string, dataAsOf: string }, receivedAtMs: number, clientNowMs: number): number {
   const serverAge = at(env.generatedAt) - at(env.dataAsOf)

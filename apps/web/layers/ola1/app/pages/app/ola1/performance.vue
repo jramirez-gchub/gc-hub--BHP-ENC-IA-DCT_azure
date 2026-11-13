@@ -38,11 +38,13 @@ const newer = computed(() => (index.value > 0 ? data.value?.months[index.value -
 // ---- summary and tables
 const counts = computed(() => countByStatus(data.value?.performance ?? []))
 const withStatus = computed(() => counts.value.ok + counts.value.warning + counts.value.critical)
-const ids = (s: 'warning' | 'critical' | 'tbd') => [...new Set((data.value?.performance ?? []).filter(k => k.status === s).map(k => k.id))].join(' · ')
+const ids = (s: 'warning' | 'critical' | 'tbd' | 'no_data') => [...new Set((data.value?.performance ?? []).filter(k => k.status === s).map(k => k.id))].join(' · ')
+const withoutValue = computed(() => (data.value?.performance ?? []).filter(k => k.status === 'tbd' || k.status === 'no_data').length)
 
 type AnyKpi = PerformanceKpi | BusinessKpi
 function valueText(k: AnyKpi): string {
   if ('valueText' in k && k.valueText) return k.valueText
+  if (k.status === 'no_data') return 'Sin datos'
   if (k.value === null) return '—'
   if (k.unit === 'percent') return fmtPct(k.value)
   if (k.unit === 'seconds') return `${fmtInt(k.value)} s`
@@ -62,6 +64,7 @@ function marginText(k: AnyKpi): { text: string, good: boolean } | null {
 }
 function subText(k: PerformanceKpi): string {
   const parts: string[] = []
+  if (k.status === 'no_data' && k.noDataReason) return k.noDataReason
   if (k.detail?.length) parts.push(k.detail.join(', '))
   if (k.medianSeconds !== undefined) parts.push(`mediana ${k.medianSeconds} s · p95 ${k.p95Seconds} s · ${fmtInt(k.events)} eventos`)
   if (k.value2 !== undefined && k.value2 !== null) parts.push(`edad máxima del dato ${k.value2} min${k.target2 ? ` · meta ${k.target2} min` : ''}`)
@@ -197,13 +200,13 @@ async function exportPackage() {
           </Card>
           <Card class="gap-1 border-l-4 border-l-transparent px-4 py-3 shadow-none">
             <p class="text-sm text-muted-foreground">
-              Meta por definir
+              Meta por definir · sin datos
             </p>
             <p class="text-3xl font-semibold tabular-nums">
-              {{ counts.tbd }}
+              {{ withoutValue }}
             </p>
             <p class="text-xs text-muted-foreground">
-              {{ ids('tbd') ? `${ids('tbd')} · no cuenta en el cumplimiento` : 'ninguno' }}
+              {{ [ids('tbd'), ids('no_data')].filter(Boolean).join(' · ') || 'ninguno' }}{{ withoutValue ? ' · no cuentan en el cumplimiento' : '' }}
             </p>
           </Card>
         </template>
@@ -344,6 +347,12 @@ async function exportPackage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                <TableRow v-if="!data.campaigns.length">
+                  <TableCell colspan="6" class="text-sm whitespace-normal text-muted-foreground" data-testid="campaigns-no-data">
+                    <Ola1StatusMark status="no_data" />
+                    <span class="mt-1 block">{{ data.campaignsNote ?? 'Sin campañas registradas.' }}</span>
+                  </TableCell>
+                </TableRow>
                 <TableRow v-for="c in data.campaigns" :key="c.id">
                   <TableCell>{{ c.label }}</TableCell>
                   <TableCell class="text-right tabular-nums">
@@ -399,7 +408,8 @@ async function exportPackage() {
                   </TableCell>
                   <TableCell class="whitespace-normal">
                     {{ k.label }}
-                    <span v-if="k.note || k.tbdId" class="block text-xs text-muted-foreground">{{ [k.note, k.tbdId && `SLA propuesto (${k.tbdId})`].filter(Boolean).join(' · ') }}</span>
+                    <span v-if="k.status === 'no_data' && k.noDataReason" class="block text-xs text-muted-foreground">{{ k.noDataReason }}</span>
+                    <span v-else-if="k.note || k.tbdId" class="block text-xs text-muted-foreground">{{ [k.note, k.tbdId && `SLA propuesto (${k.tbdId})`].filter(Boolean).join(' · ') }}</span>
                   </TableCell>
                   <TableCell class="text-right font-medium tabular-nums">
                     {{ valueText(k) }}
@@ -454,6 +464,12 @@ async function exportPackage() {
               Fuente
             </dt>
             <dd>{{ data.source }}</dd>
+            <template v-if="selected.status === 'no_data' && selected.noDataReason">
+              <dt class="text-muted-foreground">
+                Sin datos
+              </dt>
+              <dd>{{ selected.noDataReason }}</dd>
+            </template>
             <template v-if="selected.note">
               <dt class="text-muted-foreground">
                 Nota

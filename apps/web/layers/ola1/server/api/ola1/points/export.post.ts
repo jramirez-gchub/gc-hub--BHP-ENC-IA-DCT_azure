@@ -1,13 +1,13 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { POINT_STATUS_LABELS } from '../../../../shared/ola1'
 import { toCsv } from '../../../utils/ola1-csv'
-import { audit, ola1Dataset, pointScope } from '../../../utils/ola1-mock'
+import { audit, ola1Data, pointScope } from '../../../utils/ola1-data'
 import { pointsList } from '../../../utils/ola1-views'
 
 /** Fleet table as CSV (P4-2). The export writes an audit entry. */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
-  const ds = await ola1Dataset()
+  const ds = await ola1Data()
   const { items } = pointsList(ds, pointScope(ds, auth))
   const header = ['id', 'nombre', 'estado', 'motivo', 'camaras_en_linea', 'enlace', 'latencia_ms', 'bateria_pct', 'autonomia_dias', 'temp_borde_c', 'ultima_senal_utc', 'disponibilidad_mes_pct']
   const rows = items.map(p => [

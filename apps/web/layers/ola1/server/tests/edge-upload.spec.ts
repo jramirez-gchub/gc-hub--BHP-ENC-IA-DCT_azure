@@ -1,4 +1,4 @@
-// Tests of the machine endpoint PUT /api/edge/v1/evidence/:findingId/:kind (sim mode, 04_contrato_api.md §8).
+// Tests of the machine endpoint PUT /api/edge/v1/evidence/:findingId/:kind (live ingestion, 04_contrato_api.md §8).
 // The edge authenticates with a bearer token, not with a user session.
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -10,12 +10,12 @@ import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { FindingDetail } from '../../shared/ola1'
 import { evidenceUsage, reconcileEvidenceDir, storeEvidence, storeVerified, UploadError } from '../edge/evidence'
 import type { EdgeIngestion } from '../edge/runtime'
-import type { Ola1Dataset } from '../utils/ola1-mock'
-import { ola1Dataset, ola1State } from '../utils/ola1-mock'
+import type { Ola1Store } from '../store/store'
+import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, iso, startTestIngestion, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1Live, resetOla1State } from './state'
+import { resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 const P03_ONLY: TestUser = { sub: 'u-test-p03-only', name: 'Usuario de prueba P-03', roles: ['analyst'] }
@@ -24,7 +24,7 @@ const MP4 = Buffer.from('synthetic test clip, not a real video '.repeat(40))
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
 let fetch: TestFetch
-let ds: Ola1Dataset
+let ds: Ola1Store
 let broker: FakeBroker
 let ingestion: EdgeIngestion
 let evidenceDir: string
@@ -33,8 +33,6 @@ beforeAll(async () => {
   vi.spyOn(console, 'info').mockImplementation(() => undefined)
   evidenceDir = await enableSimMode()
   fetch = (await createHandlerApp(API_DIR)).fetch
-  ds = await ola1Dataset()
-  ds.users.push({ sub: P03_ONLY.sub, name: P03_ONLY.name, initials: 'UP', roles: [...P03_ONLY.roles], pointScope: ['P-03'] })
   broker = fakeBroker()
   ingestion = await startTestIngestion(broker)
 })
@@ -46,7 +44,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   resetOla1State()
-  resetOla1Live(ds)
+  ds = await resetOla1Store(null)
+  ola1State().scopes.set(P03_ONLY.sub, ['P-03'])
   for (const name of await readdir(evidenceDir)) await rm(`${evidenceDir}/${name}`, { force: true })
 })
 
@@ -106,7 +105,7 @@ async function liveFinding(files: { kind: 'thumbnail' | 'clip', bytes: Buffer }[
 }
 
 describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
-  it('answers 404 when the sim mode is off, also with a valid token', async () => {
+  it('answers 404 when the live ingestion is off, also with a valid token', async () => {
     const id = await liveFinding()
     testRuntimeConfig.ola1.edge.enabled = false
     expect((await upload({ findingId: id })).status).toBe(404)
@@ -141,7 +140,7 @@ describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
     expect(await readdir(evidenceDir)).toEqual([])
   })
 
-  it('answers 404 for an unknown finding, a fixture finding, another point and a kind without manifest', async () => {
+  it('answers 404 for an unknown finding, a finding of the history without a request, another point and a kind without manifest', async () => {
     expect((await upload({ findingId: crypto.randomUUID() })).status).toBe(404)
     expect((await upload({ findingId: ds.findings[0]!.id })).status).toBe(404)
     const id = await liveFinding()
@@ -178,11 +177,11 @@ describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
     expect((await upload({ findingId: id })).status).toBe(200)
     expect((await upload({ findingId: id, body: MP4, contentType: 'image/jpeg' })).status).toBe(409)
     let detail = (await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}` })).json as FindingDetail
-    expect(detail.evidence).toMatchObject({ clipUrl: null, complete: false })
+    expect(detail.evidence).toMatchObject({ image: 'stored', clip: 'on_demand', complete: false })
 
     expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(201)
     detail = (await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}` })).json as FindingDetail
-    expect(detail.evidence).toMatchObject({ clipUrl: `/api/ola1/findings/${id}/evidence/clip`, complete: true })
+    expect(detail.evidence).toMatchObject({ clipUrl: `/api/ola1/findings/${id}/evidence/clip`, image: 'stored', clip: 'stored', complete: true })
     expect(detail.trace.filter(t => t.label.includes('verificad'))).toHaveLength(2)
     // File names come from the finding id and the kind, never from the request.
     expect((await readdir(evidenceDir)).sort()).toEqual([`${id}.clip.mp4`, `${id}.thumbnail.jpg`])
@@ -190,10 +189,12 @@ describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
 
   it('serves the uploaded evidence with the same permission, scope and audit as the fixtures', async () => {
     const id = await liveFinding([{ kind: 'thumbnail', bytes: JPEG }, { kind: 'clip', bytes: MP4 }])
-    // Before the upload: the placeholder image and no clip.
+    // Before the upload: 202 with the state (the edge uploads the files it announced), no view in the audit.
     const before = await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}/evidence/thumbnail` })
-    expect(before.headers.get('content-type')).toContain('image/svg+xml')
-    expect((await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${id}/evidence/clip` })).status).toBe(404)
+    expect(before.status).toBe(202)
+    expect(before.headers.get('retry-after')).toBe('2')
+    expect(before.json).toMatchObject({ state: 'pending', reason: 'Evidencia en camino…' })
+    expect(ola1State().audit.filter(e => e.action.startsWith('evidence_view'))).toEqual([])
 
     expect((await upload({ findingId: id })).status).toBe(201)
     expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(201)
@@ -206,6 +207,8 @@ describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
     expect(clip.status).toBe(200)
     expect(clip.headers.get('content-type')).toBe('video/mp4')
     expect(ola1State().audit.filter(e => e.target?.id === id).map(e => e.action)).toEqual(expect.arrayContaining(['evidence_view_image', 'evidence_view_clip']))
+    // No command was needed: the files came with the finding.
+    expect(broker.published.filter(m => m.topic.includes('evidence.fetch'))).toEqual([])
 
     // A user without P-01 in scope gets 404, like for an unknown finding.
     expect((await request(fetch, { as: P03_ONLY, path: `/api/ola1/findings/${id}/evidence/image` })).status).toBe(404)

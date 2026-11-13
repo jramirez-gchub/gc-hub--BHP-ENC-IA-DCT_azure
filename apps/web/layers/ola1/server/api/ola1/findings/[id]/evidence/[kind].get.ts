@@ -1,31 +1,30 @@
 import { requirePermission } from '~~/server/utils/authz'
+import type { EvidenceStatus } from '../../../../../../shared/ola1'
 import { evidenceParamsSchema } from '../../../../../../shared/ola1'
-import { liveEvidenceFile } from '../../../../../edge/live'
-import { sendImage, sendVideo, syntheticMediaPath } from '../../../../../utils/ola1-media'
-import { audit, findingInScope } from '../../../../../utils/ola1-mock'
+import { ensureEvidence } from '../../../../../edge/evidence-fetch'
+import { storedEvidenceFile } from '../../../../../edge/live'
+import { audit, findingInScope, userRef } from '../../../../../utils/ola1-data'
+import { sendImage, sendVideo } from '../../../../../utils/ola1-files'
 
-/** Anonymized evidence. Every view writes an audit entry, thumbnails included (PR-4, 05 §4.4). */
+/**
+ * Anonymized evidence of a finding. Every view of a file writes an audit entry, thumbnails included (PR-4, 05 §4.4).
+ * The file comes from the edge (ADR 0020): when the cloud does not have it, the app asks the edge (`evidence.fetch`)
+ * and waits a few seconds. Without the file yet it answers the JSON state of
+ * GET .../evidence/:kind/status (202 with Retry-After, 409, 404, 410, 429 or 503) and writes no view entry.
+ */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
   const { id, kind } = await getValidatedRouterParams(event, evidenceParamsSchema.parse)
-  const { finding } = await findingInScope(id, auth)
+  const { ds, finding } = await findingInScope(id, auth)
+  const result = await ensureEvidence(ds, finding, kind, userRef(auth))
+  if (result.requested) audit(event, auth, 'evidence_request', { kind: 'finding', id, code: finding.code }, kind)
+  const file = storedEvidenceFile(ds, id, kind)
+  if (result.state !== 'ready' || !file) {
+    setResponseStatus(event, result.status === 200 ? 202 : result.status)
+    if (result.retryAfterSeconds !== null) setResponseHeader(event, 'Retry-After', result.retryAfterSeconds)
+    const body: EvidenceStatus = { findingId: id, kind, state: result.state === 'rate_limited' ? 'unavailable' : result.state, reason: result.reason, url: null, retryAfterSeconds: result.retryAfterSeconds, boxes: finding.evidence.boxes }
+    return body
+  }
   audit(event, auth, `evidence_view_${kind}`, { kind: 'finding', id, code: finding.code })
-  const title = `${finding.code} · ${finding.cameraId}`
-  const subtitle = `Evidencia · ${finding.capturedAt.slice(0, 16).replace('T', ' ')} UTC`
-  // Sim mode: the verified upload of the edge. Until it arrives: the placeholder image, or 404 for a clip.
-  const live = liveEvidenceFile(id, kind)
-  if (live.live) {
-    if (kind === 'clip') {
-      if (!live.file) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-      return sendVideo(event, live.file)
-    }
-    return sendImage(event, live.file, title, subtitle)
-  }
-  const source = finding.evidence.syntheticSource
-  if (kind === 'clip') {
-    const file = await syntheticMediaPath(source?.video)
-    if (!file) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-    return sendVideo(event, file)
-  }
-  return sendImage(event, await syntheticMediaPath(source?.thumbnail), title, subtitle)
+  return kind === 'clip' ? sendVideo(event, file) : sendImage(event, file)
 })

@@ -1,8 +1,8 @@
-// Start and stop of the ingestion (sim mode). The Nitro plugin `ola1-edge.ts` calls it.
+// Start and stop of the live ingestion (development, ADR 0020). The Nitro plugin `ola1-edge.ts` calls it.
 import { readFile } from 'node:fs/promises'
 import type { KeyObject } from 'node:crypto'
 import { cloudSubscriptionFilters, MAX_MESSAGE_BYTES, privateKeyFromPem } from '@gchub/edge-contract'
-import type { Ola1Dataset } from '../utils/ola1-mock'
+import type { Ola1Store } from '../store/store'
 import type { EdgeConfig } from './config'
 import { reconcileEvidenceDir } from './evidence'
 import type { Ingestor } from './ingest'
@@ -27,7 +27,7 @@ export const MAX_QUEUED_BYTES = 16 * 1024 * 1024
 export interface EdgeIngestionOptions {
   config: EdgeConfig
   connector: BrokerConnector
-  dataset: () => Promise<Ola1Dataset>
+  dataset: () => Promise<Ola1Store>
   /** Reads a PEM file. Tests inject a fake. */
   readPem?: (path: string) => Promise<Buffer>
   now?: () => number
@@ -56,7 +56,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     const [ca, cert, key] = await Promise.all([readPem(config.caFile), readPem(config.certFile), readPem(config.keyFile)])
     tls = { ca, cert, key }
     // Temp files of interrupted uploads and files of findings lost with the last restart: deleted. Sets the quota use.
-    const cleaned = await reconcileEvidenceDir(config.evidenceDir, liveFilesInUse())
+    const cleaned = await reconcileEvidenceDir(config.evidenceDir, liveFilesInUse(await options.dataset()))
     if (cleaned.removedParts || cleaned.removedOrphans) edgeLog('edge_evidence_dir_cleaned', { removedParts: cleaned.removedParts, removedOrphans: cleaned.removedOrphans })
   }
   catch {
@@ -149,7 +149,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
 
   const now = options.now ?? Date.now
   const presence = setInterval(() => {
-    refreshPresence(now())
+    void options.dataset().then(ds => refreshPresence(ds, now())).catch(() => undefined)
     ingestor.flushLogs()
     dropped.flush()
   }, Math.min(5000, config.heartbeatSeconds * 500))

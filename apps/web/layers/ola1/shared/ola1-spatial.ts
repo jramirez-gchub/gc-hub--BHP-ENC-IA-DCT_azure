@@ -18,9 +18,13 @@ export type SpatialQuery = z.infer<typeof spatialQuerySchema>
 
 export interface PlanExtent { xMin: number, xMax: number, yMin: number, yMax: number }
 export interface SpatialZone { id: string, name: string, kind: ZoneKind, polygon: [number, number][] }
-/** `panDeg` 0 = east, counterclockwise. */
-export interface SpatialCoverage { cameraId: string, panDeg: number, fovDeg: number, rangeM: number }
-export interface SpatialEquipment { id: string, kind: string, label: string, x: number, y: number, moving: boolean }
+/**
+ * Field of view of a camera at its position (`x`, `y` in meters). `panDeg` 0 = east, counterclockwise (math angle).
+ * The `inventory` gives a compass bearing (0 = north, clockwise): the server converts it once (90 - bearing).
+ */
+export interface SpatialCoverage { cameraId: string, x: number, y: number, panDeg: number, fovDeg: number, rangeM: number }
+/** A feature of the site plan of the `inventory` (road, berm, bench, stockpile, structure, parking). */
+export interface SpatialFeature { kind: string, label: string | null, shape: 'polygon' | 'polyline', points: [number, number][] }
 export interface SpatialEvent {
   id: string
   code: string
@@ -37,14 +41,17 @@ export interface SpatialEvent {
 }
 export interface SpatialHeatmap { period: string, cellM: number, cells: { x: number, y: number, size: number, count: number }[] }
 
-/** Static part of the plan. In mock mode it comes from fixtures/ola1/api/spatial.P-0N.json. */
+/**
+ * Plan of a point, from its `inventory` (extent, features, cameras) and the published zones of P9. There is no layer
+ * of equipment: the contract has no source of vehicle positions (09_dato_a_origen.md).
+ */
 export interface SpatialBase {
   pointId: string
-  plan: { units: 'm', extent: PlanExtent, origin: { lat: number, lon: number }, referenceAreaM: number, background: 'schematic' }
+  plan: { units: 'm', extent: PlanExtent, origin: { lat: number, lon: number }, referenceAreaM: number, background: 'schematic', features: SpatialFeature[] }
+  /** Position of the point mark: the top camera, else the first camera, else the origin. */
   point: { x: number, y: number }
   zones: SpatialZone[]
   coverage: SpatialCoverage[]
-  equipment: SpatialEquipment[]
   heatmap: SpatialHeatmap
 }
 

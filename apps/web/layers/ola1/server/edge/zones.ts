@@ -1,18 +1,18 @@
-// Delivery of the zone configuration to an edge (sim mode, Fase 6, P9-4).
+// Delivery of the zone configuration to an edge (live ingestion, Fase 6, P9-4).
 // Publishing a version sends the retained `cfg/zones` of the point. The version stays `pending_delivery` until the
 // `cfg/ack` of the edge for that version arrives with `applied`. A point without link gets the retained message
 // when it connects again. If the app has no broker connection, the version is sent again after the next connect.
 import type { CfgAck, CloudEvent, ZonesConfig } from '@gchub/edge-contract'
 import { buildTopic, CLOUD_SOURCE, cfgZonesEventSchema, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
-import type { Ola1Dataset } from '../utils/ola1-mock'
+import type { Ola1Store } from '../store/store'
 import { publishedZones, zoneStore } from '../utils/ola1-config'
 import { edgeCloud } from './cloud'
-import { edgeLog, liveStore } from './live'
+import { edgeLog } from './live'
 
 let seq = 0
 
 /** The `cfg/zones` event of the published version of a point. Validated with the contract. */
-export function zonesConfigEvent(ds: Ola1Dataset, pointId: string): CloudEvent<ZonesConfig> | null {
+export function zonesConfigEvent(ds: Ola1Store, pointId: string): CloudEvent<ZonesConfig> | null {
   const store = zoneStore(ds)
   const version = store.versions.get(pointId)?.[0]
   if (!version) return null
@@ -36,7 +36,7 @@ export function zonesConfigEvent(ds: Ola1Dataset, pointId: string): CloudEvent<Z
 }
 
 /** Publishes the retained zones of a point. False when the broker is not reachable now (it stays pending). */
-export async function deliverZones(ds: Ola1Dataset, pointId: string): Promise<boolean> {
+export async function deliverZones(ds: Ola1Store, pointId: string): Promise<boolean> {
   const cloud = edgeCloud()
   const event = zonesConfigEvent(ds, pointId)
   if (!cloud || !event) return false
@@ -52,15 +52,16 @@ export async function deliverZones(ds: Ola1Dataset, pointId: string): Promise<bo
 }
 
 /** After a (re)connect of the app: send again every version that the edge has not confirmed. */
-export async function redeliverPendingZones(ds: Ola1Dataset): Promise<void> {
+export async function redeliverPendingZones(ds: Ola1Store): Promise<void> {
   const store = zoneStore(ds)
-  for (const pointId of liveStore().points.keys()) {
+  for (const [pointId, presence] of ds.presence) {
+    if (!presence.live) continue
     if (store.delivery.get(pointId) === 'pending_delivery') await deliverZones(ds, pointId)
   }
 }
 
 /** `cfg/ack` of an edge. `applied` for the published version marks it `delivered`. */
-export function applyCfgAck(ds: Ola1Dataset, pointId: string, ack: CfgAck): 'delivered' | 'ignored' {
+export function applyCfgAck(ds: Ola1Store, pointId: string, ack: CfgAck): 'delivered' | 'ignored' {
   if (ack.kind !== 'zones') return 'ignored'
   const store = zoneStore(ds)
   const versions = store.versions.get(pointId) ?? []

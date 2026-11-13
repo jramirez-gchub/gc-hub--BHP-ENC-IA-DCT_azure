@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { DatasetZone } from '../../shared/ola1-compute'
 import type { EdgeConfig } from './config'
 import { edgeStartDecision, relayConfigured } from './config'
+import { seedStartDecision } from '../store/config'
 import {
   chooseZone,
   CLOCK_SKEW_TOLERANCE_SECONDS,
   derivePointStatus,
-  fleetLinkType,
   formatFindingCode,
   highestCodeNumber,
   mapFinding,
@@ -78,12 +78,10 @@ describe('mapFinding', () => {
     status: 'open' as const,
     closedAt: null,
   }
-  const shift = -1000 * 86_400_000
   const ctx = {
     receivedWallMs: T + 30_000,
     eventWallMs: T + 2000,
     sentWallMs: T + 3000,
-    toDataset: (ms: number) => ms + shift,
     code: 'H-02674',
     zone: { zoneId: 'Z-P01-ACC', source: 'event' as const },
     zones: new Map<string, DatasetZone>(),
@@ -93,19 +91,27 @@ describe('mapFinding', () => {
     rulesVersion: 'r',
   }
 
-  it('maps the times to the dataset time base and keeps the latency', () => {
+  it('keeps the real times (no shift of the clock) and the latency receivedAt - capturedAt', () => {
     const { finding } = mapFinding(base, ctx)
-    expect(finding.capturedAt).toBe(new Date(T + shift).toISOString())
-    expect(finding.detectedAt).toBe(new Date(T + 2000 + shift).toISOString())
-    expect(finding.publishedAt).toBe(new Date(T + 30_000 + shift).toISOString())
-    expect(finding).toMatchObject({ latencySeconds: 30, publishedOnTime: true, queuedLocally: false, code: 'H-02674', groupSize: 1, confidence: 0.877 })
+    expect(finding.capturedAt).toBe(new Date(T).toISOString())
+    expect(finding.detectedAt).toBe(new Date(T + 2000).toISOString())
+    expect(finding.publishedAt).toBe(new Date(T + 30_000).toISOString())
+    expect(finding).toMatchObject({ latencySeconds: 30, publishedOnTime: true, queuedLocally: false, code: 'H-02674', groupSize: 1, confidence: 0.877, source: 'live' })
   })
 
-  it('starts as pending, with the privacy data of the edge and no clip URL before the upload', () => {
+  it('starts as pending, with the privacy data of the edge and the URLs of evidence on demand', () => {
     const { finding } = mapFinding(base, ctx)
     expect(finding.review.status).toBe('pending')
-    expect(finding.evidence).toMatchObject({ anonymized: true, anonymizedAt: 'edge', clipUrl: null, clipSeconds: 8, complete: false })
+    expect(finding.evidence).toMatchObject({ anonymized: true, anonymizedAt: 'edge', clipUrl: `/api/ola1/findings/${base.findingId}/evidence/clip`, clipSeconds: 8, complete: false })
     expect(finding.location).toMatchObject({ lat: -24.1, lon: -69.2 })
+  })
+
+  it('uses the position, the group size and the versions of a v0.2 finding, else estimates them (v0.1)', () => {
+    const zones = new Map<string, DatasetZone>([['Z-P01-ACC', { id: 'Z-P01-ACC', pointId: 'P-01', name: 'Acceso', kind: 'monitoring', kindLabel: '', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]], cameraIds: [], activeEventTypeIds: [], schedule: 'always', publishedVersion: 1 }]])
+    const v2 = mapFinding({ ...base, location: { x: 12.5, y: -3.2 }, groupSize: 3, modelVersion: 'epp-v9', rulesVersion: 'r-9' }, { ...ctx, zones }).finding
+    expect(v2).toMatchObject({ location: { x: 12.5, y: -3.2 }, locationEstimated: false, groupSize: 3, modelVersion: 'epp-v9', rulesVersion: 'r-9' })
+    const v1 = mapFinding(base, { ...ctx, zones }).finding
+    expect(v1).toMatchObject({ location: { x: 5, y: 5 }, locationEstimated: true, groupSize: 1, modelVersion: 'm', rulesVersion: 'r' })
   })
 
   it('marks a finding queued on the edge when it was sent long after the capture', () => {
@@ -121,7 +127,7 @@ describe('mapFinding', () => {
 })
 
 describe('derivePointStatus', () => {
-  const view = { connected: true, lastSignalWallMs: T, cameras: new Map([['P-01-TOP', true]]), health: new Map() }
+  const view = { connected: true, lastSignalMs: T, cameras: new Map([['P-01-TOP', true]]), health: new Map() }
 
   it('is operating with a recent signal', () => {
     expect(derivePointStatus(view, T + 60_000, 30)).toEqual({ status: 'operating', statusReason: null })
@@ -138,10 +144,8 @@ describe('derivePointStatus', () => {
     expect(derivePointStatus({ ...view, health }, T, 30)).toEqual({ status: 'attention', statusReason: 'Batería baja · Energía' })
   })
 
-  it('maps the link types of the contract to the fleet types', () => {
-    expect(fleetLinkType('satellite')).toBe('starlink')
-    expect(fleetLinkType('5g')).toBe('cellular')
-    expect(fleetLinkType('fiber')).toBeNull()
+  it('has no heartbeat timeout with an infinite period (history without live ingestion)', () => {
+    expect(derivePointStatus(view, T + 365 * 86_400_000, Number.POSITIVE_INFINITY).status).toBe('operating')
   })
 })
 
@@ -162,18 +166,24 @@ describe('edgeStartDecision', () => {
     liveSessionSeconds: 300,
     snapshotSeconds: 30,
   }
-  const dev = { mock: true, production: false }
+  const dev = { production: false }
 
   it('starts with a complete configuration in development', () => {
     expect(edgeStartDecision(ok, dev)).toEqual({ start: true })
     expect(edgeStartDecision({ ...ok, enabled: false }, dev)).toEqual({ start: false, reason: 'disabled' })
   })
 
-  it('never starts in production (no flag allows it), and needs the mock dataset', () => {
-    expect(edgeStartDecision(ok, { mock: true, production: true })).toMatchObject({ start: false, reason: 'production' })
+  it('never starts in production (no flag allows it), and needs no seed', () => {
+    expect(edgeStartDecision(ok, { production: true })).toMatchObject({ start: false, reason: 'production' })
     // An old setting NUXT_OLA1_EDGE_ALLOW_IN_PRODUCTION has no field any more and changes nothing.
-    expect(edgeStartDecision({ ...ok, allowInProduction: true } as EdgeConfig, { mock: true, production: true })).toMatchObject({ start: false, reason: 'production' })
-    expect(edgeStartDecision(ok, { mock: false, production: false })).toMatchObject({ start: false, reason: 'needs_mock' })
+    expect(edgeStartDecision({ ...ok, allowInProduction: true } as EdgeConfig, { production: true })).toMatchObject({ start: false, reason: 'production' })
+    expect(edgeStartDecision(ok, { production: false })).toEqual({ start: true })
+  })
+
+  it('never loads the development seed in production', () => {
+    expect(seedStartDecision({ seedDir: '/seed' }, { production: false })).toEqual({ start: true })
+    expect(seedStartDecision({ seedDir: '/seed' }, { production: true })).toEqual({ start: false, reason: 'production' })
+    expect(seedStartDecision({ seedDir: '' }, { production: false })).toEqual({ start: false, reason: 'disabled' })
   })
 
   it('lists the names of the missing settings, never their values', () => {

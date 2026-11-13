@@ -1,28 +1,84 @@
-// P3 · Vista espacial (mock mode). Plan, zones, coverage, equipment and heat map come from
-// fixtures/ola1/api/spatial.P-0N.json. Events come from the findings, with the filters of the request.
+// P3 · Vista espacial, computed from the store (ADR 0020):
+// - plan (extent and features) and camera coverage (position, bearing, field of view, range) from the `inventory`;
+// - zones from the published version of P9 (never the draft);
+// - events and heat map from the findings of the period, at the position that the edge reported (`location`).
+//   A finding without a position from the edge (contract v0.1) is drawn at the center of its zone, but it does not
+//   count in the heat map.
+// There is no equipment layer: no message of the contract carries the position of vehicles.
+import type { Inventory } from '@gchub/edge-contract'
 import { filterFindings, resolveWindow } from '../../shared/ola1-compute'
 import type { PointScope } from '../../shared/ola1-compute'
-import type { SpatialBase, SpatialQuery, SpatialResponse } from '../../shared/ola1-spatial'
-import type { Ola1Dataset } from './ola1-mock'
+import type { PlanExtent, SpatialBase, SpatialHeatmap, SpatialQuery, SpatialResponse } from '../../shared/ola1-spatial'
+import type { Ola1Store, StoredFinding } from '../store/store'
 import { publishedZones } from './ola1-config'
-import { currentFinding, envelope } from './ola1-mock'
+import { currentFinding, envelope } from './ola1-data'
 
-export function spatial(ds: Ola1Dataset, base: SpatialBase, q: SpatialQuery, scope: PointScope): SpatialResponse {
+/** Size of a heat map cell, in meters. */
+export const HEAT_CELL_M = 10
+/** Half size of the plan when the inventory has no plan. */
+const DEFAULT_HALF_EXTENT_M = 60
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+/** Compass bearing of the inventory (0 = north, clockwise) -> math angle of the plan (0 = east, counterclockwise). */
+export const bearingToPlanAngle = (bearing: number) => round1((((90 - bearing) % 360) + 360) % 360)
+
+export function planExtent(inv: Inventory): PlanExtent {
+  if (inv.plan) return { xMin: inv.plan.extent.minX, xMax: inv.plan.extent.maxX, yMin: inv.plan.extent.minY, yMax: inv.plan.extent.maxY }
+  const xs = [...inv.cameras.map(c => c.position.x), ...inv.zones.flatMap(z => z.polygon.map(p => p[0]))]
+  const ys = [...inv.cameras.map(c => c.position.y), ...inv.zones.flatMap(z => z.polygon.map(p => p[1]))]
+  const half = Math.max(DEFAULT_HALF_EXTENT_M, ...xs.map(Math.abs), ...ys.map(Math.abs)) + 10
+  return { xMin: -half, xMax: half, yMin: -half, yMax: half }
+}
+
+/** Static part of the plan of a point, from its inventory and its published zones. */
+export function spatialBase(ds: Ola1Store, inv: Inventory): Omit<SpatialBase, 'heatmap'> {
+  const extent = planExtent(inv)
+  const anchor = inv.cameras.find(c => c.code === 'TOP') ?? inv.cameras[0]
+  return {
+    pointId: inv.pointId,
+    plan: {
+      units: 'm',
+      extent,
+      origin: { lat: inv.location.lat, lon: inv.location.lon },
+      referenceAreaM: Math.round((extent.xMax - extent.xMin) * (extent.yMax - extent.yMin)),
+      background: 'schematic',
+      features: (inv.plan?.features ?? []).map(f => ({ kind: f.kind, label: f.label ?? null, shape: f.shape, points: f.points.map(([x, y]) => [x, y] as [number, number]) })),
+    },
+    point: anchor ? { x: anchor.position.x, y: anchor.position.y } : { x: 0, y: 0 },
+    // Published zones of P9. A draft is not visible here until it is published.
+    zones: publishedZones(ds, inv.pointId).map(z => ({ id: z.id, name: z.name, kind: z.kind, polygon: z.polygon })),
+    coverage: inv.cameras.map(c => ({ cameraId: c.cameraId, x: c.position.x, y: c.position.y, panDeg: bearingToPlanAngle(c.panDeg), fovDeg: c.hfovDeg, rangeM: c.rangeM })),
+  }
+}
+
+/** Counts of findings per cell of `cellM` meters, at the position reported by the edge. Estimated positions are left out. */
+export function heatmapOf(findings: readonly StoredFinding[], extent: PlanExtent, period: string, cellM = HEAT_CELL_M): SpatialHeatmap {
+  const cells = new Map<string, { x: number, y: number, size: number, count: number }>()
+  for (const f of findings) {
+    if (f.locationEstimated) continue
+    const { x, y } = f.location
+    if (x < extent.xMin || x > extent.xMax || y < extent.yMin || y > extent.yMax) continue
+    const cx = Math.floor(x / cellM) * cellM
+    const cy = Math.floor(y / cellM) * cellM
+    const key = `${cx}|${cy}`
+    const cell = cells.get(key)
+    if (cell) cell.count++
+    else cells.set(key, { x: cx, y: cy, size: cellM, count: 1 })
+  }
+  return { period, cellM, cells: [...cells.values()].sort((a, b) => a.y - b.y || a.x - b.x) }
+}
+
+export function spatial(ds: Ola1Store, inv: Inventory, q: SpatialQuery, scope: PointScope): SpatialResponse {
   const w = resolveWindow(q, ds.now, 'current_shift')
-  const findings = filterFindings(ds.findings.map(currentFinding), w, { shift: q.shift, pointIds: [base.pointId], zoneIds: q.zoneIds }, scope)
+  const base = spatialBase(ds, inv)
+  const findings = filterFindings(ds.findings.map(currentFinding), w, { shift: q.shift, pointIds: [inv.pointId], zoneIds: q.zoneIds }, scope)
     .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
   return {
     ...envelope(ds),
-    pointId: base.pointId,
-    pointName: ds.points.find(p => p.id === base.pointId)?.name ?? null,
+    ...base,
+    pointName: inv.name,
     filters: { period: w.period, shift: q.shift, zoneIds: q.zoneIds ?? 'all' },
     period: { from: new Date(w.from).toISOString(), to: new Date(w.to).toISOString(), label: w.label },
-    plan: base.plan,
-    point: base.point,
-    // Published zones of P9. A draft is not visible here until it is published.
-    zones: publishedZones(ds, base.pointId).map(z => ({ id: z.id, name: z.name, kind: z.kind, polygon: z.polygon })),
-    coverage: base.coverage,
-    equipment: base.equipment,
     events: findings.map(f => ({
       id: f.id,
       code: f.code,
@@ -37,6 +93,6 @@ export function spatial(ds: Ola1Dataset, base: SpatialBase, q: SpatialQuery, sco
       zoneName: ds.zonesById.get(f.zoneId)?.name ?? f.zoneId,
       cameraId: f.cameraId,
     })),
-    heatmap: base.heatmap,
+    heatmap: heatmapOf(findings, base.plan.extent, w.period),
   }
 }

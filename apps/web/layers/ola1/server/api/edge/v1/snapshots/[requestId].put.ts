@@ -5,11 +5,12 @@ import { bodyChunks, edgeUploadHeadersSchema, storeVerified, UploadError } from 
 import { edgeLog, setLiveSnapshot } from '../../../../edge/live'
 import { consumeSnapshotExpectation, snapshotExpectation } from '../../../../edge/snapshots'
 import { logSecurity } from '~~/server/utils/security-log'
+import { ola1Store } from '../../../../store/store'
 
 const paramsSchema = z.strictObject({ requestId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/) })
 
 /**
- * Snapshot upload of the edge (sim mode, ADR 0019). Machine endpoint: the bearer token of the evidence upload.
+ * Snapshot upload of the edge (ADR 0019). Machine endpoint: the bearer token of the evidence upload.
  * The manifest is the response of the signed `snapshot` command: size and SHA-256 must match it.
  * 404 while the response is not applied yet (the edge retries) and for an unknown or expired request.
  */
@@ -42,7 +43,7 @@ export default defineEventHandler(async (event) => {
       name: `${expected.cameraId}.jpg`,
       expected: { sha256: expected.sha256, bytes: expected.bytes },
     })
-    setLiveSnapshot(expected.cameraId, file, expected.capturedWallMs)
+    setLiveSnapshot(ola1Store(), expected.cameraId, file, expected.capturedWallMs)
   }
   catch (error) {
     if (!(error instanceof UploadError)) throw error

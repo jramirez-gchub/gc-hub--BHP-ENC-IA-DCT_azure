@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { zonePublishSchema } from '../../../../shared/ola1-config'
 import { publishZones, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-mock'
+import { audit, pointInScope } from '../../../utils/ola1-data'
 import { isEdgePoint } from '../../../edge/cloud'
 import { deliverZones } from '../../../edge/zones'
 

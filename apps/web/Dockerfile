@@ -15,8 +15,8 @@ COPY --chown=node:node packages/edge-contract/package.json packages/edge-contrac
 RUN pnpm install --frozen-lockfile --filter web... --ignore-scripts
 COPY --chown=node:node packages/edge-contract packages/edge-contract
 COPY --chown=node:node apps/web apps/web
-# Synthetic data for the Ola 1 mock mode. Only the dev stage has it (ADR 0011).
-COPY --chown=node:node fixtures/ola1 fixtures/ola1
+# Frozen development seed of the Ola 1 (ADR 0020): `make dev` without the simulator loads it. Only the dev stage has it.
+COPY --chown=node:node fixtures/seed fixtures/seed
 RUN pnpm --filter web exec nuxt prepare
 WORKDIR /repo/apps/web
 EXPOSE 3100

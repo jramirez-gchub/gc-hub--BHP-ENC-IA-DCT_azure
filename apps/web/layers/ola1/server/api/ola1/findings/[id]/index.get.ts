@@ -1,6 +1,6 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { findingIdParamsSchema } from '../../../../../shared/ola1'
-import { findingInScope } from '../../../../utils/ola1-mock'
+import { findingInScope } from '../../../../utils/ola1-data'
 import { findingDetail } from '../../../../utils/ola1-views'
 
 export default defineEventHandler(async (event) => {

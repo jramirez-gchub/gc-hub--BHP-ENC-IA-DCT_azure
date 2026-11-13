@@ -1,10 +1,11 @@
-// PTZ of the sim mode (Fase 6): the command of P5 goes to the edge as a signed `ptz` command. The edge runs it
+// PTZ of a live edge (Fase 6): the command of P5 goes to the edge as a signed `ptz` command. The edge runs it
 // through ONVIF and answers with the position it read back (GetStatus). The app shows that position.
 import { z } from 'zod'
 import type { PtzCommand } from '../../shared/ola1'
 import type { CommandIssuer } from './commands'
 import { commandHttpError } from './commands'
 import { requireEdgeCloud } from './cloud'
+import { ola1Store } from '../store/store'
 import { liveCameraState, setLivePtzPosition } from './live'
 
 /** A move ends within the ONVIF deadline of the edge (10 s). The app waits a little longer. */
@@ -20,8 +21,8 @@ export function toAppPosition(p: { pan: number, tilt: number, zoom: number }): {
 
 /** 409 with the reason when the point has no link or the camera has no video. */
 export function requireEdgeCameraAvailable(cameraId: string): void {
-  const state = liveCameraState(cameraId)
-  if (state && !state.available) throw createError({ statusCode: 409, statusMessage: 'Camera not available', data: { reason: state.reason } })
+  const state = liveCameraState(ola1Store(), cameraId)
+  if (!state.available) throw createError({ statusCode: 409, statusMessage: 'Camera not available', data: { reason: state.reason } })
 }
 
 /** Sends one PTZ command and returns the position read back by the edge. Throws the HTTP error of a failure. */
@@ -32,6 +33,6 @@ export async function ptzOnEdge(cameraId: string, command: PtzCommand, issuer: C
   const parsed = positionSchema.safeParse(result.result)
   if (!parsed.success) throw createError({ statusCode: 502, statusMessage: 'Edge refused the command', data: { reason: 'El borde respondió una posición inválida.' } })
   const position = toAppPosition(parsed.data.position)
-  setLivePtzPosition(cameraId, position)
+  setLivePtzPosition(ola1Store(), cameraId, position)
   return position
 }

@@ -4,12 +4,15 @@ import { fileURLToPath } from 'node:url'
 export const testRuntimeConfig = {
   public: { appOrigin: 'http://localhost:3100' },
   ola1: {
-    mock: true,
-    fixturesDir: fileURLToPath(new URL('../../../../fixtures/ola1', import.meta.url)),
-    syntheticMediaDir: '',
-    // Deny by default: a user that is not in fixtures/ola1/dataset/users.json gets no points.
+    // The frozen development seed of the repository (ADR 0020). The tests set the clock to its `now`.
+    seedDir: fileURLToPath(new URL('../../../../fixtures/seed', import.meta.url)),
+    seedWaitSeconds: 5,
+    // Test users without a scope in the seed get every point. One test sets '' to check the denial by default.
+    defaultScope: 'all',
     mockDefaultScope: '',
-    // Sim mode is off by default, like in nuxt.config.ts. The edge specs turn it on.
+    // Deprecated since ADR 0020 (no effect).
+    mock: false,
+    // The live ingestion is off by default, like in nuxt.config.ts. The edge specs turn it on.
     edge: {
       enabled: false,
       mqttUrl: '',

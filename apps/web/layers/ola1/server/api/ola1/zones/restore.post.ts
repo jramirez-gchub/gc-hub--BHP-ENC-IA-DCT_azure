@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { zoneRestoreSchema } from '../../../../shared/ola1-config'
 import { restoreVersion, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-mock'
+import { audit, pointInScope } from '../../../utils/ola1-data'
 
 /**
  * Copies an old version to the draft (P9-4 "Ver historial"). The point changes only after "Publicar".

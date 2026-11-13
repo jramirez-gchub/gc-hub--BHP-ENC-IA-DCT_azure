@@ -1,13 +1,49 @@
-// Test helper: clears the in-memory state of the mock mode between cases.
+// Test helpers: a fresh store with the frozen seed, and a clean user state, between cases.
 // It is in the tests folder on purpose: Nitro auto-imports every export of `server/utils`, and no handler
-// may get a function that deletes the audit log.
+// may get a function that deletes the audit log or replaces the store.
 import { resetEvidenceUsage } from '../edge/evidence'
-import { clearLiveMedia, emptyStats, liveStore } from '../edge/live'
+import { resetEvidenceFetches } from '../edge/evidence-fetch'
+import { resetIngestMemory } from '../edge/live'
 import { clearSnapshotExpectations } from '../edge/snapshots'
 import { clearVideoSessions } from '../edge/video'
-import type { Ola1Dataset } from '../utils/ola1-mock'
-import { ola1State } from '../utils/ola1-mock'
+import { ensureSeedLoader } from '../store/loader'
+import type { SeedBundle } from '../store/seed'
+import { applySeedBundle, readSeedBundle, readSeedManifest } from '../store/seed'
+import { Ola1Store, replaceOla1Store, setOla1Clock } from '../store/store'
+import { ola1State } from '../utils/ola1-data'
+import { SEED_DIR, SEED_NOW } from './seed-data'
 
+let bundle: Promise<SeedBundle> | undefined
+
+/** The validated records of `fixtures/seed`, read once per test file. */
+export function frozenBundle(): Promise<SeedBundle> {
+  bundle ??= readSeedManifest(SEED_DIR).then((m) => {
+    if (!m.ok) throw new Error(`The frozen seed is not ready: ${m.reason}`)
+    return readSeedBundle(SEED_DIR, m.manifest)
+  })
+  return bundle
+}
+
+/**
+ * A new store with the frozen seed. `clock`: a fixed time (default: the `now` of the bundle), or `null` for the real
+ * clock (the live ingestion tests). It waits first for the seed loader of the process, so the loader never writes into
+ * the new store.
+ */
+export async function resetOla1Store(clock: number | null = SEED_NOW): Promise<Ola1Store> {
+  await ensureSeedLoader()?.loaded
+  setOla1Clock(clock === null ? null : () => clock)
+  const store = new Ola1Store()
+  applySeedBundle(store, await frozenBundle())
+  replaceOla1Store(store)
+  resetIngestMemory()
+  resetEvidenceFetches()
+  clearVideoSessions()
+  clearSnapshotExpectations()
+  resetEvidenceUsage()
+  return store
+}
+
+/** Clears the user state (decisions, audit, locks, sessions, zones, rules, schedules, scopes). */
 export function resetOla1State(): void {
   const state = ola1State()
   for (const closers of state.streamClosers.values()) {
@@ -27,23 +63,5 @@ export function resetOla1State(): void {
   state.schedules = null
   state.zones = null
   state.rules = null
-  state.liveDataAsOf = null
-}
-
-/** Sim mode: removes the live findings from the dataset and clears the live store. */
-export function resetOla1Live(ds: Ola1Dataset): void {
-  const store = liveStore()
-  if (store.findings.size) {
-    ds.findings.splice(0, ds.findings.length, ...ds.findings.filter(f => !store.findings.has(f.id)))
-    for (const id of store.findings.keys()) ds.findingsById.delete(id)
-  }
-  store.findings.clear()
-  store.points.clear()
-  store.pendingManifests.clear()
-  store.nextCode = null
-  Object.assign(store.stats, emptyStats())
-  clearLiveMedia()
-  clearVideoSessions()
-  clearSnapshotExpectations()
-  resetEvidenceUsage()
+  state.scopes.clear()
 }

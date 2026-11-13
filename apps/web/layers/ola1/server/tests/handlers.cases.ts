@@ -1,18 +1,26 @@
 // One row per handler file of `layers/ola1/server/api` (ADR 0014).
 // `handlers.spec.ts` builds the 401, 403, 404, 400 and correct-case tests from these rows.
 // A new handler without a row makes `pnpm test` fail. See apps/web/AGENTS.md section 8.
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect } from 'vitest'
 import type { Permission } from '#shared/auth/permissions'
 import type { TestFetch, TestResponse, TestUser } from '~~/server/tests/harness'
+import { ola1Store } from '../store/store'
+import { seedFindingId, seedMonths, seedYesterday } from './seed-data'
 
-/** Users of fixtures/ola1/dataset/users.json, plus users that only the tests add. */
+/**
+ * Users of the frozen seed (test users of the development IdP), plus users that only the tests add. The test config
+ * gives every point to a user without a scope in the seed (`defaultScope: 'all'`).
+ */
 export const USERS = {
-  admin: { sub: 'u-admin-01', name: 'Operación GC-HUB 01', roles: ['admin'] },
-  analyst: { sub: 'u-analyst-01', name: 'Analista Torre 01', roles: ['analyst'] },
-  viewer: { sub: 'u-viewer-01', name: 'Evaluador 01', roles: ['viewer'] },
-  /** Point scope P-01 and P-02 (fixture user). */
+  admin: { sub: 'admin', name: 'Ana Admin', roles: ['admin'] },
+  analyst: { sub: 'analista', name: 'Andrés Analista', roles: ['analyst'] },
+  viewer: { sub: 'lector', name: 'Laura Lectora', roles: ['viewer'] },
+  /** Point scope P-01 and P-02: a scope change of the seed audit. */
   scopedAnalyst: { sub: 'u-analyst-03', name: 'Especialista HSS 01', roles: ['analyst'] },
-  /** Point scope P-01 and P-02. The spec adds this user to the dataset in memory. */
+  /** Point scope P-01 and P-02. The spec sets this scope in the user state before each test. */
   scopedAdmin: { sub: 'u-test-admin-scoped', name: 'Admin de prueba con alcance parcial', roles: ['admin'] },
   /** Valid session without roles: no permissions. */
   noRoles: { sub: 'u-test-no-roles', name: 'Usuario de prueba sin roles', roles: [] },
@@ -20,11 +28,26 @@ export const USERS = {
 
 export const SCOPED_POINTS = ['P-01', 'P-02']
 
-// Objects of the fixtures. P-01 is inside the scope of the scoped users. P-03 is outside.
-export const FINDING_P01_PENDING = '6557ec56-5d5b-4b46-a8bf-cf8d7693c911'
-/** Pending finding of P-03. */
-export const FINDING_P03 = '3f8120ed-79af-4b47-a3c6-32c30f29dd1c'
-const REPORT = 'RPT-D-2027-02-10'
+// Objects of the frozen seed. P-01 is inside the scope of the scoped users. P-03 is outside.
+/** The newest pending finding of P-01. */
+export const FINDING_P01_PENDING = seedFindingId({ pointId: 'P-01', review: 'pending' })
+/** The newest pending finding of P-03. */
+export const FINDING_P03 = seedFindingId({ pointId: 'P-03', review: 'pending' })
+/** The daily report of the last complete day of the seed. */
+export const REPORT = `RPT-D-${seedYesterday()}`
+const MONTHS = seedMonths()
+/** A tiny JPEG for the stored-file cases. Test bytes only, not an image of the site. */
+const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array.from({ length: 64 }, (_, i) => i), 0xFF, 0xD9])
+
+/** Stores a verified file for a finding or a camera snapshot, as the upload endpoint does. */
+export function storeTestFile(target: { findingId: string } | { cameraId: string }): string {
+  const file = join(mkdtempSync(join(tmpdir(), 'ola1-test-')), 'file.jpg')
+  writeFileSync(file, JPEG)
+  const ds = ola1Store()
+  if ('findingId' in target) ds.evidenceOf(target.findingId).stored.thumbnail = { file, at: new Date(ds.now).toISOString() }
+  else ds.snapshots.set(target.cameraId, { file, at: new Date(ds.now).toISOString() })
+  return file
+}
 const ZONE = { name: 'Z-Berma Norte', kind: 'monitoring', polygon: [[-40, 20], [-10, 22], [-8, -5], [-38, -6]], activeEventTypeIds: ['no_helmet', 'no_vest'], schedule: 'always' }
 const SCHEDULE = { type: 'daily', time: '06:30', language: 'es', recipients: ['role:hss_bhp', 'role:control_tower'], publishToSharePoint: true, active: true }
 
@@ -72,6 +95,12 @@ export interface HandlerCase {
   invalid?: CaseRequest
   /** Audit action that the correct case writes. Mandatory when the handler calls `audit()`. */
   audit?: string
+  /**
+   * False when the correct case does not write the `audit` action (the action needs a live edge or a refused case).
+   * `auditNote` says which spec checks it.
+   */
+  auditInOk?: false
+  auditNote?: string
 }
 
 /**
@@ -123,15 +152,38 @@ export const HANDLER_CASES: HandlerCase[] = [
     permission: 'ola1:read',
     ok: {
       params: { id: FINDING_P01_PENDING, kind: 'image' },
+      setup: async () => {
+        storeTestFile({ findingId: FINDING_P01_PENDING })
+        return {}
+      },
       check: (res) => {
-        expect(res.headers.get('content-type')).toContain('image/svg+xml')
+        expect(res.headers.get('content-type')).toBe('image/jpeg')
         expect(res.headers.get('cache-control')).toBe('private, no-store')
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff')
       },
     },
     scope: 'object',
     outOfScope: { params: { id: FINDING_P03, kind: 'image' } },
     invalid: { params: { id: FINDING_P01_PENDING, kind: 'raw' } },
     audit: 'evidence_view_image',
+  },
+  {
+    file: 'ola1/findings/[id]/evidence/[kind]/status.get.ts',
+    permission: 'ola1:read',
+    ok: {
+      params: { id: FINDING_P01_PENDING, kind: 'image' },
+      setup: async () => {
+        storeTestFile({ findingId: FINDING_P01_PENDING })
+        return {}
+      },
+      check: res => expect(json(res)).toMatchObject({ state: 'ready', url: `/api/ola1/findings/${FINDING_P01_PENDING}/evidence/image` }),
+    },
+    scope: 'object',
+    outOfScope: { params: { id: FINDING_P03, kind: 'image' } },
+    invalid: { params: { id: FINDING_P01_PENDING, kind: 'raw' } },
+    audit: 'evidence_request',
+    auditInOk: false,
+    auditNote: 'Only a new evidence.fetch command writes it: edge-evidence.spec.ts checks it with a fake edge.',
   },
   {
     file: 'ola1/findings/[id]/decision.post.ts',
@@ -239,7 +291,14 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/cameras/[id]/snapshot.get.ts',
     permission: 'ola1:read',
-    ok: { params: { id: 'P-01-TOP' }, check: res => expect(res.headers.get('content-type')).toContain('image/svg+xml') },
+    ok: {
+      params: { id: 'P-01-TOP' },
+      setup: async () => {
+        storeTestFile({ cameraId: 'P-01-TOP' })
+        return {}
+      },
+      check: res => expect(res.headers.get('content-type')).toBe('image/jpeg'),
+    },
     scope: 'object',
     outOfScope: { params: { id: 'P-03-TOP' } },
     invalid: { params: { id: 'camara' } },
@@ -247,11 +306,14 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/cameras/[id]/live-session.post.ts',
     permission: 'ola1-cameras:live',
-    ok: { params: { id: 'P-01-PTZ-1' }, check: res => expect(json(res)).toMatchObject({ transport: 'file', streamUrl: expect.stringContaining('/api/ola1/cameras/P-01-PTZ-1/live?session=') }) },
+    // Without the live ingestion there is no live video: 503. edge-video.spec.ts has the cases with a fake edge and relay.
+    ok: { status: 503, params: { id: 'P-01-PTZ-1' } },
     scope: 'object',
     outOfScope: { params: { id: 'P-03-PTZ-1' } },
     invalid: { params: { id: 'camara' } },
     audit: 'live_session_start',
+    auditInOk: false,
+    auditNote: 'The session needs a live edge: edge-video.spec.ts checks the audit entry.',
   },
   {
     file: 'ola1/cameras/[id]/live-session.delete.ts',
@@ -263,34 +325,14 @@ export const HANDLER_CASES: HandlerCase[] = [
     audit: 'live_session_end',
   },
   {
-    file: 'ola1/cameras/[id]/live.get.ts',
-    permission: 'ola1-cameras:live',
-    ok: {
-      // The tests have no synthetic videos: with a valid live session the handler answers 404 (no file).
-      // `handlers.spec.ts` has one more test with a video file, which expects 200.
-      status: 404,
-      params: { id: 'P-01-PTZ-1' },
-      setup: async ({ call, user }) => {
-        const session = await call(user, 'POST', '/api/ola1/cameras/P-01-PTZ-1/live-session')
-        return { query: { session: (session.json as { sessionId: string }).sessionId } }
-      },
-    },
-    scope: 'object',
-    outOfScope: { params: { id: 'P-03-PTZ-1' }, query: { session: '00000000-0000-4000-8000-000000000000' } },
-    invalid: { params: { id: 'P-01-PTZ-1' }, query: { session: 'abc' } },
-  },
-  {
     file: 'ola1/cameras/[id]/live/whep.post.ts',
     permission: 'ola1-cameras:live',
     ok: {
-      // Mock mode has no WebRTC session: a valid file session of the user answers 404 here.
-      // `edge-video.spec.ts` has the sim mode cases with a fake relay (201, 409, 415, 504, other user, expiry).
+      // Without the live ingestion there is no live session: an unknown session answers 404 here.
+      // `edge-video.spec.ts` has the cases with a fake edge and relay (201, 409, 415, 504, other user, expiry).
       status: 404,
       params: { id: 'P-01-PTZ-1' },
-      setup: async ({ call, user }) => {
-        const session = await call(user, 'POST', '/api/ola1/cameras/P-01-PTZ-1/live-session')
-        return { query: { session: (session.json as { sessionId: string }).sessionId } }
-      },
+      query: { session: '00000000-0000-4000-8000-000000000001' },
     },
     scope: 'object',
     outOfScope: { params: { id: 'P-03-PTZ-1' }, query: { session: '00000000-0000-4000-8000-000000000000' } },
@@ -324,9 +366,10 @@ export const HANDLER_CASES: HandlerCase[] = [
     file: 'ola1/cameras/[id]/ptz/command.post.ts',
     permission: 'ola1-cameras:ptz',
     ok: {
+      // Without the live ingestion the camera cannot move: 503 after the lock check. edge-video.spec.ts moves it.
+      status: 503,
       params: { id: 'P-01-TOP' },
       body: { action: 'move', panDelta: 10 },
-      check: res => expect(json(res)).toMatchObject({ position: { panDeg: 224 }, lockedBy: expect.any(Object) }),
       setup: async ({ call, user }) => {
         await call(user, 'POST', '/api/ola1/cameras/P-01-TOP/ptz/lock')
         return {}
@@ -336,6 +379,8 @@ export const HANDLER_CASES: HandlerCase[] = [
     outOfScope: { params: { id: 'P-03-TOP' }, body: { action: 'home' } },
     invalid: { params: { id: 'P-01-TOP' }, body: { action: 'move', panDelta: 400 } },
     audit: 'ptz_move',
+    auditInOk: false,
+    auditNote: 'The refused move writes `ptz_move` with result denied; edge-video.spec.ts checks the accepted move.',
   },
   // ---------------------------------------------------------------- P6 compliance
   {
@@ -357,7 +402,7 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/kpis/index.get.ts',
     permission: 'ola1:read',
-    ok: { query: { month: '2027-01' }, check: res => expect(json(res).month).toBe('2027-01') },
+    ok: { query: { month: MONTHS.previous }, check: res => expect(json(res).month).toBe(MONTHS.previous) },
     scope: 'full',
     partialStatus: 404,
     invalid: { query: { month: '2027-13' } },
@@ -365,7 +410,7 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/kpis/export.post.ts',
     permission: 'ola1:read',
-    ok: { query: { month: '2027-02' }, check: res => expect(json(res).format).toBe('gchub.ola1.kpi-package/1') },
+    ok: { query: { month: MONTHS.current }, check: res => expect(json(res).format).toBe('gchub.ola1.kpi-package/1') },
     scope: 'full',
     partialStatus: 404,
     invalid: { query: { month: 'febrero' } },
@@ -565,10 +610,10 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/users/[sub]/scope.put.ts',
     permission: 'ola1-users:admin',
-    ok: { params: { sub: 'u-analyst-02' }, body: { pointScope: ['P-01'] } },
+    ok: { params: { sub: 'analista' }, body: { pointScope: ['P-01'] } },
     scope: 'full',
     partialStatus: 403,
-    invalid: { params: { sub: 'u-analyst-02' }, body: { pointScope: 'none' } },
+    invalid: { params: { sub: 'analista' }, body: { pointScope: 'none' } },
     audit: 'user_scope_update',
   },
   {

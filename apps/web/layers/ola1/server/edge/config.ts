@@ -1,4 +1,4 @@
-// Configuration of the data mode `sim`: mock data plus live data of a simulated edge (MQTT 5, mTLS).
+// Configuration of the live ingestion of the simulated edges (MQTT 5, mTLS). Development only (ADR 0020).
 // This folder is not scanned by Nitro: nothing here becomes an auto-import of the handlers.
 // Never log a value of this configuration: only the names of the missing settings.
 
@@ -30,7 +30,7 @@ export const DEFAULT_EVIDENCE_QUOTA_BYTES = 10_000_000_000
 /** The relay hook credential has the same minimum length as the upload token. */
 export const MIN_RELAY_SECRET_LENGTH = 32
 
-interface RawConfig { ola1?: { mock?: unknown, edge?: Partial<Record<keyof EdgeConfig, unknown>> } }
+interface RawConfig { ola1?: { edge?: Partial<Record<keyof EdgeConfig, unknown>> } }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 // Nuxt parses "true" from the environment as a boolean. A string "true" counts too.
@@ -61,27 +61,21 @@ export function edgeConfig(): EdgeConfig {
   }
 }
 
-function mockOn(): boolean {
-  return flag((useRuntimeConfig() as RawConfig).ola1?.mock)
-}
-
-export interface EdgeEnvironment { mock: boolean, production: boolean }
+export interface EdgeEnvironment { production: boolean }
 
 export type EdgeStartDecision
   = | { start: false, reason: 'disabled' }
-    | { start: false, reason: 'production' | 'needs_mock' | 'missing_settings', missing: string[] }
+    | { start: false, reason: 'production' | 'missing_settings', missing: string[] }
     | { start: true }
 
 /**
  * Decides if the ingestion may start. Pure: the plugin, the machine routes, the upload endpoints and the tests use it.
- * Never in production, like the mock mode (ADR 0011). There is no flag to change this: `ola1-guard.ts` also stops
- * the server at startup.
+ * Never in production, like the development seed (ADR 0020). There is no flag to change this: `ola1-guard.ts` also
+ * stops the server at startup. The ingestion needs no seed: a point exists when its edge sends an `inventory`.
  */
 export function edgeStartDecision(cfg: EdgeConfig, env: EdgeEnvironment): EdgeStartDecision {
   if (!cfg.enabled) return { start: false, reason: 'disabled' }
   if (env.production) return { start: false, reason: 'production', missing: [] }
-  // The sim mode adds live data to the mock dataset. Without the dataset there is nothing to update.
-  if (!env.mock) return { start: false, reason: 'needs_mock', missing: ['NUXT_OLA1_MOCK'] }
   const missing: string[] = []
   const url = URL.canParse(cfg.mqttUrl) ? new URL(cfg.mqttUrl) : null
   if (!url || url.protocol !== 'mqtts:' || !url.hostname || url.username || url.password) missing.push('NUXT_OLA1_EDGE_MQTT_URL (mqtts://host:port)')
@@ -106,7 +100,7 @@ export function relayConfigured(cfg: EdgeConfig): boolean {
 
 /** The environment of this process. */
 export function edgeEnvironment(): EdgeEnvironment {
-  return { mock: mockOn(), production: process.env.NODE_ENV === 'production' }
+  return { production: process.env.NODE_ENV === 'production' }
 }
 
 /** True when the sim mode is on and complete. The upload endpoint answers 404 otherwise. */

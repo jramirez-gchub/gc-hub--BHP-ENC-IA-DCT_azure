@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import type { FindingReview } from '../../../../../shared/ola1'
 import { decisionBodySchema, findingIdParamsSchema } from '../../../../../shared/ola1'
-import { audit, findingInScope, ola1State, publish, userRef } from '../../../../utils/ola1-mock'
+import { audit, findingInScope, ola1State, publish, userRef } from '../../../../utils/ola1-data'
 import { findingDetail } from '../../../../utils/ola1-views'
 
 /** Human decision (RH-1 to RH-3). The first decision wins; a second one gets 409 with the existing review. */

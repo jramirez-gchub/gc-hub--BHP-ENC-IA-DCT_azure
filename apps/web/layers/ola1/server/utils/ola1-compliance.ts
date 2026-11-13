@@ -1,15 +1,14 @@
-// P6 · Analítica de cumplimiento (mock mode). Aggregates of dataset/observation-buckets.json and
-// dataset/findings.json. Same rules as scripts/ola1-fixtures/generate.mjs -> analytics(days),
-// plus the filters of the request. A breakdown ignores the filter of its own dimension,
-// so the user can change that filter from the table.
+// P6 · Analítica de cumplimiento, computed from the store (ADR 0020): the observation buckets (seed and live
+// `observations` messages, merged by hour) and the findings, with the filters of the request. A breakdown ignores the
+// filter of its own dimension, so the user can change that filter from the table.
 import type { Condition, KpiTile, Shift } from '../../shared/ola1'
 import { CONDITION_LABELS, CONDITIONS } from '../../shared/ola1'
 import type { ComplianceQuery, ComplianceResponse, HeatRow } from '../../shared/ola1-compliance'
 import { COMPLIANCE_REFERENCE, HEAT_BINS, MIN_OBSERVATIONS } from '../../shared/ola1-compliance'
 import type { DatasetBucket, DatasetFinding, PointScope } from '../../shared/ola1-compute'
 import { DAY, inScope, localDayStart, localHour, localParts, pct, round1, statusAgainst } from '../../shared/ola1-compute'
-import type { Ola1Dataset } from './ola1-mock'
-import { currentFinding, envelope } from './ola1-mock'
+import type { Ola1Store } from '../store/store'
+import { currentFinding, envelope } from './ola1-data'
 
 const es = (value: number | null) => (value === null ? '—' : String(value).replace('.', ','))
 const two = (n: number) => String(n).padStart(2, '0')
@@ -63,7 +62,7 @@ function timeOf(bucket: DatasetBucket): { at: number, hour: number } {
   return time
 }
 
-export function compliance(ds: Ola1Dataset, q: ComplianceQuery, scope: PointScope): ComplianceResponse {
+export function compliance(ds: Ola1Store, q: ComplianceQuery, scope: PointScope): ComplianceResponse {
   const w = complianceWindow(q, ds.now)
   const mode = eppMode(q)
   // Compliance exists only in zones where the helmet rule is active.

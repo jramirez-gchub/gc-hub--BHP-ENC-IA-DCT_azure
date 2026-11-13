@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 
 const isProd = process.env.NODE_ENV === 'production'
@@ -60,18 +59,23 @@ export default defineNuxtConfig({
     trustedProxies: '',
     // allowInsecureLocalIdp: plain HTTP to a local dev IdP. Only `make dev` and the dev .env set it (ADR 0010).
     oidc: { issuer: '', clientId: '', clientSecret: '', redirectUri: '', allowInsecureLocalIdp: false },
-    // Ola 1 dashboards. mock=true reads fixtures/ola1 (ADR 0011). The server refuses to start
-    // with mock=true and NODE_ENV=production (layers/ola1/server/plugins/ola1-guard.ts).
+    // Ola 1 dashboards (ADR 0020): every datum comes from the simulated world, through the store of the layer.
+    // Development sources only: the seed of the simulator (seedDir) and the live ingestion (edge). Without a source
+    // the API answers 503. The server refuses to start with seedDir, edge.enabled or mock in production
+    // (layers/ola1/server/plugins/ola1-guard.ts).
     ola1: {
-      mock: false,
-      fixturesDir: fileURLToPath(new URL('../../fixtures/ola1', import.meta.url)),
-      syntheticMediaDir: '',
-      // Point scope for users missing in fixtures/ola1/dataset/users.json. '' = no points (deny by default).
-      // Only `make dev` and the dev .env set 'all', so the dev IdP users see every point.
+      // Folder of the development seed (manifest.json + NDJSON). `make sim-app` mounts the simulator volume at /seed.
+      seedDir: '',
+      // At startup the app waits this long for a complete manifest, then starts empty and retries in the background.
+      seedWaitSeconds: 60,
+      // Point scope of a user without a stored scope: 'all' or '' (no points, deny by default). Only `make dev` and
+      // the dev .env set 'all'. NUXT_OLA1_MOCK_DEFAULT_SCOPE (old name) still works.
+      defaultScope: '',
       mockDefaultScope: '',
-      // Data mode `sim` (docs/dashboards/ola1/04_contrato_api.md §8): mock data plus live data of a
-      // simulated edge over MQTT 5 with mutual TLS. Off by default. It needs mock=true. Never in production:
-      // the server refuses to start with mock=true or enabled=true and NODE_ENV=production (ola1-guard.ts).
+      // Deprecated since ADR 0020: no effect. Kept so the guard still refuses NUXT_OLA1_MOCK=true in production.
+      mock: false,
+      // Live ingestion of the simulated edges (docs/dashboards/ola1/04_contrato_api.md §8): MQTT 5 with mutual TLS.
+      // Off by default. Never in production.
       edge: {
         enabled: false,
         // Fixed broker URL (mqtts://). The server never connects to a URL from a request (SSRF).

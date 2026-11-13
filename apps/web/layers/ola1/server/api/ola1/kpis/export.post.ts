@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { kpisQuerySchema } from '../../../../shared/ola1-kpis'
-import { kpis } from '../../../utils/ola1-kpis'
-import { audit, ola1Dataset, pointScope } from '../../../utils/ola1-mock'
+import { kpis, monthsWithData } from '../../../utils/ola1-kpis'
+import { audit, ola1Data, pointScope } from '../../../utils/ola1-data'
 
 /**
  * Data, formulas and evidence references of one month in an open format, JSON (P7-1, DAT-12).
@@ -10,11 +10,12 @@ import { audit, ola1Dataset, pointScope } from '../../../utils/ola1-mock'
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
   const { month } = await getValidatedQuery(event, kpisQuerySchema.parse)
-  const ds = await ola1Dataset()
-  const base = ds.api.kpis.get(month ?? [...ds.api.kpis.keys()].sort().at(-1) ?? '')
+  const ds = await ola1Data()
+  const months = monthsWithData(ds)
+  const selected = month ?? months[0]
   // The contract KPI are aggregates of every point. A user with a partial scope gets 404 (05_roles_permisos.md §3.3).
-  if (!base || pointScope(ds, auth) !== 'all') throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const res = kpis(ds, base, pointScope(ds, auth))
+  if (!selected || !months.includes(selected) || pointScope(ds, auth) !== 'all') throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  const res = kpis(ds, selected)
   audit(event, auth, 'kpi_export', { kind: 'kpis', id: res.month })
   setResponseHeaders(event, {
     'Content-Type': 'application/json; charset=utf-8',

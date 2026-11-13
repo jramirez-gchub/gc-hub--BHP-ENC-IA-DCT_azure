@@ -23,18 +23,14 @@ services:
       # Plain HTTP only in local development. Never false in production.
       NUXT_SESSION_COOKIE_SECURE: "false"
       NUXT_SESSION_NAME: gchub-session
-      # Ola 1 dashboards with synthetic data (ADR 0011). Never true in production.
-      NUXT_OLA1_MOCK: "true"
       # File watcher in polling mode: compose watch replaces files (ADR 0010).
       NUXT_DEV_POLLING: "true"
-      NUXT_OLA1_FIXTURES_DIR: /repo/fixtures/ola1
-      # Dev IdP users are not in fixtures/ola1/dataset/users.json: give them every point.
-      NUXT_OLA1_MOCK_DEFAULT_SCOPE: all
-      NUXT_OLA1_SYNTHETIC_MEDIA_DIR: /media/ola1
-    # Synthetic videos and thumbnails (confidential, outside the repo). Read-only, never in an image.
-    # Set OLA1_SYNTHETIC_MEDIA_DIR in .env. Without it, the app shows placeholder images.
-    volumes:
-      - ${OLA1_SYNTHETIC_MEDIA_DIR:-./ola1-media}:/media/ola1:ro
+      # Ola 1 dashboards (ADR 0020): the frozen development seed of the repository (history up to 2026-11-10).
+      # compose.sim-web.yaml replaces it with the live seed of the simulator (/seed) and adds the live ingestion.
+      # Never set in production: the server refuses to start (ola1-guard.ts).
+      NUXT_OLA1_SEED_DIR: /repo/fixtures/seed
+      # Dev IdP users without a scope in the history get every point (deny by default everywhere else).
+      NUXT_OLA1_DEFAULT_SCOPE: all
     ports: ["127.0.0.1:3100:3100"]
     depends_on:
       valkey: { condition: service_healthy }
@@ -48,7 +44,7 @@ services:
         - { action: sync, path: ../apps/web/server, target: /repo/apps/web/server }
         - { action: sync, path: ../apps/web/shared, target: /repo/apps/web/shared }
         - { action: sync, path: ../apps/web/nuxt.config.ts, target: /repo/apps/web/nuxt.config.ts }
-        - { action: sync, path: ../fixtures/ola1, target: /repo/fixtures/ola1 }
+        - { action: sync, path: ../fixtures/seed, target: /repo/fixtures/seed }
         - { action: sync, path: ../packages/edge-contract/src, target: /repo/packages/edge-contract/src }
         - { action: rebuild, path: ../packages/edge-contract/package.json }
         - { action: rebuild, path: ../apps/web/package.json }

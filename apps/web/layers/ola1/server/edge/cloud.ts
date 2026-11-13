@@ -1,9 +1,9 @@
-// The running link of the cloud to the edges (sim mode): the command sender, the broker publish function and the
+// The running link of the cloud to the edges (live ingestion): the command sender, the broker publish function and the
 // HTTP client of the media relay. `startEdgeIngestion` sets it; the handlers read it. Null when the sim mode is off.
 import type { EdgeCommander } from './commands'
 import type { EdgeConfig } from './config'
 import { edgeModeActive } from './config'
-import { liveStore } from './live'
+import { ola1Store } from '../store/store'
 import type { PublishOptions } from './mqtt'
 
 /** HTTP client of the relay. Tests inject a fake relay. Only URLs built from `relayWhepUrl` reach it. */
@@ -29,10 +29,10 @@ export function setEdgeCloud(cloud: EdgeCloud | null): void {
 
 /** True when the point reports from a live edge: its cameras use the edge path (commands, relay, snapshots). */
 export function isEdgePoint(pointId: string): boolean {
-  return current !== null && edgeModeActive() && liveStore().points.has(pointId)
+  return current !== null && edgeModeActive() && ola1Store().presence.get(pointId)?.live === true
 }
 
-/** The running link, or 503 when the sim mode has no link (no broker client yet). */
+/** The running link, or 503 when the live ingestion has no link (off, or no broker client yet). */
 export function requireEdgeCloud(): EdgeCloud {
   if (!current) throw createError({ statusCode: 503, statusMessage: 'Edge link not available', data: { reason: 'Sin conexión con el borde.' } })
   return current

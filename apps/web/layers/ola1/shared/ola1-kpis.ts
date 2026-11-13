@@ -24,7 +24,7 @@ export interface BusinessKpi extends KpiTile { valueText?: string, note?: string
 export interface LatencyBucket { fromSeconds: number, toSeconds: number | null, label: string, count: number, onTime: boolean }
 export interface Campaign { id: string, label: string, sample: number | null, labeledBy: string | null, precision: number | null, detection: number | null, status: 'planned' | 'running' | 'closed', closedAt?: string }
 
-/** Monthly KPI file. In mock mode it comes from fixtures/ola1/api/kpis.YYYY-MM.json. */
+/** KPI of one month, computed by the server from the store (server/utils/ola1-kpis.ts). */
 export interface KpisBase {
   month: string
   status: 'open' | 'closed'
@@ -34,6 +34,8 @@ export interface KpisBase {
   latency: { histogram: LatencyBucket[], thresholdSeconds: number, medianSeconds: number, p95Seconds: number, onTimePct: number, late: number, total: number }
   availability: { byPoint: { pointId: string, value: number, target: number }[], aggregated: { value: number, target: number } }
   campaigns: Campaign[]
+  /** Why the campaign list is empty: no source yet ("Sin datos"). */
+  campaignsNote?: string
   business: BusinessKpi[]
 }
 
@@ -63,7 +65,7 @@ export const KPI_FORMULAS: Record<string, string> = {
   'KPI-17': 'Evidencias completas y trazables / generadas × 100.',
 }
 
-/** Count of KPI by status. `tbd` and `neutral` do not count as met or failed. */
+/** Count of KPI by status. `tbd`, `neutral` and `no_data` do not count as met or failed. */
 export function countByStatus(items: readonly { status?: KpiStatus }[]): Record<'ok' | 'warning' | 'critical' | 'tbd', number> {
   const counts = { ok: 0, warning: 0, critical: 0, tbd: 0 }
   for (const item of items) {

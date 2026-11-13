@@ -1,6 +1,6 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { findingIdParamsSchema, PRESERVE_REASON_LABELS, preserveBodySchema } from '../../../../../shared/ola1'
-import { addTrace, audit, findingInScope, ola1State, userRef } from '../../../../utils/ola1-mock'
+import { addTrace, audit, findingInScope, ola1State, userRef } from '../../../../utils/ola1-data'
 import { findingDetail } from '../../../../utils/ola1-views'
 
 /** Keeps the evidence after the 60-day retention (DAT-05). Needs a reason from the list. */

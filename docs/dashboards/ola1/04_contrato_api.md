@@ -2,7 +2,7 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Este archivo define los endpoints que usan las pantallas. Cada endpoint tiene un archivo de ejemplo en `fixtures/ola1/api/`. El archivo de ejemplo es la referencia de la forma de la respuesta.
+Este archivo define los endpoints que usan las pantallas. Desde el ADR 0020 las respuestas se calculan desde el almacén (§5). Los archivos de `fixtures/ola1/api/` son una referencia histórica de la forma: ningún handler los lee.
 
 ## 1. Reglas generales
 
@@ -89,7 +89,7 @@ Etiquetas en español para la interfaz:
 
 ## 3. Endpoints
 
-| Método | Ruta | Permiso | Pantalla | Ejemplo en `fixtures/ola1/` |
+| Método | Ruta | Permiso | Pantalla | Respuesta (antes: ejemplo en `fixtures/ola1/`) |
 | --- | --- | --- | --- | --- |
 | GET | `/api/ola1/summary` | `ola1:read` | P1 | `api/summary.json` |
 | GET | `/api/ola1/stream` (SSE) | `ola1:read` | P1, P2 | `api/stream.sample.ndjson` |
@@ -99,15 +99,15 @@ Etiquetas en español para la interfaz:
 | POST | `/api/ola1/findings/:id/notes` | `ola1-findings:review` | P2 | — (devuelve el detalle) |
 | POST | `/api/ola1/findings/:id/export` | `ola1-evidence:export` | P2 | — (devuelve `{ downloadUrl, expiresAt }`) |
 | POST | `/api/ola1/findings/:id/preserve` | `ola1-evidence:preserve` | P2 | — (devuelve el detalle) |
-| GET | `/api/ola1/findings/:id/evidence/{image,clip,thumbnail}` | `ola1:read` | P2 | binario; en mock, archivo de `infra/ola1-media` que genera `make media` |
-| GET | `/api/ola1/spatial?pointId=` | `ola1:read` | P3 | `api/spatial.P-0N.json` |
-| GET | `/api/ola1/points` | `ola1:read` | P1, P4 | `api/points.list.json` |
-| GET | `/api/ola1/points/:id` | `ola1:read` | P5 | `api/points.detail.P-0N.json` |
-| GET | `/api/ola1/points/:id/telemetry?hours=24` | `ola1:read` | P5 | `api/points.telemetry.P-0N.json` |
+| GET | `/api/ola1/findings/:id/evidence/{image,clip,thumbnail}` | `ola1:read` | P2 | binario del borde, o el estado JSON mientras llega (§8.7) |
+| GET | `/api/ola1/findings/:id/evidence/{image,clip,thumbnail}/status` | `ola1:read` | P2 | `EvidenceStatus` (§8.7) |
+| GET | `/api/ola1/spatial?pointId=` | `ola1:read` | P3 | calculado (inventario y hallazgos, §8.8) |
+| GET | `/api/ola1/points` | `ola1:read` | P1, P4 | calculado (inventario, presencia, telemetría, cortes) |
+| GET | `/api/ola1/points/:id` | `ola1:read` | P5 | calculado (inventario, presencia, salud, snapshots) |
+| GET | `/api/ola1/points/:id/telemetry?hours=24` | `ola1:read` | P5 | muestras del almacén (semilla y en vivo) |
 | GET | `/api/ola1/cameras/:id/snapshot` | `ola1:read` | P4, P5 | binario |
 | POST / DELETE | `/api/ola1/cameras/:id/live-session` | `ola1-cameras:live` | P5 | — (devuelve `{ sessionId, streamUrl, expiresAt, transport }`) |
-| GET | `/api/ola1/cameras/:id/live?session=` | `ola1-cameras:live` | P5 | binario (modo `mock`, `transport: 'file'`) |
-| POST | `/api/ola1/cameras/:id/live/whep?session=` | `ola1-cameras:live` | P5 | `application/sdp` (modo `sim`, `transport: 'webrtc'`, §8.5) |
+| POST | `/api/ola1/cameras/:id/live/whep?session=` | `ola1-cameras:live` | P5 | `application/sdp` (ingesta en vivo, `transport: 'webrtc'`, §8.5) |
 | POST / DELETE | `/api/ola1/cameras/:id/ptz/lock` | `ola1-cameras:ptz` | P5 | — (devuelve `ptz` del detalle de cámara) |
 | POST | `/api/ola1/cameras/:id/ptz/command` | `ola1-cameras:ptz` | P5 | — (devuelve `ptz` del detalle de cámara) |
 | GET / POST | `/api/ola1/incidents` | `ola1:read` / `ola1-incidents:write` | P4 | `api/incidents.json` |
@@ -213,7 +213,7 @@ interface FindingDetail extends FindingListItem, Envelope {
     anonymized: true; anonymizedAt: 'edge'
     imageUrl: string; clipUrl: string | null; clipSeconds: number; complete: boolean
     boxes: { label: string; ok: boolean; bbox: [number, number, number, number] }[]   // normalized x, y, w, h
-    // syntheticSource stays in fixtures/ola1/dataset. The API never sends it (internal file names).
+    image: 'stored' | 'on_demand'; clip: 'stored' | 'on_demand'   // ADR 0020, §8.7
   }
   review: { status: ReviewStatus; decidedAt: string | null; decidedBy: UserRef | null; reason: DismissReason | null; note: string | null; escalatedTo: string | null }
   preserved: boolean; retentionUntil: string | null    // null when preserved (DAT-05)
@@ -372,15 +372,74 @@ interface AuditEntry { id: string; at: string; action: string; actionLabel: stri
 
 `PUT /api/ola1/zones/:id` guarda un borrador. `POST /api/ola1/zones/publish` crea la versión, la envía al borde y escribe auditoría. Si el punto no tiene enlace, la versión queda `pending_delivery`.
 
-## 5. Modo mock
+## 5. Fuente de datos: almacén, semilla y borde en vivo (ADR 0020, 13-nov-2026)
 
-1. Activa el modo mock con `NUXT_OLA1_MOCK=true` (solo desarrollo y pruebas).
-2. En modo mock, los handlers leen `fixtures/ola1/dataset/*.json` y aplican los filtros.
-3. Los handlers mock devuelven la misma forma que los archivos de `fixtures/ola1/api/`.
-4. Para las imágenes, el handler mock devuelve el archivo indicado en `evidence.syntheticSource.thumbnail` desde la carpeta configurada en `NUXT_OLA1_SYNTHETIC_MEDIA_DIR`.
-5. El modo mock fija `simulated: true` y "ahora" en `dataset/meta.json → now` (`2027-02-11T17:36:00Z`).
+Estado: implementado en `apps/web/layers/ola1/server/store/` y `server/edge/`. Reemplaza el modo mock del ADR 0011.
 
-ADVERTENCIA: no actives el modo mock en producción. El servidor debe fallar al iniciar si `NUXT_OLA1_MOCK=true` y `NODE_ENV=production`.
+Toda respuesta de la API sale de un almacén en memoria. La aplicación no lee archivos de ejemplo (`fixtures/ola1`). El almacén tiene 3 clases de dato:
+
+| Clase | Origen | Ejemplos |
+| --- | --- | --- |
+| Datos del borde | Semilla de desarrollo (historial, una vez al arrancar) e ingesta en vivo (MQTT) | Inventario, hallazgos, observaciones, cortes, salud, telemetría, snapshots, evidencia |
+| Datos de los usuarios | Acciones en la aplicación | Decisiones, notas, preservaciones, auditoría, incidentes, zonas, reglas, programación de reportes, alcances, bloqueos PTZ, sesiones en vivo |
+| Datos calculados | Las vistas de `server/utils` sobre las 2 clases anteriores | KPI, cumplimiento, flota, reportes, plano |
+
+Reglas:
+
+1. El almacén es la costura hacia la base de datos futura (ADR 0013 sigue vigente). Hoy todo queda en memoria. Un reinicio borra los datos de los usuarios y carga otra vez la semilla.
+2. Un punto existe cuando un `inventory` (de la semilla o del borde) lo informa. Un dato de un punto sin inventario se rechaza y se cuenta (`unknown_point`).
+3. Un inventario en vivo reemplaza al de la semilla. Un inventario de la semilla nunca reemplaza a uno en vivo.
+4. La aplicación usa la hora real en todas partes. No hay reloj de ejemplo. Los tests fijan el reloj en el "ahora" de la semilla congelada (`fixtures/seed`).
+5. `simulated` es `true` mientras la fuente es la semilla o el borde simulado. La interfaz muestra "Datos simulados" desde ese campo, no desde una variable del build.
+6. `dataAsOf` es la hora del dato más nuevo: el final de la semilla o el último mensaje en vivo.
+7. Sin ninguna fuente configurada, los handlers responden `503`.
+
+### 5.1 Variables
+
+| Variable | Contenido |
+| --- | --- |
+| `NUXT_OLA1_SEED_DIR` | Carpeta de la semilla (`manifest.json` y archivos NDJSON). `make sim-app` monta el volumen `sim-seed` del simulador en `/seed`, de solo lectura. `make dev` usa `fixtures/seed`. |
+| `NUXT_OLA1_SEED_WAIT_SECONDS` | Espera inicial del manifiesto completo. Por defecto 60 s. |
+| `NUXT_OLA1_DEFAULT_SCOPE` | Alcance de un usuario sin alcance guardado: `all` o vacío (ningún punto). El nombre anterior `NUXT_OLA1_MOCK_DEFAULT_SCOPE` sigue funcionando. El servidor no inicia con `all` en producción. |
+| `NUXT_OLA1_EDGE_*` | Ingesta en vivo (§8.1). |
+| `NUXT_OLA1_MOCK` | Obsoleta desde el ADR 0020. No tiene efecto. El servidor la rechaza en producción. |
+| `NUXT_OLA1_FIXTURES_DIR`, `NUXT_OLA1_SYNTHETIC_MEDIA_DIR` | Eliminadas. La aplicación las ignora. |
+
+ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no inicia con `NUXT_OLA1_SEED_DIR`, `NUXT_OLA1_EDGE_ENABLED=true` o `NUXT_OLA1_MOCK=true` y `NODE_ENV=production` (`plugins/ola1-guard.ts`). Ninguna variable cambia esta regla.
+
+### 5.2 Carga de la semilla
+
+1. El plugin `ola1-store.ts` inicia la carga al arrancar. La primera petición espera esa carga una sola vez.
+2. La carga espera `manifest.json` con `complete: true`. Reintenta con espera creciente (250 ms a 5 s) hasta `NUXT_OLA1_SEED_WAIT_SECONDS`.
+3. Si el manifiesto no llega, la aplicación arranca sin historial y sigue intentando cada 30 s. El log registra la espera una sola vez (`seed_waiting`), sin la ruta.
+4. Cada línea pasa por el esquema estricto de su archivo (`seed.parseSeedLine`). Una línea inválida se salta y se cuenta por motivo. El log tiene solo conteos y nombres de archivo.
+5. Un archivo sobre su límite de bytes se rechaza antes de leerlo. Un enlace simbólico se rechaza.
+6. El historial no pasa por la ingesta en vivo. Así no cambia la latencia de KPI-15.
+7. La latencia de un hallazgo del historial es `publishedAt − capturedAt`, igual que en vivo.
+8. Los códigos `H-…` siguen el orden de captura de la semilla. Los hallazgos en vivo continúan la numeración.
+9. El alcance de un usuario sale de P9 (estado de usuario), si no del último cambio de alcance aceptado de un administrador en la auditoría de la semilla, si no del alcance por defecto.
+10. El simulador escribe la semilla otra vez en cada arranque. Después de la carga, la aplicación revisa el manifiesto cada 30 s. Un manifiesto completo con otro `generatedAt`, `now` o `seed` carga la semilla nueva en un almacén nuevo (`seed_reloaded`). Mientras el manifiesto falta o está incompleto, el almacén actual sigue. Los datos en vivo anteriores se descartan con el almacén anterior. El estado de los usuarios se conserva.
+11. La aplicación lee el manifiesto antes y después de los archivos. Si cambió durante la lectura, descarta la lectura y espera.
+
+### 5.3 Límites del almacén
+
+| Colección | Límite |
+| --- | --- |
+| Puntos con inventario | 20 |
+| Zonas conocidas (actuales y anteriores) | 2000 |
+| Hallazgos | 200 000 |
+| Bloques de observaciones (zona × hora) | 150 000, con 60 períodos por bloque |
+| Cortes | 10 000 |
+| Cambios de salud por punto | 2000 (se conservan los más nuevos) |
+| Muestras de telemetría por punto | 1440 (24 h, una por minuto; se conservan las más nuevas) |
+| Incidentes del historial / de usuarios y salud | 5000 / 2000 |
+| Mantenciones | 2000 |
+| Auditoría del historial / de la sesión del servidor | 20 000 / 5000 |
+| Usuarios conocidos | 1000 |
+| Estados en espera del inventario de su punto | 20 |
+| Manifiestos de evidencia en espera de su hallazgo | 1000 |
+
+Sobre un límite, la escritura se rechaza y se cuenta. Nunca crece sin límite.
 
 ## 6. Cambios de la implementación (Fase 1, 11-nov-2026)
 
@@ -393,18 +452,18 @@ La Fase 1 está en `apps/web/layers/ola1/`. Estos puntos cambian o completan el 
 | `trace.step` | Valores nuevos `noted` y `exported`. | "Agregar nota" y "Exportar" escriben en la trazabilidad. |
 | `evidence.syntheticSource` | No sale en la API. | Son nombres de archivos internos del modo mock. |
 | `POST /api/ola1/points/export` | Endpoint nuevo (`ola1:read`). Devuelve el CSV de la flota y escribe auditoría. | P4-2 exige auditoría de la exportación. |
-| `GET /api/ola1/cameras/:id/live?session=` | Endpoint nuevo (`ola1-cameras:live`). Entrega el video de una sesión abierta del mismo usuario. | `streamUrl` necesita un recurso concreto. |
+| `GET /api/ola1/cameras/:id/live?session=` | Eliminado por el ADR 0020 (era el video sintético del modo mock). | El video en vivo usa WebRTC (§8.5). |
 | `POST /cameras/:id/live-session` | `409` si la cámara no tiene enlace (`data.reason`). | Estado "Enlace insuficiente" de P5. |
 | `POST /cameras/:id/ptz/command` | `423` si otro usuario tiene el control. `409` si nadie lo tiene. | Debe tomar el control antes de mover. |
 | `POST /findings/:id/preserve` | `409` si la evidencia ya está preservada. Body `{ reason: 'incident' \| 'investigation' \| 'legal_request', note? }`. | Motivos de P2-7. |
 | `GET /findings/:id/evidence/*` | `image`, `clip` y `thumbnail` escriben auditoría. Las listas no cargan miniaturas de evidencia. | La miniatura es la misma imagen anonimizada (PR-4). |
 | `GET /api/ola1/stream` | El servidor cierra el stream a los 5 min. El navegador reconecta y el middleware revisa la sesión otra vez. | Una sesión revocada no debe seguir recibiendo eventos. |
-| Alcance por punto | En modo mock sale de `dataset/users.json` por `sub`. Un usuario que no está en la lista no ve puntos, salvo con `NUXT_OLA1_MOCK_DEFAULT_SCOPE=all` (solo desarrollo). | Denegar por defecto. El alcance real se asigna en P9 (Fase 2). |
+| Alcance por punto | Sale de P9, si no del historial (§5.2), si no de `NUXT_OLA1_DEFAULT_SCOPE` (vacío: ningún punto). | Denegar por defecto. |
 | `escalatedTo` | Lista cerrada de roles (`ESCALATION_TARGETS` en `shared/ola1.ts`). | Un texto libre podría llevar el nombre de una persona (PR-1). |
-| `evidence.boxes` (mock) | Al cargar el dataset, el servidor calcula las cajas desde el JSON de anotaciones del video sintético, en el cuadro de la miniatura (cuadro central). Si la miniatura no muestra el tipo del hallazgo, el servidor usa otro video del mismo tipo. Sin carpeta de videos, la caja va sobre la silueta de la imagen de reemplazo. | Las cajas de `fixtures/ola1` son aleatorias y no coinciden con la imagen (`ola1-synthetic-evidence.ts`). |
+| `evidence.boxes` | Vienen del borde: con el hallazgo en vivo, o con la respuesta de `evidence.fetch` (§8.7). Salen del mismo dibujo que la foto. | El ADR 0020 eliminó las cajas calculadas desde videos sintéticos. |
 | `GET /api/ola1/stream` (límite) | Máximo 5 streams abiertos por usuario. El sexto recibe `429`. | Evita agotar memoria con conexiones abiertas. |
 | `POST /cameras/:id/live-session` (límite) | Una sesión por usuario y cámara. Una sesión nueva reemplaza la anterior. | Evita sesiones acumuladas. |
-| Estado del modo mock | Decisiones, notas, preservaciones, bloqueos PTZ, incidentes y auditoría quedan en memoria del proceso. | Se pierden al reiniciar o recargar el servidor. |
+| Estado de los usuarios | Decisiones, notas, preservaciones, bloqueos PTZ, incidentes y auditoría quedan en memoria del proceso (§5). | Se pierden al reiniciar o recargar el servidor. |
 
 ## 7. Cambios de la implementación (Fases 2 y 3, 11-nov-2026)
 
@@ -448,7 +507,7 @@ Las Fases 2 y 3 están en `apps/web/layers/ola1/`. Los tipos de cada pantalla es
 | --- | --- | --- |
 | `ReportsResponse` | Campos nuevos: `countsByType`, `fullAccess`, `kpi.onTime` y `kpi.committed`. | Contadores de las pestañas y texto del KPI. |
 | Alcance por punto | Un reporte cubre todos los puntos. Un usuario sin alcance total ve la lista sin `summary`. El detalle y la descarga responden `404`. | Los totales de un reporte incluyen puntos fuera de su alcance. |
-| `GET /api/ola1/reports/:id/download?format=` | Endpoint nuevo (`ola1-reports:read`). Escribe auditoría. En modo mock: `pdf` es un PDF de una página y `xlsx` se entrega como CSV. | P8-2. Sin librería de PDF ni de hojas de cálculo. |
+| `GET /api/ola1/reports/:id/download?format=` | Endpoint nuevo (`ola1-reports:read`). Escribe auditoría. `pdf` es un PDF de una página con las secciones calculadas y `xlsx` se entrega como CSV. | P8-2. Sin librería de PDF ni de hojas de cálculo. |
 | `POST /api/ola1/reports/generate` | Body `{ type }`. Responde `202` con `{ jobId, reportId }`. El reporte aparece como "En generación" y termina en unos segundos. No cuenta en KPI-05. `409` si el tipo está por definir. | P8-4 "Generar ahora". |
 | `PUT /api/ola1/report-schedules` | Body con `type`, `time`, `language`, `recipients`, `publishToSharePoint` y `active`. `recipients` es una lista cerrada de perfiles. | Un texto libre podría llevar el nombre de una persona (PR-1). |
 | `ReportDetail` | No extiende `Envelope`: `generatedAt` es la hora del reporte y puede ser `null`. | El fixture ya usa `generatedAt` así. |
@@ -470,9 +529,9 @@ Las Fases 2 y 3 están en `apps/web/layers/ola1/`. Los tipos de cada pantalla es
 | `POST /api/ola1/audit/export` | Endpoint nuevo. CSV con los mismos filtros y las mismas columnas. Escribe auditoría. | La exportación debe coincidir con la tabla. |
 | `GET /api/ola1/models` | Campo nuevo `byPoint` (versión activa por punto). | Pestaña Modelos. |
 
-### 7.6 Reloj del modo mock
+### 7.6 Reloj
 
-Las acciones del usuario (auditoría, versiones de zonas, reportes a pedido) usan la hora simulada: el "ahora" de `dataset/meta.json` más el tiempo desde que el servidor cargó los datos. Así quedan después de los registros de los fixtures.
+Reemplazado por el ADR 0020: la aplicación usa la hora real (§5).
 
 ### 7.7 Datos y ajustes globales
 
@@ -487,23 +546,23 @@ Otras reglas de la revisión de seguridad del 11-nov-2026:
 - Un cambio de alcance cierra los streams SSE abiertos de ese usuario. El navegador reconecta con el alcance nuevo.
 - Límites en memoria: 50 reportes a pedido, 40 zonas por punto y 100 versiones por punto. Sobre el límite, el servidor responde `409`.
 - Ver un reporte y abrir la auditoría escriben una entrada de auditoría. Una descarga denegada por alcance también.
-- Antes de conectar datos reales, cada respuesta debe copiar campo por campo. Hoy varias vistas copian el objeto del fixture completo.
+- Cada respuesta copia campo por campo desde el almacén (§5).
 
-## 8. Modo `sim`: datos en vivo del borde simulado (Fase 4 del simulador, 12-nov-2026)
+## 8. Ingesta en vivo del borde simulado (Fase 4 del simulador, 12-nov-2026; ADR 0020, 13-nov-2026)
 
 Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del protocolo I2 está en el ADR 0018.
 
 ### 8.1 Modos de datos
 
-| Modo | Variables | Datos |
+| Fuente | Variables | Datos |
 | --- | --- | --- |
-| `mock` | `NUXT_OLA1_MOCK=true` | `fixtures/ola1` en memoria. "Ahora" fijo en `2027-02-11T17:36:00Z`. |
-| `sim` | `NUXT_OLA1_MOCK=true` y `NUXT_OLA1_EDGE_ENABLED=true` | El mismo dataset, más los datos en vivo de los puntos que informa un borde (hoy `P-01`). |
+| Semilla | `NUXT_OLA1_SEED_DIR` | Historial de 1 mes de los 10 puntos (§5). |
+| Ingesta en vivo | `NUXT_OLA1_EDGE_ENABLED=true` y `NUXT_OLA1_EDGE_*` | Mensajes de todos los puntos que publican en el broker. No necesita la semilla. |
 
-- El modo `sim` está apagado por defecto. Sin `NUXT_OLA1_EDGE_ENABLED=true`, el modo `mock` no cambia.
-- El modo `sim` nunca funciona en producción. El servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`. Ninguna variable cambia esta regla. El build de producción fija `NODE_ENV=production`. El modo `mock` sigue prohibido en producción (§5).
+- La ingesta está apagada por defecto. "Modo `sim`" en este documento significa "ingesta en vivo activa".
+- La ingesta nunca funciona en producción. El servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`. Ninguna variable cambia esta regla. El build de producción fija `NODE_ENV=production`.
 - Si falta una variable, la ingesta no inicia. El log indica el nombre de la variable, nunca su valor.
-- Los datos en vivo quedan en memoria, como el estado del modo mock (ADR 0013). Se pierden al reiniciar.
+- Los datos en vivo quedan en el almacén en memoria (ADR 0013). Se pierden al reiniciar.
 - Toda respuesta mantiene `simulated: true`. La marca "Datos simulados" sigue visible.
 
 | Variable | Contenido |
@@ -532,35 +591,29 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 
 | Mensaje | Efecto |
 | --- | --- |
-| `finding` abierto | Hallazgo nuevo del punto: P1, P2, detalle, trazabilidad y SSE `finding.created`. Código `H-…` que sigue la numeración del dataset. Revisión `pending`. |
+| `inventory` (retenido) | Crea el punto o reemplaza lo que la aplicación sabe de él: nombre, frente, activación, ubicación, cámaras (posición, orientación, alcance, rangos PTZ, presets), zonas aplicadas, versiones y plano. Un `state` que llega antes que el inventario espera (máximo 20 puntos). |
+| `observations` | Período de conteos EPP de una zona. Se suma a su bloque de la hora (P1 IND-03, P6). La clave es zona + `periodStart`: el mismo período otra vez reemplaza al anterior. Un período que se cruza con otro período del bloque se rechaza (`observations_overlap`). Una zona desconocida se rechaza. |
+| `finding` abierto | Hallazgo nuevo del punto: P1, P2, P3, detalle, trazabilidad y SSE `finding.created`. Código `H-…` que sigue la numeración del historial. Revisión `pending`. Usa `location`, `groupSize`, `modelVersion` y `rulesVersion` del mensaje (v0.2). |
 | `finding` cerrado | Paso `closed` en la trazabilidad y SSE `finding.updated`. |
 | `evidence` | Registra los archivos esperados (SHA-256 y tamaño). Un manifiesto que llega antes del hallazgo espera al hallazgo. |
 | `state` en línea | Punto `operating`, o `attention` si una cámara está caída. Actualiza las cámaras, las versiones y la cola local. |
-| Will o 2 períodos sin mensajes | Punto `offline` con motivo. SSE `point.status`. |
+| Will o 2 períodos sin mensajes | Punto `offline` con motivo. SSE `point.status`. Abre un corte derivado (`link`) desde la última señal (sin mensajes) o desde el Will. El primer estado que no es `offline` cierra el corte abierto del punto, también un corte abierto de la semilla. Los cortes alimentan KPI-11. |
 | `health` | Cámara en línea o fuera de línea, punto `attention` e incidente automático. El estado `ok` resuelve el incidente. |
-| `tel` | Muestra en `GET /points/:id/telemetry` (una por minuto) y bloque de enlace, energía y borde de P4 y P5. |
+| `tel` | Muestra en `GET /points/:id/telemetry` (una por minuto, después de las 24 h de la semilla) y bloque de enlace, energía, almacenamiento y borde de P4 y P5. Usa `linkTxKb`, `storageUsedPct` y `uptimeSec` (v0.2) si llegan. |
 
 Reglas del hallazgo en vivo:
 
 - Latencia (KPI-15, TBD-10) = hora de recepción en la nube − `capturedAt` del borde. `publishedOnTime` es `true` hasta 120 s.
 - Si `capturedAt` está más de 30 s en el futuro, el hallazgo queda marcado con desfase de reloj (`clockSkewSeconds` en el paso `published`). No tiene latencia. La captura toma la hora de recepción.
 - `queuedLocally` es `true` si el borde envió el hallazgo más de 10 s después de la captura.
-- Zona: la zona del mensaje si el dataset la conoce. Si es `null` o desconocida, la zona por defecto del punto: la primera zona que lista la cámara, o la primera zona del punto.
+- Zona: la zona del mensaje si el inventario del punto la tiene. Si es `null` o desconocida, la zona por defecto del punto: la primera zona del inventario que lista la cámara, o la primera zona del punto.
+- Posición: la `location` del mensaje. Sin ella (contrato v0.1), el centro de la zona, marcado como estimado. Una posición estimada no cuenta en el mapa de calor de P3.
 - `anonymized: true` y `anonymizedAt: 'edge'` vienen del borde. El contrato no tiene campos de personas.
-- Un ID de hallazgo de los fixtures nunca se reemplaza.
+- Un ID de hallazgo del historial nunca se reemplaza.
 
-### 8.3 Base de tiempo
+### 8.3 Hora real
 
-Los fixtures tienen un "ahora" propio. Los mensajes del borde tienen horas reales. Decisión:
-
-1. En modo `sim`, el "ahora" del dataset avanza en tiempo real desde el "ahora" de los fixtures, como `mockNow()`.
-2. La ingesta convierte cada hora real a la base del dataset: hora del dataset = hora real − (inicio del servidor − "ahora" de los fixtures).
-3. Las diferencias no cambian: la latencia, la cola y la presencia usan las horas reales.
-4. Un hallazgo en vivo queda después de los fixtures. Aparece primero en P2 y dentro de "Turno actual" y "Hoy".
-5. Los KPI de los fixtures no cambian. Al inicio del servidor, P1 muestra el mismo turno que el modo `mock`.
-6. `dataAsOf` pasa a la hora del último mensaje del borde. Sin mensajes por 30 min, aparece el aviso de dato desactualizado.
-
-PRECAUCIÓN: la interfaz muestra las horas en la base del dataset (febrero de 2027), no la hora del reloj de pared. La consola del simulador muestra la hora real.
+Desde el ADR 0020 la aplicación usa la hora real. Se eliminan `mockNow()` y `datasetTime()`. La latencia, la cola, la presencia y los cortes usan la hora de recepción de la nube. La semilla trae fechas absolutas relativas a su "ahora" (el simulador la genera al arrancar).
 
 ### 8.4 Subida de evidencia · `PUT /api/edge/v1/evidence/:findingId/:kind`
 
@@ -581,7 +634,7 @@ Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` 
 | `409` | Otro archivo para un tipo ya completo, o una subida en curso. |
 | `400` | Parámetros o cabeceras inválidos. |
 | `401` | Sin token o con un token incorrecto. Una sesión de usuario no sirve. |
-| `404` | Modo `sim` apagado, hallazgo desconocido, otro punto o sin manifiesto de ese tipo. El borde reintenta. |
+| `404` | Ingesta apagada, hallazgo desconocido, otro punto, o sin archivo esperado de ese tipo (sin manifiesto ni respuesta de `evidence.fetch`). El borde reintenta. |
 | `411` | Sin `Content-Length`. |
 | `413` | Cuerpo más grande que el manifiesto. |
 | `415` | Tipo de contenido que no corresponde a `kind`. |
@@ -593,12 +646,13 @@ Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` 
 - La excepción compara el destino crudo de la petición, byte por byte, sin la consulta. Un `\`, un `%`, un `..`, una barra doble, una mayúscula o una barra final no reciben la excepción. Los tests envían la línea de la petición por un socket real.
 - Al iniciar el modo `sim`, la aplicación borra los archivos temporales `.part` de subidas interrumpidas y los archivos de hallazgos que ya no están en memoria. Los datos en vivo se pierden al reiniciar (ADR 0013).
 - El limitador de tasa aplica un cupo propio a los endpoints de máquina: 240 peticiones por minuto e IP (antes 120 solo para la evidencia; ADR 0019).
-- `GET /findings/:id/evidence/*` entrega la miniatura o el clip subidos, con el mismo permiso, alcance por punto y auditoría. Antes de la subida entrega la imagen de reemplazo. El clip responde `404` y `clipUrl` es `null` hasta que el clip está verificado.
+- El archivo esperado sale del manifiesto (`evt/evidence`) de un hallazgo en vivo, o de la respuesta de `evidence.fetch` (§8.7). Un archivo guardado es final: otro manifiesto no cambia su suma.
+- `GET /findings/:id/evidence/*` entrega la miniatura o el clip guardados, con el mismo permiso, alcance por punto y auditoría. Sin el archivo, pide la evidencia al borde (§8.7). No hay imagen de reemplazo.
 - `PointRow.liveSource` (`'simulated_edge'`) es un campo nuevo. P5 muestra "Reporta desde el borde simulado".
 
 ### 8.5 Video en vivo, PTZ, snapshots y zonas (Fase 6, 12-nov-2026)
 
-Decisión y flujo completo: ADR 0019. Aplica a los puntos que informan desde el borde (hoy `P-01`). Los otros puntos siguen en modo `mock`.
+Decisión y flujo completo: ADR 0019. Aplica a los puntos con un borde en vivo. Sin ingesta en vivo, el video y el PTZ responden `503`.
 
 Sesión en vivo:
 
@@ -698,4 +752,59 @@ El middleware `server/middleware/00.body-limit.ts` es el primero. Decide solo co
 - El navegador envía `Content-Length` en `fetch` con cuerpo, y `Content-Length: 0` en un `POST` sin cuerpo. El callback OIDC y el SSE son `GET`. El borde y el relé envían `Content-Length`.
 - Las rutas de máquina y el WHEP apagan el `xssValidator` de nuxt-security, que lee el cuerpo completo. Sus handlers leen el cuerpo con un contador de bytes y lo validan con su esquema.
 - Un evento `request_body_rejected` registra cada rechazo, con el motivo.
+
+### 8.7 Evidencia bajo demanda (ADR 0020, 13-nov-2026)
+
+Un hallazgo del historial no tiene archivos en la nube y llega con `boxes: []`. La aplicación pide la foto o el clip al borde cuando un usuario los abre.
+
+| Endpoint | Uso |
+| --- | --- |
+| `GET /api/ola1/findings/:id/evidence/:kind/status` | Estado de la evidencia, para el visor. `kind`: `image`, `thumbnail` o `clip`. |
+| `GET /api/ola1/findings/:id/evidence/:kind` | El archivo. Sin el archivo todavía, responde el mismo estado JSON que `status`. |
+
+Flujo:
+
+1. El handler comprueba el permiso `ola1:read` y el alcance por punto (`404` fuera del alcance, antes de cualquier comando).
+2. Si la nube tiene el archivo, responde `ready`.
+3. Si no, envía el comando firmado `evidence.fetch` (`findingId`, `kind`) al borde del punto, con el usuario (`issuedBy`), la expiración de 30 s y el `jti` de todo comando. Escribe la auditoría `evidence_request`.
+4. La respuesta del borde trae `sha256`, `bytes`, `frame`, `boxes` y `durationMs` (clip). La aplicación registra el archivo esperado (hace el papel del manifiesto de `PUT /api/edge/v1/evidence/:findingId/:kind`) y guarda los recuadros en el hallazgo.
+5. Los recuadros vienen en píxeles del `frame` de la respuesta. El servidor los normaliza una sola vez (fracciones de 0 a 1). Los recuadros de la miniatura ganan a los del primer cuadro del clip.
+6. El borde sube el archivo. La subida se acepta solo con el tamaño y la suma de la respuesta. Cada petición que espera ese archivo responde en ese momento.
+7. La petición espera como máximo 3 s. Después responde `pending` con `Retry-After: 2`.
+8. El GET del archivo (`200`) escribe la auditoría `evidence_view_<kind>`. Las respuestas sin archivo no escriben una vista.
+
+| HTTP | `state` | Caso | `reason` (texto de la interfaz) |
+| --- | --- | --- | --- |
+| `200` | `ready` | La nube tiene el archivo. `url` lo entrega. | — |
+| `202` | `pending` | El comando salió o la subida está en camino. `Retry-After: 2`. | "Evidencia en camino…" |
+| `409` | `unavailable` | El punto no tiene enlace (sin presencia en vivo o `offline`). | "El punto no tiene enlace: la evidencia no está disponible ahora." |
+| `202` | `pending` | El borde respondió `busy` (2 dibujos a la vez y 8 en espera). Nuevo comando después de 2 s. | "Evidencia en camino…" |
+| `409` | `unavailable` | El borde rechazó o no respondió el comando. Nuevo intento después de 5 s (`Retry-After`). | "El borde no entregó la evidencia. Intenta de nuevo en unos segundos." |
+| `503` | `unavailable` | La nube no tiene conexión con el broker o no tiene la llave de firma, o la ingesta está apagada. | "Sin conexión con el borde: la evidencia no está disponible ahora." |
+| `404` | `not_found` | El borde no tiene la evidencia de ese hallazgo. Se recuerda 10 min. | "El borde no tiene la evidencia de este hallazgo." |
+| `410` | `gone` | La retención del borde venció. Se recuerda 10 min. | "La retención de la evidencia venció en el borde." |
+| `429` | `unavailable` | Más de 30 comandos nuevos del mismo usuario en 1 min. `Retry-After: 10`. | "Pediste mucha evidencia en poco tiempo. Espera un momento." |
+
+Reglas:
+
+- Un solo comando a la vez por hallazgo y tipo (vuelo único). Las peticiones simultáneas esperan el mismo comando.
+- Después de una respuesta `ok`, la aplicación espera la subida 120 s antes de enviar otro comando.
+- Un hallazgo en vivo sube sus propios archivos: la aplicación espera esa subida 120 s antes de enviar `evidence.fetch`.
+- El visor (`Ola1EvidenceViewer`) consulta `status`, muestra "Evidencia en camino…" y vuelve a consultar según `retryAfterSeconds` (máximo 30 veces). Con `ready`, muestra la imagen y los recuadros. Con otro estado, muestra el motivo y el botón "Reintentar".
+- `FindingDetail.evidence.image` y `.clip` dicen `stored` u `on_demand`. `clipUrl` siempre tiene la URL.
+- El borde no publica un manifiesto `evt/evidence` para un archivo pedido: la subida se valida con la respuesta del comando.
+- La imagen puede venir de otra cámara que `finding.cameraId` cuando el sujeto no se veía desde ella. No es un error.
+- Un mensaje en vivo del punto (no un Will) prueba el enlace: cierra el corte abierto del punto a la hora de recepción.
+
+### 8.8 Pantallas calculadas desde el almacén (ADR 0020, 13-nov-2026)
+
+La tabla completa "dato de pantalla → origen" está en `docs/simulador/09_dato_a_origen.md`. Cambios de la forma de las respuestas:
+
+- `KpiTile.status` acepta `no_data` ("Sin datos") y `KpiTile.noDataReason` explica de dónde vendrá el valor real. Un indicador sin fuente devuelve `value: null`. La aplicación no inventa números.
+- P7: `campaigns` es una lista vacía con `campaignsNote`. KPI-01, KPI-02, KPI-03, KPI-06, KPI-10, KPI-13 y KPI-16 son `no_data`. KPI-14 sigue `tbd`.
+- P4: IND-24 (imágenes recibidas) es `no_data`. IND-25 sale de `storageUsedPct`. `energy.autonomyDays` es siempre `null` (sin fuente, TBD-05). `link` tiene `type` del contrato, `label`, `latencyMs` y `txKb`.
+- P5: `CameraDetail.snapshot` es `null` sin snapshot. El GET del snapshot responde `404` y la interfaz muestra "Sin imagen".
+- P3: se elimina la capa de equipos (`equipment`): ningún mensaje del contrato trae posiciones de vehículos. `plan.features` trae el plano del inventario. `coverage` trae la posición de cada cámara. El rumbo del inventario (0 = norte, horario) se convierte una vez al ángulo del plano (0 = este, antihorario).
+- P9: la primera versión de las zonas de un punto es la del inventario, con su `zonesVersion` (mínimo 1). `ModelVersion.approvedByBhp` es `null` (sin fuente).
+- El video en vivo y el PTZ necesitan la ingesta en vivo. Sin ella responden `503`. Se elimina `GET /api/ola1/cameras/:id/live` y el transporte `file`.
 

@@ -1,5 +1,5 @@
-// Sim mode: ingestion of the edge messages through a fake broker, checked through the real handlers
-// with a session of each role and point scope (04_contrato_api.md §8).
+// Live ingestion into the store (ADR 0020): messages of a fake broker, checked through the real handlers with a
+// session of each role and point scope. The store starts with the frozen seed; the clock is the real one.
 import { rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { makeWillEvent } from '@gchub/edge-contract'
@@ -8,21 +8,23 @@ import { createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { findPersonFields } from '../../shared/ola1-compute'
 import type { FindingDetail, FindingsPage, PointDetail, PointsResponse, StreamEvent, SummaryResponse, TelemetryResponse } from '../../shared/ola1'
-import { liveStore, refreshPresence } from '../edge/live'
+import type { ComplianceResponse } from '../../shared/ola1-compliance'
+import type { SpatialResponse } from '../../shared/ola1-spatial'
+import { ingestStats, refreshPresence } from '../edge/live'
 import type { EdgeIngestion } from '../edge/runtime'
-import type { Ola1Dataset } from '../utils/ola1-mock'
-import { mockNow, ola1Dataset, ola1State } from '../utils/ola1-mock'
+import type { Ola1Store } from '../store/store'
+import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
-import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, iso, startTestIngestion, stateData } from './edge-helpers'
+import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1Live, resetOla1State } from './state'
+import { resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /** A user that sees only P-03: every P-01 object is out of scope. */
 const P03_ONLY: TestUser = { sub: 'u-test-p03-only', name: 'Usuario de prueba P-03', roles: ['analyst'] }
 
 let fetch: TestFetch
-let ds: Ola1Dataset
+let ds: Ola1Store
 let broker: FakeBroker
 let ingestion: EdgeIngestion
 let evidenceDir: string
@@ -32,8 +34,6 @@ beforeAll(async () => {
   vi.spyOn(console, 'info').mockImplementation(() => undefined)
   evidenceDir = await enableSimMode()
   fetch = (await createHandlerApp(API_DIR)).fetch
-  ds = await ola1Dataset()
-  ds.users.push({ sub: P03_ONLY.sub, name: P03_ONLY.name, initials: 'UP', roles: [...P03_ONLY.roles], pointScope: ['P-03'] })
   broker = fakeBroker()
   ingestion = await startTestIngestion(broker)
 })
@@ -43,15 +43,17 @@ afterAll(async () => {
   await rm(evidenceDir, { recursive: true, force: true })
 })
 
-beforeEach(() => {
+beforeEach(async () => {
+  ds = await resetOla1Store(null)
   resetOla1State()
-  resetOla1Live(ds)
+  ola1State().scopes.set(P03_ONLY.sub, ['P-03'])
   events = []
   ola1State().listeners.add(event => events.push(event))
 })
 
 const get = <T>(as: TestUser, path: string, query?: Record<string, string | number>) =>
   request(fetch, { as, path, query }).then(res => ({ ...res, body: res.json as T }))
+const liveFindings = () => ds.findings.filter(f => f.source === 'live')
 
 async function sendFinding(init: Parameters<typeof findingData>[0] = {}, envelope: Parameters<typeof edgeEvent>[2] = {}) {
   const data = findingData(init)
@@ -59,17 +61,14 @@ async function sendFinding(init: Parameters<typeof findingData>[0] = {}, envelop
   return data
 }
 
-describe('sim mode: findings of the edge', () => {
-  it('uses a clock that advances, while the dataset keeps its fixture "now" as the start', () => {
-    expect(Math.abs(ds.now - mockNow())).toBeLessThan(1000)
-    expect(ds.now).toBeGreaterThanOrEqual(Date.parse('2027-02-11T17:36:00Z'))
-  })
-
+describe('live findings', () => {
   it('shows a live finding in P1, P2, the detail and the SSE stream for every role and scope', async () => {
     const before = (await get<SummaryResponse>(USERS.viewer, '/api/ola1/summary')).body.kpis.find(k => k.id === 'IND-01')!.value as number
+    const seedCount = ds.findings.length
     const data = await sendFinding()
     const created = events.find(e => e.event === 'finding.created')
-    expect(created?.data).toMatchObject({ id: data.findingId, code: 'H-02674', pointId: 'P-01', reviewStatus: 'pending' })
+    // Live findings continue the codes of the history.
+    expect(created?.data).toMatchObject({ id: data.findingId, code: `H-${String(seedCount + 1).padStart(5, '0')}`, pointId: 'P-01', reviewStatus: 'pending' })
 
     for (const user of [USERS.admin, USERS.analyst, USERS.viewer, USERS.scopedAnalyst]) {
       const list = await get<FindingsPage>(user, '/api/ola1/findings', { sort: 'captured_desc' })
@@ -86,15 +85,30 @@ describe('sim mode: findings of the edge', () => {
     const detail = (await get<FindingDetail>(USERS.analyst, `/api/ola1/findings/${data.findingId}`)).body
     expect(detail).toMatchObject({ zoneId: 'Z-P01-ACC', reviewStatus: 'pending', publishedOnTime: true, queuedLocally: false })
     expect(detail.latencySeconds).toBeGreaterThanOrEqual(4)
-    expect(detail.evidence).toMatchObject({ anonymized: true, anonymizedAt: 'edge', clipUrl: null, complete: false })
+    expect(detail.evidence).toMatchObject({ anonymized: true, anonymizedAt: 'edge', complete: false, image: 'on_demand', clip: 'on_demand' })
+    // The boxes of the finding (pixels of its frame) are normalized once: 100 / 1280, 200 / 720.
+    expect(detail.evidence.boxes[0]?.bbox).toEqual([0.078, 0.278, 0.063, 0.222])
     expect(detail.trace.map(t => t.step)).toEqual(expect.arrayContaining(['captured', 'detected', 'published']))
     expect(detail.trace.find(t => t.step === 'published')?.detail).toMatchObject({ source: 'borde simulado' })
+  })
+
+  it('uses the position of a v0.2 finding in P3 and its heat map', async () => {
+    const data = await sendFinding({})
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...findingData({ findingId: crypto.randomUUID() }), location: { x: 7.5, y: -2.25 }, groupSize: 2, modelVersion: 'epp-v2', rulesVersion: 'r-9' }))
+    const spatial = (await get<SpatialResponse>(USERS.viewer, '/api/ola1/spatial', { pointId: 'P-01', period: 'today' })).body
+    const v2 = spatial.events.find(e => e.x === 7.5 && e.y === -2.25)
+    expect(v2).toBeDefined()
+    expect(spatial.heatmap.cells.some(c => c.x === 0 && c.y === -10)).toBe(true)
+    // A v0.1 finding (no position) is drawn at the center of its zone, but not counted in the heat map.
+    expect(spatial.events.some(e => e.id === data.findingId)).toBe(true)
+    const live = liveFindings().find(f => f.modelVersion === 'epp-v2')
+    expect(live).toMatchObject({ groupSize: 2, rulesVersion: 'r-9', locationEstimated: false })
   })
 
   it('answers 404 to a user without the point in scope, and hides the finding from the list and the stream', async () => {
     const data = await sendFinding()
     expect((await get(P03_ONLY, `/api/ola1/findings/${data.findingId}`)).status).toBe(404)
-    expect((await get(P03_ONLY, `/api/ola1/findings/${data.findingId}/evidence/thumbnail`)).status).toBe(404)
+    expect((await get(P03_ONLY, `/api/ola1/findings/${data.findingId}/evidence/thumbnail/status`)).status).toBe(404)
     const list = await get<FindingsPage>(P03_ONLY, '/api/ola1/findings', { period: '30d' })
     expect(list.body.items.some(i => i.id === data.findingId)).toBe(false)
   })
@@ -103,23 +117,21 @@ describe('sim mode: findings of the edge', () => {
     const event = edgeEvent('finding', findingData())
     await deliver(ingestion, broker, 'finding', event)
     await deliver(ingestion, broker, 'finding', event)
-    expect(liveStore().findings.size).toBe(1)
-    expect(liveStore().stats.duplicates).toBe(1)
+    expect(liveFindings()).toHaveLength(1)
+    expect(ingestStats().duplicates).toBe(1)
     expect(events.filter(e => e.event === 'finding.created')).toHaveLength(1)
   })
 
   it('rejects a message whose source is another point (anti-spoofing)', async () => {
-    const event = edgeEvent('finding', findingData(), { source: 'gchub/edge/P-02' })
-    await deliver(ingestion, broker, 'finding', event)
-    expect(liveStore().findings.size).toBe(0)
-    expect(liveStore().stats.rejected.source_mismatch).toBe(1)
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', findingData(), { source: 'gchub/edge/P-02' }))
+    expect(liveFindings()).toHaveLength(0)
+    expect(ingestStats().rejected.source_mismatch).toBe(1)
   })
 
   it('rejects a finding of another point on the topic of P-01', async () => {
-    const event = edgeEvent('finding', findingData({ pointId: 'P-02', cameraId: 'P-02-PTZ-1', zoneId: null }))
-    await deliver(ingestion, broker, 'finding', event)
-    expect(liveStore().findings.size).toBe(0)
-    expect(liveStore().stats.rejected.point_mismatch).toBe(1)
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', findingData({ pointId: 'P-02', cameraId: 'P-02-PTZ-1', zoneId: null })))
+    expect(liveFindings()).toHaveLength(0)
+    expect(ingestStats().rejected.point_mismatch).toBe(1)
   })
 
   it('rejects and counts invalid payloads without a crash', async () => {
@@ -129,8 +141,8 @@ describe('sim mode: findings of the edge', () => {
     await deliver(ingestion, broker, 'finding', 'x'.repeat(70 * 1024))
     broker.handlers().onMessage('gchub/v1/P-01/evt/unknown', Buffer.from('{}'))
     await ingestion.idle()
-    expect(liveStore().stats.invalid).toEqual({ invalid_json: 1, invalid_schema: 2, too_large: 1, unknown_topic: 1 })
-    expect(liveStore().findings.size).toBe(0)
+    expect(ingestStats().invalid).toEqual({ invalid_json: 1, invalid_schema: 2, too_large: 1, unknown_topic: 1 })
+    expect(liveFindings()).toHaveLength(0)
   })
 
   it('does not log the content of an invalid message', async () => {
@@ -170,8 +182,7 @@ describe('sim mode: findings of the edge', () => {
     finally {
       vi.useRealTimers()
     }
-    // The counters still count every message.
-    expect(liveStore().stats.invalid.invalid_json).toBe(50)
+    expect(ingestStats().invalid.invalid_json).toBe(50)
   })
 
   it('drops messages past the byte limit of the queue, with one aggregated log line', async () => {
@@ -190,19 +201,17 @@ describe('sim mode: findings of the edge', () => {
     const dropped = log.mock.calls.map(c => String(c[0])).filter(l => l.includes('edge_message_dropped'))
     expect(dropped).toHaveLength(1)
     expect(JSON.parse(dropped[0]!)).toMatchObject({ reasons: 'queue_bytes_full:1' })
-    // Applied: at most MAX_QUEUED_BYTES / 64 KiB = 256 messages; the rest never entered the queue.
-    expect(liveStore().stats.received).toBeLessThanOrEqual(256)
-    expect(liveStore().stats.received).toBeGreaterThan(0)
+    expect(ingestStats().received).toBeLessThanOrEqual(256)
+    expect(ingestStats().received).toBeGreaterThan(0)
   })
 
   it('records a sequence gap and a reordered message (DAT-08) and still applies them', async () => {
-    // P-02: a source without earlier messages in this file (the detector keeps the highest sequence per source).
     const p02 = { pointId: 'P-02', cameraId: 'P-02-PTZ-1', zoneId: null }
     for (const seq of [1, 4, 2]) {
       await deliver(ingestion, broker, 'finding', edgeEvent('finding', findingData(p02), { pointId: 'P-02', seq }), 'P-02')
     }
-    expect(liveStore().stats).toMatchObject({ gaps: 1, missing: 2, reordered: 1 })
-    expect(liveStore().findings.size).toBe(3)
+    expect(ingestStats()).toMatchObject({ gaps: 1, missing: 2, reordered: 1 })
+    expect(liveFindings()).toHaveLength(3)
   })
 
   it('marks a late finding: publishedOnTime false and the local queue step', async () => {
@@ -213,7 +222,7 @@ describe('sim mode: findings of the edge', () => {
     expect(detail.latencySeconds).toBeGreaterThanOrEqual(300)
     expect(detail.queuedLocally).toBe(true)
     expect(detail.trace.map(t => t.step)).toContain('queued')
-    expect(liveStore().stats.late).toBe(1)
+    expect(ingestStats().late).toBe(1)
   })
 
   it('flags a capture time in the future (clock skew) instead of a negative latency', async () => {
@@ -222,75 +231,142 @@ describe('sim mode: findings of the edge', () => {
     expect(detail.latencySeconds).toBeNull()
     expect(detail.publishedOnTime).toBeNull()
     expect(detail.trace.find(t => t.step === 'published')?.detail?.clockSkewSeconds).toBeGreaterThanOrEqual(599)
-    expect(liveStore().stats.clockSkew).toBe(1)
-    // The capture gets the receive time: the finding stays inside the current shift.
-    expect(Date.parse(detail.capturedAt)).toBeLessThanOrEqual(mockNow())
+    expect(ingestStats().clockSkew).toBe(1)
+    expect(Date.parse(detail.capturedAt)).toBeLessThanOrEqual(Date.now())
   })
 
-  it('uses the default zone of the point when the zone is null, and numbers the codes in order', async () => {
+  it('uses the default zone of the point when the zone is null (the first zone of the inventory with the camera)', async () => {
+    const zones = ds.inventory.get('P-01')!.data.zones
     const first = await sendFinding({ zoneId: null, cameraId: 'P-01-PTZ-3' })
     const second = await sendFinding({ zoneId: null, cameraId: 'P-01-TOP' })
     const a = (await get<FindingDetail>(USERS.viewer, `/api/ola1/findings/${first.findingId}`)).body
     const b = (await get<FindingDetail>(USERS.viewer, `/api/ola1/findings/${second.findingId}`)).body
-    expect(a).toMatchObject({ code: 'H-02674', zoneId: 'Z-P01-EXC' })
-    expect(b).toMatchObject({ code: 'H-02675', zoneId: 'Z-P01-ACC' })
+    expect(a.zoneId).toBe(zones.find(z => z.cameraIds.includes('P-01-PTZ-3'))!.zoneId)
+    expect(b.zoneId).toBe(zones.find(z => z.cameraIds.includes('P-01-TOP'))!.zoneId)
+    expect(Number(b.code.slice(2))).toBe(Number(a.code.slice(2)) + 1)
   })
 
   it('updates a finding when the edge closes it', async () => {
     const data = await sendFinding()
-    const closedAt = iso(Date.now())
-    await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...data, status: 'closed', closedAt }))
-    expect(liveStore().findings.size).toBe(1)
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...data, status: 'closed', closedAt: iso(Date.now()) }))
+    expect(liveFindings()).toHaveLength(1)
     expect(events.some(e => e.event === 'finding.updated' && e.data.id === data.findingId)).toBe(true)
     const detail = (await get<FindingDetail>(USERS.viewer, `/api/ola1/findings/${data.findingId}`)).body
     expect(detail.trace.map(t => t.step)).toContain('closed')
   })
 
-  it('never overwrites a fixture finding with the same id', async () => {
-    const fixture = ds.findings[0]!
-    await sendFinding({ findingId: fixture.id })
-    expect(liveStore().stats.rejected.conflict).toBe(1)
-    expect(ds.findingsById.get(fixture.id)).toBe(fixture)
+  it('never overwrites a finding of the history with the same id', async () => {
+    const seed = ds.findings[0]!
+    await sendFinding({ findingId: seed.id })
+    expect(ingestStats().rejected.conflict).toBe(1)
+    expect(ds.findingsById.get(seed.id)).toBe(seed)
   })
 
-  it('rejects a finding of a point that is not active', async () => {
+  it('rejects data of a point without inventory, and of a point that is not activated', async () => {
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', findingData({ pointId: 'P-11', cameraId: 'P-11-PTZ-1', zoneId: null }), { pointId: 'P-11' }), 'P-11')
     await deliver(ingestion, broker, 'finding', edgeEvent('finding', findingData({ pointId: 'P-09', cameraId: 'P-09-PTZ-1', zoneId: null }), { pointId: 'P-09' }), 'P-09')
-    expect(liveStore().stats.rejected.unknown_point).toBe(1)
+    await deliver(ingestion, broker, 'tel', edgeEvent('tel', { batteryPct: 1, solarW: 0, loadW: 0, link: { type: 'lte', latencyMs: 1 }, edgeTempC: 1, inferenceFps: 1, camerasOnline: 0, queueLength: 0, clockOffsetMs: 0, observedAt: iso(Date.now()) }, { pointId: 'P-11' }), 'P-11')
+    expect(ingestStats().rejected.unknown_point).toBe(3)
+    expect(liveFindings()).toHaveLength(0)
   })
 })
 
-describe('sim mode: point status, health and telemetry', () => {
+describe('inventory and observations (contract v0.2)', () => {
+  it('creates a point from a live inventory: it appears in P4 and P9 and takes findings', async () => {
+    expect((await get(USERS.viewer, '/api/ola1/points/P-11')).status).toBe(404)
+    await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', inventoryData('P-11'), { pointId: 'P-11' }), 'P-11')
+    const points = (await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body
+    expect(points.items.find(p => p.id === 'P-11')).toMatchObject({ name: 'Punto de prueba 11', cameras: { total: 1 }, liveSource: 'simulated_edge' })
+    expect((await get<PointDetail>(USERS.viewer, '/api/ola1/points/P-11')).body.zones.map(z => z.id)).toEqual(['Z-P11-MON'])
+    const finding = findingData({ pointId: 'P-11', cameraId: 'P-11-PTZ-1', zoneId: 'Z-P11-MON' })
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', finding, { pointId: 'P-11' }), 'P-11')
+    expect(ds.findingsById.get(finding.findingId)?.zoneId).toBe('Z-P11-MON')
+    // A user with only P-03 never sees it.
+    expect((await get(P03_ONLY, '/api/ola1/points/P-11')).status).toBe(404)
+  })
+
+  it('applies a state that arrived before the inventory of its point (retained messages in any order)', async () => {
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-12-PTZ-1', online: false }]), { pointId: 'P-12' }), 'P-12')
+    expect(ds.knowsPoint('P-12')).toBe(false)
+    await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', inventoryData('P-12'), { pointId: 'P-12' }), 'P-12')
+    expect((await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body.items.find(p => p.id === 'P-12')).toMatchObject({ status: 'attention' })
+  })
+
+  it('replaces the seed inventory of a point with the live one, and keeps the live one over a later seed', async () => {
+    const live = { ...inventoryData('P-11'), pointId: 'P-02', name: 'Camino de acarreo · nombre en vivo', cameras: [], zones: [], zonesVersion: 0 }
+    await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', live, { pointId: 'P-02' }), 'P-02')
+    expect(ds.inventory.get('P-02')).toMatchObject({ source: 'live', data: { name: 'Camino de acarreo · nombre en vivo' } })
+    expect(ds.setInventory({ ...live, name: 'Otro' } as never, 'seed', Date.now())).toBe(true)
+    expect(ds.inventory.get('P-02')?.data.name).toBe('Camino de acarreo · nombre en vivo')
+  })
+
+  it('merges a 5-minute period into its hour bucket of P6, idempotently, and rejects an unknown zone', async () => {
+    const before = (await get<ComplianceResponse>(USERS.viewer, '/api/ola1/analytics/compliance', { period: 'today', zoneIds: 'Z-P01-ACC' })).body.kpis[1]!.value as number
+    const obs = observationsData({ observations: 12, compliant: 9 })
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', obs))
+    // The same period again (a retry with a new id): replaced, not added.
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', obs))
+    const after = (await get<ComplianceResponse>(USERS.viewer, '/api/ola1/analytics/compliance', { period: 'today', zoneIds: 'Z-P01-ACC' })).body.kpis[1]!.value as number
+    expect(after).toBe(before + 12)
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ zoneId: 'Z-P01-ZZZ' })))
+    expect(ingestStats().rejected.observations_unknown_zone).toBe(1)
+    // A period far in the future (wrong edge clock) never creates a bucket.
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ startMs: Date.now() + 86_400_000 })))
+    expect(ingestStats().rejected.observations_out_of_window).toBe(1)
+  })
+})
+
+describe('point status, health, telemetry and outages', () => {
   it('shows the live state of the edge in P4 and P5 with the simulated edge mark', async () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
     const points = (await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body
     expect(points.items.find(p => p.id === 'P-01')).toMatchObject({ status: 'operating', liveSource: 'simulated_edge', edge: { modelVersion: 'sim-epp-0.1' } })
+    // P-02 has no live edge: with the live ingestion on, its last signal (end of the history) is too old.
+    expect(points.items.find(p => p.id === 'P-02')).toMatchObject({ status: 'offline' })
     expect(points.items.find(p => p.id === 'P-02')?.liveSource).toBeUndefined()
     const detail = (await get<PointDetail>(USERS.viewer, '/api/ola1/points/P-01')).body
     expect(detail.liveSource).toBe('simulated_edge')
-    expect(Date.parse(detail.lastSignalAt!)).toBeGreaterThan(Date.parse('2027-02-11T17:36:00Z') - 1000)
+    expect(Date.parse(detail.lastSignalAt!)).toBeGreaterThan(Date.now() - 10_000)
   })
 
-  it('sets the point offline after the Will message and sends point.status', async () => {
+  it('sets the point offline after the Will, opens a derived outage and closes it when the edge comes back', async () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
     await deliver(ingestion, broker, 'state', makeWillEvent('P-01'))
-    const status = events.filter(e => e.event === 'point.status').at(-1)
-    expect(status?.data).toMatchObject({ id: 'P-01', status: 'offline' })
+    expect(events.filter(e => e.event === 'point.status').at(-1)?.data).toMatchObject({ id: 'P-01', status: 'offline' })
     const row = (await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body.items.find(p => p.id === 'P-01')
     expect(row).toMatchObject({ status: 'offline', statusReason: expect.stringContaining('conexión perdida') })
-    const summary = (await get<SummaryResponse>(USERS.viewer, '/api/ola1/summary')).body
-    expect(summary.map.points.find(p => p.id === 'P-01')?.status).toBe('offline')
-    // A new online state after the reconnection.
+    const outage = ds.outages.find(o => o.pointId === 'P-01' && o.source === 'derived')
+    expect(outage).toMatchObject({ cause: 'link', end: null })
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
     expect(events.filter(e => e.event === 'point.status').at(-1)?.data).toMatchObject({ status: 'operating' })
+    expect(outage?.end).not.toBeNull()
   })
 
-  it('sets the point offline after 2 heartbeat periods without a message', async () => {
+  it('closes the open outage of the history when the edge of that point talks (P-04)', async () => {
+    const open = ds.outages.find(o => o.pointId === 'P-04' && o.end === null)!
+    expect((await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body.items.find(p => p.id === 'P-04')?.status).toBe('offline')
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData(['PTZ-1', 'PTZ-2', 'PTZ-3', 'TOP'].map(c => ({ cameraId: `P-04-${c}`, online: true }))), { pointId: 'P-04' }), 'P-04')
+    expect(open.end).not.toBeNull()
+    // Not offline any more (the health of the history may still show attention).
+    expect((await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body.items.find(p => p.id === 'P-04')?.status).not.toBe('offline')
+  })
+
+  it('closes the open outage of the history with any live message of the point (telemetry before the state)', async () => {
+    const open = ds.outages.find(o => o.pointId === 'P-04' && o.end === null)!
+    await deliver(ingestion, broker, 'tel', edgeEvent('tel', { batteryPct: 50, solarW: 0, loadW: 140, link: { type: 'satellite', latencyMs: 60 }, edgeTempC: 40, inferenceFps: 15, camerasOnline: 4, queueLength: 2, clockOffsetMs: 0, observedAt: iso(Date.now()) }, { pointId: 'P-04' }), 'P-04')
+    expect(open.end).not.toBeNull()
+    expect(Date.parse(open.end!)).toBeGreaterThan(Date.now() - 5000)
+  })
+
+  it('sets the point offline after 2 heartbeat periods without a message, with a derived outage from the last signal', async () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
-    refreshPresence(Date.now() + 61_000)
-    expect(events.filter(e => e.event === 'point.status').at(-1)?.data).toMatchObject({ id: 'P-01', status: 'offline' })
+    const last = ds.presence.get('P-01')!.lastSignalMs
+    refreshPresence(ds, Date.now() + 61_000)
+    expect(events.filter(e => e.event === 'point.status' && e.data.id === 'P-01').at(-1)?.data).toMatchObject({ status: 'offline' })
+    expect(ds.outages.find(o => o.pointId === 'P-01' && o.source === 'derived')?.start).toBe(iso(last))
   })
 
-  it('keeps the point status of a user scope: the P-03 user gets no P-01 event data', async () => {
+  it('keeps the point status of a user scope: the P-03 user gets no P-01 data', async () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
     expect((await get(P03_ONLY, '/api/ola1/points/P-01')).status).toBe(404)
     expect((await get(P03_ONLY, '/api/ola1/points/P-01/telemetry')).status).toBe(404)
@@ -303,14 +379,14 @@ describe('sim mode: point status, health and telemetry', () => {
     const detail = (await get<PointDetail>(USERS.viewer, '/api/ola1/points/P-01')).body
     expect(detail.status).toBe('attention')
     expect(detail.cameras.find(c => c.id === 'P-01-TOP')?.online).toBe(false)
-    const incident = ola1State().incidents[0]
-    expect(incident).toMatchObject({ pointId: 'P-01', component: 'camera', status: 'open', title: 'Pérdida de video · P-01-TOP' })
+    expect(ola1State().incidents[0]).toMatchObject({ pointId: 'P-01', component: 'camera', status: 'open', title: 'Pérdida de video · P-01-TOP' })
+    expect(ds.healthLog.get('P-01')?.at(-1)).toMatchObject({ source: 'live', status: 'down' })
     await deliver(ingestion, broker, 'health', edgeEvent('health', { ...down, status: 'ok', reason: null }))
     expect(ola1State().incidents[0]?.status).toBe('resolved')
     expect((await get<PointDetail>(USERS.viewer, '/api/ola1/points/P-01')).body.status).toBe('operating')
   })
 
-  it('adds telemetry samples to P5 and updates the edge block of the point', async () => {
+  it('adds telemetry samples (with the v0.2 extras) to P5 and updates the fleet row', async () => {
     const tel = {
       batteryPct: 77,
       solarW: 300,
@@ -322,23 +398,28 @@ describe('sim mode: point status, health and telemetry', () => {
       queueLength: 3,
       clockOffsetMs: 5,
       observedAt: iso(Date.now()),
+      linkTxKb: 512,
+      storageUsedPct: 42.5,
+      uptimeSec: 3600,
     }
     await deliver(ingestion, broker, 'tel', edgeEvent('tel', tel))
     const telemetry = (await get<TelemetryResponse>(USERS.viewer, '/api/ola1/points/P-01/telemetry', { hours: 1 })).body
-    expect(telemetry.samples.at(-1)).toMatchObject({ batterySocPct: 77, edgeTempC: 48.5, linkType: 'satellite', noData: false })
+    expect(telemetry.samples.at(-1)).toMatchObject({ batterySocPct: 77, edgeTempC: 48.5, linkType: 'satellite', linkTxKb: 512, storageUsedPct: 42.5, noData: false })
+    // The samples of the history stay before the live one.
+    expect((await get<TelemetryResponse>(USERS.viewer, '/api/ola1/points/P-02/telemetry', { hours: 24 })).body.samples).toEqual([])
     const detail = (await get<PointDetail>(USERS.viewer, '/api/ola1/points/P-01')).body
-    expect(detail).toMatchObject({ queuedEvents: 3, edge: { tempC: 48.5, inferenceFps: 14 }, energy: { batterySocPct: 77 }, link: { type: 'starlink', latencyMs: 61 } })
+    expect(detail).toMatchObject({ queuedEvents: 3, edge: { tempC: 48.5, inferenceFps: 14, storageUsedPct: 42.5 }, energy: { batterySocPct: 77 }, link: { type: 'satellite', latencyMs: 61, txKb: 512 } })
   })
 
   it('moves dataAsOf to the newest live message, so the data are not stale', async () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
     const points = (await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body
-    expect(Date.parse(points.dataAsOf)).toBeGreaterThan(Date.parse('2027-02-11T17:35:00Z'))
+    expect(Date.parse(points.dataAsOf)).toBeGreaterThan(Date.now() - 10_000)
     expect(points.simulated).toBe(true)
   })
 })
 
-describe('sim mode: shutdown', () => {
+describe('shutdown', () => {
   it('closes the broker connection when the ingestion stops', async () => {
     const other = fakeBroker()
     const running = await startTestIngestion(other)

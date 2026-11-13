@@ -14,7 +14,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0008](0008-rate-limiting-propio.md) | Rate limiting propio con Valkey y proxies de confianza | Aceptada |
 | [0009](0009-privilegios-postgresql.md) | Roles de PostgreSQL por servicio y privilegio CREATE para migraciones | Reemplazada por 0013 |
 | [0010](0010-desarrollo-en-docker.md) | Entorno de desarrollo completo en Docker con hot reload (`make dev`) | Aceptada |
-| [0011](0011-ola1-datos-simulados-y-modo-mock.md) | Datos simulados y modo mock para los dashboards de la Ola 1 | Propuesta |
+| [0011](0011-ola1-datos-simulados-y-modo-mock.md) | Datos simulados y modo mock para los dashboards de la Ola 1 | Reemplazado por 0020 |
 | [0012](0012-retiro-proyectos-y-analisis-ia.md) | Retiro de los módulos Proyectos y Análisis IA | Aceptada |
 | [0013](0013-retiro-postgresql-y-servicio-ia.md) | Retiro de PostgreSQL y del servicio de IA | Aceptada |
 | [0014](0014-tests-de-handlers-con-vitest.md) | Tests de handlers con Vitest y h3 | Aceptada |

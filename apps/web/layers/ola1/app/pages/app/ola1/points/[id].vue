@@ -60,7 +60,7 @@ async function startLive(camera: CameraDetail) {
     const session = await $api<LiveSession>(`/api/ola1/cameras/${camera.id}/live-session`, { method: 'POST' })
     live.value = { ...live.value, [camera.id]: session }
     liveTimers.set(camera.id, setTimeout(() => void stopLive(camera.id, true), Date.parse(session.expiresAt) - Date.now()))
-    toast.success(`Video en vivo de ${camera.code} por 5 min · ${camera.live.estimatedMbps} Mbps`)
+    toast.success(`Video en vivo de ${camera.code} por ${Math.round(camera.live.maxSessionSeconds / 60)} min`)
   }
   catch (error) {
     const reason = (error as { data?: { data?: { reason?: unknown } } })?.data?.data?.reason
@@ -80,7 +80,7 @@ async function stopLive(cameraId: string, expired: boolean) {
   }
   if (expired) toast.info('La sesión en vivo terminó. La cámara vuelve a snapshot.')
 }
-const snapshotUrl = (c: CameraDetail) => `${c.snapshot.url}?t=${snapshotTick.value}`
+const snapshotUrl = (c: CameraDetail) => (c.snapshot ? `${c.snapshot.url}?t=${snapshotTick.value}` : null)
 
 // ---- P5-4 telemetry
 const series = computed(() => {
@@ -190,11 +190,13 @@ const incidentOpen = ref(false)
             <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :class="controlling && c.kind === 'top_ptz' && 'ring-2 ring-primary/60 sm:col-span-3'" :data-testid="`camera-${c.code}`">
               <div class="relative bg-muted">
                 <Ola1LivePlayer v-if="live[c.id]?.transport === 'webrtc'" :session="live[c.id]!" :label="c.label" />
-                <video v-else-if="live[c.id]" :src="live[c.id]!.streamUrl" autoplay muted playsinline controls class="aspect-video w-full bg-black" />
-                <button v-else type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
-                  <img :src="snapshotUrl(c)" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
+                <button v-else-if="c.snapshot" type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
+                  <img :src="snapshotUrl(c) ?? undefined" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
                 </button>
-                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : `snapshot ${fmtTime(c.snapshot.at)}` }}{{ controlling && c.kind === 'top_ptz' ? ' · control tuyo' : '' }}</span>
+                <div v-else class="flex aspect-video w-full items-center justify-center text-sm text-muted-foreground" :data-testid="`camera-${c.code}-no-image`">
+                  Sin imagen
+                </div>
+                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : c.snapshot ? `snapshot ${fmtTime(c.snapshot.at)}` : 'sin snapshot' }}{{ controlling && c.kind === 'top_ptz' ? ' · control tuyo' : '' }}</span>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
                 <span class="text-muted-foreground">
@@ -205,7 +207,7 @@ const incidentOpen = ref(false)
                   <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
                     Volver a snapshot
                   </Button>
-                  <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? `Consumo estimado ${c.live.estimatedMbps} Mbps`" @click="startLive(c)">
+                  <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" @click="startLive(c)">
                     <Radio class="size-3" /> En vivo
                   </Button>
                 </template>

@@ -17,7 +17,7 @@ import {
   MESSAGE_TYPES,
   signCommand,
 } from '@gchub/edge-contract'
-import type { CloudEvent, CommandErrorCode, CommandName } from '@gchub/edge-contract'
+import type { AnyCommandName, CloudEvent, CommandErrorCode } from '@gchub/edge-contract'
 import { edgeLog } from './live'
 import type { PublishOptions } from './mqtt'
 
@@ -27,12 +27,13 @@ export const DEFAULT_COMMAND_TIMEOUT_MS = 10_000
 /** At most this many commands wait for a response. More are refused (back pressure). */
 const MAX_PENDING = 500
 
-const REQUEST_TYPES: Record<CommandName, string> = {
+const REQUEST_TYPES: Record<AnyCommandName, string> = {
   'ptz': MESSAGE_TYPES.ptzReq,
   'live.start': MESSAGE_TYPES.liveStartReq,
   'live.stop': MESSAGE_TYPES.liveStopReq,
   'snapshot': MESSAGE_TYPES.snapshotReq,
   'config.apply': MESSAGE_TYPES.configApplyReq,
+  'evidence.fetch': MESSAGE_TYPES.evidenceFetchReq,
 }
 
 export interface CommandIssuer { sub: string, name: string }
@@ -60,7 +61,7 @@ export interface CommanderOptions {
 
 interface Pending {
   pointId: string
-  name: CommandName
+  name: AnyCommandName
   resolve: (result: CommandResult) => void
   timer: ReturnType<typeof setTimeout>
 }
@@ -85,7 +86,7 @@ export class EdgeCommander {
    * Builds, validates, signs and publishes one command, then waits for its response.
    * `data` is the command data without the common fields (`issuedBy`, `reason`, `expiresAt`, `jti`).
    */
-  async send(pointId: string, name: CommandName, data: Record<string, unknown>, issuer: CommandIssuer, reason: string | null, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS): Promise<CommandResult> {
+  async send(pointId: string, name: AnyCommandName, data: Record<string, unknown>, issuer: CommandIssuer, reason: string | null, timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS): Promise<CommandResult> {
     const now = (this.#o.now ?? Date.now)()
     if (!this.#o.privateKey || !this.#o.connected() || this.#pending.size >= MAX_PENDING) {
       edgeLog('edge_command_unavailable', { pointId, command: name, reason: !this.#o.privateKey ? 'no_signing_key' : this.#pending.size >= MAX_PENDING ? 'too_many_pending' : 'not_connected' })
@@ -140,7 +141,7 @@ export class EdgeCommander {
   }
 
   /** Applies a validated `cmd/<name>/res` of an edge. False when no command waits for it (late or foreign). */
-  handleResponse(pointId: string, name: CommandName | undefined, response: CommandResponse): boolean {
+  handleResponse(pointId: string, name: AnyCommandName | undefined, response: CommandResponse): boolean {
     const pending = this.#pending.get(response.requestId)
     if (!pending || pending.pointId !== pointId || pending.name !== name) {
       // A refusal of a command that nobody waits for: someone sent it again (replay) or late. A security event.

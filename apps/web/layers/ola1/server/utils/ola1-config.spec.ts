@@ -1,21 +1,18 @@
-import { fileURLToPath } from 'node:url'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { AuthContext } from '~~/server/utils/authz'
 import { findPersonFields } from '../../shared/ola1-compute'
 import { auditQuerySchema, eventRuleCreateSchema, eventRuleUpdateSchema, userScopeSchema, zoneChanges, zoneCreateSchema, zoneIdFor, zonePublishSchema, zoneUpdateSchema } from '../../shared/ola1-config'
-import { auditPage, createZone, MAX_ZONES_PER_POINT, deleteZone, discardDraft, modelsView, publishedZones, publishZones, restoreVersion, saveZone, usersView, zonePointId, zonesView, zoneVersions } from './ola1-config'
-import type { Ola1Dataset } from './ola1-mock'
-import { loadOla1Dataset, ola1State } from './ola1-mock'
+import type { Ola1Store } from '../store/store'
+import { resetOla1State, resetOla1Store } from '../tests/state'
+import { SEED_MANIFEST } from '../tests/seed-data'
+import { auditPage, createZone, MAX_ZONES_PER_POINT, deleteZone, discardDraft, eventRules, modelsView, publishedZones, publishZones, restoreVersion, saveZone, usersView, zonePointId, zonesView, zoneVersions } from './ola1-config'
 
-const FIXTURES = fileURLToPath(new URL('../../../../../../fixtures/ola1', import.meta.url))
-const auth = { user: { sub: 'u-admin-01', name: 'Operación GC-HUB 01', roles: ['admin'] } } as unknown as AuthContext
+const auth = { user: { sub: 'admin', name: 'Ana Admin', roles: ['admin'] }, permissions: [] } as unknown as AuthContext
 
-let ds: Ola1Dataset
-beforeAll(async () => {
-  ds = await loadOla1Dataset(FIXTURES)
-})
-beforeEach(() => {
-  ola1State().zones = null
+let ds: Ola1Store
+beforeEach(async () => {
+  ds = await resetOla1Store()
+  resetOla1State()
 })
 
 const zone = { name: 'Z-Acceso', kind: 'monitoring', polygon: [[-45, 30], [-10, 32], [-8, 0], [-44, -2]], activeEventTypeIds: ['no_helmet', 'no_vest', 'phone_use'], schedule: 'always' }
@@ -24,13 +21,15 @@ describe('zone schemas', () => {
   it('accepts a valid zone and rounds the coordinates to 0.1 m', () => {
     expect(zoneUpdateSchema.parse({ ...zone, polygon: [[1.234, 2], [3, 4.06], [5, 6]] }).polygon).toEqual([[1.2, 2], [3, 4.1], [5, 6]])
     expect(zoneUpdateSchema.safeParse({ ...zone, schedule: '08:00-20:00' }).success).toBe(true)
+    // The zones of the inventory reach 150 m and 16 vertices: an unchanged zone of the inventory is a valid update.
+    expect(zoneUpdateSchema.safeParse({ ...zone, polygon: Array.from({ length: 32 }, (_, i) => [150 - i, 232 - i]) }).success).toBe(true)
   })
 
   it('rejects invalid zones', () => {
     const bad = [
       { polygon: [[0, 0], [1, 1]] },
-      { polygon: Array.from({ length: 25 }, (_, i) => [i, i]) },
-      { polygon: [[0, 0], [1, 1], [61, 0]] },
+      { polygon: Array.from({ length: 33 }, (_, i) => [i, i]) },
+      { polygon: [[0, 0], [1, 1], [1001, 0]] },
       { kind: 'private' },
       { activeEventTypeIds: ['no_helmet', 'no_helmet'] },
       { activeEventTypeIds: ['face_recognition'] },
@@ -87,28 +86,26 @@ describe('zoneChanges and zoneIdFor', () => {
 })
 
 describe('zones (P9)', () => {
-  it('starts with the published version and the draft of the fixtures', () => {
+  it('starts with the zones of the inventory, at the version that the edge reports, without a draft', () => {
     const p1 = zonesView(ds, 'P-01')
-    expect(p1.publishedVersion).toBe(13)
-    expect(p1.draft).toEqual({ version: 14, changes: ['Activa "Uso de celular" en Z-Exclusión excavadora'] })
-    expect(p1.items.find(z => z.id === 'Z-P01-EXE')?.draftVersion).toBe(14)
-    expect(p1.items.find(z => z.id === 'Z-P01-ACC')?.draftVersion).toBeNull()
-    expect(zonesView(ds, 'P-02')).toMatchObject({ publishedVersion: 1, draft: null, delivery: 'delivered', pointOnline: true })
-    expect(zoneVersions(ds, 'P-01').map(v => v.version)).toEqual([14, 13, 12, 11])
+    expect(p1).toMatchObject({ publishedVersion: 3, draft: null, delivery: 'delivered', pointOnline: true })
+    expect(p1.items.map(z => z.id).sort()).toEqual(['Z-P01-ACC', 'Z-P01-CRU', 'Z-P01-EXC', 'Z-P01-EXE', 'Z-P01-PAS'])
+    expect(zonesView(ds, 'P-02')).toMatchObject({ publishedVersion: 2, draft: null })
+    expect(zoneVersions(ds, 'P-01').map(v => [v.version, v.status, v.by.sub])).toEqual([[3, 'delivered', 'system']])
   })
 
   it('keeps a change as a draft until it is published', () => {
     const before = publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-BER')!
     const moved = before.polygon.map((p, i) => (i === 0 ? [p[0] + 2, p[1]] : p)) as [number, number][]
     expect(saveZone(ds, 'Z-P02-BER', { name: before.name, kind: before.kind, polygon: moved, activeEventTypeIds: before.activeEventTypeIds, schedule: before.schedule })).toBe(true)
-    expect(zonesView(ds, 'P-02').draft).toEqual({ version: 2, changes: ['Edita 1 vértice de Z-Berma y señalero'] })
+    expect(zonesView(ds, 'P-02').draft).toEqual({ version: 3, changes: [`Edita 1 vértice de ${before.name}`] })
     // The published version, used by the other screens, did not change.
     expect(publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-BER')!.polygon).toEqual(before.polygon)
 
     const version = publishZones(ds, auth, 'P-02', 'Ajuste por avance del frente.')
-    expect(version).toMatchObject({ version: 2, status: 'delivered', reason: 'Ajuste por avance del frente.', by: { sub: 'u-admin-01' } })
+    expect(version).toMatchObject({ version: 3, status: 'delivered', reason: 'Ajuste por avance del frente.', by: { sub: 'admin' } })
     expect(publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-BER')!.polygon).toEqual(moved)
-    expect(zonesView(ds, 'P-02')).toMatchObject({ publishedVersion: 2, draft: null })
+    expect(zonesView(ds, 'P-02')).toMatchObject({ publishedVersion: 3, draft: null })
     expect(publishZones(ds, auth, 'P-02', 'Sin cambios nuevos.')).toBeNull()
   })
 
@@ -122,16 +119,21 @@ describe('zones (P9)', () => {
   })
 
   it('creates, deletes and discards zones in the draft', () => {
+    const count = publishedZones(ds, 'P-02').length
+    const removed = publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-CAM')!
     const created = createZone(ds, { pointId: 'P-02', name: 'Z-Bodega', kind: 'restricted', polygon: [[0, 0], [10, 0], [10, 10]], activeEventTypeIds: ['restricted_zone_entry'], schedule: 'always' })
     expect(created?.id).toBe('Z-P02-BOD')
+    expect(created?.cameraIds).toEqual(['P-02-PTZ-1'])
     expect(deleteZone(ds, 'Z-P02-CAM')).toBe(true)
-    expect(zonesView(ds, 'P-02').draft?.changes).toEqual(['Crea la zona Z-Bodega (zona restringida, 3 vértices)', 'Elimina la zona Z-Camino acarreo'])
+    expect(zonesView(ds, 'P-02').draft?.changes).toEqual(['Crea la zona Z-Bodega (zona restringida, 3 vértices)', `Elimina la zona ${removed.name}`])
     expect(discardDraft(ds, 'P-02')).toBe(true)
     expect(zonesView(ds, 'P-02').draft).toBeNull()
-    expect(publishedZones(ds, 'P-02')).toHaveLength(2)
+    expect(publishedZones(ds, 'P-02')).toHaveLength(count)
   })
 
   it('hides the draft from users without the configuration permission', () => {
+    const z = publishedZones(ds, 'P-01')[0]!
+    saveZone(ds, z.id, { name: 'Z-Borrador', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
     const reader = zonesView(ds, 'P-01', false)
     expect(reader.draft).toBeNull()
     expect(reader.items).toEqual(reader.published)
@@ -141,13 +143,14 @@ describe('zones (P9)', () => {
 
   it('limits the zones of a point', () => {
     const zone = { pointId: 'P-02', name: 'Z-Extra', kind: 'monitoring' as const, polygon: [[0, 0], [5, 0], [5, 5]] as [number, number][], activeEventTypeIds: [], schedule: 'always' }
+    const start = publishedZones(ds, 'P-02').length
     let created = 0
     const name = (i: number) => `Z-${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}Q`
     while (createZone(ds, { ...zone, name: name(created) })) created++
-    expect(created).toBe(MAX_ZONES_PER_POINT - 2)
+    expect(created).toBe(MAX_ZONES_PER_POINT - start)
   })
 
-  it('leaves the version pending if the point has no link', () => {
+  it('leaves the version pending if the point has no link (P-04 at the end of the history)', () => {
     const z = publishedZones(ds, 'P-04')[0]!
     saveZone(ds, z.id, { name: z.name, kind: z.kind, polygon: z.polygon, activeEventTypeIds: [], schedule: z.schedule })
     expect(zonesView(ds, 'P-04').pointOnline).toBe(false)
@@ -161,37 +164,46 @@ describe('zones (P9)', () => {
     publishZones(ds, auth, 'P-03', 'Cambio de nombre de prueba.')
     expect(zoneVersions(ds, 'P-03').map(v => [v.version, v.restorable])).toEqual([[2, false], [1, true]])
     expect(restoreVersion(ds, 'P-03', 1)).toBe(true)
-    expect(zonesView(ds, 'P-03').draft?.changes).toEqual(['Cambia el nombre de Z-Acopio nuevo a Z-Acopio Sur'])
-    // Version 12 of P-01 comes from the fixtures and has no stored zones.
-    expect(restoreVersion(ds, 'P-01', 12)).toBe(false)
+    expect(zonesView(ds, 'P-03').draft?.changes).toEqual([`Cambia el nombre de Z-Acopio nuevo a ${z.name}`])
+    // A version that the server never stored cannot be restored.
+    expect(restoreVersion(ds, 'P-01', 1)).toBe(false)
   })
 })
 
-describe('users, models and audit (P9)', () => {
-  it('lists the users with roles and scope, and the active points', () => {
-    const res = usersView(ds)
+describe('event rules, users, models and audit (P9)', () => {
+  it('starts the event rules from the catalog in code, a copy per process', () => {
+    const rules = eventRules()
+    expect(rules.map(r => r.id)).toEqual(['no_helmet', 'no_vest', 'restricted_zone_entry', 'person_vehicle_proximity', 'phone_in_prohibited_zone', 'phone_use'])
+    expect(rules.find(r => r.id === 'person_vehicle_proximity')?.params).toEqual({ distanceM: 12 })
+    expect(rules.find(r => r.id === 'phone_use')?.severity).toBe('non_critical')
+  })
+
+  it('lists the known users (seed actors and session users) with roles and scope, and the active points', () => {
+    const res = usersView(ds, auth)
     expect(res.items.find(u => u.sub === 'u-analyst-03')).toMatchObject({ roles: ['analyst'], pointScope: ['P-01', 'P-02'] })
+    expect(res.items.find(u => u.sub === 'admin')).toMatchObject({ name: 'Ana Admin', roles: ['admin'], pointScope: 'all' })
     expect(res.points.map(p => p.id)).toEqual(['P-01', 'P-02', 'P-03', 'P-04'])
   })
 
-  it('shows the model versions of the points inside the scope', () => {
+  it('shows the model versions of the inventory and the findings, inside the scope, without an invented approval', () => {
     expect(modelsView(ds, 'all').byPoint).toHaveLength(4)
     const scoped = modelsView(ds, ['P-01'])
     expect(scoped.byPoint.map(p => p.pointId)).toEqual(['P-01'])
-    expect(scoped.items.find(m => m.status === 'active')?.points).toEqual(['P-01'])
+    expect(scoped.items.find(m => m.status === 'active')).toMatchObject({ id: 'epp-v1.3', points: ['P-01'], approvedByBhp: null })
+    expect(scoped.items.find(m => m.status === 'retired')?.id).toBe('epp-v1.2')
+    expect(scoped.rules.map(r => [r.id, r.status])).toEqual([['r-05', 'retired'], ['r-07', 'active']])
   })
 
-  it('pages and filters the audit log, newest first, without IP addresses', () => {
+  it('pages and filters the audit log of the seed, newest first, without IP addresses', () => {
     const all = auditPage(ds, auditQuerySchema.parse({}))
-    expect(all.total).toBeGreaterThanOrEqual(160)
+    expect(all.total).toBe(SEED_MANIFEST.counts.audit)
     expect(all.items).toHaveLength(50)
     expect([...all.items].sort((a, b) => b.at.localeCompare(a.at))).toEqual(all.items)
     expect(JSON.stringify(all)).not.toMatch(/"ip"/)
-    const publish = auditPage(ds, auditQuerySchema.parse({ action: 'zone.publish' }))
+    const publish = auditPage(ds, auditQuerySchema.parse({ action: 'zone_publish' }))
     expect(publish.items.length).toBeGreaterThan(0)
-    expect(publish.items.every(r => r.action === 'zone.publish' && r.actionLabel === 'Publicar versión de zonas')).toBe(true)
-    expect(auditPage(ds, auditQuerySchema.parse({ user: 'u-viewer-02', result: 'ok' })).items.every(r => r.user.sub === 'u-viewer-02')).toBe(true)
-    expect(all.actions.some(a => a.id === 'finding.view')).toBe(true)
+    expect(publish.items.every(r => r.action === 'zone_publish' && r.actionLabel === 'Publicar versión de zonas')).toBe(true)
+    expect(auditPage(ds, auditQuerySchema.parse({ user: 'analista', result: 'ok' })).items.every(r => r.user.sub === 'analista')).toBe(true)
     expect([...findPersonFields(all)]).toEqual([])
   })
 })

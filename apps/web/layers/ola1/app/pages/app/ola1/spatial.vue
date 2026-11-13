@@ -48,10 +48,9 @@ const LAYERS: { key: PlanLayer, label: string }[] = [
   { key: 'coverage', label: 'Cobertura' },
   { key: 'events', label: 'Eventos' },
   { key: 'heatmap', label: 'Mapa de calor' },
-  { key: 'equipment', label: 'Equipos' },
 ]
 // The heat map starts off: with every layer on, the plan is hard to read.
-const activeLayers = ref<PlanLayer[]>(['zones', 'coverage', 'events', 'equipment'])
+const activeLayers = ref<PlanLayer[]>(['zones', 'coverage', 'events'])
 const layers = computed(() => Object.fromEntries(LAYERS.map(l => [l.key, activeLayers.value.includes(l.key)])) as Record<PlanLayer, boolean>)
 
 // ---------------------------------------------------------------- timeline (P3-4)

@@ -42,6 +42,7 @@ export const STATUS_TEXT: Record<KpiStatus, string> = {
   critical: 'text-status-critical',
   tbd: 'text-status-warning',
   neutral: 'text-muted-foreground',
+  no_data: 'text-muted-foreground',
 }
 
 export const STATUS_BORDER: Record<KpiStatus, string> = {
@@ -50,4 +51,5 @@ export const STATUS_BORDER: Record<KpiStatus, string> = {
   critical: 'border-l-status-critical',
   tbd: 'border-l-status-warning',
   neutral: 'border-l-transparent',
+  no_data: 'border-l-transparent',
 }

@@ -1,24 +1,24 @@
-// Ingestion of the I2 messages (sim mode). Every message goes through the contract:
+// Ingestion of the I2 messages into the store (ADR 0020). Every message goes through the contract:
 // parseTopic -> parseEvent (strict schema of the topic, size first) -> source check -> duplicates -> sequence.
 // Message content is data: it is never evaluated, never rendered as HTML and never written to a log.
-import type { CfgAck, CloudEvent, CommandName, EdgeState, EvidenceManifest, Finding, Health, StateMessage, Telemetry, Will } from '@gchub/edge-contract'
+import type { AnyCommandName, CfgAck, CloudEvent, EdgeState, EvidenceManifest, Finding, Health, Inventory, Observations, StateMessage, Telemetry, Will } from '@gchub/edge-contract'
 import type { CommandResponse } from './commands'
 import { eventSchemaForTopic, expectedSource, parseEvent, parseTopic, SeenSet, SequenceGapDetector, TOPIC_SPECS } from '@gchub/edge-contract'
-import type { Ola1Dataset } from '../utils/ola1-mock'
-import { applyFinding, applyHealth, applyManifest, applyState, applyTelemetry, count, edgeLog, liveStore, noteSignal } from './live'
+import type { Ola1Store } from '../store/store'
+import { applyFinding, applyHealth, applyInventory, applyManifest, applyObservations, applyState, applyTelemetry, count, edgeLog, ingestStats, noteSignal } from './live'
 import { createLogThrottle } from './log-throttle'
 
 export type IngestOutcome = 'accepted' | 'duplicate' | 'invalid' | 'rejected' | 'ignored'
 
 export interface IngestorOptions {
-  /** Dataset of the mock mode (the baseline of the sim mode). */
-  dataset: () => Promise<Ola1Dataset>
+  /** The store of the layer. */
+  dataset: () => Promise<Ola1Store>
   /** Cloud clock (wall clock, ms). Tests inject a fixed clock. */
   now?: () => number
   /** A validated command response of an edge (Fase 6). */
-  onCommandResponse?: (pointId: string, name: CommandName | undefined, response: CommandResponse) => void
+  onCommandResponse?: (pointId: string, name: AnyCommandName | undefined, response: CommandResponse) => void
   /** A validated configuration ack of an edge (Fase 6). */
-  onCfgAck?: (ds: Ola1Dataset, pointId: string, ack: CfgAck) => void
+  onCfgAck?: (ds: Ola1Store, pointId: string, ack: CfgAck) => void
 }
 
 export interface Ingestor {
@@ -33,7 +33,7 @@ export function createIngestor(options: IngestorOptions): Ingestor {
   const now = options.now ?? (() => Date.now())
   const seen = new SeenSet()
   const sequence = new SequenceGapDetector()
-  const stats = liveStore().stats
+  const stats = ingestStats()
   // At most one line per minute per source for the frequent, low-value events (AGENTS.md §5.6: no log flooding).
   const throttled = createLogThrottle((action, data) => edgeLog(action, data), now)
 
@@ -55,7 +55,7 @@ export function createIngestor(options: IngestorOptions): Ingestor {
     if (!parsed) return invalid('unknown_topic')
     const where = { pointId: parsed.pointId, kind: parsed.kind }
     if (TOPIC_SPECS[parsed.kind].direction !== 'edge_to_cloud') return rejected('wrong_direction', where)
-    const schema = eventSchemaForTopic(parsed.kind, parsed.name)
+    const schema = eventSchemaForTopic(parsed.kind, parsed.command)
     if (!schema) return invalid('unknown_topic', where)
     const result = parseEvent(schema, payload)
     // `detail` has field paths and issue codes only, never values (parseEvent).
@@ -85,16 +85,25 @@ export function createIngestor(options: IngestorOptions): Ingestor {
     const ds = await options.dataset()
     const signalOf = (pointId: string) => noteSignal(ds, pointId, receivedWallMs)
     switch (parsed.kind) {
+      case 'inventory':
+        if (applyInventory(ds, event as CloudEvent<Inventory>, receivedWallMs) === 'full') return rejected('points_full', where)
+        edgeLog('edge_inventory_applied', { pointId: parsed.pointId, cameras: (event.data as Inventory).cameras.length, zones: (event.data as Inventory).zones.length })
+        break
+      case 'obs': {
+        const outcome = applyObservations(ds, event as CloudEvent<Observations>, receivedWallMs)
+        if (outcome !== 'merged' && outcome !== 'replaced') return rejected(`observations_${outcome}`, where)
+        break
+      }
       case 'finding': {
-        const { outcome, finding, live } = applyFinding(ds, event as CloudEvent<Finding>, receivedWallMs)
+        const { outcome, finding } = applyFinding(ds, event as CloudEvent<Finding>, receivedWallMs)
         if (outcome === 'conflict' || outcome === 'unknown_point' || outcome === 'full') return rejected(outcome, where)
-        if (outcome === 'created' && finding && live) {
-          if (live.clockSkewSeconds !== null) {
+        if (outcome === 'created' && finding?.live) {
+          if (finding.live.clockSkewSeconds !== null) {
             stats.clockSkew++
-            edgeLog('edge_clock_skew', { pointId: finding.pointId, findingId: finding.id, skewSeconds: live.clockSkewSeconds })
+            edgeLog('edge_clock_skew', { pointId: finding.pointId, findingId: finding.id, skewSeconds: finding.live.clockSkewSeconds })
           }
           if (finding.publishedOnTime === false) stats.late++
-          edgeLog('edge_finding_created', { pointId: finding.pointId, findingId: finding.id, code: finding.code, latencySeconds: finding.latencySeconds, zone: live.zoneSource })
+          edgeLog('edge_finding_created', { pointId: finding.pointId, findingId: finding.id, code: finding.code, latencySeconds: finding.latencySeconds, zone: finding.live.zoneSource })
         }
         break
       }
@@ -109,6 +118,10 @@ export function createIngestor(options: IngestorOptions): Ingestor {
         if (!('softwareVersion' in data) && event.seq !== 0) return rejected('will_sequence', where)
         const outcome = applyState(ds, event as CloudEvent<EdgeState | Will>, receivedWallMs, parsed.pointId)
         if (outcome === 'unknown_point') return rejected(outcome, where)
+        if (outcome === 'deferred') {
+          stats.ignored++
+          return 'ignored'
+        }
         break
       }
       case 'health':
@@ -123,7 +136,7 @@ export function createIngestor(options: IngestorOptions): Ingestor {
           stats.ignored++
           return 'ignored'
         }
-        options.onCommandResponse(parsed.pointId, parsed.name, event.data as CommandResponse)
+        options.onCommandResponse(parsed.pointId, parsed.command, event.data as CommandResponse)
         break
       case 'cfg_ack':
         signalOf(parsed.pointId)

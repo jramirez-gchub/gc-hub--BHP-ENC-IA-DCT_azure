@@ -6,8 +6,8 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 
 - Interfaz de usuario (Torre de Control HSS de la Ola 1).
 - BFF: login OIDC, sesión y tokens OAuth en Valkey.
-- API de datos de negocio. Hoy en modo mock sobre `fixtures/ola1` (ADR 0011). Sin base de datos (ADR 0013).
-- Modo `sim` (opcional, solo desarrollo): el modo mock más los datos en vivo de un borde simulado por MQTT 5 con mTLS (`docs/dashboards/ola1/04_contrato_api.md` §8).
+- API de datos de negocio, calculada desde un almacén en memoria (ADR 0020). Sin base de datos (ADR 0013).
+- Fuentes de datos (solo desarrollo): la semilla de historial del simulador y la ingesta en vivo de los bordes simulados por MQTT 5 con mTLS (`docs/dashboards/ola1/04_contrato_api.md` §5 y §8).
 
 ## 2. Estructura
 
@@ -19,7 +19,8 @@ apps/web/
 │  ├─ app/pages/app/<dominio>/
 │  ├─ app/components/
 │  ├─ server/api/<dominio>/
-│  ├─ server/utils/        # Fuente de datos del dominio (hoy: modo mock)
+│  ├─ server/store/        # Almacén del dominio (ola1): semilla, límites, reloj. Sin auto-imports
+│  ├─ server/utils/        # Vistas calculadas y acceso a datos del dominio
 │  └─ shared/              # Esquemas Zod del dominio
 ├─ server/                 # Servidor transversal: auth, sesión, middleware, Valkey
 └─ shared/                 # Código usado por cliente y servidor (permisos, tipos)
@@ -94,23 +95,25 @@ Los tests montan los handlers reales en una app de `h3`, sin Nuxt, sin Valkey y 
 | `server/tests/setup.ts` | Define los auto-imports de Nitro como globales para Vitest. |
 | `layers/ola1/server/tests/handlers.cases.ts` | Tabla de casos: una fila por handler del layer `ola1`. |
 | `layers/ola1/server/tests/handlers.spec.ts` | Genera los tests desde la tabla. Tiene también los casos especiales. |
-| `layers/ola1/server/tests/state.ts` | Reinicia el estado en memoria del modo mock entre tests. |
+| `layers/ola1/server/tests/state.ts` | Crea un almacén nuevo con la semilla congelada `fixtures/seed` y limpia el estado de los usuarios entre tests. Fija el reloj en el "ahora" de la semilla. |
+| `layers/ola1/server/tests/seed-data.ts` | Búsquedas en la semilla congelada (por ejemplo "el hallazgo pendiente más nuevo de P-01"). Los tests no fijan UUID ni códigos. |
 | `server/tests/api.spec.ts`, `origin.spec.ts` | Tests de `/api/me`, `/api/health` y de los middlewares de sesión y de origen. |
 | `server/tests/structure.spec.ts` | Lista fija de rutas fuera de `/api`, middlewares y plugins. |
-| `server/tests/machine-routes.spec.ts` | La excepción de máquina es exacta y existe solo en modo `sim`. Envía el destino crudo por un socket real. |
+| `server/tests/machine-routes.spec.ts` | La excepción de máquina es exacta y existe solo con la ingesta en vivo activa. Envía el destino crudo por un socket real. |
 | `server/tests/body-limit.spec.ts` | Límite del cuerpo: `411` y `413` antes de leer el cuerpo, con un socket real. |
-| `layers/ola1/server/tests/edge-*.spec.ts` | Modo `sim`: ingesta con un broker simulado, subida de evidencia, video en vivo con un relé simulado, PTZ, snapshots y zonas. |
+| `layers/ola1/server/tests/edge-*.spec.ts` | Ingesta en vivo con un broker simulado (inventario, observaciones, hallazgos, cortes), subida de evidencia, evidencia bajo demanda, video en vivo con un relé simulado, PTZ, snapshots y zonas. |
+| `layers/ola1/server/store/*.spec.ts`, `layers/ola1/server/utils/*.spec.ts` | Almacén (límites, mezcla de observaciones), carga de la semilla, y cálculos de cada pantalla con invariantes y consistencia sobre la semilla congelada. |
 
 Para agregar un handler al layer `ola1`:
 
 1. Crea el handler. Su primera instrucción es `requirePermission(event, '<permiso>')`.
 2. Agrega una fila en `handlers.cases.ts` con estos campos:
    - `file` y `permission`.
-   - `ok`: la petición correcta. Usa objetos de P-01 o P-02.
+   - `ok`: la petición correcta. Usa objetos de P-01 o P-02, tomados de la semilla con `seed-data.ts`.
    - `scope`: `object`, `full`, `filtered` o `none`. El comentario del tipo `HandlerCase` explica cada valor.
    - `outOfScope`, si `scope` es `object`. Usa un objeto de P-03.
    - `invalid`, si el handler valida una entrada.
-   - `audit`, si el handler llama a `audit()`.
+   - `audit`, si el handler llama a `audit()`. Si el caso correcto no escribe esa acción (necesita un borde en vivo), agrega `auditInOk: false` y `auditNote` con el spec que la comprueba.
 3. Ejecuta `pnpm test`. El spec genera los tests de 401, 403, 404, 400, caso correcto y privacidad.
 4. Si el handler tiene una regla propia (por ejemplo un 409), agrega un test en "more cases" de `handlers.spec.ts`.
 
@@ -129,23 +132,26 @@ Reglas:
 ## 9. Layer `ola1` (dashboards HSS)
 
 - Plan y contrato: `docs/dashboards/ola1/`. Lee `01_principios.md` antes de cambiar una pantalla.
-- Modos de datos:
-  - `mock`: `NUXT_OLA1_MOCK=true`. Sin esta variable, los handlers responden 503. No hay fuente de datos real todavía (ADR 0011).
-  - `sim`: `NUXT_OLA1_MOCK=true` y `NUXT_OLA1_EDGE_ENABLED=true`. Ingesta del borde simulado en `server/edge/` y plugin `server/plugins/ola1-edge.ts`. El modo `sim` nunca funciona en producción: el servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`. Ninguna variable cambia esta regla.
+- Fuente de datos (ADR 0020, `04_contrato_api.md` §5): un almacén en memoria (`server/store/store.ts`) con 3 clases de dato: lo que envían los bordes (semilla e ingesta en vivo), lo que crean los usuarios (`Ola1State` en `server/utils/ola1-data.ts`) y lo que calculan las vistas. Ningún handler lee archivos de ejemplo. Un test de `handlers.spec.ts` falla si el código del servidor menciona `fixtures/ola1`, `fixturesDir` o `syntheticSource`.
+  - Semilla: `NUXT_OLA1_SEED_DIR`. El plugin `ola1-store.ts` la carga al arrancar.
+  - Ingesta en vivo: `NUXT_OLA1_EDGE_ENABLED=true` y `NUXT_OLA1_EDGE_*`. Código en `server/edge/` y plugin `server/plugins/ola1-edge.ts`.
+  - Sin ninguna fuente, los handlers responden 503.
+  - Ninguna fuente funciona en producción: el servidor no inicia con `NUXT_OLA1_SEED_DIR`, `NUXT_OLA1_EDGE_ENABLED=true` o `NUXT_OLA1_MOCK=true` y `NODE_ENV=production` (`ola1-guard.ts`). Ninguna variable cambia esta regla. `NUXT_OLA1_MOCK` ya no tiene otro efecto.
   - La carpeta de evidencia tiene una cuota total (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`, 10 GB por defecto). Una subida sobre la cuota responde `507`. Al iniciar, la ingesta borra los `.part` y los archivos sin hallazgo en memoria.
-- `server/edge/` no es una carpeta de auto-imports de Nitro. Importa sus funciones de forma explícita. La lógica de mapeo es pura (`map.ts`) y tiene tests.
-- Nunca agregues campos por persona (`personId`, `faceId`, nombre de trabajador). El test de privacidad de `ola1-views.spec.ts` falla si aparecen.
+- Las vistas leen los campos del almacén y lo cambian solo con sus métodos. Cada colección tiene un límite (`STORE_LIMITS`). Una colección nueva necesita un límite.
+- Usa la hora real. Lee "ahora" con `ds.now` (reloj inyectable del almacén). Los tests fijan el reloj en el "ahora" de la semilla congelada.
+- Un indicador sin fuente en el mundo simulado devuelve `status: 'no_data'`, `value: null` y `noDataReason` en español. No inventes números.
+- La evidencia viene del borde. Si la nube no tiene el archivo, `server/edge/evidence-fetch.ts` lo pide con `evidence.fetch` (§8.7 del contrato).
+- `server/edge/` y `server/store/` no son carpetas de auto-imports de Nitro. Importa sus funciones de forma explícita. La lógica de mapeo es pura (`map.ts`) y tiene tests.
+- Nunca agregues campos por persona (`personId`, `faceId`, nombre de trabajador). Los tests de privacidad fallan si aparecen.
 - Cada lectura y escritura filtra por el alcance por punto del usuario. Un recurso fuera de alcance responde 404.
 - Las vistas de evidencia, exportaciones, descargas, PTZ, sesiones en vivo y cambios de configuración escriben auditoría con `audit()`.
-- Cada pantalla tiene su archivo de tipos y esquemas en `shared/` (`ola1-spatial.ts`, `ola1-compliance.ts`, `ola1-kpis.ts`, `ola1-reports.ts`, `ola1-config.ts`) y su archivo de datos en `server/utils/`.
+- Cada pantalla tiene su archivo de tipos y esquemas en `shared/` (`ola1-spatial.ts`, `ola1-compliance.ts`, `ola1-kpis.ts`, `ola1-reports.ts`, `ola1-config.ts`, `ola1-catalog.ts`) y su archivo de datos en `server/utils/`.
 - Un gráfico nuevo es un componente SVG propio con una tabla `sr-only` equivalente. No agregues una librería de gráficos sin un ADR.
 - Un estado usa siempre texto más color, o forma más color (`Ola1StatusMark`, `Ola1StatusBadge`). Nunca solo color.
 - Los destinatarios y los escalamientos son listas cerradas de perfiles. No aceptes texto libre que pueda llevar el nombre de una persona.
-- Las zonas tienen borrador y versión publicada. Las otras pantallas leen `publishedZones()`, nunca el borrador.
-- La fuente de datos y el estado en memoria están en `server/utils/ola1-mock.ts`. El estado se pierde al reiniciar Nuxt.
-- Usa `mockNow()` como hora actual. El reloj del modo mock empieza en el "ahora" de los datos simulados (`2027-02-11T17:36:00Z`) y avanza desde ahí. No uses `Date.now()` para filtrar datos.
-- En modo `mock`, `ds.now` queda fijo. En modo `sim`, `ds.now` es `mockNow()` y la ingesta convierte las horas reales con `datasetTime()` (§8.3 del contrato).
+- Las zonas tienen borrador y versión publicada. Las otras pantallas leen `publishedZones()`, nunca el borrador. La primera versión de un punto son las zonas de su inventario.
 - Los ajustes globales y los agregados de todos los puntos (KPI, reportes, reglas, usuarios, auditoría) exigen alcance total. Usa `requireFullScope()` o `hasFullScope()`.
 - Las diferencias entre el código y el plan están en `docs/dashboards/ola1/04_contrato_api.md` §6, §7 y §8. Registra ahí cada diferencia nueva.
-- Los datos simulados salen de `scripts/ola1-fixtures/generate.mjs`. No edites los JSON de `fixtures/ola1` a mano.
-
+- El origen de cada dato de pantalla está en `docs/simulador/09_dato_a_origen.md`.
+- Los tests usan la semilla congelada `fixtures/seed`. No la edites a mano: el simulador la genera (`fixtures/seed/README.md`).

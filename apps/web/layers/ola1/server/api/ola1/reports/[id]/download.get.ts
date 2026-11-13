@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { DELIVERY_LABELS, reportDownloadQuerySchema, reportIdParamsSchema } from '../../../../../shared/ola1-reports'
 import { toCsv } from '../../../../utils/ola1-csv'
-import { audit, ola1Dataset, pointScope } from '../../../../utils/ola1-mock'
+import { audit, ola1Data, pointScope } from '../../../../utils/ola1-data'
 import { simplePdf } from '../../../../utils/ola1-pdf'
 import { allReports, hasFullAccess, reportDetail } from '../../../../utils/ola1-reports'
 
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-reports:read')
   const { id } = await getValidatedRouterParams(event, reportIdParamsSchema.parse)
   const { format } = await getValidatedQuery(event, reportDownloadQuerySchema.parse)
-  const ds = await ola1Dataset()
+  const ds = await ola1Data()
   const full = hasFullAccess(pointScope(ds, auth))
   const report = full ? allReports(ds).find(r => r.id === id) : undefined
   // A download refused by the point scope leaves an audit entry too.

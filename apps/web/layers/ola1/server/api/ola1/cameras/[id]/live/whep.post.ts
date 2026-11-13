@@ -3,12 +3,12 @@ import { requirePermission } from '~~/server/utils/authz'
 import { cameraIdParamsSchema } from '../../../../../../shared/ola1'
 import { readBoundedText } from '../../../../../edge/evidence'
 import { forwardWhepOffer, MAX_SDP_CHARS, sdpSchema } from '../../../../../edge/video'
-import { cameraInScope, ola1State } from '../../../../../utils/ola1-mock'
+import { cameraInScope, ola1State } from '../../../../../utils/ola1-data'
 
 const querySchema = z.strictObject({ session: z.uuid() })
 
 /**
- * WHEP signalling of a live session (sim mode, ADR 0019). The browser posts its SDP offer here, on the origin of
+ * WHEP signalling of a live session (ADR 0019). The browser posts its SDP offer here, on the origin of
  * the app. The server checks the session (owner, camera, expiry), the permission and the point scope, forwards the
  * offer to the relay URL of the configuration and returns the SDP answer. The media goes to the relay over ICE/UDP.
  */

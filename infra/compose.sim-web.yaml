@@ -1,5 +1,6 @@
-# Data mode `sim` of the Nuxt app (docs/dashboards/ola1/04_contrato_api.md §8). Development only.
-# Overlay: it adds to the `web` service of compose.dev.yaml the ingestion of the simulated edge.
+# The Nuxt app with the simulated world as its only data source (ADR 0020, docs/dashboards/ola1/04_contrato_api.md §8).
+# Development only. Overlay: it adds to the `web` service of compose.dev.yaml the seed of the simulator (history,
+# volume `sim-seed`, read-only at /seed) and the live ingestion of the simulated edges.
 # Use it with the 4 files in this order (one Compose project, so `web` reaches `mqtt` and the sim-pki volume):
 #   docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml \
 #     -f infra/compose.sim.yaml -f infra/compose.sim-web.yaml up --watch
@@ -58,7 +59,10 @@ services:
       cloud:
         aliases: [cloud-web]
     environment:
-      # Sim mode = mock data (NUXT_OLA1_MOCK=true in compose.dev.yaml) plus live data of the edge.
+      # History: the seed that the simulator writes into the volume `sim-seed` (manifest.json with complete: true).
+      # The app waits up to 60 s for it at startup, then starts empty and keeps trying in the background.
+      NUXT_OLA1_SEED_DIR: /seed
+      # Live data of the simulated edges.
       NUXT_OLA1_EDGE_ENABLED: "true"
       # The simulated edge uploads evidence to http://web:3100: the dev server must accept that host name.
       NUXT_DEV_ALLOWED_HOSTS: web
@@ -77,7 +81,7 @@ services:
       NUXT_OLA1_EDGE_LIVE_SESSION_SECONDS: ${SIM_LIVE_SESSION_SECONDS:-300}
       NUXT_OLA1_EDGE_SNAPSHOT_SECONDS: ${SIM_SNAPSHOT_SECONDS:-30}
       NUXT_OLA1_EDGE_EVIDENCE_DIR: /evidence
-      # Bearer token of PUT /api/edge/v1/evidence. The same value as the simulator (make sim creates it).
+      # Bearer token of PUT /api/edge/v1/evidence (live findings and evidence on demand). The same value as the simulator (make sim creates it).
       NUXT_OLA1_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim to create the SIM_* variables}
       # The edge sends telemetry every 10 s: 2 periods of 30 s without a message set the point offline.
       NUXT_OLA1_EDGE_HEARTBEAT_SECONDS: "30"
@@ -88,6 +92,11 @@ services:
         read_only: true
         volume:
           subpath: cloud
+      # Seed of the history, written by the simulator. Read-only for the app.
+      - type: volume
+        source: sim-seed
+        target: /seed
+        read_only: true
     # Nuxt dev server with hot reload. Generous limits, not tested under load.
     mem_limit: 4g
     pids_limit: 1024
@@ -99,3 +108,8 @@ services:
         condition: service_completed_successfully
       mqtt:
         condition: service_healthy
+
+# The simulator writes the seed of the history into this volume (infra/compose.sim.yaml). Declared here too, so this
+# overlay works with any order of the files. Compose merges both declarations.
+volumes:
+  sim-seed:

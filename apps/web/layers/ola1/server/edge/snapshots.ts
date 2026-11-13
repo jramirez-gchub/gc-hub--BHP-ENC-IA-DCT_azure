@@ -1,4 +1,4 @@
-// Periodic snapshots of the sim mode (Fase 6, DIF-02). Decision (ADR 0019): the cloud sends a signed `snapshot`
+// Periodic snapshots of the live edges (Fase 6, DIF-02). Decision (ADR 0019): the cloud sends a signed `snapshot`
 // command per online camera of each edge point with a link, every `snapshotSeconds` (30 s). The response of the
 // edge is the manifest (SHA-256, size, capture time, `anonymized: true`). The edge then uploads the JPEG with
 // PUT /api/edge/v1/snapshots/:requestId (bearer token). The app stores it only if size and hash match the response.
@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { CAMERA_ID } from '../../shared/ola1'
 import type { CommandIssuer } from './commands'
 import type { EdgeCloud } from './cloud'
+import { ola1Store } from '../store/store'
 import { edgeLog, onlineEdgePoints } from './live'
 
 /** Contract limit of a thumbnail. */
@@ -81,7 +82,7 @@ export function createSnapshotScheduler(cloud: EdgeCloud) {
     async tick(): Promise<void> {
       if (!cloud.connected()) return
       const jobs: Promise<unknown>[] = []
-      for (const point of onlineEdgePoints()) {
+      for (const point of onlineEdgePoints(ola1Store())) {
         for (const cameraId of point.cameras) {
           if (inFlight.has(cameraId)) continue
           inFlight.add(cameraId)

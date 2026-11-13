@@ -2,10 +2,11 @@
 // No I/O and no state here: every rule has a unit test (map.spec.ts).
 // PRIVACY: the contract has no person fields. This file never adds one (PR-1, PR-6).
 import type { Finding, Health, Telemetry } from '@gchub/edge-contract'
-import type { DatasetFinding, DatasetPoint, DatasetZone } from '../../shared/ola1-compute'
+import type { DatasetFinding, DatasetZone } from '../../shared/ola1-compute'
 import { shiftOf } from '../../shared/ola1-compute'
-import type { IncidentComponent, PointRow, PointStatus, TelemetrySample } from '../../shared/ola1'
+import type { IncidentComponent, PointStatus, TelemetrySample } from '../../shared/ola1'
 import { INCIDENT_COMPONENT_LABELS, PUBLISH_DEADLINE_SECONDS } from '../../shared/ola1'
+import type { StoredFinding } from '../store/store'
 
 /** A capture time later than the receive time by more than this is a clock skew of the edge. */
 export const CLOCK_SKEW_TOLERANCE_SECONDS = 30
@@ -37,7 +38,7 @@ export function publicationTiming(capturedWallMs: number, receivedWallMs: number
 // ---------------------------------------------------------------- codes and zones
 const CODE = /^H-(\d{1,6})$/
 
-/** Highest number of the `H-…` codes of the dataset. */
+/** Highest number of the `H-…` codes of a list of findings. */
 export function highestCodeNumber(findings: readonly { code: string }[]): number {
   let max = 0
   for (const f of findings) {
@@ -47,19 +48,19 @@ export function highestCodeNumber(findings: readonly { code: string }[]): number
   return max
 }
 
-/** Human code with the format of the fixtures: `H-02674`. */
+/** Human code: `H-02674`. */
 export function formatFindingCode(n: number): string {
   return `H-${String(n).padStart(5, '0')}`
 }
 
 export interface ZoneChoice {
   zoneId: string
-  /** `event`: the zone of the message. `default`: the message had no zone. `unknown_zone`: the zone of the message is not in the dataset. */
+  /** `event`: the zone of the message. `default`: the message had no zone. `unknown_zone`: the zone of the message is not in the inventory of the point. */
   source: 'event' | 'default' | 'unknown_zone'
 }
 
 /**
- * Zone of a live finding. The zone of the message when the dataset knows it. Otherwise the default
+ * Zone of a finding. The zone of the message when the inventory of the point has it. Otherwise the default
  * zone of the point: the first zone that lists the camera, else the first zone of the point.
  * Null when the point has no zone (the finding is rejected).
  */
@@ -74,7 +75,10 @@ export function chooseZone(zones: readonly DatasetZone[], pointId: string, camer
 const round3 = (n: number) => Math.round(n * 1000) / 1000
 const round1 = (n: number) => Math.round(n * 10) / 10
 
-/** Boxes in pixels -> boxes as fractions of the frame, like the fixtures. */
+/**
+ * Boxes in pixels of `frame` -> boxes as fractions of the frame (0 to 1). The only place that normalizes: the browser
+ * draws the fractions as they are.
+ */
 export function normalizeBoxes(f: Pick<Finding, 'boxes' | 'frame'>, typeLabel: string): DatasetFinding['evidence']['boxes'] {
   const { width, height } = f.frame
   return f.boxes.map(box => ({
@@ -84,7 +88,7 @@ export function normalizeBoxes(f: Pick<Finding, 'boxes' | 'frame'>, typeLabel: s
   }))
 }
 
-function zoneCenter(zone: DatasetZone | undefined): { x: number, y: number } {
+export function zoneCenter(zone: DatasetZone | undefined): { x: number, y: number } {
   if (!zone?.polygon.length) return { x: 0, y: 0 }
   const sum = zone.polygon.reduce((acc, [x, y]) => ({ x: acc.x + x, y: acc.y + y }), { x: 0, y: 0 })
   return { x: round1(sum.x / zone.polygon.length), y: round1(sum.y / zone.polygon.length) }
@@ -92,29 +96,28 @@ function zoneCenter(zone: DatasetZone | undefined): { x: number, y: number } {
 
 // ---------------------------------------------------------------- findings
 export interface FindingContext {
-  /** Cloud clock at reception (wall clock, ms). */
+  /** Cloud clock at reception (ms). */
   receivedWallMs: number
   /** Envelope `time` (edge clock, ms): the detection. */
   eventWallMs: number
   /** Envelope `sentat` (edge clock, ms). */
   sentWallMs: number
-  /** Maps a wall-clock time to the time base of the dataset (sim mode). */
-  toDataset: (wallMs: number) => number
   code: string
   zone: ZoneChoice
   zones: ReadonlyMap<string, DatasetZone>
-  point: Pick<DatasetPoint, 'location'>
+  point: { location: { lat: number, lon: number } }
   typeLabel: string
+  /** Versions of the edge state or the inventory, when the finding does not carry its own (contract v0.1). */
   modelVersion: string
   rulesVersion: string
 }
 
 export interface MappedFinding {
-  finding: DatasetFinding
+  finding: StoredFinding
   timing: PublicationTiming
 }
 
-/** An opened (or closed) finding of the edge -> a finding of the dataset, review `pending` (RH rules). */
+/** An opened (or closed) finding of the edge -> a finding of the store, review `pending` (RH rules). */
 export function mapFinding(f: Finding, ctx: FindingContext): MappedFinding {
   const capturedWall = Date.parse(f.capturedAt)
   const timing = publicationTiming(capturedWall, ctx.receivedWallMs)
@@ -123,10 +126,12 @@ export function mapFinding(f: Finding, ctx: FindingContext): MappedFinding {
   const captured = skewed ? ctx.receivedWallMs : capturedWall
   const detected = skewed ? ctx.receivedWallMs : Math.min(Math.max(ctx.eventWallMs, captured), ctx.receivedWallMs)
   const queuedLocally = !skewed && (ctx.sentWallMs - capturedWall) / 1000 > QUEUED_AFTER_SECONDS
-  const iso = (wallMs: number) => new Date(ctx.toDataset(wallMs)).toISOString()
+  const iso = (ms: number) => new Date(ms).toISOString()
   const persons = f.boxes.filter(box => box.kind === 'person').length
   const zone = ctx.zones.get(ctx.zone.zoneId)
-  const finding: DatasetFinding = {
+  // Contract v0.2: the edge sends the position. Without it (v0.1), the center of the zone, marked as estimated.
+  const location = f.location ?? zoneCenter(zone)
+  const finding: StoredFinding = {
     id: f.findingId,
     code: ctx.code,
     typeId: f.eventTypeId,
@@ -140,34 +145,38 @@ export function mapFinding(f: Finding, ctx: FindingContext): MappedFinding {
     latencySeconds: timing.latencySeconds,
     publishedOnTime: timing.publishedOnTime,
     queuedLocally,
-    shift: shiftOf(ctx.toDataset(captured)),
+    shift: shiftOf(captured),
     condition: f.condition,
     confidence: round3(f.confidence),
-    modelVersion: ctx.modelVersion,
-    rulesVersion: ctx.rulesVersion,
-    location: { ...zoneCenter(zone), lat: ctx.point.location?.lat ?? 0, lon: ctx.point.location?.lon ?? 0 },
-    groupSize: Math.max(1, persons),
+    modelVersion: f.modelVersion ?? ctx.modelVersion,
+    rulesVersion: f.rulesVersion ?? ctx.rulesVersion,
+    location: { x: location.x, y: location.y, lat: ctx.point.location.lat, lon: ctx.point.location.lon },
+    groupSize: f.groupSize ?? Math.max(1, persons),
     evidence: {
       // The contract fixes both values: the edge anonymizes before sending (PR-2).
       anonymized: f.anonymized,
       anonymizedAt: f.anonymizedAt,
       imageUrl: `/api/ola1/findings/${f.findingId}/evidence/image`,
-      // Set when the clip upload is complete and verified.
-      clipUrl: null,
+      clipUrl: `/api/ola1/findings/${f.findingId}/evidence/clip`,
       clipSeconds: f.evidence.clip ? Math.round(f.evidence.clip.durationMs / 1000) : 0,
       complete: false,
       boxes: normalizeBoxes(f, ctx.typeLabel),
     },
     review: { status: 'pending', decidedAt: null, decidedBy: null, reason: null, note: null, escalatedTo: null },
     preserved: false,
+    preservation: null,
+    closedAt: f.status === 'closed' && f.closedAt !== null ? iso(Math.min(Date.parse(f.closedAt), ctx.receivedWallMs)) : null,
+    source: 'live',
+    locationEstimated: f.location === undefined,
+    frame: f.frame,
   }
   return { finding, timing }
 }
 
 // ---------------------------------------------------------------- telemetry
-export function telemetrySample(t: Telemetry, atDatasetMs: number): TelemetrySample {
+export function telemetrySample(t: Telemetry, atMs: number): TelemetrySample {
   return {
-    at: new Date(atDatasetMs).toISOString(),
+    at: new Date(atMs).toISOString(),
     noData: false,
     batterySocPct: t.batteryPct,
     solarW: t.solarW,
@@ -177,14 +186,9 @@ export function telemetrySample(t: Telemetry, atDatasetMs: number): TelemetrySam
     edgeTempC: t.edgeTempC,
     inferenceFps: t.inferenceFps,
     camerasOnline: t.camerasOnline,
+    linkTxKb: t.linkTxKb ?? null,
+    storageUsedPct: t.storageUsedPct ?? null,
   }
-}
-
-/** Link type of the contract -> link type of the fleet row. Null keeps the type of the fixture. */
-export function fleetLinkType(type: Telemetry['link']['type']): NonNullable<PointRow['link']>['type'] | null {
-  if (type === 'satellite') return 'starlink'
-  if (type === 'lte' || type === '5g') return 'cellular'
-  return null
 }
 
 // ---------------------------------------------------------------- health and point status
@@ -221,7 +225,7 @@ export function healthTitle(h: Pick<Health, 'component' | 'cameraId' | 'reason'>
 export interface PresenceView {
   /** False after the Will message (connection lost), until a new online state. */
   connected: boolean
-  lastSignalWallMs: number
+  lastSignalMs: number
   cameras: ReadonlyMap<string, boolean>
   /** Latest health message per component and camera. */
   health: ReadonlyMap<string, Pick<Health, 'component' | 'cameraId' | 'status' | 'reason'>>
@@ -233,7 +237,7 @@ export interface PresenceView {
  */
 export function derivePointStatus(p: PresenceView, nowWallMs: number, heartbeatSeconds: number): { status: PointStatus, statusReason: string | null } {
   if (!p.connected) return { status: 'offline', statusReason: 'Sin enlace con el borde: conexión perdida' }
-  if (nowWallMs - p.lastSignalWallMs > 2 * heartbeatSeconds * 1000) {
+  if (nowWallMs - p.lastSignalMs > 2 * heartbeatSeconds * 1000) {
     return { status: 'offline', statusReason: `Sin señal del borde por más de ${2 * heartbeatSeconds} s` }
   }
   const camerasDown = [...p.cameras].filter(([, online]) => !online).map(([id]) => id).sort()
