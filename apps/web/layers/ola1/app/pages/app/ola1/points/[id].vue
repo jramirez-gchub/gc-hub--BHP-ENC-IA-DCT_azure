@@ -92,6 +92,13 @@ const series = computed(() => {
 
 const tone = (s: PointStatus) => ({ operating: 'ok', attention: 'warning', offline: 'critical', maintenance: 'warning', relocating: 'muted', not_activated: 'muted' } as const)[s]
 const top = computed(() => data.value?.cameras.find(c => c.kind === 'top_ptz'))
+/** The PTZ control moves the top camera only: show its live video, so the user sees the movement. */
+function onPtzControl(taken: boolean) {
+  const camera = top.value
+  if (!taken || !camera || live.value[camera.id]) return
+  if (camera.live.available && can('ola1-cameras:live')) void startLive(camera)
+  else toast.info('El control mueve la cámara superior. Su video en vivo no está disponible ahora.')
+}
 const incidentOpen = ref(false)
 </script>
 
@@ -199,7 +206,10 @@ const incidentOpen = ref(false)
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <Ola1PtzPad v-if="top.online" :camera-id="top.id" :ptz="top.ptz" />
+              <p class="mb-3 text-xs text-muted-foreground">
+                El control mueve solo la cámara superior ({{ top.code }}). Las otras cámaras mantienen su posición de vigilancia. Al tomar el control se abre su video en vivo.
+              </p>
+              <Ola1PtzPad v-if="top.online" :camera-id="top.id" :ptz="top.ptz" @control="onPtzControl" />
               <p v-else class="text-sm text-muted-foreground">
                 Sin enlace. El control no está disponible.
               </p>

@@ -6,7 +6,7 @@ import type { PtzCommand, PtzState } from '../../shared/ola1'
 
 /** PTZ control of the top camera (P5-3). One user at a time; every movement is audited. */
 const props = defineProps<{ cameraId: string, ptz: PtzState }>()
-const emit = defineEmits<{ update: [ptz: PtzState] }>()
+const emit = defineEmits<{ update: [ptz: PtzState], control: [taken: boolean] }>()
 
 const { $api } = useNuxtApp()
 const { user } = useUserSession()
@@ -38,7 +38,8 @@ async function lock(take: boolean) {
   try {
     state.value = await $api<PtzState>(`${base.value}/lock`, { method: take ? 'POST' : 'DELETE' })
     emit('update', state.value)
-    toast.success(take ? 'Tienes el control por 5 min' : 'Control liberado. La cámara vuelve a vigilancia.')
+    emit('control', take)
+    toast.success(take ? 'Tienes el control de la cámara superior por 5 min' : 'Control liberado. La cámara vuelve a vigilancia.')
   }
   catch (error) {
     if (code(error) === 423) {
