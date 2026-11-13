@@ -19,6 +19,11 @@ onMounted(() => {
 })
 onBeforeUnmount(() => clearInterval(tick))
 
+/** Moving the element in the page (the control view reorders the cameras) pauses it: resume the stream. */
+function resume() {
+  if (state.value === 'playing') void video.value?.play().catch(() => undefined)
+}
+
 const remaining = computed(() => {
   const s = Math.max(0, Math.round((Date.parse(props.session.expiresAt) - now.value) / 1000))
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
@@ -27,7 +32,7 @@ const remaining = computed(() => {
 
 <template>
   <div class="relative aspect-video w-full bg-black" :data-state="state" data-testid="live-player">
-    <video ref="video" autoplay muted playsinline class="size-full" :aria-label="`Video en vivo de ${props.label}`" />
+    <video ref="video" autoplay muted playsinline class="size-full" :aria-label="`Video en vivo de ${props.label}`" @pause="resume" />
     <div v-if="state === 'connecting' || state === 'idle'" class="absolute inset-0 flex items-center justify-center gap-2 text-sm text-white">
       <LoaderCircle class="size-4 animate-spin" aria-hidden="true" /> {{ WHEP_STATE_LABELS[state] }}
     </div>

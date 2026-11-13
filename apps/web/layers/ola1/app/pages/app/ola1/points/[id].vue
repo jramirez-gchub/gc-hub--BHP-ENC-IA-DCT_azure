@@ -41,8 +41,11 @@ onBeforeUnmount(() => {
 // ---- P5-2 camera grid
 const layout = ref<'2x2' | '1x1'>('2x2')
 const focused = ref<string | null>(null)
+/** True while this user has the PTZ control: the top camera goes first and large, the others below it. */
+const controlling = ref(false)
 const cameras = computed(() => {
   const list = data.value?.cameras ?? []
+  if (controlling.value) return [...list.filter(c => c.kind === 'top_ptz'), ...list.filter(c => c.kind !== 'top_ptz')]
   return layout.value === '1x1' ? list.filter(c => c.id === (focused.value ?? list[0]?.id)) : list
 })
 function focus(camera: CameraDetail) {
@@ -93,11 +96,25 @@ const series = computed(() => {
 const tone = (s: PointStatus) => ({ operating: 'ok', attention: 'warning', offline: 'critical', maintenance: 'warning', relocating: 'muted', not_activated: 'muted' } as const)[s]
 const top = computed(() => data.value?.cameras.find(c => c.kind === 'top_ptz'))
 /** The PTZ control moves the top camera only: show its live video, so the user sees the movement. */
+let liveOpenedByControl = false
 function onPtzControl(taken: boolean) {
   const camera = top.value
-  if (!taken || !camera || live.value[camera.id]) return
-  if (camera.live.available && can('ola1-cameras:live')) void startLive(camera)
-  else toast.info('El control mueve la cámara superior. Su video en vivo no está disponible ahora.')
+  controlling.value = taken && !!camera
+  if (!camera) return
+  if (!taken) {
+    // Back to the state before the control: close the live video only if the control opened it.
+    if (liveOpenedByControl && live.value[camera.id]) void stopLive(camera.id, false)
+    liveOpenedByControl = false
+    return
+  }
+  if (live.value[camera.id]) return
+  if (camera.live.available && can('ola1-cameras:live')) {
+    liveOpenedByControl = true
+    void startLive(camera)
+  }
+  else {
+    toast.info('El control mueve la cámara superior. Su video en vivo no está disponible ahora.')
+  }
 }
 const incidentOpen = ref(false)
 </script>
@@ -157,7 +174,10 @@ const incidentOpen = ref(false)
             <CardTitle class="text-base">
               Cámaras
             </CardTitle>
-            <ToggleGroup v-model="layout" type="single" variant="outline" size="sm" aria-label="Disposición">
+            <span v-if="controlling" class="text-xs text-muted-foreground" data-testid="cameras-control-mode">
+              Vista de control: cámara superior ampliada
+            </span>
+            <ToggleGroup v-else v-model="layout" type="single" variant="outline" size="sm" aria-label="Disposición">
               <ToggleGroupItem value="1x1" aria-label="1 × 1">
                 <Square class="size-4" /> 1 × 1
               </ToggleGroupItem>
@@ -166,15 +186,15 @@ const incidentOpen = ref(false)
               </ToggleGroupItem>
             </ToggleGroup>
           </CardHeader>
-          <CardContent class="grid gap-3" :class="layout === '2x2' ? 'sm:grid-cols-2' : ''">
-            <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :data-testid="`camera-${c.code}`">
+          <CardContent class="grid gap-3" :class="controlling ? 'sm:grid-cols-3' : layout === '2x2' ? 'sm:grid-cols-2' : ''">
+            <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :class="controlling && c.kind === 'top_ptz' && 'ring-2 ring-primary/60 sm:col-span-3'" :data-testid="`camera-${c.code}`">
               <div class="relative bg-muted">
                 <Ola1LivePlayer v-if="live[c.id]?.transport === 'webrtc'" :session="live[c.id]!" :label="c.label" />
                 <video v-else-if="live[c.id]" :src="live[c.id]!.streamUrl" autoplay muted playsinline controls class="aspect-video w-full bg-black" />
                 <button v-else type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
                   <img :src="snapshotUrl(c)" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
                 </button>
-                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : `snapshot ${fmtTime(c.snapshot.at)}` }}</span>
+                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : `snapshot ${fmtTime(c.snapshot.at)}` }}{{ controlling && c.kind === 'top_ptz' ? ' · control tuyo' : '' }}</span>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
                 <span class="text-muted-foreground">
@@ -207,7 +227,7 @@ const incidentOpen = ref(false)
             </CardHeader>
             <CardContent>
               <p class="mb-3 text-xs text-muted-foreground">
-                El control mueve solo la cámara superior ({{ top.code }}). Las otras cámaras mantienen su posición de vigilancia. Al tomar el control se abre su video en vivo.
+                El control mueve solo la cámara superior ({{ top.code }}). Las otras cámaras mantienen su posición de vigilancia. Al tomar el control, la cámara superior se amplía y se abre su video en vivo. Al liberar el control, la vista vuelve a su estado anterior.
               </p>
               <Ola1PtzPad v-if="top.online" :camera-id="top.id" :ptz="top.ptz" @control="onPtzControl" />
               <p v-else class="text-sm text-muted-foreground">

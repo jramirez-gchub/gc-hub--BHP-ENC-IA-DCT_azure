@@ -26,7 +26,14 @@ const remaining = computed(() => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 })
 watch(remaining, (value) => {
-  if (mine.value && value === '00:00') state.value = { ...state.value, lockedBy: null, lockExpiresAt: null }
+  if (mine.value && value === '00:00') {
+    state.value = { ...state.value, lockedBy: null, lockExpiresAt: null }
+    emit('control', false)
+  }
+})
+// The page arranges the cameras around the top camera while this user has the control.
+onMounted(() => {
+  if (mine.value) emit('control', true)
 })
 
 const base = computed(() => `/api/ola1/cameras/${props.cameraId}/ptz`)
