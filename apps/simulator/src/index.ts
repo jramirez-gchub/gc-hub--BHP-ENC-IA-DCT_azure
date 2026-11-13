@@ -37,3 +37,9 @@ export { loadConfig, ConfigError } from './config.ts'
 export type { SimConfig } from './config.ts'
 export { createLogger } from './runtime/context.ts'
 export type { Finding, FindingSeverity, FindingType, FindingsStore, Logger, SimContext } from './runtime/context.ts'
+
+// Fase 10: site manifest (10 points, contract `inventory`) and the one-month history generator.
+export { loadFaena, buildInventory, activationTime, simCameraId, contractCameraId, FaenaError } from './faena/index.ts'
+export type { Faena, SitePoint, FaenaManifest, FaenaPoint, PointProfile, ZoneProfile } from './faena/index.ts'
+export { generateHistory, writeSeedBundle, serializeSeedBundle, writeRecipes, serializeRecipes, findingRecipeSchema } from './history/index.ts'
+export type { FindingRecipe, History, HistoryWindow, GenerateHistoryOptions } from './history/index.ts'

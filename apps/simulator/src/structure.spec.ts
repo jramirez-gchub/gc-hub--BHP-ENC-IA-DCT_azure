@@ -16,7 +16,7 @@ function sources(dir: string): string[] {
 }
 
 describe('determinism rule', () => {
-  it.each(['world', 'render'])('src/%s uses no host clock and no Math.random', folder => {
+  it.each(['world', 'render', 'faena', 'history'])('src/%s uses no host clock and no Math.random', folder => {
     const files = sources(join(SRC, folder))
     expect(files.length).toBeGreaterThan(0)
     for (const file of files) {

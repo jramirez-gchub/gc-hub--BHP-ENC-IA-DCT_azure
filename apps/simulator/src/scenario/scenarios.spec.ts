@@ -8,7 +8,7 @@ import { fakeSpawner, makeHarness } from '../detector/test-support.ts'
 import type { Harness } from '../detector/test-support.ts'
 import { renderCamera } from '../render/raster.ts'
 import { createRenderTarget } from '../render/target.ts'
-import { minimalInput, SCENARIO_FILES, shippedScenario } from '../testing/fixtures.ts'
+import { minimalInput, NEW_FRONT_FILES, SCENARIO_FILES, shippedScenario, testCamera } from '../testing/fixtures.ts'
 import { World } from '../world/world.ts'
 import { scenarioSchema } from './schema.ts'
 
@@ -48,6 +48,59 @@ describe('shipped scenario files', () => {
     expect(s.loading).toHaveLength(1)
     // Road berms follow the rule of 2/3 of the wheel of the largest truck (3.6 m wheel).
     for (const b of s.terrain.berms) expect(b.height).toBeGreaterThanOrEqual(2.4)
+  })
+})
+
+describe('the fronts of P-02 to P-04', () => {
+  it.each(NEW_FRONT_FILES)('%s has its point, the 4 contract cameras, 8 to 12 compliant persons and no timeline', name => {
+    const s = shippedScenario(name)
+    const n = s.point.slice(2)
+    expect(s.cameras.map(c => c.id).sort()).toEqual([`p${n}-ptz1`, `p${n}-ptz2`, `p${n}-ptz3`, `p${n}-top`])
+    expect(s.persons.length).toBeGreaterThanOrEqual(8)
+    expect(s.persons.length).toBeLessThanOrEqual(12)
+    expect(s.persons.every(p => p.helmet && p.vest && !p.phone)).toBe(true)
+    expect(s.timeline).toEqual([])
+    expect(s.zones.every(z => z.contractId !== undefined && z.contract !== undefined)).toBe(true)
+    expect(s.zones.some(z => z.contract?.kind === 'monitoring' && z.contract.eventTypes.includes('no_helmet'))).toBe(true)
+  })
+
+  it('are 3 different kinds of front', () => {
+    const [road, stockpile, platform] = NEW_FRONT_FILES.map(shippedScenario)
+    expect(road.terrain.berms.length).toBeGreaterThanOrEqual(4)
+    expect(road.zones.some(z => z.kind === 'no_phone')).toBe(true)
+    expect(stockpile.terrain.piles.filter(p => p.material === 'ore').length).toBeGreaterThanOrEqual(2)
+    expect(stockpile.vehicles.some(v => v.kind === 'wheel_loader')).toBe(true)
+    expect(platform.vehicles.some(v => v.kind === 'roller') && platform.vehicles.some(v => v.kind === 'water_truck')).toBe(true)
+    expect(platform.vehicles.some(v => v.kind === 'dozer') && platform.vehicles.some(v => v.kind === 'grader')).toBe(true)
+    expect(platform.terrain.benches.length).toBeGreaterThan(0)
+  })
+})
+
+describe('zone contract metadata', () => {
+  const contract = { kind: 'monitoring' as const, name: 'Z-Prueba', cameras: ['cam'], eventTypes: ['no_helmet' as const] }
+  const zone = (overrides: Record<string, unknown> = {}) => ({ id: 'z', kind: 'monitoring' as const, contractId: 'Z-P01-ABC', polygon: [[0, 0], [5, 0], [5, 5]] as [number, number][], contract, ...overrides })
+
+  it('accepts a zone with its contract metadata', () => {
+    expect(ok(minimalInput({ zones: [zone()] }))).toBe(true)
+  })
+
+  it('rejects a duplicate contract id, a contract id of another point, a missing contractId and an unknown camera', () => {
+    expect(ok(minimalInput({ zones: [zone(), zone({ id: 'y' })] }))).toBe(false)
+    expect(ok(minimalInput({ zones: [zone({ contractId: 'Z-P02-ABC' })] }))).toBe(false)
+    expect(ok(minimalInput({ zones: [zone({ contractId: undefined })] }))).toBe(false)
+    expect(ok(minimalInput({ zones: [zone({ contract: { ...contract, cameras: ['other'] } })] }))).toBe(false)
+    expect(ok(minimalInput({ zones: [zone({ contract: { ...contract, kind: 'transit' } })] }))).toBe(false)
+    expect(ok(minimalInput({ zones: [zone({ contract: { ...contract, eventTypes: ['sin_casco'] } })] }))).toBe(false)
+    expect(ok(minimalInput({ zones: [zone({ contract: { ...contract, extra: 1 } })] }))).toBe(false)
+    expect(ok(minimalInput({ cameras: [testCamera()], zones: [zone({ contractId: 'Z-P01-A1' })] }))).toBe(false)
+  })
+
+  it('gives every shipped scenario one contract id per zone', () => {
+    for (const name of SCENARIO_FILES) {
+      const ids = shippedScenario(name).zones.map(z => z.contractId)
+      expect(ids.every(id => id !== undefined)).toBe(true)
+      expect(new Set(ids).size).toBe(ids.length)
+    }
   })
 })
 
@@ -103,7 +156,7 @@ describe('findings of the new scenarios', () => {
     h = null
   })
 
-  it.each(['p01-frente-carguio', 'p01-noche-polvo'] as const)('%s produces no finding in 5 simulated minutes', async name => {
+  it.each(['p01-frente-carguio', 'p01-noche-polvo', ...NEW_FRONT_FILES] as const)('%s produces no finding in 5 simulated minutes', async name => {
     h = makeHarness(shippedScenario(name), { SIM_WIDTH: '1280', SIM_HEIGHT: '720' })
     det = createDetector(h.ctx, { spawn: fakeSpawner({ errorCode: 'ENOENT' }).spawn })
     h.step(FIVE_MINUTES)

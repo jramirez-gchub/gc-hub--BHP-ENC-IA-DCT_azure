@@ -113,14 +113,14 @@ export const seedPreservedSchema = z.strictObject({
 
 /**
  * Flat record: every field of the contract `finding` (with `location`, `groupSize` and the versions required)
- * plus the history the cloud stored. There is no latency field: the app computes it from `detectedAt` and `publishedAt`.
+ * plus the history the cloud stored. There is no latency field: the app computes it from `capturedAt` and `publishedAt`.
  */
 export const seedFindingSchema = findingSchema.safeExtend({
   location: z.strictObject({ x: z.number().min(-10_000).max(10_000), y: z.number().min(-10_000).max(10_000) }),
   groupSize: z.number().int().min(1).max(20),
   modelVersion: z.string().min(1).max(40),
   rulesVersion: z.string().min(1).max(40),
-  /** When the cloud received and recorded the finding. */
+  /** When the edge detected the finding (shortly after `capturedAt`). A queued finding keeps this time. */
   detectedAt: isoTimeSchema,
   /** When the cloud published it to the users. `null` means it is still queued. */
   publishedAt: isoTimeSchema.nullable(),

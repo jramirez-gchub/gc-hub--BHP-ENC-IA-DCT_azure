@@ -58,7 +58,7 @@ El mundo es datos y reglas. No depende del render.
 | Coordenadas | Metros. X al este, Y al norte, Z arriba. Igual que el generador actual. |
 | Terreno | Plataforma en Z = 0, caminos con huellas, bermas, bancos, rampas, pilas y horizonte (sección 4.1). |
 | Altura del suelo | `World.heightAt(x, y)`: rampa, nivel de banco, pila o plataforma. Personas y vehículos se apoyan en ella. |
-| Zonas | Polígonos en el suelo: exclusión, tránsito y zona sin celular. |
+| Zonas | Polígonos en el suelo: exclusión, tránsito, zona sin celular y monitoreo EPP. Cada zona tiene un id del contrato propio (`contractId`) y sus datos del `inventory` (`contract`: tipo, nombre, cámaras y tipos de evento). Detalle en `08_faena_e_historial.md`. |
 | Personas | Casco, chaleco y celular como estados. Rol de dibujo: `worker`, `flagger` (paleta), `surveyor` (trípode) y `rodman` (jalón). |
 | Vehículos | 11 tipos (sección 4.1). Estado de brazo, tolva, carga y fase del ciclo de carguío. |
 | Ciclo de carguío | Una excavadora carga una flota de camiones: espera, posición, retroceso, carga, salida, descarga y regreso. |
@@ -187,6 +187,11 @@ Después (`bench-all`, 120 cuadros por cámara; mediana y percentil 95):
 | `p01-frente-carguio` | noche | 6,0 (7,6) | 6,1 (6,3) | 7,0 (7,2) | 6,2 (6,8) |
 | `p01-frente-carguio` | polvo | 6,2 (6,6) | 6,5 (6,9) | 7,6 (7,9) | 6,6 (7,0) |
 | `p01-noche-polvo` | noche | 5,6 (6,1) | 6,0 (6,2) | 7,0 (8,3) | 6,6 (8,9) |
+| `p02-camino-acarreo` | día | 6,1 (6,7) | 7,1 (7,6) | 6,1 (6,6) | 5,7 (6,1) |
+| `p03-acopio-sur` | día | 5,7 (6,3) | 6,0 (6,4) | 5,7 (6,0) | 6,0 (6,7) |
+| `p04-plataforma-3` | día | 5,7 (6,4) | 5,9 (6,2) | 6,5 (7,9) | 6,0 (6,9) |
+
+Las filas de `p02-camino-acarreo`, `p03-acopio-sur` y `p04-plataforma-3` se midieron el 2026-11-13 con Node 22.20.0 (Fase 10).
 
 Todas las medianas quedan en 8,6 ms o menos (presupuesto: 9 ms). Los percentiles 95 sobre 9 ms cambian de una corrida a otra: el equipo tenía otros procesos con 2 a 3 núcleos ocupados durante la medición.
 

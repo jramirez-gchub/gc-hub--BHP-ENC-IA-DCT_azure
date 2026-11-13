@@ -5,7 +5,7 @@ import { byId, clear, el } from './dom.js'
 import { arm, emit, findSelected, on, store } from './store.js'
 
 const LOOKS = [['day', 'Día'], ['dusk', 'Atardecer'], ['night', 'Noche'], ['dust', 'Polvo']]
-const ZONE_KIND_TEXT = { exclusion: 'exclusión', transit: 'tránsito', no_phone: 'sin celular' }
+const ZONE_KIND_TEXT = { exclusion: 'exclusión', transit: 'tránsito', no_phone: 'sin celular', monitoring: 'monitoreo EPP' }
 const HOLD_RESEND_MS = 1000
 const HOLD_TIMEOUT_SEC = 1.5
 

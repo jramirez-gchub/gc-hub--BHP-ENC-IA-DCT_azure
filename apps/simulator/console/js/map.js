@@ -43,7 +43,7 @@ const PROP_SIZE = {
   light_tower: [2.1, 1.3],
   barrier: [3, 0.6],
 }
-const ZONE_COLOR = { exclusion: 'status-critical', transit: 'series-1', no_phone: 'status-warning' }
+const ZONE_COLOR = { exclusion: 'status-critical', transit: 'series-1', no_phone: 'status-warning', monitoring: 'status-ok' }
 const DRAG_THRESHOLD_PX = 4
 const MIN_SCALE = 0.3
 const MAX_SCALE = 60

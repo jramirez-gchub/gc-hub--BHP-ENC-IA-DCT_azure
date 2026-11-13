@@ -68,9 +68,11 @@
     {"kind": "boulder", "x": -20, "y": 120}
   ],
   "zones": [
-    {"id": "excavadora", "contractId": "Z-P01-EXE", "kind": "exclusion", "label": "Radio de giro de la excavadora", "circle": {"x": 44, "y": 108, "radius": 18, "sides": 16}, "cones": true},
-    {"id": "cruce-via", "contractId": "Z-P01-ACC", "kind": "no_phone", "label": "Cruce de la vía de acarreo", "polygon": [[-20, 44], [-4, 44], [-4, 80], [-20, 80]]},
-    {"id": "pasillo", "contractId": "Z-P01-ACC", "kind": "transit", "label": "Pasillo peatonal", "polygon": [[-8, -4], [-3, -4], [-3, 44], [-8, 44]]}
+    {"id": "excavadora", "contractId": "Z-P01-EXE", "kind": "exclusion", "label": "Radio de giro de la excavadora", "circle": {"x": 44, "y": 108, "radius": 18, "sides": 16}, "cones": true, "contract": {"kind": "exclusion", "name": "Z-Exclusión excavadora", "cameras": ["p01-ptz1", "p01-ptz2", "p01-top"], "eventTypes": ["restricted_zone_entry", "person_vehicle_proximity"]}},
+    {"id": "cruce-via", "contractId": "Z-P01-CRU", "kind": "no_phone", "label": "Cruce de la vía de acarreo", "polygon": [[-20, 44], [-4, 44], [-4, 80], [-20, 80]], "contract": {"kind": "restricted", "name": "Z-Cruce vía de acarreo", "cameras": ["p01-ptz1", "p01-ptz3", "p01-top"], "eventTypes": ["phone_in_prohibited_zone", "person_vehicle_proximity"]}},
+    {"id": "pasillo", "contractId": "Z-P01-PAS", "kind": "transit", "label": "Pasillo peatonal", "polygon": [[-8, -4], [-3, -4], [-3, 44], [-8, 44]], "contract": {"kind": "monitoring", "name": "Z-Pasillo peatonal", "cameras": ["p01-ptz1", "p01-ptz3"], "eventTypes": ["no_helmet", "no_vest", "phone_use", "person_vehicle_proximity"]}},
+    {"id": "acceso", "contractId": "Z-P01-ACC", "kind": "monitoring", "label": "Acceso e instalaciones", "polygon": [[-56, 8], [-16, 8], [-16, 42], [-56, 42]], "contract": {"kind": "monitoring", "name": "Z-Acceso", "cameras": ["p01-ptz3", "p01-ptz1"], "eventTypes": ["no_helmet", "no_vest", "phone_use"]}},
+    {"id": "frente", "contractId": "Z-P01-EXC", "kind": "monitoring", "label": "Frente de excavación", "polygon": [[2, 0], [80, 0], [80, 42], [2, 42]], "contract": {"kind": "monitoring", "name": "Z-Frente de excavación", "cameras": ["p01-ptz1", "p01-ptz2"], "eventTypes": ["no_helmet", "no_vest", "phone_use", "person_vehicle_proximity"]}}
   ],
   "persons": [
     {"id": 1, "route": {"points": [[-47.9, 21.4]]}, "speed": 0, "heading": 110},

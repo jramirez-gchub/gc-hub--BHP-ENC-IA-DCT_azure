@@ -28,10 +28,13 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/testing/` | Utilidades de los tests. Solo los archivos `*.spec.ts` las importan. |
 | `src/main.ts` | Punto de entrada del servicio (`pnpm --filter simulator start`). |
 | `src/cli.ts` | Comandos de desarrollo (sección 6). |
+| `src/faena/` | Manifiesto de la faena (Fase 10): esquema, carga (`loadFaena`), hora local con cambio de horario (`time.ts`) e `inventory` del contrato de cada punto (`buildInventory`). |
+| `src/history/` | Generador del historial de 1 mes (`generateHistory`), escritura de la semilla de desarrollo (`writeSeedBundle`) y recetas de evidencia (`writeRecipes`). Estadístico: no avanza el mundo. |
 | `src/index.ts` | API pública. Los otros pasos (video, consola, detector) importan solo desde aquí. |
 | `console/` | Consola web: Mapa del frente, Cámaras, Vista libre 3D, Hallazgos, Fallas, Guiones y Conciliación. |
 | `media-pack/` | Escenas JSON de los medios de ejemplo, una por archivo `V01_...` a `V10_...` (escenario, cámara, semilla y duración). |
-| `scenarios/` | Escenarios JSON: `p01-turno-normal`, `p01-demo-guiado`, `p01-frente-carguio` y `p01-noche-polvo`. |
+| `scenarios/` | Escenarios JSON: `p01-turno-normal`, `p01-demo-guiado`, `p01-frente-carguio`, `p01-noche-polvo`, `p02-camino-acarreo`, `p03-acopio-sur` y `p04-plataforma-3`. |
+| `faena/` | `faena.json`: los 10 puntos de la faena simulada (4 operando y 6 sin activar), el escenario de cada punto operando y su perfil estadístico. Detalle en `docs/simulador/08_faena_e_historial.md`. |
 | `guiones/` | Guiones de fallas en JSON para las presentaciones (5 archivos). |
 
 ## 3. Reglas
@@ -69,11 +72,21 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 7. La falla `clock_skew` mueve el reloj del borde: el desfase afecta las horas de los eventos y la comprobación de vigencia de un comando. La memoria de `jti` usa `UnskewedReplayGuard` (`src/edge/replay.ts`) con el reloj del equipo: el desfase no borra un `jti` vigente.
 8. El borde llega a la nube solo por el contenedor `link`. No agregues una ruta directa entre las redes `site` y `cloud`.
 
+## 3.3 Faena, zonas e historial
+
+1. Cada zona de un escenario tiene un `contractId` propio. Dos zonas de un escenario no comparten el id. El esquema lo rechaza.
+2. Una zona tiene 2 tipos: `kind` (lo que usa el detector: `exclusion`, `transit`, `no_phone`, `monitoring`) y `contract.kind` (lo que publica el `inventory`: `monitoring`, `restricted`, `exclusion`, `operational_limit`).
+3. Un escenario de un punto de `faena.json` tiene las 4 cámaras `pNN-ptz1`, `pNN-ptz2`, `pNN-ptz3` y `pNN-top`, y los datos `contract` en todas sus zonas. `loadFaena` lo comprueba.
+4. El perfil de un punto (`profile.zones`) lista exactamente las zonas de su escenario.
+5. Los revisores y actores del historial son los usuarios de prueba del IdP de desarrollo (`src/history/users.ts`). Nunca un trabajador.
+6. La semilla no tiene recuadros (`boxes: []`): los recuadros reales salen del episodio de evidencia. Las recetas (`recipes.ndjson`) quedan fuera de la carpeta de la semilla y no van a la nube.
+7. Si cambias el generador, `faena.json` o un escenario de la faena, genera otra vez `fixtures/seed` (`fixtures/seed/README.md`). `src/history/frozen.spec.ts` compara byte a byte.
+
 ## 4. Determinismo
 
 - El mundo avanza en pasos fijos de 1/15 s con `World.step()`.
 - El escenario y la semilla se inyectan. La hora del OSD sale de `startTime` más el tiempo del mundo.
-- No uses `Math.random()`, `Date.now()`, `new Date()` ni `performance.now()` en `src/world` ni en `src/render`. Usa `createRng(seed)`.
+- No uses `Math.random()`, `Date.now()`, `new Date()` ni `performance.now()` en `src/world`, `src/render`, `src/faena` ni `src/history`. Usa `createRng(seed)`. "Ahora" es un parámetro: solo `src/cli.ts` lee la hora del equipo.
 - La misma semilla, el mismo escenario y los mismos comandos en los mismos pasos dan el mismo estado y el mismo cuadro.
 - `src/structure.spec.ts` y el test de determinismo comprueban esta regla.
 
@@ -94,6 +107,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Medir el tiempo por cuadro | `pnpm --filter simulator bench` |
 | Generar los medios de ejemplo de la Ola 1 | `make media` (en Docker). Sin Docker: `pnpm --filter simulator exec node src/cli.ts media-pack --out <carpeta>` |
 | Iniciar el servicio | `pnpm --filter simulator start` (en Docker: `make sim`) |
+| Generar 1 mes de historial (semilla de desarrollo) | `node apps/simulator/src/cli.ts history --out <carpeta> [--now <ISO>] [--days 30] [--seed 1] [--recipes <archivo>]` |
 
 Los comandos `bench-all`, `realtime` y `faces` no tienen script en `package.json`. Ejecútalos desde `apps/simulator` con `node src/cli.ts <comando>`:
 
@@ -101,6 +115,8 @@ Los comandos `bench-all`, `realtime` y `faces` no tienen script en `package.json
 - `realtime --seconds 60 --ffmpeg`: simula en tiempo real 4 cámaras y cuenta los ticks perdidos y la CPU.
 - `faces`: cuenta las caras de cada modelo.
 - `media-pack --out <carpeta>`: genera `<base>.mp4`, `<base>_miniatura.jpg` y `<base>.json` de cada escena de `media-pack/`. Opciones: `--only V02,V05` (por prefijo), `--force` (reemplaza) y `--scenes <carpeta>`. Omite una escena con los 3 archivos. Las anotaciones usan el formato de `apps/web/layers/ola1/server/utils/ola1-synthetic-evidence.ts`: cambia el formato solo junto con esa aplicación.
+
+Opciones de `history`: `--now` (por defecto, la hora actual), `--days` (1 a 60), `--seed`, `--faena <archivo>` y `--recipes <archivo>`. El archivo de recetas debe quedar fuera de `--out`. El comando escribe `manifest.json` al final, con `complete: true`.
 
 Opciones de `frame` (también `--x`, `--y` y `--z` para una pose libre): `--scenario`, `--camera`, `--t`, `--seed`, `--width`, `--height`, `--look`, `--visibility`, `--pan`, `--tilt`, `--hfov`, `--no-osd` y `--out`.
 

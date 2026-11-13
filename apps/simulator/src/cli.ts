@@ -9,6 +9,9 @@
  *   media-pack: renders the example media pack of the web app (clip, thumbnail and sidecar per scene) from the
  *          scenes of media-pack/ into --out. Options: --only <base>[,<base>], --force, --scenes <dir>.
  *   faces: face counts of every vehicle kind, prop kind and a person.
+ *   history: writes one month of history of the site (faena/faena.json) as a development seed bundle into --out.
+ *          Options: --now <ISO> (default: the current time), --days 30, --seed 1, --faena <file> and
+ *          --recipes <file> (private evidence recipes; must be outside --out).
  * Relative paths are resolved from the directory where the command was typed (INIT_CWD under pnpm),
  * then from this package directory.
  */
@@ -32,6 +35,8 @@ import { CameraFeeds } from './runtime/feeds.ts'
 import { Simulation } from './runtime/simulation.ts'
 import { minimalFaceCounts } from './render/inventory.ts'
 import type { Scenario } from './scenario/schema.ts'
+import { loadFaena } from './faena/load.ts'
+import { DEFAULT_HISTORY_DAYS, generateHistory, isInside, writeRecipes, writeSeedBundle } from './history/index.ts'
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_SCENARIO = 'scenarios/p01-turno-normal.json'
@@ -77,6 +82,10 @@ const OPTIONS = {
   only: { type: 'string' },
   scenes: { type: 'string' },
   'no-osd': { type: 'boolean' },
+  now: { type: 'string' },
+  days: { type: 'string' },
+  recipes: { type: 'string' },
+  faena: { type: 'string' },
 } as const
 
 interface Stats { mean: number, p50: number, p95: number }
@@ -141,6 +150,15 @@ async function main(): Promise<void> {
     return
   }
 
+  if (command === 'history') {
+    if (!values.out) throw new Error('history needs --out <dir>')
+    // The only place that reads the host clock: generators take "now" as a parameter.
+    const now = values.now === undefined ? new Date() : new Date(values.now)
+    if (!Number.isFinite(now.getTime())) throw new Error('--now must be an ISO 8601 date')
+    await history(resolve(callerDir, values.out), now, num('days', values.days, DEFAULT_HISTORY_DAYS), seed, values.recipes, values.faena)
+    return
+  }
+
   if (command === 'media-pack') {
     if (!values.out) throw new Error('media-pack needs --out <dir>')
     await mediaPack(resolve(callerDir, values.out), resolveInput(values.scenes ?? 'media-pack'), values.only, values.force === true)
@@ -197,7 +215,20 @@ async function main(): Promise<void> {
     return
   }
 
-  throw new Error(`unknown command "${command}" (use frame, bench, bench-all, realtime, media-pack or faces)`)
+  throw new Error(`unknown command "${command}" (use frame, bench, bench-all, realtime, media-pack, faces or history)`)
+}
+
+/** Writes the seed bundle (and the private recipes) and prints one summary line per file. */
+async function history(out: string, now: Date, days: number, seed: number, recipes: string | undefined, faenaPath: string | undefined): Promise<void> {
+  const recipesPath = recipes === undefined ? undefined : resolve(callerDir, recipes)
+  if (recipesPath !== undefined && isInside(recipesPath, out)) throw new Error('--recipes must be outside --out: the recipes never go to the cloud')
+  const t0 = performance.now()
+  const faena = await loadFaena(faenaPath === undefined ? undefined : resolveInput(faenaPath))
+  const result = generateHistory({ faena, now, days, seed })
+  const { manifest, bytes } = await writeSeedBundle(out, result)
+  const recipeBytes = recipesPath === undefined ? null : await writeRecipes(recipesPath, result, out)
+  const ms = performance.now() - t0
+  console.log(JSON.stringify({ out, now: manifest.now, windowDays: manifest.windowDays, seed: manifest.seed, ms: Math.round(ms), counts: manifest.counts, bytes, recipes: recipesPath === undefined ? null : { path: recipesPath, bytes: recipeBytes } }))
 }
 
 /** Generates the example media pack. One line per scene: duration, file sizes and number of events. */

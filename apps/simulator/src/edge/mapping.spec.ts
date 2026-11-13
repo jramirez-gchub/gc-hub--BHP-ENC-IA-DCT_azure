@@ -41,8 +41,11 @@ describe('id mapping', () => {
     for (const scenario of [p01(), p01Demo()]) {
       const byId = Object.fromEntries(scenario.zones.map(zone => [zone.id, zone.contractId]))
       expect(byId.excavadora).toBe('Z-P01-EXE')
-      expect(byId['cruce-via']).toBe('Z-P01-ACC')
-      expect(byId.pasillo).toBe('Z-P01-ACC')
+      expect(byId['cruce-via']).toBe('Z-P01-CRU')
+      expect(byId.pasillo).toBe('Z-P01-PAS')
+      expect(byId.acceso).toBe('Z-P01-ACC')
+      expect(byId.frente).toBe('Z-P01-EXC')
+      expect(new Set(Object.values(byId)).size).toBe(scenario.zones.length)
     }
   })
 })

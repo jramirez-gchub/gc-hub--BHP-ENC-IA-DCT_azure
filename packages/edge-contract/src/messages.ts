@@ -337,6 +337,11 @@ export const evidenceFetchResponseSchema = responseSchema(z.strictObject({
   /** Only for a clip. */
   durationMs: z.number().int().min(1).max(120_000).optional(),
   frame: z.strictObject({ width: z.number().int().min(1).max(16384), height: z.number().int().min(1).max(16384) }),
+  /**
+   * Boxes of the file, in pixels of `frame`: for a thumbnail, the boxes of that image; for a clip, the boxes of
+   * its first frame. They come from the same render as the file, so they always match it.
+   */
+  boxes: z.array(boxSchema).max(20).optional(),
 }).superRefine((value, ctx) => {
   if ((value.kind === 'clip') !== (value.durationMs !== undefined)) {
     ctx.addIssue({ code: 'custom', message: 'durationMs is set only for a clip', path: ['durationMs'] })

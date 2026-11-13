@@ -2,6 +2,7 @@
  * Scenario schema. Every object is strict (unknown fields are rejected) and every list and number has limits.
  * Units: meters, seconds and degrees. X east, Y north, Z up. Headings and pan: 0 = north, clockwise.
  */
+import { EVENT_TYPE_IDS, pointIdOfZone, ZONE_KINDS as CONTRACT_ZONE_KINDS } from '@gchub/edge-contract'
 import { z } from 'zod'
 
 export const LOOK_NAMES = ['day', 'dusk', 'night', 'dust'] as const
@@ -11,7 +12,11 @@ export const VEHICLE_KINDS = [
 ] as const
 /** Vehicles with a dump body: they can take part in a loading cycle. */
 export const TRUCK_KINDS = ['haul_truck', 'articulated_truck'] as const
-export const ZONE_KINDS = ['exclusion', 'transit', 'no_phone'] as const
+/**
+ * Zone kinds of the simulated detector. `exclusion` fires a restricted entry, `no_phone` turns phone use into a
+ * prohibited zone finding, `transit` and `monitoring` fire nothing (a `monitoring` zone is where PPE is observed).
+ */
+export const ZONE_KINDS = ['exclusion', 'transit', 'no_phone', 'monitoring'] as const
 export const PERSON_FLAGS = ['helmet', 'vest', 'phone'] as const
 export const PROP_KINDS = [
   'cone', 'container', 'light_tower', 'sign', 'speed_sign', 'delineator', 'barrier', 'wheel_chock', 'toilet', 'generator',
@@ -108,12 +113,26 @@ export const vehicleSchema = z.strictObject({
 }).refine(v => v.swing === undefined || v.kind === 'excavator', { message: 'swing is only valid for an excavator', path: ['swing'] })
   .refine(v => v.load === undefined || (TRUCK_KINDS as readonly string[]).includes(v.kind), { message: 'load is only valid for a truck', path: ['load'] })
 
+/**
+ * What the edge publishes about a zone in the contract `inventory` (Fase 10): kind, display name, cameras that cover it
+ * and the event types its rules enable. The detector does not read it: it uses the simulator `kind` of the zone.
+ */
+export const zoneContractSchema = z.strictObject({
+  kind: z.enum(CONTRACT_ZONE_KINDS),
+  name: labelSchema,
+  /** Simulator camera ids (for example `p01-ptz2`) that cover the zone. */
+  cameras: z.array(cameraIdSchema).min(1).max(8),
+  eventTypes: z.array(z.enum(EVENT_TYPE_IDS)).max(EVENT_TYPE_IDS.length),
+})
+
 export const zoneSchema = z.strictObject({
   id: objectIdSchema,
   kind: z.enum(ZONE_KINDS),
   label: labelSchema.optional(),
   /** Id of the zone in the edge contract (for example `Z-P01-EXE`). Findings in a zone without it report no zone. */
   contractId: z.string().max(16).regex(/^Z-P\d{2}-[A-Z]{2,4}$/).optional(),
+  /** Contract metadata of the zone. Needs `contractId`. */
+  contract: zoneContractSchema.optional(),
   polygon: z.array(point2Schema).min(3).max(LIMITS.maxPolygonPoints).optional(),
   circle: z.strictObject({
     x: coord,
@@ -124,6 +143,7 @@ export const zoneSchema = z.strictObject({
   /** Place a cone on every vertex of the zone polygon. */
   cones: z.boolean().default(false),
 }).refine(zone => (zone.polygon === undefined) !== (zone.circle === undefined), { message: 'use exactly one of polygon or circle' })
+  .refine(zone => zone.contract === undefined || zone.contractId !== undefined, { message: 'contract needs contractId', path: ['contract'] })
 
 export const cameraLimitsSchema = z.strictObject({
   panMin: panDeg,
@@ -329,9 +349,19 @@ export const scenarioSchema = z.strictObject({
     cameraIds.add(c.id)
   })
   const zoneIds = new Set<string>()
+  const contractIds = new Set<string>()
   s.zones.forEach((z, i) => {
     if (zoneIds.has(z.id)) ctx.addIssue({ code: 'custom', message: 'duplicate zone id', path: ['zones', i, 'id'] })
     zoneIds.add(z.id)
+    if (z.contractId !== undefined) {
+      // One simulator zone per contract zone: two zones with one id would merge two polygons in the app.
+      if (contractIds.has(z.contractId)) ctx.addIssue({ code: 'custom', message: 'duplicate contractId', path: ['zones', i, 'contractId'] })
+      contractIds.add(z.contractId)
+      if (pointIdOfZone(z.contractId) !== s.point) ctx.addIssue({ code: 'custom', message: 'contractId is not in the scenario point', path: ['zones', i, 'contractId'] })
+    }
+    z.contract?.cameras.forEach((camera, k) => {
+      if (!cameraIds.has(camera)) ctx.addIssue({ code: 'custom', message: 'unknown camera', path: ['zones', i, 'contract', 'cameras', k] })
+    })
   })
   s.timeline.forEach((entry, i) => {
     const a = entry.action
@@ -368,6 +398,7 @@ export type CameraMaxSpeed = z.output<typeof cameraMaxSpeedSchema>
 export type PersonConfig = z.output<typeof personSchema>
 export type VehicleConfig = z.output<typeof vehicleSchema>
 export type ZoneConfig = z.output<typeof zoneSchema>
+export type ZoneContract = z.output<typeof zoneContractSchema>
 export type PropConfig = z.output<typeof propSchema>
 export type TerrainConfig = z.output<typeof terrainSchema>
 export type LoadingCycleConfig = z.output<typeof loadingCycleSchema>
