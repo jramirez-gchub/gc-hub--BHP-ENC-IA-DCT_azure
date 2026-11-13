@@ -15,8 +15,12 @@
 # do not change. Its upstreams are the cloud-side aliases `cloud-*`. The Toxiproxy API listens on the `site`
 # address only (10.231.77.2:8474) and needs SIM_LINK_TOKEN. Nothing of `link` is published on the host.
 # The `site` subnet is fixed: the proxy listen addresses in infra/sim/toxiproxy.json carry it.
-# Resource limits (mem_limit, pids_limit) are generous guesses for 4 live cameras. They are NOT tested under load.
-# Earlier runs used about 60-150 MiB (simulator) and 15-60 MiB (MediaMTX). Raise a value if a service is killed (OOM).
+# The simulated site (Fase 10): the simulator hosts the 10 points of apps/simulator/faena/faena.json. Each of the 4
+# operating points has its own world, cameras, detector and edge (own certificate, own data folder); each of the 6
+# points that are not activated has a light edge (state and inventory only). At startup the simulator writes the
+# one-month development seed into the `sim-seed` volume (/seed). The app mounts that volume read-only.
+# Resource limits: the simulator was measured with 4 worlds, 6 light edges and snapshots of 16 cameras every 30 s
+# (docs/simulador/05_guia_de_uso.md). MediaMTX limits are generous guesses. Raise a value if a service is killed (OOM).
 name: gchub-sim
 
 x-simulator-image: &simulator-image
@@ -40,7 +44,8 @@ services:
     command: ['node', 'src/edge/pki-init.ts']
     environment:
       PKI_DIR: /pki
-      PKI_POINTS: P-01
+      # Every point of the site gets an edge certificate (CN = point id). A volume made for fewer points is made again.
+      PKI_POINTS: P-01,P-02,P-03,P-04,P-05,P-06,P-07,P-08,P-09,P-10
       PKI_BROKER_UID: '1883'
       PKI_APP_UID: '1000'
       # Test identities of the identity faults (expired, other point, unknown CA). Development only.
@@ -141,9 +146,16 @@ services:
         - { action: rebuild, path: ../packages/edge-contract, ignore: [node_modules/] }
     environment:
       SIM_EDGE: 'on'
-      SIM_EDGE_POINT: P-01
       SIM_EDGE_MQTT_URL: mqtts://mqtt:8883
+      # One identity folder per point: /pki/edge/<point>/{ca.crt,client.crt,client.key,cmd-signing.pub}.
       SIM_EDGE_TLS_DIR: /pki/edge
+      # Life of the worlds: 1 = rates of the history, 0 = calm worlds, more for a demo (up to 20).
+      SIM_ACTIVITY: ${SIM_ACTIVITY:-1}
+      # Development seed of the app (one month of history), written at every start unless a younger one exists.
+      SIM_SEED_DIR: /seed
+      SIM_SEED_MAX_AGE_MIN: ${SIM_SEED_MAX_AGE_MIN:-0}
+      # Length of an `observations` period. 300 s; shorter only for tests (60 s or more).
+      SIM_OBSERVATION_PERIOD_SEC: ${SIM_OBSERVATION_PERIOD_SEC:-300}
       # Empty: the edge does not upload evidence. The cloud stack (compose.sim-web.yaml) sets the URL.
       SIM_EDGE_CLOUD_URL: ${SIM_EDGE_CLOUD_URL:-}
       SIM_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim to create the SIM_* variables}
@@ -183,13 +195,14 @@ services:
       # 8720 (ONVIF) is not published. See infra/compose.sim-onvif-debug.yaml.
     volumes:
       - sim-data:/data
-      # Only the certificate and keys of this point. The cloud key and the CA key stay out of reach.
+      - sim-seed:/seed
+      # The certificates and keys of the edges of the 10 points. The cloud key and the CA key stay out of reach.
       - type: volume
         source: sim-pki
         target: /pki/edge
         read_only: true
         volume:
-          subpath: edge/P-01
+          subpath: edge
       # Test identities (expired, other point, unknown CA) of the identity faults. Development only.
       - type: volume
         source: sim-pki
@@ -259,3 +272,5 @@ volumes:
   sim-data:
   sim-pki:
   mqtt-data:
+  # Development seed (Fase 10): the simulator writes it, the app reads it (read-only mount).
+  sim-seed:

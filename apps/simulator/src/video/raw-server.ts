@@ -8,8 +8,16 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { SimContext } from '../runtime/context.ts'
+import type { CameraFeeds } from '../runtime/feeds.ts'
 
-export const MAX_RAW_STREAMS = 8
+/** 16 cameras of 4 points; each open stream renders its camera at full size on every tick. */
+export const MAX_RAW_STREAMS = 16
+
+/** Where the frames of a camera come from: the feeds of the world that has it (one world per point). */
+export interface RawSource {
+  feedsFor(cameraId: string): CameraFeeds | undefined
+  allFeeds(): readonly CameraFeeds[]
+}
 const CAMERA_PATH = /^\/raw\/([a-z0-9-]{1,64})$/
 
 export interface RawServer {
@@ -31,24 +39,30 @@ function reply(res: ServerResponse, status: number): void {
   res.end(status === 401 ? 'unauthorized\n' : 'not found\n')
 }
 
-export function startRawServer(ctx: SimContext): Promise<RawServer> {
-  const { config, feeds, simulation, log } = ctx
+/** Starts the raw server. Without `source`, it serves the cameras of the world of `ctx`. */
+export function startRawServer(ctx: SimContext, source?: RawSource): Promise<RawServer> {
+  const { config, log } = ctx
+  const frames: RawSource = source ?? {
+    feedsFor: id => (ctx.simulation.world.cameras.some(camera => camera.id === id) ? ctx.feeds : undefined),
+    allFeeds: () => [ctx.feeds],
+  }
   const frameBytes = config.width * config.height * 4
   const sockets = new Set<ServerResponse>()
   const cameraOf = new Map<ServerResponse, string>()
   // Fault `camera_down`: end the streams of the camera. The encoder then ends and the RTSP stream goes away.
-  const offMode = feeds.onModeChange((cameraId, mode) => {
+  const offModes = frames.allFeeds().map(feeds => feeds.onModeChange((cameraId, mode) => {
     if (mode.kind !== 'down') return
     for (const [res, id] of cameraOf) if (id === cameraId) res.destroy()
-  })
+  }))
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== 'GET') return reply(res, 404)
     const match = CAMERA_PATH.exec((req.url ?? '').split('?')[0])
     if (!match) return reply(res, 404)
     if (!tokenMatches(req.headers.authorization, config.raw.token)) return reply(res, 401)
-    const cameraId = match[1]
-    if (!simulation.world.cameras.some(camera => camera.id === cameraId)) return reply(res, 404)
+    const cameraId = match[1] ?? ''
+    const feeds = frames.feedsFor(cameraId)
+    if (feeds === undefined) return reply(res, 404)
     if (feeds.mode(cameraId).kind === 'down') {
       res.writeHead(503, { 'retry-after': '5', connection: 'close' })
       res.end()
@@ -61,7 +75,7 @@ export function startRawServer(ctx: SimContext): Promise<RawServer> {
     }
 
     sockets.add(res)
-    cameraOf.set(res, cameraId as string)
+    cameraOf.set(res, cameraId)
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
     res.flushHeaders()
     log.info('raw stream opened', { cameraId, streams: sockets.size })
@@ -98,7 +112,7 @@ export function startRawServer(ctx: SimContext): Promise<RawServer> {
       resolve({
         port,
         close: () => new Promise<void>(done => {
-          offMode()
+          for (const off of offModes) off()
           for (const res of sockets) res.destroy()
           server.close(() => done())
           server.closeAllConnections()

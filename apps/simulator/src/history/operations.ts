@@ -6,6 +6,7 @@ import { DAY_MS, HOUR_MS, isoUtc, localDayAt, localHour, MINUTE_MS } from '../fa
 import { blocksObservation, outageEnd } from './events.ts'
 import type { PointEvents } from './events.ts'
 import { HEALTH_DAYS, INCIDENT_SLA, INCIDENT_TEXT, TELEMETRY } from './model.ts'
+import { solarPowerW } from './rates.ts'
 import { between, chance, deterministicUuid, gauss, pick, stream } from './random.ts'
 import { ALL_DEV_USERS, DEV_USERS, inScope, userRef } from './users.ts'
 import type { DevUser } from './users.ts'
@@ -37,7 +38,7 @@ export function pointTelemetry(ctx: PointContext, w: HistoryWindow, events: Poin
     const t = first + k * step
     const hour = localHour(t)
     const haze = between(rng, 0.92, 1)
-    const solar = hour > 7 && hour < 20.5 ? Math.max(0, Math.sin((Math.PI * (hour - 7)) / 13.5)) * TELEMETRY.solarPeakW * p.solarFactor * haze : 0
+    const solar = solarPowerW(hour, p.solarFactor) * haze
     const energyDown = energy.some(o => inside(t, o.start, outageEnd(o, w.now)))
     const load = energyDown || t < ctx.activatedAt ? 0 : TELEMETRY.loadW + gauss(rng) * 6
     const latencyNoise = gauss(rng), spike = chance(rng, 0.03), tempNoise = gauss(rng), fpsDrop = chance(rng, 0.02)

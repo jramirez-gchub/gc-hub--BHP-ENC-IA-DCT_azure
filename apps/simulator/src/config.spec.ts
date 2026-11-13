@@ -31,8 +31,29 @@ describe('loadConfig', () => {
 
   it('keeps the edge off by default and fills its defaults', () => {
     expect(loadConfig(base).edge).toEqual({
-      enabled: false, point: 'P-01', mqttUrl: 'mqtts://mqtt:8883', tlsDir: '/pki/edge/P-01', cloudUrl: null, uploadToken: null, cameraMode: 'onvif', cameras: null, relayUrl: null, cameraCredential: null, testIdentityDir: '/pki/test',
+      enabled: false, point: 'P-01', mqttUrl: 'mqtts://mqtt:8883', tlsDir: '/pki/edge', cloudUrl: null, uploadToken: null, cameraMode: 'onvif', cameras: null, relayUrl: null, cameraCredential: null, testIdentityDir: '/pki/test',
     })
+  })
+
+  it('reads the site variables (Fase 10) with safe defaults', () => {
+    const config = loadConfig({ ...base, SIM_DATA_DIR: '/data' })
+    expect(config.scenarioPath).toBe('')
+    expect(config.site).toMatchObject({ points: null, activity: 1, seedDir: '/data/seed', seedMaxAgeMin: 0, observationPeriodSec: 300 })
+    expect(config.site?.faenaPath).toMatch(/faena\/faena\.json$/)
+    const custom = loadConfig({
+      ...base, SIM_POINTS: 'P-02,P-05,P-02', SIM_ACTIVITY: '4', SIM_SEED_DIR: '/seed', SIM_SEED_MAX_AGE_MIN: '60', SIM_OBSERVATION_PERIOD_SEC: '60', SIM_SCENARIO: '/x/p02.json',
+    })
+    expect(custom.site).toMatchObject({ points: ['P-02', 'P-05'], activity: 4, seedDir: '/seed', seedMaxAgeMin: 60, observationPeriodSec: 60 })
+    expect(custom.edge?.point).toBe('P-02')
+    expect(custom.scenarioPath).toBe('/x/p02.json')
+    expect(loadConfig({ ...base, SIM_ACTIVITY: '0' }).site?.activity).toBe(0)
+    expect(() => loadConfig({ ...base, SIM_ACTIVITY: '-1' })).toThrow(/SIM_ACTIVITY/)
+    expect(() => loadConfig({ ...base, SIM_ACTIVITY: '21' })).toThrow(/SIM_ACTIVITY/)
+    expect(() => loadConfig({ ...base, SIM_POINTS: 'P-1' })).toThrow(/SIM_POINTS/)
+    expect(() => loadConfig({ ...base, SIM_POINTS: 'P-01;P-02' })).toThrow(/SIM_POINTS/)
+    // The contract needs a period of 1 minute or more.
+    expect(() => loadConfig({ ...base, SIM_OBSERVATION_PERIOD_SEC: '30' })).toThrow(/SIM_OBSERVATION_PERIOD_SEC/)
+    expect(() => loadConfig({ ...base, SIM_SEED_MAX_AGE_MIN: '99999' })).toThrow(/SIM_SEED_MAX_AGE_MIN/)
   })
 
   it('reads the relay URL and the camera stream credential, and needs both parts of the credential', () => {
@@ -60,7 +81,6 @@ describe('loadConfig', () => {
     expect(loadConfig(upload).edge).toMatchObject({ cloudUrl: 'http://web:3100', uploadToken: 'u'.repeat(32) })
     expect(() => loadConfig({ ...on, SIM_EDGE_CLOUD_URL: 'http://web:3100' })).toThrow(/SIM_EDGE_UPLOAD_TOKEN/)
     expect(() => loadConfig({ ...base, SIM_EDGE_MQTT_URL: 'mqtt://mqtt:1883' })).toThrow(ConfigError)
-    expect(() => loadConfig({ ...base, SIM_EDGE_POINT: 'P-1' })).toThrow(ConfigError)
   })
 
   it('keeps the ONVIF devices off by default, on loopback, Digest SHA-256 only and without WS-Security', () => {
@@ -94,7 +114,12 @@ describe('loadConfig', () => {
       { cameraId: 'P-01-TOP', url: 'http://10.0.0.5:8720/onvif/p01-top/device_service' },
     ])
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-PTZ-1=http://user:pw@cam1/onvif/device_service' })).toThrow(/SIM_EDGE_CAMERAS/)
-    expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-02-PTZ-1=http://cam1/onvif/device_service' })).toThrow(/SIM_EDGE_CAMERAS/)
+    // Entries of several points are accepted (one group per point, 8 cameras at most each).
+    expect(loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-02-PTZ-1=http://cam1/onvif/device_service,P-01-TOP=http://a/x' }).edge?.cameras).toEqual([
+      { cameraId: 'P-02-PTZ-1', url: 'http://cam1/onvif/device_service' },
+      { cameraId: 'P-01-TOP', url: 'http://a/x' },
+    ])
+    expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'X-02-PTZ-1=http://cam1/onvif/device_service' })).toThrow(/SIM_EDGE_CAMERAS/)
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-TOP=http://a/x,P-01-TOP=http://b/x' })).toThrow(/SIM_EDGE_CAMERAS/)
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-TOP=https://a/x?q=1' })).toThrow(/SIM_EDGE_CAMERAS/)
   })

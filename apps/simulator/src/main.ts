@@ -1,49 +1,76 @@
-/** Entry point of the simulator process (development only). Builds the context and starts the modules. */
+/**
+ * Entry point of the simulator process (development only). Composes the simulated site (Fase 10): the 10 points of
+ * `faena/faena.json` (each operating point with its own world and edge, each point that is not activated with a light
+ * edge), the one-month seed written before the edges connect, and the services shared by every point (raw video,
+ * ONVIF devices, link faults, control API and console).
+ */
+import { join } from 'node:path'
 import { ConfigError, loadConfig } from './config.ts'
-import { createLogger } from './runtime/context.ts'
-import type { SimContext } from './runtime/context.ts'
-import { CameraFeeds } from './runtime/feeds.ts'
-import { Simulation } from './runtime/simulation.ts'
-import { loadScenarioFile } from './scenario/load.ts'
 import { startControlServer } from './control/server.ts'
-import { createDetector } from './detector/index.ts'
-import { EdgeSupervisor } from './edge/supervisor.ts'
+import { EvidenceNotFoundError } from './edge/evidence-fetch.ts'
+import type { RenderEvidenceFn } from './edge/evidence-fetch.ts'
+import { EpisodeError, episodeTruth, renderEvidence } from './episodes/index.ts'
+import { loadFaena } from './faena/index.ts'
+import { CATALOG } from './faults/catalog.ts'
 import { FaultController } from './faults/controller.ts'
 import { LinkFaults } from './faults/link.ts'
-import { DeliveryTracker } from './faults/reconciliation.ts'
-import { GUIONES_DIR, loadScripts, ScriptRunner } from './faults/scripts.ts'
 import { createToxiproxyClient } from './faults/toxiproxy.ts'
-import { listScenarios } from './control/scenarios.ts'
 import { startOnvifServer } from './onvif/index.ts'
+import { createLogger } from './runtime/context.ts'
+import { loadScenarioFile } from './scenario/load.ts'
+import { prepareSeed } from './site/seed.ts'
+import { Site } from './site/site.ts'
 import { startRawServer } from './video/raw-server.ts'
 
 const log = createLogger()
 
 async function main(): Promise<void> {
+  const startedAt = performance.now()
   const config = loadConfig()
-  const scenario = await loadScenarioFile(config.scenarioPath)
-  const onError = (error: unknown): void => {
-    log.error('runtime error', { error: error instanceof Error ? error.message : String(error) })
-  }
-  const simulation = new Simulation({ scenario, seed: config.seed, onError })
-  const feeds = new CameraFeeds(simulation, { width: config.width, height: config.height, onError })
-  const ctx: SimContext = { config, simulation, feeds, log }
+  const site = config.site
+  if (site === undefined) throw new ConfigError('site configuration is missing')
+  const faena = await loadFaena(site.faenaPath)
+  const scenarioOverride = config.scenarioPath === '' ? null : await loadScenarioFile(config.scenarioPath)
 
+  // The seed is ready before any edge connects: the app loads it, then the live messages add to it.
+  const seed = await prepareSeed({ faena, dir: site.seedDir, maxAgeMin: site.seedMaxAgeMin, seed: config.seed, now: new Date(), log })
+  const episodeDeps = { faena, cacheDir: join(config.dataDir, 'episodes'), ffmpegPath: config.ffmpegPath, log, width: config.width, height: config.height }
+  const render: RenderEvidenceFn = async (recipe, kind) => {
+    try {
+      return await renderEvidence(recipe, kind, episodeDeps)
+    }
+    catch (error) {
+      if (error instanceof EpisodeError) throw new EvidenceNotFoundError(error.message)
+      throw error
+    }
+  }
+
+  const world = new Site({
+    config,
+    faena,
+    log,
+    seed,
+    renderEvidence: render,
+    episodeTruth: recipe => episodeTruth(recipe, { faena, width: config.width, height: config.height }),
+    now: () => Date.now(),
+    scenarioOverride,
+  })
+  const points = world.operating
   const closers: (() => Promise<void> | void)[] = []
-  if (config.video) {
-    const raw = await startRawServer(ctx)
-    closers.push(() => raw.close())
-    log.info('raw video server listening', { host: config.raw.host, port: raw.port })
+  if (config.video && points.length > 0) {
+    const first = points[0]
+    if (first !== undefined) {
+      // Site configuration and log: the raw server serves the cameras of every point.
+      const raw = await startRawServer({ ...first.ctx, config, log }, { feedsFor: id => world.feedsFor(id), allFeeds: () => points.map(p => p.feeds) })
+      closers.push(() => raw.close())
+      log.info('raw video server listening', { host: config.raw.host, port: raw.port })
+    }
   }
-  if (config.detector) {
-    const detector = createDetector(ctx)
-    ctx.findings = detector
-    closers.push(() => detector.dispose())
-  }
+  if (config.detector) for (const point of points) point.startDetector()
   const onvif = config.onvif
-  if (onvif?.enabled === true && onvif.username !== null && onvif.password !== null) {
-    // Before the edge: the edge is the only ONVIF client of these devices.
-    const devices = await startOnvifServer(simulation, {
+  if (onvif?.enabled === true && onvif.username !== null && onvif.password !== null && points.length > 0) {
+    // Before the edges: each edge is the only ONVIF client of the devices of its point.
+    const server = await startOnvifServer(points.map(p => p.simulation), {
       host: onvif.host,
       port: onvif.port,
       username: onvif.username,
@@ -55,54 +82,48 @@ async function main(): Promise<void> {
       height: config.height,
       log,
     })
-    ctx.onvif = devices.devices
-    closers.push(() => devices.close())
+    points.forEach((point, index) => {
+      const devices = server.deviceSets[index]
+      if (devices !== undefined) point.attachOnvif(devices)
+    })
+    closers.push(() => server.close())
   }
   if (config.edge?.enabled === true) {
-    // The edge reads the findings store, so it starts after the detector.
-    const delivery = new DeliveryTracker()
-    const supervisor = new EdgeSupervisor({ ctx, delivery, testIdentityDir: config.edge.testIdentityDir })
-    ctx.delivery = delivery
-    ctx.edge = supervisor
-    // The tracker also sees findings while the edge is down: it is the record of what was generated.
-    const offDelivery = ctx.findings?.onChange(finding => delivery.generated(finding.id))
-    const offReset = simulation.onReset(() => delivery.startRun((ctx.findings?.list() ?? []).map(f => f.id)))
-    supervisor.begin()
-    closers.push(() => { offDelivery?.(); offReset() })
-    closers.push(() => supervisor.close())
+    // The edges read the findings stores, so they start after the detectors.
+    for (const point of points) point.startEdge()
+    world.startLightEdges()
+    closers.push(() => world.closeLightEdges())
   }
-  const faultLink = config.link == null ? undefined : new LinkFaults(createToxiproxyClient({ baseUrl: config.link.url, token: config.link.token }))
-  const faults = new FaultController({
-    now: () => Date.now(),
-    simulation,
-    feeds,
-    log,
-    ...(ctx.onvif === undefined ? {} : { onvif: ctx.onvif }),
-    ...(ctx.edge === undefined ? {} : { edge: ctx.edge }),
-    ...(faultLink === undefined ? {} : { link: faultLink }),
-  })
+  // One link for the whole site: its faults belong to one controller that every point shows.
+  const linkClient = config.link == null ? undefined : new LinkFaults(createToxiproxyClient({ baseUrl: config.link.url, token: config.link.token }))
+  const firstPoint = points[0]
+  const linkFaults = linkClient === undefined || firstPoint === undefined
+    ? null
+    : new FaultController({ now: () => Date.now(), simulation: firstPoint.simulation, feeds: firstPoint.feeds, link: linkClient, log }, CATALOG.filter(def => def.group === 'link'))
   // A previous run killed with the link cut must not leave it cut.
-  void faultLink?.resetAll().catch(() => log.warn('link reset at boot failed'))
-  faults.startTimer()
-  ctx.faults = faults
-  ctx.scripts = new ScriptRunner({
-    simulation,
-    faults,
-    scripts: () => loadScripts(GUIONES_DIR, faults, log),
-    loadScenario: async id => (await listScenarios(log)).find(s => s.id === id),
-    log,
-  })
+  void linkClient?.resetAll().catch(() => log.warn('link reset at boot failed'))
+  linkFaults?.startTimer()
+  for (const point of points) point.startFaults(linkFaults)
   closers.push(async () => {
-    ctx.scripts?.dispose()
-    faults.dispose()
-    // Leave no fault behind: the link must not stay cut after the simulator stops.
-    await faults.stopAll()
+    linkFaults?.dispose()
+    await linkFaults?.stopAll()
   })
-  const control = await startControlServer(ctx)
+  const control = await startControlServer(world, { config, log })
   closers.push(() => control.close())
-  simulation.start()
-  closers.push(() => { simulation.pause(); feeds.dispose() })
-  log.info('simulator started', { scenario: scenario.id, seed: config.seed, width: config.width, height: config.height })
+  for (const point of points) {
+    point.start()
+    closers.push(() => point.close())
+  }
+  log.info('simulator started', {
+    points: world.points().length,
+    operating: points.length,
+    notActivated: world.dormantCount,
+    activity: site.activity,
+    seed: config.seed,
+    width: config.width,
+    height: config.height,
+    startupMs: Math.round(performance.now() - startedAt),
+  })
 
   let stopping = false
   const shutdown = (signal: string): void => {

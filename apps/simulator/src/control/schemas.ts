@@ -38,6 +38,8 @@ export const enterZoneBody = z.strictObject({ zoneId: z.string().regex(/^[a-z0-9
 export const actorIdParam = z.strictObject({ id: z.string().regex(/^\d{1,4}$/).transform(Number).pipe(actorIdSchema) })
 export const cameraIdParam = z.strictObject({ id: cameraIdSchema })
 export const findingIdParam = z.strictObject({ id: z.uuid() })
+/** Point of a world route (Fase 10). Absent: the first operating point. */
+export const pointQuery = z.strictObject({ point: z.string().regex(/^P-\d{2}$/).optional() })
 
 /** A number in a query string. Plain decimals only. */
 const queryNumber = (min: number, max: number) =>

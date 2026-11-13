@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig } from '../config.ts'
+import { DEFAULT_SCENARIO, loadConfig } from '../config.ts'
 import { createLogger } from '../runtime/context.ts'
 import { CameraFeeds } from '../runtime/feeds.ts'
 import { Simulation } from '../runtime/simulation.ts'
@@ -28,7 +28,7 @@ if (!env.SIM_CONTROL_TOKEN) {
 env.SIM_RAW_TOKEN ??= randomBytes(24).toString('hex')
 
 const config = loadConfig(env)
-const simulation = new Simulation({ scenario: await loadScenarioFile(config.scenarioPath), seed: config.seed })
+const simulation = new Simulation({ scenario: await loadScenarioFile(config.scenarioPath === '' ? DEFAULT_SCENARIO : config.scenarioPath), seed: config.seed })
 const feeds = new CameraFeeds(simulation, { width: config.width, height: config.height })
 const server = await startControlServer({ config, simulation, feeds, log })
 simulation.start()

@@ -43,3 +43,7 @@ export { loadFaena, buildInventory, activationTime, simCameraId, contractCameraI
 export type { Faena, SitePoint, FaenaManifest, FaenaPoint, PointProfile, ZoneProfile } from './faena/index.ts'
 export { generateHistory, writeSeedBundle, serializeSeedBundle, writeRecipes, serializeRecipes, findingRecipeSchema } from './history/index.ts'
 export type { FindingRecipe, History, HistoryWindow, GenerateHistoryOptions } from './history/index.ts'
+
+// Fase 10.3: evidence of the historical findings, rendered on demand from their recipes.
+export { renderEvidence, episodeTruth, getStageStats, resetStageStats, EpisodeError } from './episodes/index.ts'
+export type { EpisodeDeps, EvidenceResult } from './episodes/index.ts'

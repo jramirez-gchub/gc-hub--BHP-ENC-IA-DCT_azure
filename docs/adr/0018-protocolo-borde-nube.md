@@ -222,8 +222,8 @@ Excepciones de máquina en la aplicación (`apps/web/server/utils/machine-routes
 4. Un punto sin enlace recibe el mensaje retenido al conectarse.
 5. Si la aplicación no tiene conexión al broker al publicar, envía otra vez las versiones pendientes al reconectarse.
 
-- `…/cfg/rules` existe en el contrato. El borde simulado no lo aplica: sus reglas son fijas (`builtin-1`).
-- El borde guarda los polígonos. No los aplica al mundo simulado.
+- Desde la Fase 10 (etapa 10.2), el borde simulado aplica `…/cfg/rules` al detector de su punto: activa o desactiva cada tipo de evento y cambia su severidad. La versión de reglas que informa es `<versión del punto>+cfg.<versión>`.
+- Desde la Fase 10 (etapa 10.2), el borde simulado aplica `…/cfg/zones` al mundo de su punto: reemplaza las zonas y publica otra vez el `inventory` con el `zonesVersion` nuevo. Una configuración que el mundo no admite responde `rejected` y la anterior queda.
 
 ## Revisión de seguridad (13-nov-2026)
 

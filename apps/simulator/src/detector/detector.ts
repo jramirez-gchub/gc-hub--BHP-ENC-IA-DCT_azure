@@ -16,9 +16,11 @@ import type { EvidenceKind, EvidenceRecorder } from '../evidence/recorder.ts'
 import type { Spawner } from '../evidence/spawner.ts'
 import { createLedger } from '../ledger/ledger.ts'
 import type { Ledger, LedgerEvent } from '../ledger/ledger.ts'
-import type { Finding, FindingsStore, SimContext } from '../runtime/context.ts'
+import type { Finding, FindingSeverity, FindingsStore, FindingType, SimContext } from '../runtime/context.ts'
+import { EVENT_TYPE_MAP } from '../edge/mapping.ts'
 import { TICK_HZ } from '../world/types.ts'
 import type { World } from '../world/world.ts'
+import { pointInPolygon } from '../world/zones.ts'
 import { evaluateRules, SEVERITY } from './rules.ts'
 import type { Condition } from './rules.ts'
 
@@ -33,6 +35,17 @@ export const MIN_VISIBLE_PX = 16
 export const REOPEN_COOLDOWN_SEC = 30
 export const MAX_FINDINGS = 500
 export const DETECT_WIDTH = 480
+/** People closer than this to the subject, with the same condition, belong to the same finding (group size). */
+export const GROUP_RADIUS_M = 3
+
+/**
+ * Rules of the detector of a point (`cfg/rules` of the contract, Fase 10). A type that is not listed keeps its default:
+ * enabled, with the severity of `SEVERITY`.
+ */
+export interface DetectorRules {
+  enabled: Partial<Record<FindingType, boolean>>
+  severity: Partial<Record<FindingType, FindingSeverity>>
+}
 
 export interface DetectorDeps {
   ledger?: Ledger
@@ -44,7 +57,11 @@ export interface DetectorDeps {
   now?: () => Date
 }
 
-export type Detector = FindingsStore & { dispose(): Promise<void> }
+export type Detector = FindingsStore & {
+  dispose(): Promise<void>
+  /** Replaces the rules (`null` = defaults). Conditions of a disabled type close their open findings. */
+  setRules(rules: DetectorRules | null): void
+}
 
 interface Track {
   hits: number
@@ -78,6 +95,20 @@ export function createDetector(ctx: SimContext, deps: DetectorDeps = {}): Detect
   const listeners = new Set<(finding: Finding) => void>()
   let lastTick = 0
   let lastSimTime = simulation.world.simTime
+  let rules: DetectorRules | null = null
+  const enabled = (type: FindingType): boolean => rules?.enabled[type] ?? true
+  const severityOf = (type: FindingType): FindingSeverity => rules?.severity[type] ?? SEVERITY[type]
+
+  /**
+   * Zone of a condition without its own zone (PPE, phone, proximity): the first zone around the person whose contract
+   * lists the event type, else the first zone around the person with contract metadata, else none.
+   */
+  const zoneOf = (world: World, cond: Condition, x: number, y: number): string | null => {
+    if (cond.zoneId !== null) return cond.zoneId
+    const around = world.zoneConfigs.filter(z => z.contract !== undefined && pointInPolygon(world.zones.find(w => w.id === z.id)?.polygon ?? [], x, y))
+    const eventType = EVENT_TYPE_MAP[cond.type]
+    return (around.find(z => z.contract?.eventTypes.includes(eventType) === true) ?? around[0])?.id ?? null
+  }
 
   const notify = (finding: Finding): void => {
     for (const listener of [...listeners]) {
@@ -123,16 +154,26 @@ export function createDetector(ctx: SimContext, deps: DetectorDeps = {}): Detect
     }
   }
 
-  const open = (world: World, cond: Condition, cameraId: string, personBox: Annotation, vehicleBox: Annotation | undefined): Finding => {
+  const open = (world: World, cond: Condition, cameraId: string, personBox: Annotation, vehicleBox: Annotation | undefined, conditions: readonly Condition[]): Finding => {
     const boxes: Finding['boxes'] = [{ kind: 'person', bbox: scaleBox(personBox.bbox) }]
     if (vehicleBox) boxes.push({ kind: 'vehicle', bbox: scaleBox(vehicleBox.bbox) })
+    const subject = world.persons.find(p => p.id === cond.personId)
+    const x = subject?.x ?? 0
+    const y = subject?.y ?? 0
+    // Anonymous count: the subject and the people near it with the same condition. No id leaves this function.
+    let groupSize = 0
+    for (const other of conditions) {
+      if (other.type !== cond.type) continue
+      const person = world.persons.find(p => p.id === other.personId)
+      if (person !== undefined && Math.hypot(person.x - x, person.y - y) <= GROUP_RADIUS_M) groupSize++
+    }
     const finding: Finding = {
       id: randomUUID(),
       type: cond.type,
-      severity: SEVERITY[cond.type],
+      severity: severityOf(cond.type),
       point: world.scenario.point,
       cameraId,
-      zoneId: cond.zoneId,
+      zoneId: zoneOf(world, cond, x, y),
       capturedAt: world.simTime,
       tick: world.tick,
       status: 'open',
@@ -140,6 +181,9 @@ export function createDetector(ctx: SimContext, deps: DetectorDeps = {}): Detect
       boxes,
       frame: { width: config.width, height: config.height },
       evidence: { thumbnail: false, clip: false },
+      location: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 },
+      groupSize: Math.min(20, Math.max(1, groupSize)),
+      subjectVisiblePx: Math.round(personBox.visiblePx * scaleX * scaleY),
     }
     findings.push(finding)
     byId.set(finding.id, finding)
@@ -162,7 +206,7 @@ export function createDetector(ctx: SimContext, deps: DetectorDeps = {}): Detect
   }
 
   const sample = (world: World): void => {
-    const conditions = evaluateRules(world)
+    const conditions = evaluateRules(world).filter(c => enabled(c.type))
     const now = world.timeSec
     const keyOf = (c: Condition): string => `${c.type}|${c.personId}|${c.vehicleId ?? ''}`
     // Render only when a condition may open a finding. An open finding needs no camera (hysteresis).
@@ -212,7 +256,7 @@ export function createDetector(ctx: SimContext, deps: DetectorDeps = {}): Detect
       track.hits++
       if (track.hits >= OPEN_AFTER_SAMPLES) {
         const vehicle = cond.vehicleId === null ? undefined : views.get(bestCamera)?.get(cond.vehicleId)
-        track.finding = open(world, cond, bestCamera, best, vehicle)
+        track.finding = open(world, cond, bestCamera, best, vehicle, conditions)
       }
     }
     for (const [key, track] of tracks) {
@@ -260,6 +304,9 @@ export function createDetector(ctx: SimContext, deps: DetectorDeps = {}): Detect
     onChange(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
+    },
+    setRules(next) {
+      rules = next === null ? null : { enabled: { ...next.enabled }, severity: { ...next.severity } }
     },
     async dispose() {
       offTick()

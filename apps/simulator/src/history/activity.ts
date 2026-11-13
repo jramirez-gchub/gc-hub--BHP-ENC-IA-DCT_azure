@@ -10,12 +10,11 @@ import { pointInPolygon } from '../world/zones.ts'
 import type { Rng } from '../world/rng.ts'
 import { simCameraId } from '../faena/load.ts'
 import {
-  activityAt, BACKLIGHT_CHANCE, BACKLIGHT_FROM_HOUR, BASE_OBSERVATIONS_PER_HOUR, DAY_SHIFT, DUST_CHANCE, DUST_EXTRA,
-  ESCALABLE, ESCALATION_SHARE, EVIDENCE_INCOMPLETE, EXCLUSION_ENTRY_RATE, FRAME, GROUP_OF_THREE, GROUP_OF_TWO,
-  HELMET_SHARE, HOURLY_RATE, isNight, LATENCY, MIN_CONFIDENCE, NIGHT_EXTRA, NON_COMPLIANCE_NOISE, NON_COMPLIANCE_RANGE,
-  PENDING_WINDOW_MIN, PRESERVE_SHARE, REVIEW_DELAY, SEVERITY, SHIFT_CHANGE_EXTRA, SHIFT_CHANGE_HOURS, SITUATION,
-  SUNDAY_FACTOR, TRUE_POSITIVE_RATE,
+  BACKLIGHT_CHANCE, BACKLIGHT_FROM_HOUR, ESCALABLE, ESCALATION_SHARE, EVIDENCE_INCOMPLETE, FRAME, GROUP_OF_THREE,
+  GROUP_OF_TWO, HELMET_SHARE, isNight, LATENCY, MIN_CONFIDENCE, NON_COMPLIANCE_NOISE, NON_COMPLIANCE_RANGE,
+  PENDING_WINDOW_MIN, PRESERVE_SHARE, REVIEW_DELAY, SEVERITY, SITUATION, TRUE_POSITIVE_RATE,
 } from './model.ts'
+import { activityFactor, dustChance, eventsPerHour, nonComplianceBase, observationsPerHour } from './rates.ts'
 import { between, chance, deterministicUuid, gauss, lognormal, pick, poisson, stream } from './random.ts'
 import { blocksObservation, outageEnd } from './events.ts'
 import type { PointEvents } from './events.ts'
@@ -67,7 +66,7 @@ function hourlyConditions(ctx: PointContext, w: HistoryWindow, firstHour: number
     let condition: Condition = 'normal'
     if (isNight(hour)) condition = 'night'
     else if (hour >= BACKLIGHT_FROM_HOUR && backlight < BACKLIGHT_CHANCE) condition = 'backlight'
-    else if (dust < Math.min(DUST_CHANCE.max, (hour >= 13 && hour < 18 ? DUST_CHANCE.afternoon : DUST_CHANCE.other) * ctx.profile.dust)) condition = 'dust'
+    else if (dust < dustChance(hour, ctx.profile.dust)) condition = 'dust'
     out.set(t, { condition, hour, weekday })
   }
   return out
@@ -115,12 +114,7 @@ function pointInside(rng: Rng, polygon: readonly (readonly [number, number])[]):
 }
 
 function nonComplianceRate(ctx: PointContext, zone: ZoneInfo, hour: number, condition: Condition, t: number, stepAt: number | null, rng: Rng): number {
-  const day = hour >= DAY_SHIFT.start && hour < DAY_SHIFT.end
-  let rate = zone.profile.nonCompliance
-    + (SHIFT_CHANGE_HOURS.includes(hour) ? SHIFT_CHANGE_EXTRA : 0)
-    + (day ? 0 : NIGHT_EXTRA)
-    + (condition === 'dust' ? DUST_EXTRA : 0)
-    + gauss(rng) * NON_COMPLIANCE_NOISE
+  let rate = nonComplianceBase(zone.profile, hour, condition) + gauss(rng) * NON_COMPLIANCE_NOISE
   if (stepAt !== null && t >= stepAt && ctx.profile.complianceStep !== null) rate += ctx.profile.complianceStep.delta
   return Math.max(NON_COMPLIANCE_RANGE.min, Math.min(NON_COMPLIANCE_RANGE.max, rate))
 }
@@ -181,14 +175,14 @@ export function pointActivity(ctx: PointContext, w: HistoryWindow, events: Point
       if (periodEnd - periodStart < MINUTE_MS) continue
       const local = conditions.get(hourStart) ?? { condition: 'normal' as const, hour: localParts(hourStart).hour, weekday: localParts(hourStart).weekday }
       const condition = local.condition
-      const activity = activityAt(local.hour) * (local.weekday === 0 ? SUNDAY_FACTOR : 1)
+      const activity = activityFactor(local.hour, local.weekday)
       const frac = (periodEnd - periodStart) / HOUR_MS
       const up = upIntervals(periodStart, periodEnd, blocking)
       const upMs = up.reduce((sum, p) => sum + p.end - p.start, 0)
       const upFrac = upMs / (periodEnd - periodStart)
 
       if (zone.ppe) {
-        const count = poisson(rng, BASE_OBSERVATIONS_PER_HOUR * ctx.profile.traffic * zone.profile.traffic * activity * frac * upFrac)
+        const count = poisson(rng, observationsPerHour(ctx.profile, zone.profile, activity) * frac * upFrac)
         const rate = nonComplianceRate(ctx, zone, local.hour, condition, hourStart, stepAt, rng)
         let noHelmet = 0, noVest = 0
         for (let i = 0; i < count; i++) {
@@ -215,8 +209,7 @@ export function pointActivity(ctx: PointContext, w: HistoryWindow, events: Point
         }
       }
       for (const type of otherTypes) {
-        const base = type === 'restricted_zone_entry' && zone.kind === 'exclusion' ? EXCLUSION_ENTRY_RATE : HOURLY_RATE[type]
-        const n = poisson(rng, base * zone.profile.eventRate * activity * frac * upFrac)
+        const n = poisson(rng, eventsPerHour(type, zone.kind, zone.profile, activity) * frac * upFrac)
         for (let i = 0; i < n; i++) {
           const d = draft(zone, type, sampleIn(up, rng()), condition, rng)
           if (d !== null) drafts.push(d)

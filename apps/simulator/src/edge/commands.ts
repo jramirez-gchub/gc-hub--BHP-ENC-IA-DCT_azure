@@ -7,6 +7,7 @@ import type { KeyObject } from 'node:crypto'
 import {
   commandErrorFor,
   CLOUD_SOURCE,
+  evidenceFetchRequestSchema,
   eventSchemaForTopic,
   JWS_USER_PROPERTY,
   liveStartRequestSchema,
@@ -18,7 +19,7 @@ import {
   snapshotRequestSchema,
   verifyCommand,
 } from '@gchub/edge-contract'
-import type { CommandErrorCode, CommandName, LiveStartRequest, LiveStopRequest, PtzRequest, ReplayGuard, SnapshotRequest } from '@gchub/edge-contract'
+import type { AnyCommandName, CommandErrorCode, EvidenceFetchRequest, LiveStartRequest, LiveStopRequest, PtzRequest, ReplayGuard, SnapshotRequest } from '@gchub/edge-contract'
 import { z } from 'zod'
 import type { Logger } from '../runtime/context.ts'
 import type { Simulation } from '../runtime/simulation.ts'
@@ -29,12 +30,13 @@ import { toContractCameraId } from './mapping.ts'
 
 /** Zoom steps of the contract (`zoomDelta`) multiply the field of view by this factor each. */
 export const ZOOM_STEP = 1.25
-export const RESPONSE_TYPES: Record<CommandName, string> = {
+export const RESPONSE_TYPES: Record<AnyCommandName, string> = {
   'ptz': MESSAGE_TYPES.ptzRes,
   'live.start': MESSAGE_TYPES.liveStartRes,
   'live.stop': MESSAGE_TYPES.liveStopRes,
   'snapshot': MESSAGE_TYPES.snapshotRes,
   'config.apply': MESSAGE_TYPES.configApplyRes,
+  'evidence.fetch': MESSAGE_TYPES.evidenceFetchRes,
 }
 
 export interface CommandResponseData {
@@ -60,7 +62,7 @@ export interface CommandHandlerDeps {
   clock: () => Date
   simulation: Simulation
   audit: AuditLog
-  respond: (name: CommandName, data: CommandResponseData, correlationData: Uint8Array | null) => void
+  respond: (name: AnyCommandName, data: CommandResponseData, correlationData: Uint8Array | null) => void
   log: Logger
   /** Commands issued before this instant are refused: the replay memory does not survive a restart. */
   bootAt: Date
@@ -73,6 +75,8 @@ export interface CommandHandlerDeps {
   live?: { start: (request: LiveStartRequest) => CommandOutcome, stop: (request: LiveStopRequest) => CommandOutcome }
   /** Snapshot capture and upload (ONVIF mode with a cloud URL). Without it, `snapshot` answers `unsupported`. */
   snapshot?: (request: SnapshotRequest, requestId: string) => Promise<CommandOutcome>
+  /** Evidence on demand (contract v0.2). Without it, `evidence.fetch` answers `unsupported`. */
+  evidenceFetch?: (request: EvidenceFetchRequest) => CommandOutcome | Promise<CommandOutcome>
 }
 
 /** The fields every request carries. Read from the validated event. */
@@ -102,11 +106,11 @@ export class CommandHandler {
     const { pointId, audit } = this.#d
     const at = this.#d.clock().toISOString()
     const topic = parseTopic(message.topic)
-    if (topic === null || topic.kind !== 'cmd_req' || topic.pointId !== pointId || topic.name === undefined) {
+    if (topic === null || topic.kind !== 'cmd_req' || topic.pointId !== pointId || topic.command === undefined) {
       audit.append({ at, requestId: null, command: null, cameraId: null, issuedBy: null, verified: false, outcome: 'ignored', status: null, errorCode: null, reason: 'unexpected topic' })
       return
     }
-    const name = topic.name
+    const name = topic.command
     const schema = eventSchemaForTopic('cmd_req', name)
     const parsed = schema === null ? null : parseEvent(schema, message.payload)
     const view = parsed !== null && parsed.ok ? requestView.safeParse(parsed.event) : null
@@ -169,11 +173,11 @@ export class CommandHandler {
     else finish(outcome)
   }
 
-  #respond(name: CommandName, requestId: string, status: 'ok' | 'rejected' | 'failed', errorCode: CommandErrorCode | null, result: unknown, message: IncomingMessage): void {
+  #respond(name: AnyCommandName, requestId: string, status: 'ok' | 'rejected' | 'failed', errorCode: CommandErrorCode | null, result: unknown, message: IncomingMessage): void {
     this.#d.respond(name, { requestId, status, errorCode, completedAt: this.#d.clock().toISOString(), result }, message.correlationData)
   }
 
-  #execute(name: CommandName, event: unknown, requestId: string): CommandOutcome | Promise<CommandOutcome> {
+  #execute(name: AnyCommandName, event: unknown, requestId: string): CommandOutcome | Promise<CommandOutcome> {
     const data = (event as { data: unknown }).data
     const unsupported: CommandOutcome = { status: 'rejected', errorCode: 'unsupported', result: null, reason: 'not available on this edge' }
     switch (name) {
@@ -190,6 +194,8 @@ export class CommandHandler {
       case 'config.apply':
         // The desired configuration travels as the retained `cfg/zones` message, not as a command.
         return unsupported
+      case 'evidence.fetch':
+        return this.#d.evidenceFetch === undefined ? unsupported : this.#d.evidenceFetch(evidenceFetchRequestSchema.parse(data))
     }
   }
 

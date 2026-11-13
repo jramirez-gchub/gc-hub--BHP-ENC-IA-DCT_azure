@@ -43,6 +43,11 @@ interface DeviceState {
 export const MAX_PRESETS = 32
 /** `dust` with a visibility under this value makes the image too blurry. */
 export const BLUR_VISIBILITY_M = 150
+/**
+ * A night look reports "too dark" below this visibility. The default night (300 m) is too dark; a lit night of the
+ * director of the live worlds (site light towers, `src/site/director.ts`) is not.
+ */
+export const DARK_VISIBILITY_M = 350
 export const VIDEO_SOURCE_TOKEN = 'vs_1'
 export const PTZ_CONFIG_TOKEN = 'ptzc_1'
 
@@ -259,7 +264,7 @@ export class OnvifDevices {
     return {
       signalLoss: false,
       tamper: false,
-      tooDark: look.name === 'night',
+      tooDark: look.name === 'night' && look.visibilityM < DARK_VISIBILITY_M,
       tooBlurry: look.name === 'dust' && look.visibilityM < BLUR_VISIBILITY_M,
     }
   }

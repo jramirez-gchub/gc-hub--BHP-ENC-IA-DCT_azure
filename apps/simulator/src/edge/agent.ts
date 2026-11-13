@@ -21,18 +21,21 @@ import {
   pointIdOfZone,
   TOPIC_SPECS,
 } from '@gchub/edge-contract'
-import type { CommandName, EdgeState, EvidenceDescriptor, Finding as ContractFinding, Health, PtzRequest, ReplayGuard, SnapshotRequest, Telemetry, TopicKind } from '@gchub/edge-contract'
+import type { AnyCommandName, EdgeState, EvidenceDescriptor, EvidenceFetchRequest, Finding as ContractFinding, Health, Observations, PtzRequest, ReplayGuard, SnapshotRequest, Telemetry, TopicKind } from '@gchub/edge-contract'
 import type { KeyObject } from 'node:crypto'
 import { CLIP_SECONDS } from '../evidence/recorder.ts'
 import type { DeliveryTracker } from '../faults/reconciliation.ts'
-import type { Finding, FindingsStore, Logger } from '../runtime/context.ts'
+import { localHour } from '../faena/time.ts'
+import { TELEMETRY } from '../history/model.ts'
+import { solarPowerW } from '../history/rates.ts'
+import type { Finding, FindingsStore, Logger, PointServices } from '../runtime/context.ts'
 import type { Simulation } from '../runtime/simulation.ts'
 import { createFileAuditLog } from './audit.ts'
 import type { AuditLog } from './audit.ts'
 import { CHAOS_CLASSES } from './chaos.ts'
 import type { EdgeChaos } from './chaos.ts'
 import { CommandHandler, RESPONSE_TYPES } from './commands.ts'
-import type { CommandResponseData } from './commands.ts'
+import type { CommandOutcome, CommandResponseData } from './commands.ts'
 import { DesiredConfig } from './desired-config.ts'
 import type { IncomingMessage, MqttLink } from './link.ts'
 import type { LiveSessions } from './live.ts'
@@ -57,6 +60,18 @@ const MAX_TRACKED_FINDINGS = 2000
 const BATTERY_WH = 1200
 /** Solar panel output by ambient look, in W. */
 const SOLAR_W = { day: 320, dusk: 80, dust: 220, night: 0 } as const
+/** Health of the energy, link and edge components (Fase 10). Thresholds with a hysteresis band. */
+export const HEALTH_LIMITS = {
+  batteryLowPct: 25,
+  batteryOkPct: 30,
+  linkDegradedMs: 1500,
+  linkOkMs: 800,
+  clockSkewMs: 30_000,
+  restartWindowMs: 60_000,
+  overheatC: 75,
+} as const
+/** Dust on the panels of the look `dust` cuts the solar power to this share. */
+const DUST_HAZE = 0.7
 
 export interface EdgeAgentDeps {
   pointId: string
@@ -89,11 +104,22 @@ export interface EdgeAgentDeps {
   delivery?: DeliveryTracker
   /** After a restart: send again the findings the cloud has not acknowledged. */
   resume?: boolean
+  /**
+   * Services of the live point (Fase 10): inventory, zone ids, versions, desired configuration applied to the world
+   * and to the detector, statistical profile. Without it the agent works as in Fase 6 (fixed versions, zones stored only).
+   */
+  point?: PointServices
+  /** `evidence.fetch` (contract v0.2). Without it, the command answers `unsupported`. */
+  evidenceFetch?: (request: EvidenceFetchRequest) => CommandOutcome | Promise<CommandOutcome>
+  /** Battery charge at the start, in percent (the last telemetry of the seed). Default 85. */
+  batteryStartPct?: number
 }
 
 interface FindingTrack {
   cameraId: string
   zoneId: string | null
+  modelVersion: string
+  rulesVersion: string
   condition: ContractFinding['condition']
   capturedAt: string
   closedAt: string | null
@@ -128,11 +154,17 @@ export class EdgeAgent {
   #stopping = false
   #battery = 85
   #lastTelemetry = performance.now()
+  /** Bytes published since the last telemetry sample. */
+  #txBytes = 0
+  /** Last status sent per component (`energy`, `link`, `edge`). */
+  readonly #componentHealth = new Map<string, string>()
+  #offInventory: (() => void) | null = null
 
   constructor(deps: EdgeAgentDeps) {
     this.#d = deps
     this.#source = edgeSource(deps.pointId)
     this.#bootAt = deps.clock()
+    this.#battery = deps.batteryStartPct ?? 85
     this.outbox = new Outbox({ dir: join(deps.dataDir, 'edge', 'outbox'), maxItems: deps.outboxMax, log: deps.log })
     this.#audit = createFileAuditLog(join(deps.dataDir, 'edge', 'audit', 'commands.jsonl'))
     this.#config = new DesiredConfig({ file: join(deps.dataDir, 'edge', 'config', 'zones.json'), pointId: deps.pointId })
@@ -149,7 +181,17 @@ export class EdgeAgent {
       ...(deps.cameras === undefined ? {} : { ptz: (request: PtzRequest) => (deps.cameras as CameraGateway).ptz(request) }),
       ...(deps.live === undefined ? {} : { live: deps.live }),
       ...(deps.snapshots === undefined ? {} : { snapshot: (request: SnapshotRequest, requestId: string) => (deps.snapshots as Snapshots).take(request, requestId) }),
+      ...(deps.evidenceFetch === undefined ? {} : { evidenceFetch: deps.evidenceFetch }),
     })
+  }
+
+  /** Versions the edge reports: those of the point, or the fixed ones of the simulator. */
+  #versions(): { software: string, model: string, rules: string } {
+    return this.#d.point?.versions() ?? { software: SOFTWARE_VERSION, model: MODEL_VERSION, rules: RULES_VERSION }
+  }
+
+  #zonesVersion(): number {
+    return this.#d.point?.appliedVersions().zones ?? this.#config.zonesVersion
   }
 
   /** Random id of this process run. It changes at every start. */
@@ -199,9 +241,18 @@ export class EdgeAgent {
     link.onMessage(message => {
       const topic = parseTopic(message.topic)
       if (topic?.kind === 'cmd_req') this.#commands.handle(message)
-      else if (topic?.kind === 'cfg_zones' && topic.pointId === this.#d.pointId) this.#onZones(message)
-      // cfg/rules: the rules of the simulated detector are fixed (RULES_VERSION). Not applied.
+      else if (topic?.kind === 'cfg_zones' && topic.pointId === this.#d.pointId) this.#onConfig('zones', message)
+      else if (topic?.kind === 'cfg_rules' && topic.pointId === this.#d.pointId) this.#onConfig('rules', message)
     })
+    if (this.#d.point !== undefined) {
+      this.#offInventory = this.#d.point.onInventoryChange(() => {
+        if (this.#stopping) return
+        this.publishInventory()
+        this.publishState(true)
+      })
+    }
+    // After a restart the edge reports it once, then `ok` when the window is over (telemetry checks it).
+    if (this.#d.resume === true) this.#componentHealthChange('edge', 'degraded', 'edge_restart')
     if (findings !== undefined) {
       this.#unsubscribe = findings.onChange(finding => this.onFinding(finding))
       if (this.#d.resume === true && this.#d.delivery !== undefined) {
@@ -229,6 +280,7 @@ export class EdgeAgent {
     if (this.#release !== null) clearTimeout(this.#release)
     this.#unsubscribe?.()
     this.#offCameras?.()
+    this.#offInventory?.()
     await this.#d.cameras?.stop()
     for (const timer of this.#timers) clearInterval(timer)
     if (this.#retry !== null) clearTimeout(this.#retry)
@@ -290,6 +342,7 @@ export class EdgeAgent {
           this.#scheduleRetry()
           return
         }
+        this.#txBytes += Buffer.byteLength(message, 'utf8')
         this.outbox.ack(item.seq)
         this.#queuedAt.delete(item.seq)
         if (finding !== null) this.#d.delivery?.acked(finding.findingId, finding.status)
@@ -358,7 +411,7 @@ export class EdgeAgent {
   }
 
   /** Validates against the contract, persists, then tries to send. */
-  #emit(cls: OutboxClass, kind: TopicKind, type: string, data: unknown, time: string, options: { name?: CommandName, correlation?: Uint8Array | null } = {}): void {
+  #emit(cls: OutboxClass, kind: TopicKind, type: string, data: unknown, time: string, options: { name?: AnyCommandName, correlation?: Uint8Array | null } = {}): void {
     const topic = buildTopic(this.#d.pointId, kind, options.name)
     const schema = eventSchemaForTopic(kind, options.name)
     const candidate = makeEvent({ type, source: this.#source, data, seq: 1, time, sentAt: time })
@@ -392,18 +445,41 @@ export class EdgeAgent {
       this.#d.log.error('subscription failed', { error: error instanceof Error ? error.message : 'unknown' })
     })
     this.publishState(true)
+    this.publishInventory()
     void this.drain()
   }
 
-  // ------------------------------------------------------------------ state, health, telemetry
+  // ------------------------------------------------------------------ state, inventory, observations, health, telemetry
+
+  /** Retained `inventory` of the point (contract v0.2): on connect and whenever cameras or applied zones change. */
+  publishInventory(): void {
+    const point = this.#d.point
+    if (point === undefined) return
+    let inventory
+    try {
+      inventory = point.inventory()
+    }
+    catch (error) {
+      this.#d.log.error('inventory could not be built', { error: error instanceof Error ? error.message.slice(0, 200) : 'unknown' })
+      return
+    }
+    this.#emit('inventory', 'inventory', MESSAGE_TYPES.inventory, inventory, this.#d.clock().toISOString())
+  }
+
+  /** One closed observation period of one zone (contract v0.2). QoS 1 through the outbox: store and forward. */
+  publishObservations(observations: Observations): void {
+    if (this.#stopping) return
+    this.#emit('observations', 'obs', MESSAGE_TYPES.observations, observations, observations.periodEnd)
+  }
 
   publishState(online: boolean): void {
+    const versions = this.#versions()
     const state: EdgeState = {
       online,
-      softwareVersion: SOFTWARE_VERSION,
-      modelVersion: MODEL_VERSION,
-      rulesVersion: RULES_VERSION,
-      zonesVersion: this.#config.zonesVersion,
+      softwareVersion: versions.software,
+      modelVersion: versions.model,
+      rulesVersion: versions.rules,
+      zonesVersion: this.#zonesVersion(),
       bootId: this.#bootId,
       uptimeSec: Math.floor((performance.now() - this.#bootMonotonic) / 1000),
       cameras: [...this.#cameras].slice(0, 8).map(([cameraId, up]) => ({ cameraId, online: up })),
@@ -463,34 +539,77 @@ export class EdgeAgent {
     this.#emit('health', 'health', MESSAGE_TYPES.health, { component: 'camera', cameraId, status, reason, observedAt }, observedAt)
   }
 
+  /** Health of the `energy`, `link` or `edge` component. Sent only when the status or the reason changes. */
+  #componentHealthChange(component: 'energy' | 'link' | 'edge', status: Health['status'], reason: Health['reason']): void {
+    const key = `${status}:${reason ?? ''}`
+    const before = this.#componentHealth.get(component)
+    // Nothing to report at the start while a component is fine.
+    if (before === key || (before === undefined && status === 'ok')) return
+    this.#componentHealth.set(component, key)
+    const observedAt = this.#d.clock().toISOString()
+    this.#emit('health', 'health', MESSAGE_TYPES.health, { component, cameraId: null, status, reason, observedAt }, observedAt)
+  }
+
+  /** Checks the components the simulator knows: battery, link round trip, edge restart, clock skew, temperature. */
+  #checkComponents(batteryPct: number, latencyMs: number | null, edgeTempC: number, uptimeMs: number): void {
+    const energy = this.#componentHealth.get('energy') ?? 'ok:'
+    if (batteryPct < HEALTH_LIMITS.batteryLowPct) this.#componentHealthChange('energy', 'degraded', 'battery_low')
+    else if (batteryPct >= HEALTH_LIMITS.batteryOkPct || energy === 'ok:') this.#componentHealthChange('energy', 'ok', null)
+    const link = this.#componentHealth.get('link') ?? 'ok:'
+    if (latencyMs !== null && latencyMs > HEALTH_LIMITS.linkDegradedMs) this.#componentHealthChange('link', 'degraded', 'link_degraded')
+    else if (latencyMs !== null && (latencyMs < HEALTH_LIMITS.linkOkMs || link === 'ok:')) this.#componentHealthChange('link', 'ok', null)
+    const skew = Math.abs(this.#d.chaos?.clockOffsetMs ?? 0) > HEALTH_LIMITS.clockSkewMs
+    if (skew) this.#componentHealthChange('edge', 'degraded', 'clock_skew')
+    else if (edgeTempC > HEALTH_LIMITS.overheatC) this.#componentHealthChange('edge', 'degraded', 'edge_overheat')
+    else if (this.#d.resume === true && uptimeMs < HEALTH_LIMITS.restartWindowMs) this.#componentHealthChange('edge', 'degraded', 'edge_restart')
+    else this.#componentHealthChange('edge', 'ok', null)
+  }
+
   sendTelemetry(): void {
     const clock = this.#d.clock()
     const look = this.#d.simulation.world.look.name
     const elapsedSec = (performance.now() - this.#lastTelemetry) / 1000
     this.#lastTelemetry = performance.now()
     const phase = (clock.getTime() / 1000) % 600
-    const solarW = Math.round(SOLAR_W[look] * (0.95 + 0.05 * Math.sin(phase / 95)))
-    const loadW = Math.round(92 + 6 * Math.sin(phase / 40))
+    const profile = this.#d.point?.profile() ?? null
+    // With a profile: the solar model of the history at the real local hour (dust lowers it). Else the look model.
+    const solarW = profile === null
+      ? Math.round(SOLAR_W[look] * (0.95 + 0.05 * Math.sin(phase / 95)))
+      : Math.round(solarPowerW(localHour(clock.getTime()), profile.solarFactor) * (look === 'dust' ? DUST_HAZE : 1))
+    const loadW = profile === null ? Math.round(92 + 6 * Math.sin(phase / 40)) : Math.round(TELEMETRY.loadW + 6 * Math.sin(phase / 40))
+    const capacityWh = profile === null ? BATTERY_WH : TELEMETRY.batteryWh
     const chaos = this.#d.chaos
     const sunW = chaos?.noSun === true ? 0 : solarW
-    this.#battery = Math.min(100, Math.max(20, this.#battery + ((sunW - loadW) * elapsedSec / 3600 / BATTERY_WH) * 100))
+    const floor = profile === null ? 20 : TELEMETRY.minBatteryPct
+    this.#battery = Math.min(100, Math.max(floor, this.#battery + ((sunW - loadW) * elapsedSec / 3600 / capacityWh) * 100))
     if (chaos?.noSun === true && chaos.drainPctPerMin > 0) this.#battery = Math.max(3, this.#battery - (chaos.drainPctPerMin * elapsedSec) / 60)
     if (chaos?.batteryPct != null) this.#battery = chaos.batteryPct
     const latency = this.#d.link.latencyMs()
+    const uptimeMs = performance.now() - this.#bootMonotonic
+    const peakSolar = profile === null ? SOLAR_W.day : TELEMETRY.solarPeakW * profile.solarFactor
+    const baseTemp = profile === null ? 32 : profile.edgeTempC - 10
+    const edgeTempC = Math.round((baseTemp + 10 * (solarW / Math.max(1, peakSolar)) + 1.5 * Math.sin(phase / 60)) * 10) / 10
+    const txKb = Math.round((this.#txBytes / 1024) * 10) / 10
+    this.#txBytes = 0
+    const storage = profile === null ? null : Math.min(100, Math.round((profile.storageUsedPct + this.outbox.length / 500) * 10) / 10)
     const telemetry: Telemetry = {
       batteryPct: Math.round(this.#battery * 10) / 10,
       solarW: sunW,
       loadW,
       link: { type: 'lte', latencyMs: latency === null ? null : Math.round(latency * 10) / 10 },
-      edgeTempC: Math.round((32 + 10 * (solarW / SOLAR_W.day) + 1.5 * Math.sin(phase / 60)) * 10) / 10,
+      edgeTempC,
       inferenceFps: 5,
       camerasOnline: [...this.#cameras.values()].filter(Boolean).length,
       queueLength: this.outbox.length,
       // The contract bounds the offset to one day: clamp it, so a large skew never drops the telemetry.
       clockOffsetMs: Math.max(-MAX_CLOCK_OFFSET_MS, Math.min(MAX_CLOCK_OFFSET_MS, Math.round(clock.getTime() - (this.#d.referenceNow?.() ?? Date.now())))),
       observedAt: clock.toISOString(),
+      linkTxKb: txKb,
+      storageUsedPct: storage,
+      uptimeSec: Math.floor(uptimeMs / 1000),
     }
     this.#emit('telemetry', 'tel', MESSAGE_TYPES.telemetry, telemetry, telemetry.observedAt)
+    this.#checkComponents(this.#battery, latency, edgeTempC, uptimeMs)
   }
 
   // ------------------------------------------------------------------ findings and evidence
@@ -509,9 +628,12 @@ export class EdgeAgent {
     if (track === undefined) {
       // After a restart the tracker knows what the cloud already has: do not send it again.
       const resumed = this.#d.resume === true ? this.#d.delivery?.resume(finding.id) ?? null : null
+      const versions = this.#versions()
       track = {
         cameraId,
         zoneId: this.#zoneContractId(finding.zoneId),
+        modelVersion: versions.model,
+        rulesVersion: versions.rules,
         condition: CONDITION_MAP[this.#d.simulation.world.look.name],
         capturedAt: resumed?.capturedAt ?? this.#d.clock().toISOString(),
         closedAt: null,
@@ -544,6 +666,10 @@ export class EdgeAgent {
 
   #zoneContractId(simZoneId: string | null): string | null {
     if (simZoneId === null) return null
+    if (this.#d.point !== undefined) {
+      const contractId = this.#d.point.zoneContractId(simZoneId)
+      return contractId !== null && pointIdOfZone(contractId) === this.#d.pointId ? contractId : null
+    }
     const id = this.#d.simulation.scenario.zones.find(zone => zone.id === simZoneId)?.contractId
     return id !== undefined && pointIdOfZone(id) === this.#d.pointId ? id : null
   }
@@ -570,6 +696,10 @@ export class EdgeAgent {
       evidence,
       status,
       closedAt: status === 'closed' ? track.closedAt : null,
+      ...(finding.location === undefined ? {} : { location: finding.location }),
+      ...(finding.groupSize === undefined ? {} : { groupSize: finding.groupSize }),
+      modelVersion: track.modelVersion,
+      rulesVersion: track.rulesVersion,
     }
     this.#emit('finding', 'finding', MESSAGE_TYPES.finding, data, status === 'closed' ? (track.closedAt ?? track.capturedAt) : track.capturedAt)
   }
@@ -613,33 +743,39 @@ export class EdgeAgent {
 
   // ------------------------------------------------------------------ desired configuration
 
-  #onZones(message: IncomingMessage): void {
+  /** `cfg/zones` or `cfg/rules`: validate, apply to the point, store, acknowledge. */
+  #onConfig(kind: 'zones' | 'rules', message: IncomingMessage): void {
     const at = this.#d.clock().toISOString()
-    const outcome = this.#config.applyZones(message.payload)
+    const point = this.#d.point
+    const outcome = kind === 'zones'
+      ? this.#config.applyZones(message.payload, point === undefined ? undefined : config => point.applyZones(config))
+      : this.#config.applyRules(message.payload, point === undefined ? undefined : config => point.applyRules(config))
+    const command = `cfg.${kind}`
     if (outcome.kind === 'ignored') {
-      this.#audit.append({ at, requestId: null, command: 'cfg.zones', cameraId: null, issuedBy: null, verified: false, outcome: 'ignored', status: null, errorCode: null, reason: outcome.reason })
+      this.#audit.append({ at, requestId: null, command, cameraId: null, issuedBy: null, verified: false, outcome: 'ignored', status: null, errorCode: null, reason: outcome.reason })
       return
     }
     const { ack } = outcome
     this.#audit.append({
       at,
       requestId: null,
-      command: 'cfg.zones',
+      command,
       cameraId: null,
       issuedBy: null,
       verified: false,
       outcome: ack.status === 'applied' ? 'accepted' : 'rejected',
       status: ack.status === 'applied' ? 'ok' : ack.status,
       errorCode: null,
-      reason: `zones version ${ack.version}`,
+      reason: `${kind} version ${ack.version}`,
     })
     this.#emit('ack', 'cfg_ack', MESSAGE_TYPES.cfgAck, { ...ack, appliedAt: at }, at)
-    if (ack.status === 'applied') this.publishState(true)
+    // With a point, its inventory listener publishes the new inventory and state. Without one, only the state.
+    if (ack.status === 'applied' && point === undefined) this.publishState(true)
   }
 
   // ------------------------------------------------------------------ commands
 
-  #respond(name: CommandName, data: CommandResponseData, correlation: Uint8Array | null): void {
+  #respond(name: AnyCommandName, data: CommandResponseData, correlation: Uint8Array | null): void {
     this.#emit('response', 'cmd_res', RESPONSE_TYPES[name], data, data.completedAt, { name, correlation })
   }
 }

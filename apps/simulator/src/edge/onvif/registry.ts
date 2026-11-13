@@ -40,6 +40,22 @@ export function parseCameraRegistry(text: string, pointId: string): CameraEndpoi
   })
 }
 
+/**
+ * Registry of a whole site: entries of several points, each group checked with `parseCameraRegistry` (at most
+ * 8 cameras per point). Throws `RegistryError` without echoing the input.
+ */
+export function parseSiteRegistry(text: string): CameraEndpoint[] {
+  const groups = new Map<string, string[]>()
+  for (const entry of text.split(',').map(s => s.trim()).filter(s => s.length > 0)) {
+    const cameraId = entry.slice(0, Math.max(0, entry.indexOf('=')))
+    const pointId = cameraIdSchema.safeParse(cameraId).success ? pointIdOfCamera(cameraId) : null
+    if (pointId === null) throw new RegistryError('invalid camera id')
+    groups.set(pointId, [...(groups.get(pointId) ?? []), entry])
+  }
+  if (groups.size === 0) throw new RegistryError('the registry needs 1 or more cameras')
+  return [...groups].flatMap(([pointId, entries]) => parseCameraRegistry(entries.join(','), pointId))
+}
+
 /** Default: the cameras of the scenario that have a contract id, on the simulated devices of this process. */
 export function defaultCameraRegistry(cameras: readonly { simId: string, cameraId: string }[], baseUrl: string): CameraEndpoint[] {
   return cameras.slice(0, MAX_EDGE_CAMERAS).map(c => ({ cameraId: c.cameraId, url: `${baseUrl}/onvif/${c.simId}/device_service` }))

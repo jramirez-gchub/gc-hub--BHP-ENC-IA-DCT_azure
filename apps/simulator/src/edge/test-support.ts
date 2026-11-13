@@ -65,7 +65,7 @@ export function expectAllValid(link: FakeLink): number {
   for (const p of link.published) {
     const topic = parseTopic(p.topic)
     if (topic === null) throw new Error(`unknown topic ${p.topic}`)
-    const schema = eventSchemaForTopic(topic.kind, topic.name)
+    const schema = eventSchemaForTopic(topic.kind, topic.command)
     const result = schema?.safeParse(JSON.parse(p.payload))
     if (result === undefined || !result.success) throw new Error(`invalid payload on ${p.topic}: ${JSON.stringify(result?.error?.issues.slice(0, 3))}`)
   }
@@ -75,8 +75,10 @@ export function expectAllValid(link: FakeLink): number {
 export class FakeFindings implements FindingsStore {
   readonly #listeners = new Set<(finding: Finding) => void>()
   readonly paths = new Map<string, string>()
+  /** Findings that `get` returns. */
+  readonly items = new Map<string, Finding>()
   list(): readonly Finding[] { return [] }
-  get(): Finding | undefined { return undefined }
+  get(id: string): Finding | undefined { return this.items.get(id) }
   evidencePath(id: string, kind: 'thumbnail' | 'clip'): string | null { return this.paths.get(`${id}/${kind}`) ?? null }
   onChange(listener: (finding: Finding) => void): () => void {
     this.#listeners.add(listener)

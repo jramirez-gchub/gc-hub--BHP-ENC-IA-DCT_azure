@@ -287,7 +287,7 @@ describe('one finding per situation', () => {
 })
 
 describe('privacy and ledger', () => {
-  const keys = ['id', 'type', 'severity', 'point', 'cameraId', 'zoneId', 'capturedAt', 'tick', 'status', 'closedAtTick', 'boxes', 'frame', 'evidence']
+  const keys = ['id', 'type', 'severity', 'point', 'cameraId', 'zoneId', 'capturedAt', 'tick', 'status', 'closedAtTick', 'boxes', 'frame', 'evidence', 'location', 'groupSize', 'subjectVisiblePx']
   const ledgerKeys = ['event', 'findingId', 'type', 'severity', 'point', 'cameraId', 'zoneId', 'tick', 'simTime', 'wallTime']
 
   function numbersIn(value: unknown, out: number[] = []): number[] {

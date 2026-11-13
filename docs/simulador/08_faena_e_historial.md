@@ -150,3 +150,68 @@ node apps/simulator/src/cli.ts history --out fixtures/seed --now 2026-11-10T15:0
 - No hay datos de equipos (flota de vehículos) en el historial.
 - Los indicadores de gestión (hitos, RTO y RPO, campañas de validación de la IA) no tienen fuente.
 - Los cortes se ubican al azar en la ventana. Las últimas 26 h tienen solo el estado de "ahora" descrito en la sección 3.
+
+## 8. Episodios de evidencia
+
+Un hallazgo del historial no tiene imagen. Cuando alguien lo abre, el borde dibuja su "episodio" con `renderEvidence` (`apps/simulator/src/episodes/`). El episodio es el mundo del punto de la receta, visto desde la cámara de la receta.
+
+- **Puesta en escena** (`stage.ts`): copia en memoria el escenario del punto y avanza el mundo de 5 a 40 s (derivado de la semilla). Una persona del escenario es el sujeto. Camina a 0,6 m/s en un tramo de 4 m alrededor de `location` y mantiene la condición durante los 6 s:
+
+| Tipo | Condición del sujeto |
+| --- | --- |
+| `no_helmet`, `no_vest` | Sin casco o sin chaleco |
+| `phone_use` | Celular en la mano, fuera de una zona de celular prohibido |
+| `phone_in_prohibited_zone` | Celular en la mano, dentro de una zona de celular prohibido |
+| `restricted_zone_entry` | Dentro del polígono de la zona de exclusión de la receta |
+| `person_vehicle_proximity` | A menos de 12 m de un vehículo del escenario que pasa por el lugar a 1,6 a 2,8 m/s |
+
+- **Grupo:** si `groupSize` es mayor que 1, las demás personas se ponen junto al sujeto con la misma condición.
+- **Los demás:** el resto de las personas cumple las reglas. Si una persona incumple en algún cuadro del clip, la puesta en escena la retira.
+- **Ambiente:** `normal` es día, `backlight` es atardecer, `night` es noche (con una torre de luz junto al sujeto) y `dust` es polvo con visibilidad de 150 a 500 m. La hora del OSD es la hora de captura de la receta.
+- **Visibilidad:** el sujeto debe tener al menos 900 px visibles y una caja de 36 px de alto a 1280 × 720, sin corte en el borde ni oclusión. La puesta en escena busca más: 2200 px y 90 px de alto. Si no se logra, aplica en orden: (a) la cámara apunta y hace zoom (las 4 cámaras de un punto tienen límites PTZ), (b) el sujeto se acerca a la cámara dentro de la zona, (c) otra cámara de la zona, (d) la cámara TOP con zoom y (e) otro lugar de la zona. La imagen muestra la cámara real en el OSD. Nunca falla por visibilidad: si nada funciona, queda el mejor intento.
+- **Miniatura:** JPEG del cuadro del segundo 2. **Clip:** MP4 de 6 s a 15 cuadros por segundo, H.264 Constrained Baseline. Los recuadros del clip son los de la miniatura.
+- **Caché:** `<cacheDir>/<punto>/<uuid>.<jpg|mp4>` y un `.json` con hash, tamaño y recuadros. Límite de 1 GiB con expulsión del menos usado. Una llamada repetida lee la caché. Dos llamadas a la vez dibujan una sola vez.
+
+Revisión visual:
+
+```sh
+node apps/simulator/src/cli.ts episode --sample 24 --seed 1 --out <carpeta>
+node apps/simulator/src/cli.ts episode --recipes <archivo> --finding <uuid> --kind clip --out <carpeta>
+```
+
+Medidas en este equipo (1280 × 720, mediana): miniatura sin codificar 43 ms (p95 89 ms), clip sin codificar 0,72 s, clip con ffmpeg 1,0 s, miniatura con ffmpeg 135 ms. En 500 recetas del historial: 3,6 % usa la cámara sin cambios, 83,6 % necesita (a), 8,8 % (b), 1,4 % (c), 0 % (d), 2 % (e) y 0,6 % no logra ver bien al sujeto (casos del camino de acarreo de P-02, con una berma delante).
+
+## 9. Vida de los mundos en vivo (etapa 10.2)
+
+Cada punto operando tiene un director con semilla (`apps/simulator/src/site/director.ts`). El director emite los mismos comandos del mundo que la consola. No cambia `src/world`: lee un reloj inyectado y usa su propio generador.
+
+| Situación | Tasa por hora (por zona) | Qué hace el director |
+| --- | --- | --- |
+| Sin casco, sin chaleco | Observaciones por hora × incumplimiento de la zona, 55 % casco y 45 % chaleco | Quita el elemento a una persona de la zona (o lleva a una persona que camina) y lo devuelve al final |
+| Uso de celular | 0,1 × tasa de la zona | Da el celular a una persona de la zona y lo quita al final |
+| Celular en zona prohibida | 0,012 × tasa de la zona | Lleva a una persona con celular dentro de la zona |
+| Ingreso a zona | 0,07 (0,05 en exclusión) × tasa de la zona | Lleva a una persona dentro de la zona |
+| Proximidad | 0,035 × tasa de la zona | Lleva a un peatón a 6 m de un vehículo en movimiento |
+
+- Las funciones de tasa son las del historial (`src/history/rates.ts`): actividad por hora y día, observaciones, incumplimiento con turno, noche y polvo, y el escalón de cumplimiento del punto. El director no copia constantes.
+- Cada tasa se multiplica por `SIM_ACTIVITY` (1 por defecto, 0 = calma, hasta 20).
+- Una situación dura de 12 a 180 s (log-normal, mediana 15 s, del modelo), más el tiempo de caminata. Al final, la persona vuelve a su ruta y a cumplir. Hay como máximo de 3 a 8 situaciones a la vez por punto.
+- Ambiente con la hora real de `America/Santiago`: noche de 20 a 07 h (con torres de luz, visibilidad 450 m), atardecer de 18 a 20 h y día. Una hora del día es polvorienta con la probabilidad del modelo y el factor de polvo del punto: el polvo dura de 10 a 25 min (visibilidad 180 m).
+- Precedencia: un guion en curso pausa el director de su punto. La consola le quita una persona por 2 min y el ambiente por 10 min.
+
+Prueba de tasas (`director.spec.ts`): 6 h simuladas de P-02 con `SIM_ACTIVITY=10` dan un conteo dentro de 4 desviaciones de la suma de las tasas. Con `SIM_ACTIVITY=0` no hay situaciones.
+
+## 10. Observador EPP (etapa 10.2)
+
+El observador de cada punto (`apps/simulator/src/detector/observer.ts`) produce el mensaje `observations` del contrato. Es el denominador del cumplimiento EPP (IND-03).
+
+- Zonas: las de monitoreo EPP (la zona lista `no_helmet` o `no_vest`).
+- Una observación es una persona que alguna cámara de la zona ve dentro de la zona durante el período (misma regla de visibilidad del detector: 16 px visibles a 480 px de ancho). Una persona que está en la zona durante 2 períodos cuenta en los 2.
+- `noHelmet` y `noVest`: la cámara vio a la persona sin el elemento al menos una vez en el período. `compliant`: nunca le vio un elemento faltante.
+- `dataGap`: una cámara de la zona estuvo caída, el borde no estaba en marcha o las muestras no cubren la mitad del período (mundo en pausa).
+- Período: 5 min, cerrados en límites del reloj del borde. El primer período parcial no se envía. `SIM_OBSERVATION_PERIOD_SEC` lo acorta para pruebas (mínimo 60 s).
+- Costo: una muestra cada 2 s. Las cámaras se dibujan (pasada de identificadores, baja resolución) solo si hay una persona dentro de una zona, y cada cámara una vez por muestra.
+- Envío: un mensaje por zona y período, QoS 1, por la cola en disco del borde (guarda y reenvía como los hallazgos).
+- PRIVACIDAD: las marcas por persona viven en un mapa en memoria del período. El mapa se borra al cerrar el período. Solo salen conteos.
+
+Diferencia con el historial: el historial cuenta por hora con un modelo estadístico; el borde en vivo cuenta por períodos de 5 min lo que ve en el mundo.

@@ -23,7 +23,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | `make sim` | Levanta el simulador con logs en la terminal. Ctrl+C lo detiene. |
 | `make sim-up` | Levanta el simulador en segundo plano y espera que esté sano. |
 | `make sim-down` | Detiene los contenedores del simulador. Conserva los volúmenes. |
-| `make sim-reset` | Detiene el simulador y borra sus volúmenes (`sim-data`, `sim-pki`, `mqtt-data`). |
+| `make sim-reset` | Detiene el simulador y borra sus volúmenes (`sim-data`, `sim-pki`, `mqtt-data`, `sim-seed`). |
 | `make sim-logs` | Muestra los logs del simulador. |
 | `make sim-app` | Levanta el simulador y la aplicación en modo `sim` (puerto 3100), con `--watch`. |
 | `make sim-app-up` | Lo mismo, en segundo plano y esperando que todo esté sano. |
@@ -39,6 +39,22 @@ Ejecuta los comandos desde la raíz del repositorio.
 3. Levantan los servicios de `infra/compose.sim.yaml`: `pki`, `mqtt`, `link`, `simulator` y `mediamtx`.
 
 `make sim` no levanta Nuxt, Valkey ni el IdP. El simulador y `make dev` son stacks separados.
+
+Al arrancar, el simulador hace estos pasos (Fase 10):
+
+1. Lee la faena de `apps/simulator/faena/faena.json`: 10 puntos.
+2. Escribe la semilla de desarrollo (30 días de historial) en el volumen `sim-seed` (`/seed`). Tarda menos de 1 s.
+3. Levanta un mundo y un borde por cada punto operando (`P-01` a `P-04`) y un borde liviano por cada punto sin activar (`P-05` a `P-10`).
+4. Conecta los 10 bordes al broker, cada uno con su certificado.
+
+Medidas en Docker (2026-11-13, 4 mundos, 6 bordes livianos, snapshots de las 16 cámaras cada 30 s, nadie mirando):
+
+| Medida | Valor |
+| --- | --- |
+| Arranque hasta los 10 bordes conectados y la semilla escrita | 0,9 s |
+| CPU del simulador con `SIM_ACTIVITY=1` (promedio de 2 min) | 0,06 núcleos, 183 MiB |
+| CPU con `SIM_ACTIVITY=10` (promedio de 3 min, con hallazgos y clips) | 0,11 núcleos, 437 MiB como máximo |
+| CPU con 1 cámara en vivo por RTSP (promedio de 1 min) | 0,30 núcleos |
 
 ## 3. Puertos locales (solo 127.0.0.1)
 
@@ -63,6 +79,8 @@ PRECAUCIÓN: sin token, otro usuario o proceso del mismo equipo puede manejar el
 
 ADVERTENCIA: no copies el token a un chat, a un commit ni a un log. No lo muestres en una presentación.
 
+Selector de punto: el encabezado tiene la lista "Punto" con los 10 puntos. Elige un punto operando (`P-01` a `P-04`). Los puntos sin activar aparecen en la lista con la marca "(sin activar)" y no se pueden elegir: no tienen mundo, solo publican su inventario. Todas las pestañas actúan sobre el punto elegido. La consola recuerda el último punto en el navegador.
+
 Pestañas de la consola:
 
 | Pestaña | Función |
@@ -81,8 +99,41 @@ Controles de la consola (`04_mundo_3d.md`, sección 8):
 | --- | --- |
 | PTZ | Paneo, inclinación, zoom y presets de la cámara elegida. |
 | Acciones | "Quitar casco", "Entrar a zona", "Usar celular" y "Acercar vehículo". |
-| Ambiente | Día, atardecer, noche y polvo. |
+| Ambiente | Día, atardecer, noche y polvo. El director del punto respeta el ambiente que eliges durante 10 min. |
 | Escenarios | Cargar, iniciar, pausar y reiniciar un escenario guiado. |
+
+## 4.1 La faena y la "vida" de los mundos
+
+Cada punto operando tiene su propio mundo, con su escenario de `faena.json`. Un director con semilla ("vida") hace que pasen cosas sin que nadie toque la consola:
+
+- Quita el casco o el chaleco a una persona de una zona de monitoreo EPP y se lo devuelve después.
+- Da el celular a una persona, también dentro de una zona de celular prohibido.
+- Lleva a una persona a una zona de exclusión o restringida.
+- Lleva a un peatón cerca de un vehículo en movimiento.
+
+Reglas del director:
+
+- Las tasas son las del perfil del punto, las mismas del historial de 1 mes (`docs/simulador/08_faena_e_historial.md`). Con `SIM_ACTIVITY=1`, un punto tiene de 2 a 4 situaciones por hora de turno de día.
+- `SIM_ACTIVITY` multiplica las tasas: `0` deja el mundo en calma y `5` a `20` sirven para una demostración.
+- El ambiente sigue la hora real del sitio (`America/Santiago`): día, atardecer desde las 18 h y noche de 20 h a 07 h. En la tarde hay episodios de polvo según el factor de polvo del punto. La noche del director tiene torres de luz: las cámaras no informan "imagen oscura". El polvo del director es liviano: no informa "imagen borrosa".
+- Un guion en curso pausa el director de su punto. Una persona que mueves desde la consola queda fuera del director por 2 min.
+
+Cada borde de un punto operando publica también:
+
+- `inventory` (retenido) al conectar y cuando cambian las cámaras o las zonas aplicadas.
+- `observations` cada 5 min por zona de monitoreo EPP: observaciones, con EPP, sin casco, sin chaleco y vacío de datos. Solo conteos.
+- `health` de energía (batería bajo 25 %), enlace (ida y vuelta MQTT sobre 1,5 s), borde (reinicio, desfase de reloj y temperatura) y cámaras.
+- Hallazgos con posición local, tamaño del grupo y versiones del modelo y de las reglas.
+
+`cfg/zones` reemplaza las zonas del mundo del punto y `cfg/rules` cambia las reglas de su detector. Una configuración que el mundo no admite (por ejemplo, un polígono fuera del terreno) responde `rejected` y la anterior queda.
+
+API de control de la faena (mismo token y mismas reglas que el resto):
+
+| Ruta | Respuesta |
+| --- | --- |
+| `GET /api/points` | Los 10 puntos, su activación y si tienen mundo en este proceso. |
+| Toda ruta de un mundo con `?point=P-02` | Actúa sobre el mundo de ese punto. Sin `point`, sobre el primer punto operando. Un punto sin mundo responde 404. |
+| `GET /api/truth/evidence/<findingId>` | Verdad-terreno de la miniatura de un hallazgo (en vivo o del historial): tamaño del cuadro, caja del sujeto desde el búfer de identificadores, píxeles visibles y SHA-256 del archivo. Sirve para comprobar que la aplicación muestra esa imagen y que su recuadro cubre al sujeto. Un id desconocido responde 404. |
 
 ## 5. Cómo ver una cámara por RTSP
 
@@ -103,7 +154,9 @@ En VLC, abre la URL como flujo de red. Fuerza RTSP sobre TCP en las preferencias
 
 ADVERTENCIA: no escribas la contraseña en un script que entre al repositorio.
 
-El formato del video es H.264 Constrained Baseline, 1280 × 720 a 15 fps. La ruta de otra cámara cambia el último tramo, por ejemplo `p01-ptz2` o `p01-top`.
+El formato del video es H.264 Constrained Baseline, 1280 × 720 a 15 fps. La ruta de otra cámara cambia el último tramo, por ejemplo `p01-ptz2` o `p01-top`. Los 4 puntos operando tienen sus 4 cámaras: `p02-ptz1` a `p04-top`.
+
+Los snapshots del borde no abren el flujo RTSP: el borde dibuja un cuadro de 640 × 360 de la cámara y una sola llamada corta a ffmpeg lo codifica. Un flujo RTSP solo existe mientras alguien lo mira.
 
 ## 5.1 Cómo ver el video en vivo en la aplicación
 
@@ -111,7 +164,7 @@ Requisito: el stack completo con `make sim-app` (simulador, relé de medios y ap
 
 1. Ejecuta `make sim-app`. Si falta `SIM_RELAY_HOOK_SECRET` en `.env`, `make sim-env` lo agrega.
 2. Abre `http://localhost:3100` e inicia sesión con un usuario de prueba, por ejemplo "Ana Admin".
-3. Abre P5 del punto `P-01` (el único punto simulado): menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
+3. Abre P5 de un punto operando (`P-01` a `P-04`): menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
 4. Espera unos 30 s. Las 4 cámaras muestran snapshots reales del mundo simulado.
 5. Haz clic en "En vivo" en una cámara. El video aparece en 2 s a 4 s. El texto de la esquina muestra el estado y el tiempo que queda.
 6. Para mover la cámara superior, haz clic en "Tomar control" y usa las flechas y el zoom. La imagen en vivo se mueve. La posición que muestra P5 es la que leyó el borde.
@@ -224,6 +277,8 @@ La pestaña agrupa las fallas en Cámara, Borde, Enlace e Identidad. Cada tarjet
 
 Reglas de las fallas:
 
+- Las fallas de cámara, de borde y de identidad actúan sobre el punto elegido en la consola. Una cámara de otro punto no existe en ese mundo.
+- Las fallas de enlace son de la faena: hay un solo enlace para los 4 puntos. Una falla de enlace iniciada desde cualquier punto aparece en todos y corta a todos. "Detener todas" también la detiene.
 - Una falla de cámara se aplica por cámara. Se pueden activar varias cámaras a la vez.
 - `link_down` y `mqtt_only_down` no pueden estar activas juntas. Las 3 fallas de identidad y `edge_restart` tampoco.
 - Cada falla termina sola al cumplirse su duración. `evidence_tamper` termina al usar sus créditos.
@@ -257,6 +312,7 @@ Un guion es un archivo JSON de `apps/simulator/guiones/`. Nombra un escenario y 
 - Acciones: `look`, `person_flag`, `person_goto`, `person_enter_zone`, `stop_fault` y `stop_all_faults`.
 - Al iniciar un guion, el simulador detiene las fallas activas, carga el escenario y empieza desde el segundo 0. Si pausas la simulación, el guion se pausa.
 - Un paso con error queda en el registro del guion y el guion sigue.
+- Un guion corre solo en el punto de su escenario. Los 5 guiones son de `P-01`: la pestaña de otro punto no los lista. Un escenario solo se carga en su propio punto.
 
 | Guion | Contenido |
 | --- | --- |
@@ -311,6 +367,11 @@ PRECAUCIÓN: la prueba cambia el escenario y las fallas del simulador. No la eje
 | `SIM_LINK_TOKEN` | Token de la API de Toxiproxy del contenedor `link`. |
 | `SIM_LIVE_SESSION_SECONDS` | Duración de una sesión de video en vivo. Opcional (por defecto 300 s). |
 | `SIM_SNAPSHOT_SECONDS` | Período de los snapshots. Opcional (por defecto 30 s). |
+| `SIM_ACTIVITY` | Multiplicador de la "vida" de los mundos. Opcional: `1` (tasas del historial), `0` (calma), hasta `20`. |
+| `SIM_SEED_MAX_AGE_MIN` | Reusa una semilla completa con menos de estos minutos. Opcional (por defecto `0`: escribe una semilla nueva en cada arranque). |
+| `SIM_OBSERVATION_PERIOD_SEC` | Duración de un período de `observations`. Opcional (por defecto 300 s, mínimo 60 s). Solo para pruebas. |
+
+Variables del proceso que Compose ya define: `SIM_FAENA` (manifiesto, por defecto `faena/faena.json`), `SIM_SEED_DIR` (`/seed`), `SIM_EDGE_TLS_DIR` (`/pki/edge`, una carpeta por punto) y `SIM_POINTS` (filtro opcional, por ejemplo `P-01,P-05`). `SIM_SCENARIO` (opcional) reemplaza el mundo de su propio punto. `SIM_EDGE_POINT` ya no existe.
 
 ADVERTENCIA: son secretos de desarrollo. No los copies a un chat, a un commit ni a un log.
 

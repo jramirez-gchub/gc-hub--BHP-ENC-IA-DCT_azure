@@ -1,5 +1,5 @@
 /** Client of the fault routes (Fase 7). Same session cookie as the rest of the console. */
-import { ApiError } from './api.js'
+import { ApiError, withPoint } from './api.js'
 
 async function call(method, path, body) {
   const init = { method, credentials: 'same-origin', headers: {} }
@@ -7,7 +7,7 @@ async function call(method, path, body) {
     init.headers = { 'Content-Type': 'application/json' }
     init.body = JSON.stringify(body ?? {})
   }
-  const response = await fetch(path, init)
+  const response = await fetch(withPoint(path), init)
   if (!response.ok) {
     let code = 'error'
     try {

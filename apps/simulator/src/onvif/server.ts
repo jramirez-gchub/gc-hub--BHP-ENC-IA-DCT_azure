@@ -1,5 +1,6 @@
 /**
- * HTTP server of the simulated ONVIF devices. One server answers for every camera of the world under
+ * HTTP server of the simulated ONVIF devices. One server answers for every camera of the worlds (one world per
+ * operating point since Fase 10; camera ids are unique across points) under
  * `/onvif/<cameraId>/{device,media,ptz,events}_service`. A camera added or removed at run time appears or
  * disappears at once. SOAP 1.2 only, HTTP Digest by default, strict input limits.
  */
@@ -38,8 +39,10 @@ export interface OnvifServerOptions {
 
 export interface OnvifServerHandle {
   readonly port: number
-  /** Device-state API: `setCameraCondition`, `setDeviceOptions`. */
+  /** Device-state API of the first world: `setCameraCondition`, `setDeviceOptions`. */
   readonly devices: OnvifDevices
+  /** Device-state API of each world, in the order of the simulations. */
+  readonly deviceSets: readonly OnvifDevices[]
   close(): Promise<void>
 }
 
@@ -109,10 +112,13 @@ function sendEmpty(res: ServerResponse, status: number, headers: Record<string, 
   res.end()
 }
 
-export async function startOnvifServer(simulation: Simulation, options: OnvifServerOptions): Promise<OnvifServerHandle> {
+export async function startOnvifServer(simulations: Simulation | readonly Simulation[], options: OnvifServerOptions): Promise<OnvifServerHandle> {
   const now = options.now ?? (() => Date.now())
   const pullpoints = new PullPointManager(now)
-  const devices = new OnvifDevices(simulation, pullpoints, now)
+  const list = Array.isArray(simulations) ? simulations : [simulations as Simulation]
+  if (list.length === 0) throw new Error('the ONVIF server needs one world or more')
+  const deviceSets = list.map(simulation => new OnvifDevices(simulation, pullpoints, now))
+  const devicesOf = (cameraId: string): OnvifDevices | undefined => deviceSets.find(set => set.has(cameraId))
   const auth = new OnvifAuth({
     username: options.username,
     password: options.password,
@@ -142,7 +148,8 @@ export async function startOnvifServer(simulation: Simulation, options: OnvifSer
     const cameraId = route[1] ?? ''
     const service: ServiceName = route[3] !== undefined ? 'pullpoint' : (route[2] as Exclude<ServiceName, 'pullpoint'>)
     if (route[3] !== undefined && route[2] !== 'events') return sendEmpty(res, 404)
-    if (!devices.has(cameraId)) return sendEmpty(res, 404)
+    const devices = devicesOf(cameraId)
+    if (devices === undefined) return sendEmpty(res, 404)
     if (devices.options(cameraId).unreachable) {
       req.socket.destroy()
       return
@@ -254,11 +261,12 @@ export async function startOnvifServer(simulation: Simulation, options: OnvifSer
 
   return {
     port,
-    devices,
+    devices: deviceSets[0] as OnvifDevices,
+    deviceSets,
     close: async () => {
       clearInterval(sweep)
       pullpoints.closeAll()
-      devices.dispose()
+      for (const devices of deviceSets) devices.dispose()
       await new Promise<void>(resolve => {
         server.close(() => resolve())
         server.closeAllConnections()

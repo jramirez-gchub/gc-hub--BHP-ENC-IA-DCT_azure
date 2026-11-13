@@ -1,7 +1,7 @@
-import { cameraPatchSchema, cameraSchema, LIMITS } from '../scenario/schema.ts'
+import { cameraPatchSchema, cameraSchema, LIMITS, zoneSchema } from '../scenario/schema.ts'
 import type {
   CameraConfig, CameraConfigInput, CameraPatch, LookName, PersonFlag, PropConfig, Scenario, TerrainConfig,
-  TimelineAction, TimelineEntry,
+  TimelineAction, TimelineEntry, ZoneConfig,
 } from '../scenario/schema.ts'
 import { advanceMover, angleDiff, createPerson, createVehicle, vehicleMoving } from './actors.ts'
 import { FOLLOW_DISTANCE_M, LoadingCycle, swingPose } from './loading.ts'
@@ -83,7 +83,8 @@ export class World {
   readonly #motionRng: Rng
   readonly #persons: Person[]
   readonly #vehicles: Vehicle[]
-  readonly #zones: Zone[]
+  #zones: Zone[]
+  #zoneConfigs: ZoneConfig[]
   readonly #cameras = new Map<string, Camera>()
   #look: LookState
   readonly #timeline: TimelineEntry[]
@@ -99,6 +100,7 @@ export class World {
     this.#motionRng = createRng(deriveSeed(this.seed, RNG_STREAM.motion))
     this.#persons = scenario.persons.map(p => createPerson(p, actorRng))
     this.#vehicles = scenario.vehicles.map(v => createVehicle(v))
+    this.#zoneConfigs = [...scenario.zones]
     this.#zones = scenario.zones.map(zoneFromConfig)
     for (const c of scenario.cameras) this.#cameras.set(c.id, cameraFromConfig(c))
     this.#look = {
@@ -130,6 +132,8 @@ export class World {
   get persons(): readonly Readonly<Person>[] { return this.#persons }
   get vehicles(): readonly Readonly<Vehicle>[] { return this.#vehicles }
   get zones(): readonly Zone[] { return this.#zones }
+  /** Configuration of the current zones: the scenario zones, or the ones of the last `setZones`. */
+  get zoneConfigs(): readonly ZoneConfig[] { return this.#zoneConfigs }
   get cameras(): readonly Readonly<Camera>[] { return [...this.#cameras.values()] }
   get loadingCycles(): readonly LoadingCycle[] { return this.#cycles }
   /** Wet patches of the water trucks. Read only. */
@@ -192,6 +196,53 @@ export class World {
       c.detach(id)
     }
     this.#sendTo(v, x, y)
+  }
+
+  /**
+   * The person leaves a commanded destination and walks back to the nearest point of its own route, then follows
+   * the route again. A person without a route of 2 points or more walks back to its first point and stays there.
+   */
+  resumeRoute(id: number): void {
+    const p = this.#person(id)
+    p.goal = null
+    p.waitTicks = 0
+    if (p.route.length < 2) {
+      const first = p.route[0]
+      if (first !== undefined) p.goal = [first[0], first[1]]
+    }
+    else {
+      let best = 0
+      let bestD = Infinity
+      p.route.forEach(([x, y], index) => {
+        const d = Math.hypot(x - p.x, y - p.y)
+        if (d < bestD) {
+          bestD = d
+          best = index
+        }
+      })
+      p.nextIndex = best
+    }
+    this.#revision++
+  }
+
+  /**
+   * Replaces every zone of the world (desired configuration of the edge, Fase 10). Each zone is checked with the
+   * scenario zone schema. Throws `WorldError` and keeps the current zones when one is invalid.
+   */
+  setZones(configs: readonly unknown[]): void {
+    if (!Array.isArray(configs) || configs.length > LIMITS.maxZones) throw new WorldError('invalid_argument', 'too many zones')
+    const parsed: ZoneConfig[] = []
+    const ids = new Set<string>()
+    for (const config of configs) {
+      const zone = zoneSchema.safeParse(config)
+      if (!zone.success) throw new WorldError('invalid_argument', 'invalid zone')
+      if (ids.has(zone.data.id)) throw new WorldError('invalid_argument', 'duplicate zone id')
+      ids.add(zone.data.id)
+      parsed.push(zone.data)
+    }
+    this.#zoneConfigs = parsed
+    this.#zones = parsed.map(zoneFromConfig)
+    this.#revision++
   }
 
   setLook(name: LookName, visibilityM?: number): void {

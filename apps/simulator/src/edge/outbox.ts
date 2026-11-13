@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { Logger } from '../runtime/context.ts'
 
-export const OUTBOX_CLASSES = ['finding', 'evidence', 'health', 'telemetry', 'state', 'response', 'ack'] as const
+export const OUTBOX_CLASSES = ['finding', 'evidence', 'health', 'telemetry', 'state', 'response', 'ack', 'inventory', 'observations'] as const
 export type OutboxClass = (typeof OUTBOX_CLASSES)[number]
 
 const itemSchema = z.strictObject({

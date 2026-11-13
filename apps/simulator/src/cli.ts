@@ -12,6 +12,8 @@
  *   history: writes one month of history of the site (faena/faena.json) as a development seed bundle into --out.
  *          Options: --now <ISO> (default: the current time), --days 30, --seed 1, --faena <file> and
  *          --recipes <file> (private evidence recipes; must be outside --out).
+ *   episode: renders the evidence of historical findings (Fase 10.3): --recipes <file> --finding <id> [--kind thumbnail|clip],
+ *          or --sample <n> --seed <s> [--now <ISO>] for a visual review. Writes into --out.
  * Relative paths are resolved from the directory where the command was typed (INIT_CWD under pnpm),
  * then from this package directory.
  */
@@ -86,6 +88,9 @@ const OPTIONS = {
   days: { type: 'string' },
   recipes: { type: 'string' },
   faena: { type: 'string' },
+  finding: { type: 'string' },
+  kind: { type: 'string' },
+  sample: { type: 'string' },
 } as const
 
 interface Stats { mean: number, p50: number, p95: number }
@@ -159,6 +164,21 @@ async function main(): Promise<void> {
     return
   }
 
+  if (command === 'episode') {
+    if (!values.out) throw new Error('episode needs --out <dir>')
+    if (values.kind !== undefined && values.kind !== 'thumbnail' && values.kind !== 'clip') throw new Error('--kind must be thumbnail or clip')
+    const { runEpisodeCommand } = await import('./episodes/command.ts')
+    await runEpisodeCommand({
+      out: resolve(callerDir, values.out), kind: values.kind ?? 'thumbnail', seed, ffmpegPath: process.env.SIM_FFMPEG_PATH ?? 'ffmpeg',
+      ...(values.recipes === undefined ? {} : { recipes: resolveInput(values.recipes) }),
+      ...(values.finding === undefined ? {} : { finding: values.finding }),
+      ...(values.sample === undefined ? {} : { sample: Math.max(1, Math.floor(num('sample', values.sample, 1))) }),
+      ...(values.now === undefined ? {} : { now: values.now }),
+      ...(values.faena === undefined ? {} : { faenaPath: resolveInput(values.faena) }),
+    })
+    return
+  }
+
   if (command === 'media-pack') {
     if (!values.out) throw new Error('media-pack needs --out <dir>')
     await mediaPack(resolve(callerDir, values.out), resolveInput(values.scenes ?? 'media-pack'), values.only, values.force === true)
@@ -215,7 +235,7 @@ async function main(): Promise<void> {
     return
   }
 
-  throw new Error(`unknown command "${command}" (use frame, bench, bench-all, realtime, media-pack, faces or history)`)
+  throw new Error(`unknown command "${command}" (use frame, bench, bench-all, realtime, media-pack, faces, history or episode)`)
 }
 
 /** Writes the seed bundle (and the private recipes) and prints one summary line per file. */

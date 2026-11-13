@@ -15,21 +15,23 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/world/` | Modelo del mundo: actores, zonas, cámaras, PTZ, línea de tiempo y reloj simulado. |
 | `src/render/` | Rasterizador por software, búfer de identificadores, OSD y codificador PNG. |
 | `src/scenario/` | Esquema Zod del escenario y carga del archivo. |
-| `src/detector/` | Detector simulado: lee la verdad-terreno y crea los hallazgos. |
+| `src/detector/` | Detector simulado: lee la verdad-terreno y crea los hallazgos. Reglas por punto (`cfg/rules`). Observador EPP (`observer.ts`): conteos anónimos por zona y período. |
 | `src/ledger/` | Libro de verdad-terreno (NDJSON). |
 | `src/evidence/` | Miniatura y clip de cada hallazgo (`spawner.ts` lanza ffmpeg). |
 | `src/media-pack/` | Medios de ejemplo de la Ola 1: clip, miniatura y anotaciones de cada escena de `media-pack/` (`make media`). |
 | `src/runtime/` | Simulación en tiempo real y publicadores de video (`CameraFeeds`). |
 | `src/control/` | API de control, consola estática y vistas previas. Con token (`SIM_CONTROL_AUTH=token`) o sin token en uso local (`off`). No quites la lista de `Host` ni el rechazo de otros sitios. |
-| `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots (`snapshots.ts`) y zonas (`desired-config.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
+| `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots dibujados (`snapshots.ts`), configuración deseada aplicada al mundo (`desired-config.ts`) y evidencia bajo demanda (`evidence-fetch.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
 | `src/edge/onvif/` | Cliente ONVIF del borde: un `CameraLink` por cámara, registro estático, PTZ y salud de cámara. |
 | `src/onvif/` | Dispositivos ONVIF simulados (subconjunto del Perfil T): un dispositivo por cámara del mundo. |
 | `src/faults/` | Fallas (Fase 7): catálogo, controlador, cliente de Toxiproxy, guiones y conciliación. |
 | `src/testing/` | Utilidades de los tests. Solo los archivos `*.spec.ts` las importan. |
-| `src/main.ts` | Punto de entrada del servicio (`pnpm --filter simulator start`). |
+| `src/site/` | La faena simulada (Fase 10): un `OperatingPoint` por punto operando (`point.ts`: mundo, cámaras, detector, observador, director, borde, fallas y guiones), un `LightEdge` por punto sin activar (`light-edge.ts`), la composición (`site.ts`), la "vida" (`director.ts`), zonas y reglas aplicadas e `inventory` en vivo (`zones.ts`) y la semilla al arrancar (`seed.ts`). |
+| `src/main.ts` | Punto de entrada del servicio (`pnpm --filter simulator start`). Compone la faena y los servicios compartidos. |
 | `src/cli.ts` | Comandos de desarrollo (sección 6). |
 | `src/faena/` | Manifiesto de la faena (Fase 10): esquema, carga (`loadFaena`), hora local con cambio de horario (`time.ts`) e `inventory` del contrato de cada punto (`buildInventory`). |
 | `src/history/` | Generador del historial de 1 mes (`generateHistory`), escritura de la semilla de desarrollo (`writeSeedBundle`) y recetas de evidencia (`writeRecipes`). Estadístico: no avanza el mundo. |
+| `src/episodes/` | Evidencia bajo demanda de los hallazgos del historial (Fase 10.3): puesta en escena de la receta (`stage.ts`), dibujo de la miniatura y del clip (`render.ts`), codificadores de ffmpeg (`encode.ts`) y caché en disco (`cache.ts`). |
 | `src/index.ts` | API pública. Los otros pasos (video, consola, detector) importan solo desde aquí. |
 | `console/` | Consola web: Mapa del frente, Cámaras, Vista libre 3D, Hallazgos, Fallas, Guiones y Conciliación. |
 | `media-pack/` | Escenas JSON de los medios de ejemplo, una por archivo `V01_...` a `V10_...` (escenario, cámara, semilla y duración). |
@@ -82,11 +84,37 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 6. La semilla no tiene recuadros (`boxes: []`): los recuadros reales salen del episodio de evidencia. Las recetas (`recipes.ndjson`) quedan fuera de la carpeta de la semilla y no van a la nube.
 7. Si cambias el generador, `faena.json` o un escenario de la faena, genera otra vez `fixtures/seed` (`fixtures/seed/README.md`). `src/history/frozen.spec.ts` compara byte a byte.
 
+## 3.4 Episodios de evidencia
+
+1. Un episodio es el escenario del punto de la receta, copiado en memoria y editado. No cambia `src/world`, `src/render` ni los archivos de `scenarios/`.
+2. La API es `renderEvidence(recipe, 'thumbnail' | 'clip', deps)` y `episodeTruth(recipe, deps)`. La imagen, el clip y los recuadros salen del mismo dibujo: la verdad-terreno es el búfer de identificadores.
+3. El sujeto es una persona del escenario. Camina despacio dentro de la condición del hallazgo durante los 6 s. Las demás personas cumplen las reglas: la puesta en escena retira a quien las incumple.
+4. La miniatura es el cuadro del segundo 2. El clip dura 6 s a 15 cuadros por segundo. Los recuadros del clip son los de la miniatura.
+5. El sujeto debe verse bien en la miniatura (mínimo 900 px visibles y 36 px de alto a 1280 × 720). Si no, las correcciones se aplican en este orden: (a) la cámara apunta y hace zoom, (b) el sujeto se acerca a la cámara dentro de la zona, (c) otra cámara de la zona, (d) la cámara TOP con zoom. Un cambio extra (e) mueve el sujeto a otro lugar de la zona. El contador `getStageStats()` cuenta cada una.
+6. En una condición de noche, la puesta en escena agrega una torre de luz junto al sujeto si no hay otra cerca.
+7. La caché (`<cacheDir>/<punto>/<uuid>.<jpg|mp4>` y un `.json` con el resultado) tiene un límite de 1 GiB con expulsión del menos usado. Los nombres salen solo de un `P-NN` y un UUID validados. Una llamada repetida no dibuja otra vez. Dos llamadas a la vez dibujan una sola vez.
+8. Una persona no tiene identificador fuera del proceso: los recuadros no llevan ids.
+9. `src/episodes/` no usa `Math.random`, hora del equipo ni `performance.now` (lo comprueba `stage.spec.ts`).
+10. ffmpeg se lanza con `spawn` y un arreglo de argumentos, con el mismo `Spawner` del grabador. Los tests usan un ffmpeg falso. Un test con ffmpeg real se omite si ffmpeg no está instalado.
+
+## 3.5 Faena en vivo (Fase 10)
+
+1. Un proceso aloja los 10 puntos de `faena/faena.json`. Cada punto operando tiene su mundo, su borde, su certificado (`<SIM_EDGE_TLS_DIR>/<punto>`) y su carpeta (`<SIM_DATA_DIR>/points/<punto>/`). Un punto sin activar solo publica `state` e `inventory`.
+2. Los servicios compartidos (video crudo, ONVIF) eligen el mundo por id de cámara: el id de cámara es único en la faena. La API de control elige el mundo con `?point=P-NN`. Sin `point`, usa el primer punto operando.
+3. Las fallas de cámara, de borde y de identidad son del punto. Las fallas de enlace son de la faena: un solo controlador, un solo enlace.
+4. Un guion solo corre en el punto de su escenario. Un escenario solo se carga en su punto.
+5. El director ("vida") vive fuera de `src/world`. Lee un reloj inyectado y usa su propio generador con semilla. Emite los mismos comandos del mundo que la consola. Un guion en curso lo pausa. Una persona o un ambiente que la consola cambió quedan fuera del director por un tiempo.
+6. Las tasas del director salen de `src/history/rates.ts`, las mismas del historial. No copies constantes del modelo en otro archivo.
+7. El observador cuenta solo números. El mapa de marcas por persona vive en memoria y se borra al cerrar cada período. Ningún mensaje lleva un id de persona.
+8. `cfg/zones` reemplaza las zonas del mundo y `cfg/rules` cambia las reglas del detector. Una configuración que el mundo no admite responde `rejected` y la anterior queda.
+9. Los snapshots se dibujan directo desde el mundo (un cuadro de 640 × 360) y una sola llamada corta a ffmpeg codifica el JPEG desde stdin. No abren el flujo RTSP.
+10. `evidence.fetch` usa el dibujo de `src/episodes/` para los hallazgos del historial. Máximo 2 dibujos a la vez y 8 en espera; más responde `busy`.
+
 ## 4. Determinismo
 
 - El mundo avanza en pasos fijos de 1/15 s con `World.step()`.
 - El escenario y la semilla se inyectan. La hora del OSD sale de `startTime` más el tiempo del mundo.
-- No uses `Math.random()`, `Date.now()`, `new Date()` ni `performance.now()` en `src/world`, `src/render`, `src/faena` ni `src/history`. Usa `createRng(seed)`. "Ahora" es un parámetro: solo `src/cli.ts` lee la hora del equipo.
+- No uses `Math.random()`, `Date.now()`, `new Date()` ni `performance.now()` en `src/world`, `src/render`, `src/faena` ni `src/history`. Usa `createRng(seed)`. "Ahora" es un parámetro: solo `src/cli.ts` y `src/main.ts` leen la hora del equipo.
 - La misma semilla, el mismo escenario y los mismos comandos en los mismos pasos dan el mismo estado y el mismo cuadro.
 - `src/structure.spec.ts` y el test de determinismo comprueban esta regla.
 
@@ -107,6 +135,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Medir el tiempo por cuadro | `pnpm --filter simulator bench` |
 | Generar los medios de ejemplo de la Ola 1 | `make media` (en Docker). Sin Docker: `pnpm --filter simulator exec node src/cli.ts media-pack --out <carpeta>` |
 | Iniciar el servicio | `pnpm --filter simulator start` (en Docker: `make sim`) |
+| Dibujar la evidencia de hallazgos del historial (revisión visual) | `node apps/simulator/src/cli.ts episode --sample 24 --seed 1 --out <carpeta>` o `episode --recipes <archivo> --finding <id> [--kind thumbnail\|clip] --out <carpeta>` |
 | Generar 1 mes de historial (semilla de desarrollo) | `node apps/simulator/src/cli.ts history --out <carpeta> [--now <ISO>] [--days 30] [--seed 1] [--recipes <archivo>]` |
 
 Los comandos `bench-all`, `realtime` y `faces` no tienen script en `package.json`. Ejecútalos desde `apps/simulator` con `node src/cli.ts <comando>`:

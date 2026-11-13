@@ -13,7 +13,7 @@ import type { Simulation } from '../runtime/simulation.ts'
 import type { Scenario } from '../scenario/schema.ts'
 import { LIMITS, lookNameSchema, PERSON_FLAGS, visibilitySchema } from '../scenario/schema.ts'
 import type { World } from '../world/world.ts'
-import { FaultController } from './controller.ts'
+import type { FaultsApi } from './site-faults.ts'
 import { FAULT_IDS } from './types.ts'
 
 export const GUIONES_DIR = fileURLToPath(new URL('../../guiones/', import.meta.url))
@@ -69,7 +69,7 @@ export class ScriptError extends Error {
 }
 
 /** Checks the step parameters against the schema of the fault or action. Throws `ScriptError`. */
-export function validateScript(input: unknown, faults: FaultController): Script {
+export function validateScript(input: unknown, faults: Pick<FaultsApi, 'validate'>): Script {
   const parsed = scriptSchema.safeParse(input)
   if (!parsed.success) throw new ScriptError('invalid_argument', `invalid script: ${parsed.error.issues.slice(0, 3).map(i => i.path.join('.')).join(', ')}`)
   const script = parsed.data
@@ -86,7 +86,7 @@ export function validateScript(input: unknown, faults: FaultController): Script 
 }
 
 /** Loads every valid script of a folder. An invalid file is skipped and logged. Sorted by id. */
-export async function loadScripts(dir: string, faults: FaultController, log: Logger): Promise<Script[]> {
+export async function loadScripts(dir: string, faults: Pick<FaultsApi, 'validate'>, log: Logger): Promise<Script[]> {
   let names: string[]
   try {
     names = (await readdir(dir)).filter(name => name.endsWith('.json')).sort()
@@ -139,7 +139,7 @@ export interface ScriptStatus {
 
 export interface ScriptRunnerDeps {
   simulation: Simulation
-  faults: FaultController
+  faults: FaultsApi
   scripts: () => Promise<readonly Script[]> | readonly Script[]
   loadScenario: (id: string) => Promise<Scenario | undefined>
   log: Logger

@@ -1,11 +1,15 @@
 /** Starts the simulated edge device: reads the TLS material, opens the MQTT link and the evidence uploader. */
-import { edgeSource, buildTopic, makeWillEvent, publicKeyFromPem } from '@gchub/edge-contract'
+import { edgeSource, buildTopic, makeWillEvent, pointIdOfCamera, publicKeyFromPem } from '@gchub/edge-contract'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeliveryTracker } from '../faults/reconciliation.ts'
 import type { SimContext } from '../runtime/context.ts'
+import { renderCamera } from '../render/raster.ts'
+import { createRenderTarget } from '../render/target.ts'
+import type { RenderTarget } from '../render/target.ts'
 import { EdgeAgent } from './agent.ts'
 import type { EdgeChaos } from './chaos.ts'
+import type { EvidenceFetcher } from './evidence-fetch.ts'
 import { createMqttLink } from './link.ts'
 import type { MqttLink } from './link.ts'
 import { LiveSessions } from './live.ts'
@@ -16,7 +20,9 @@ import { defaultCameraRegistry } from './onvif/registry.ts'
 import { spawnChild } from './process.ts'
 import type { ProcessSpawner } from './process.ts'
 import { UnskewedReplayGuard } from './replay.ts'
-import { Snapshots } from './snapshots.ts'
+import { SNAPSHOT_HEIGHT, SNAPSHOT_WIDTH, Snapshots } from './snapshots.ts'
+import type { GrabResult } from './snapshots.ts'
+import type { Spawner } from '../evidence/spawner.ts'
 import { EvidenceUploader } from './uploader.ts'
 
 export interface EdgeHandle {
@@ -41,6 +47,34 @@ export interface StartEdgeDeps {
   identityDir?: string
   /** Send again what the cloud has not acknowledged (restart). */
   resume?: boolean
+  /** Evidence on demand of the point (Fase 10). It outlives the agent: the supervisor passes the same one. */
+  evidence?: EvidenceFetcher
+  /** Encoder of the rendered snapshots (tests). */
+  snapshotEncoder?: Spawner
+  /** Battery charge at the start (the last telemetry of the seed). */
+  batteryStartPct?: number
+}
+
+/**
+ * Frame of a contract camera for a snapshot: one render of the world camera at the snapshot size (the simulator stands
+ * in for an RTSP grab). A camera whose feed is down gives no frame.
+ */
+export function worldFrameGrabber(ctx: SimContext, pointId: string): (cameraId: string) => GrabResult {
+  const targets = new Map<string, RenderTarget>()
+  const height = Math.max(2, Math.round((SNAPSHOT_WIDTH * ctx.config.height) / ctx.config.width / 2) * 2) || SNAPSHOT_HEIGHT
+  return (cameraId) => {
+    const world = ctx.simulation.world
+    const camera = world.cameras.find(c => toContractCameraId(c.id, pointId) === cameraId)
+    if (camera === undefined) return { kind: 'unknown' }
+    if (ctx.feeds.mode(camera.id).kind === 'down') return { kind: 'offline' }
+    let target = targets.get(camera.id)
+    if (target === undefined) {
+      target = createRenderTarget(SNAPSHOT_WIDTH, height)
+      targets.set(camera.id, target)
+    }
+    renderCamera(world, camera.id, target, { osd: true })
+    return { kind: 'frame', width: target.width, height: target.height, rgba: target.rgba }
+  }
 }
 
 /** ONVIF mode: one link per camera of the registry (configured, or the scenario cameras on the local devices). */
@@ -51,7 +85,8 @@ function onvifCameras(ctx: SimContext): OnvifCameras {
     throw new Error('ONVIF credentials are missing')
   }
   const host = onvif.host === '0.0.0.0' || onvif.host === '::' ? '127.0.0.1' : onvif.host
-  const cameras = edge.cameras ?? defaultCameraRegistry(
+  const configured = edge.cameras?.filter(c => pointIdOfCamera(c.cameraId) === edge.point) ?? []
+  const cameras = configured.length > 0 ? configured : defaultCameraRegistry(
     ctx.simulation.scenario.cameras
       .map(c => ({ simId: c.id, cameraId: toContractCameraId(c.id, edge.point) }))
       .filter((c): c is { simId: string, cameraId: string } => c.cameraId !== null),
@@ -97,13 +132,14 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
   const live = cameras !== undefined && credential !== null && edge.relayUrl !== null
     ? new LiveSessions({ pointId: edge.point, relayUrl: edge.relayUrl, cameraCredential: credential, streamBase, cameras, spawner, ffmpegPath: ctx.config.ffmpegPath, clock, log: ctx.log })
     : undefined
-  const snapshots = cameras !== undefined && credential !== null && edge.cloudUrl !== null && edge.uploadToken !== null
+  // Snapshots are rendered from the world camera (one frame, one short JPEG encode): no RTSP stream per shot.
+  const snapshots = edge.cloudUrl !== null && edge.uploadToken !== null
     ? new Snapshots({
       pointId: edge.point,
       dir: join(ctx.config.dataDir, 'edge', 'snapshots'),
-      cameraCredential: credential,
-      streamBase,
-      cameras,
+      grab: worldFrameGrabber(ctx, edge.point),
+      ...(deps.snapshotEncoder === undefined ? {} : { encoder: deps.snapshotEncoder }),
+      ...(cameras === undefined ? {} : { cameras }),
       spawner,
       ffmpegPath: ctx.config.ffmpegPath,
       cloudUrl: edge.cloudUrl,
@@ -112,6 +148,13 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
       log: ctx.log,
     })
     : undefined
+  const evidence = deps.evidence
+  const upload = uploader === null
+    ? null
+    : (job: { findingId: string, kind: 'thumbnail' | 'clip', path: string, sha256: string, bytes: number }): void => {
+        uploader.enqueue(job)
+        void uploader.runDue()
+      }
   const agent = new EdgeAgent({
     pointId: edge.point,
     link,
@@ -130,6 +173,9 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     ...(deps.chaos === undefined ? {} : { chaos: deps.chaos }),
     ...(deps.delivery === undefined ? {} : { delivery: deps.delivery }),
     ...(deps.resume === true ? { resume: true } : {}),
+    ...(ctx.point === undefined ? {} : { point: ctx.point }),
+    ...(evidence === undefined ? {} : { evidenceFetch: (request: Parameters<EvidenceFetcher['fetch']>[0]) => evidence.fetch(request, upload) }),
+    ...(deps.batteryStartPct === undefined ? {} : { batteryStartPct: deps.batteryStartPct }),
   })
   agent.start()
   ctx.log.info('edge started', {

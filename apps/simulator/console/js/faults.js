@@ -6,7 +6,7 @@ import { on, store } from './store.js'
 const GROUPS = [
   ['camera', 'Cámara'],
   ['edge', 'Borde'],
-  ['link', 'Enlace'],
+  ['link', 'Enlace (único de la faena: afecta a todos los puntos)'],
   ['identity', 'Identidad'],
 ]
 

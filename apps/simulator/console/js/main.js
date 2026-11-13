@@ -1,5 +1,5 @@
 /** Entry point of the console: login, header, tabs, event stream. */
-import { api, ApiError, errorText, setUnauthorizedHandler } from './api.js'
+import { api, ApiError, errorText, getPoint, setPoint, setUnauthorizedHandler } from './api.js'
 import { attempt } from './actions.js'
 import { initCameras } from './cameras.js'
 import { byId, clear, el, toast } from './dom.js'
@@ -69,7 +69,7 @@ function formatSimTime(iso) {
 function renderHeader() {
   const s = store.state
   if (!s) return
-  byId('scenario-line').textContent = `Punto ${s.scenario.point} · ${s.scenario.title}`
+  byId('scenario-line').textContent = `Punto ${s.pointId ?? s.scenario.point} · ${s.scenario.title}`
   // Local mode without token: there is no session to close.
   byId('btn-logout').hidden = s.authRequired === false
   byId('sim-time').textContent = formatSimTime(s.world.simTime)
@@ -100,6 +100,56 @@ byId('scenario-select').addEventListener('change', async event => {
     setState(await api.loadScenario(id))
     await refreshTerrain()
     select(null)
+  }
+  catch (e) {
+    toast(errorText(e))
+  }
+})
+
+// ---- point of the site (Fase 10) ---------------------------------------------------------
+
+const POINT_KEY = 'sim-console-point'
+
+/** Fills the point selector. Operating points can be chosen; points that are not activated are listed as such. */
+async function loadPoints() {
+  const data = await api.points()
+  const node = byId('point-select')
+  clear(node)
+  let saved = null
+  try {
+    saved = window.localStorage.getItem(POINT_KEY)
+  }
+  catch {
+    // Storage blocked: start with the first operating point.
+  }
+  const operating = data.points.filter(p => p.world)
+  for (const point of data.points) {
+    const label = point.world ? `${point.pointId} · ${point.name}` : `${point.pointId} · ${point.name} (sin activar)`
+    node.append(el('option', { text: label, attrs: { value: point.pointId, ...(point.world ? {} : { disabled: '' }) } }))
+  }
+  const chosen = operating.find(p => p.pointId === (getPoint() ?? saved)) ?? operating.find(p => p.pointId === data.defaultPoint) ?? operating[0]
+  setPoint(chosen ? chosen.pointId : null)
+  if (chosen) node.value = chosen.pointId
+  node.disabled = operating.length < 2
+}
+
+byId('point-select').addEventListener('change', async event => {
+  const pointId = event.target.value
+  setPoint(pointId)
+  try {
+    window.localStorage.setItem(POINT_KEY, pointId)
+  }
+  catch {
+    // Storage blocked: the choice lasts until the page reloads.
+  }
+  try {
+    select(null)
+    setState(await api.state())
+    await loadScenarios()
+    openEvents()
+    emit('findings-reload')
+    // The fault, guion and reconciliation views refresh for the new point.
+    setTab(store.tab)
   }
   catch (e) {
     toast(errorText(e))
@@ -159,7 +209,7 @@ async function refreshTerrain() {
 
 function openEvents() {
   closeEvents()
-  const source = new EventSource('/api/events')
+  const source = new EventSource(api.eventsUrl())
   events = source
   source.addEventListener('open', () => { byId('run-status').dataset.state = store.state?.running ? 'running' : 'paused' })
   source.addEventListener('state', event => {
@@ -188,6 +238,7 @@ function openEvents() {
 // ---- start ------------------------------------------------------------------------------
 
 async function enter() {
+  await loadPoints()
   setState(await api.state())
   await loadScenarios()
   loginView.hidden = true

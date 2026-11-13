@@ -37,6 +37,7 @@ export function stateOf(ctx: SimContext, withTerrain = false): Record<string, un
     world: simulation.world.snapshot(),
     running: simulation.running,
     scenario: { id: simulation.scenario.id, title: simulation.scenario.title, point: simulation.scenario.point },
+    pointId: pointOf(ctx),
     activeFeeds: feeds.activeCameras(),
     // The console hides the login and the logout button when no token is needed.
     authRequired: ctx.config.control.auth !== 'off',
@@ -73,6 +74,11 @@ function sendRaw(res: ServerResponse, frame: { width: number, height: number, rg
 }
 
 const ok = { ok: true }
+
+/** Point of the world of a context: fixed for a site point, the scenario point otherwise. */
+function pointOf(ctx: SimContext): string {
+  return ctx.point?.pointId ?? ctx.simulation.scenario.point
+}
 const p = (pattern: string): RegExp => new RegExp(`^${pattern}$`)
 
 function requireWorldCamera(world: World, id: string): void {
@@ -101,8 +107,9 @@ export function buildRoutes(): Route[] {
     {
       method: 'GET',
       pattern: p('/api/scenarios'),
+      // Only the worlds of this point: the camera and zone ids of a world belong to its point.
       handle: async ({ ctx }) => ({
-        scenarios: (await listScenarios(ctx.log)).map(describeScenario),
+        scenarios: (await listScenarios(ctx.log)).filter(s => s.point === pointOf(ctx)).map(describeScenario),
         current: ctx.simulation.scenario.id,
       }),
     },
@@ -111,7 +118,7 @@ export function buildRoutes(): Route[] {
       pattern: p('/api/scenario'),
       handle: async ({ ctx, body }) => {
         const { id } = parseWith(S.scenarioBody, body)
-        const scenario = (await listScenarios(ctx.log)).find(s => s.id === id)
+        const scenario = (await listScenarios(ctx.log)).find(s => s.id === id && s.point === pointOf(ctx))
         if (!scenario) throw new HttpError(404, 'not_found', 'scenario not found')
         ctx.simulation.reset(scenario)
         return stateOf(ctx)
@@ -181,6 +188,7 @@ export function buildRoutes(): Route[] {
       handle: ({ ctx, params, body }) => {
         const { id } = parseWith(S.actorIdParam, params)
         const { flag, value } = parseWith(S.flagBody, body)
+        ctx.director?.hold(id)
         ctx.simulation.world.setPersonFlag(id, flag, value)
         return ok
       },
@@ -191,6 +199,7 @@ export function buildRoutes(): Route[] {
       handle: ({ ctx, params, body }) => {
         const { id } = parseWith(S.actorIdParam, params)
         const { x, y } = parseWith(S.gotoBody, body)
+        ctx.director?.hold(id)
         ctx.simulation.world.sendPersonTo(id, x, y)
         return ok
       },
@@ -205,6 +214,7 @@ export function buildRoutes(): Route[] {
         const zone = world.zones.find(z => z.id === zoneId)
         if (!zone) throw new HttpError(404, 'not_found', 'zone not found')
         const [x, y] = centroid(zone.polygon)
+        ctx.director?.hold(id)
         world.sendPersonTo(id, x, y)
         return ok
       },
@@ -224,6 +234,7 @@ export function buildRoutes(): Route[] {
       pattern: p('/api/look'),
       handle: ({ ctx, body }) => {
         const { name, visibilityM } = parseWith(S.lookBody, body)
+        ctx.director?.holdAmbient()
         ctx.simulation.world.setLook(name, visibilityM)
         return ok
       },

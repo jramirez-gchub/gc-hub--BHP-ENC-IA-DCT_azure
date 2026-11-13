@@ -19,6 +19,26 @@ export class ApiError extends Error {
 /** @type {() => void} */
 let onUnauthorized = () => {}
 
+/** Point whose world the console shows (Fase 10). `null`: the first operating point of the simulator. */
+let currentPoint = /** @type {string | null} */ (null)
+
+/** Routes about the whole site: they take no point. */
+const SITE_PATHS = ['/api/login', '/api/logout', '/api/points']
+
+export function setPoint(pointId) {
+  currentPoint = pointId
+}
+
+export function getPoint() {
+  return currentPoint
+}
+
+/** Adds `point=<id>` to a world route of the API. */
+export function withPoint(path) {
+  if (currentPoint === null || SITE_PATHS.includes(path.split('?')[0])) return path
+  return `${path}${path.includes('?') ? '&' : '?'}point=${encodeURIComponent(currentPoint)}`
+}
+
 /** Registers the function called when the server answers 401 on a protected route. */
 export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler
@@ -49,7 +69,7 @@ async function send(method, path, body) {
     init.headers = { 'Content-Type': 'application/json' }
     init.body = JSON.stringify(body ?? {})
   }
-  const response = await fetch(path, init)
+  const response = await fetch(withPoint(path), init)
   if (!response.ok) {
     const error = await toError(response)
     if (response.status === 401 && path !== '/api/login') onUnauthorized()
@@ -76,6 +96,7 @@ export const api = {
   login: token => json('POST', '/api/login', { token }),
   logout: () => json('POST', '/api/logout', {}),
   state: () => json('GET', '/api/state'),
+  points: () => json('GET', '/api/points'),
   scenarios: () => json('GET', '/api/scenarios'),
   loadScenario: id => json('POST', '/api/scenario', { id }),
   sim: action => json('POST', `/api/sim/${action}`, {}),
@@ -98,8 +119,9 @@ export const api = {
     })
     return raw(`/api/view.rgba?${q}`)
   },
-  thumbnailUrl: id => `/api/findings/${seg(id)}/thumbnail`,
-  clipUrl: id => `/api/findings/${seg(id)}/clip`,
+  thumbnailUrl: id => withPoint(`/api/findings/${seg(id)}/thumbnail`),
+  clipUrl: id => withPoint(`/api/findings/${seg(id)}/clip`),
+  eventsUrl: () => withPoint('/api/events'),
 }
 
 const ERROR_TEXT = {
