@@ -20,7 +20,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/evidence/` | Miniatura y clip de cada hallazgo (`spawner.ts` lanza ffmpeg). |
 | `src/media-pack/` | Medios de ejemplo de la Ola 1: clip, miniatura y anotaciones de cada escena de `media-pack/` (`make media`). |
 | `src/runtime/` | Simulación en tiempo real y publicadores de video (`CameraFeeds`). |
-| `src/control/` | API de control con token, consola estática y vistas previas. |
+| `src/control/` | API de control, consola estática y vistas previas. Con token (`SIM_CONTROL_AUTH=token`) o sin token en uso local (`off`). No quites la lista de `Host` ni el rechazo de otros sitios. |
 | `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots (`snapshots.ts`) y zonas (`desired-config.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
 | `src/edge/onvif/` | Cliente ONVIF del borde: un `CameraLink` por cámara, registro estático, PTZ y salud de cámara. |
 | `src/onvif/` | Dispositivos ONVIF simulados (subconjunto del Perfil T): un dispositivo por cámara del mundo. |

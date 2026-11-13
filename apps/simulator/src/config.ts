@@ -24,6 +24,12 @@ const envSchema = z.object({
   SIM_CONTROL_HOST: z.string().min(1).max(100).default('127.0.0.1'),
   SIM_CONTROL_PORT: port.default(8700),
   SIM_CONTROL_TOKEN: secret,
+  /**
+   * `token` (default): the control API and the console need the token. `off`: no token. Use `off` only when the
+   * port is published on 127.0.0.1 (the Compose files do that). The Host allow-list and the cross-site checks
+   * stay active in both modes.
+   */
+  SIM_CONTROL_AUTH: z.enum(['token', 'off']).default('token'),
   /** Raw frames for the video encoder. Internal network only, never published on the host. */
   SIM_RAW_HOST: z.string().min(1).max(100).default('127.0.0.1'),
   SIM_RAW_PORT: port.default(8710),
@@ -104,7 +110,7 @@ export interface SimConfig {
   width: number
   height: number
   dataDir: string
-  control: { host: string, port: number, token: string }
+  control: { host: string, port: number, token: string, auth: 'token' | 'off' }
   raw: { host: string, port: number, token: string }
   video: boolean
   detector: boolean
@@ -166,7 +172,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     width: e.SIM_WIDTH,
     height: e.SIM_HEIGHT,
     dataDir: e.SIM_DATA_DIR,
-    control: { host: e.SIM_CONTROL_HOST, port: e.SIM_CONTROL_PORT, token: e.SIM_CONTROL_TOKEN },
+    control: { host: e.SIM_CONTROL_HOST, port: e.SIM_CONTROL_PORT, token: e.SIM_CONTROL_TOKEN, auth: e.SIM_CONTROL_AUTH },
     raw: { host: e.SIM_RAW_HOST, port: e.SIM_RAW_PORT, token: e.SIM_RAW_TOKEN },
     video: e.SIM_VIDEO === 'on',
     detector: e.SIM_DETECTOR === 'on',

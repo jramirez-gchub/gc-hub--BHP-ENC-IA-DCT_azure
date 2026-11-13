@@ -38,6 +38,8 @@ export function stateOf(ctx: SimContext, withTerrain = false): Record<string, un
     running: simulation.running,
     scenario: { id: simulation.scenario.id, title: simulation.scenario.title, point: simulation.scenario.point },
     activeFeeds: feeds.activeCameras(),
+    // The console hides the login and the logout button when no token is needed.
+    authRequired: ctx.config.control.auth !== 'off',
   }
 }
 

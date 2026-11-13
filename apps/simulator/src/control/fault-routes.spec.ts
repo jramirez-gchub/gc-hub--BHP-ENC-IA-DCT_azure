@@ -54,7 +54,7 @@ beforeEach(async () => {
   const scripts = new ScriptRunner({ simulation, faults, scripts: () => [SCRIPT], loadScenario: () => Promise.resolve(p01Demo()), log: silentLogger() })
   const config = {
     scenarioPath: '', seed: 1, width: 64, height: 36, dataDir: '/tmp',
-    control: { host: '127.0.0.1', port: 0, token: TOKEN }, raw: { host: '127.0.0.1', port: 0, token: TOKEN }, video: false, detector: false, ffmpegPath: 'ffmpeg',
+    control: { host: '127.0.0.1', port: 0, token: TOKEN, auth: 'token' }, raw: { host: '127.0.0.1', port: 0, token: TOKEN }, video: false, detector: false, ffmpegPath: 'ffmpeg',
   } as SimConfig
   ctx = { config, simulation, feeds: new CameraFeeds(simulation, { width: 64, height: 36 }), log: silentLogger(), faults, scripts, delivery, edge: rig.edge, findings: store }
   server = await startControlServer(ctx)

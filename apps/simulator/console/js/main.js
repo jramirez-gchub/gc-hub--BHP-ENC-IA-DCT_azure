@@ -70,6 +70,8 @@ function renderHeader() {
   const s = store.state
   if (!s) return
   byId('scenario-line').textContent = `Punto ${s.scenario.point} · ${s.scenario.title}`
+  // Local mode without token: there is no session to close.
+  byId('btn-logout').hidden = s.authRequired === false
   byId('sim-time').textContent = formatSimTime(s.world.simTime)
   const status = byId('run-status')
   status.dataset.state = s.running ? 'running' : 'paused'

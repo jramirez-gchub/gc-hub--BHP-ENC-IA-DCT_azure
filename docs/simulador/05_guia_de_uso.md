@@ -44,7 +44,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 
 | Servicio | Puerto | Uso |
 | --- | --- | --- |
-| API de control y consola | 8700 | Consola web y API, con token |
+| API de control y consola | 8700 | Consola web y API. Sin token en uso local (`SIM_CONTROL_AUTH=off`, valor por defecto de Compose) |
 | RTSP (MediaMTX) | 8554 | Video por TCP, con usuario y contraseña |
 | WebRTC (MediaMTX) | 8889 | Señalización de WebRTC |
 | WebRTC (MediaMTX) | 8189/udp | Medios de WebRTC |
@@ -56,7 +56,10 @@ Los puertos 8710 (video sin comprimir) y 8720 (ONVIF) son internos. El puerto 87
 ## 4. Cómo abrir la consola
 
 1. Abre <http://127.0.0.1:8700>.
-2. Escribe el token de la consola. Es el valor de `SIM_CONTROL_TOKEN` en `.env`.
+2. La consola abre sin pedir token. Es el modo de uso local (`SIM_CONTROL_AUTH=off`).
+3. Para exigir el token, por ejemplo en un equipo compartido, define `SIM_CONTROL_AUTH=token` en `.env` y reinicia. El token es el valor de `SIM_CONTROL_TOKEN` en `.env`.
+
+PRECAUCIÓN: sin token, otro usuario o proceso del mismo equipo puede manejar el simulador. Los puertos siguen solo en `127.0.0.1`, y la consola rechaza las peticiones de otros sitios web.
 
 ADVERTENCIA: no copies el token a un chat, a un commit ni a un log. No lo muestres en una presentación.
 
@@ -162,8 +165,8 @@ El CI ejecuta lint, typecheck y tests de los dos paquetes.
 | --- | --- |
 | `make sim` falla con "port is already allocated" | Otro proceso usa el puerto 8700, 8554, 8889 u 8189/udp. Detén ese proceso o ejecuta `make sim-down`. |
 | El simulador no refleja un cambio de código | `make sim` y `make sim-app` reconstruyen y reinician el simulador solos cuando cambia `apps/simulator` o `packages/edge-contract`. Espera cerca de 30 s. Con `make sim-up` o `make sim-app-up`, ejecuta el comando otra vez. |
-| Después de un reinicio del simulador, la consola pide el token otra vez | Las sesiones de la consola están en memoria. Ingresa el token de nuevo. |
-| La consola rechaza el token | Usa el valor actual de `SIM_CONTROL_TOKEN` en `.env`. |
+| Después de un reinicio del simulador, la consola pide el token otra vez | Solo ocurre con `SIM_CONTROL_AUTH=token`: las sesiones de la consola están en memoria. Ingresa el token de nuevo. |
+| La consola rechaza el token | Solo ocurre con `SIM_CONTROL_AUTH=token`. Usa el valor actual de `SIM_CONTROL_TOKEN` en `.env`. |
 | El lector RTSP pide credenciales | Usa el usuario `viewer` y el valor de `SIM_RTSP_READ_PASS` de `.env`. |
 | Un volumen `sim-pki` antiguo (anterior a la Fase 7) no tiene los certificados de prueba | Ejecuta `make sim-reset` y levanta el stack otra vez. |
 | El ledger y los clips desaparecen | Se guardan en el volumen `sim-data` de Docker. `make sim-down` conserva el volumen. |

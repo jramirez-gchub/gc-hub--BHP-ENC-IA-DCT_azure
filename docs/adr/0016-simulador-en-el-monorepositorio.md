@@ -36,7 +36,9 @@ Decisiones del usuario del 2026-11-12 (`docs/simulador/04_mundo_3d.md`, sección
 ## Seguridad
 
 - Todos los puertos del simulador se publican solo en `127.0.0.1`: 8700, 8554, 8889 y 8189/udp.
-- La API de control y la consola (puerto 8700) exigen un token (`SIM_CONTROL_TOKEN`).
+- La API de control y la consola (puerto 8700) tienen 2 modos (`SIM_CONTROL_AUTH`). Con `token`, exigen `SIM_CONTROL_TOKEN`; es el valor por defecto del código. Con `off`, no piden token; es el valor por defecto de los archivos Compose.
+- Decisión del usuario del 2026-11-13: el uso local no pide token, para no frenar las demostraciones. Riesgo aceptado: otro usuario o proceso del mismo equipo puede manejar el simulador.
+- En los 2 modos siguen activos: el puerto solo en `127.0.0.1`, la lista de `Host` permitidos (contra DNS rebinding), el rechazo de peticiones de otros sitios (`Origin` y `Sec-Fetch-Site`) y la exigencia de JSON en las escrituras.
 - El puerto de video sin comprimir (8710) es interno. Solo el contenedor `mediamtx` lo alcanza, con otro token (`SIM_RAW_TOKEN`).
 - Las rutas RTSP exigen usuario y contraseña. El usuario de lectura solo lee. El usuario que publica solo entra desde `127.0.0.1` del contenedor.
 - Los secretos salen de `.env`. `make sim` agrega solo las variables `SIM_*` que faltan y no imprime valores.

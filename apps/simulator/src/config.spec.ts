@@ -7,7 +7,7 @@ const base = { SIM_CONTROL_TOKEN: TOKEN, SIM_RAW_TOKEN: TOKEN }
 describe('loadConfig', () => {
   it('uses loopback and safe defaults', () => {
     const config = loadConfig(base)
-    expect(config.control).toEqual({ host: '127.0.0.1', port: 8700, token: TOKEN })
+    expect(config.control).toEqual({ host: '127.0.0.1', port: 8700, token: TOKEN, auth: 'token' })
     expect(config.raw.host).toBe('127.0.0.1')
     expect(config).toMatchObject({ width: 1280, height: 720, seed: 1, video: true, detector: true })
   })
@@ -115,5 +115,14 @@ describe('loadConfig', () => {
     catch (error) {
       expect(String(error)).not.toContain('short')
     }
+  })
+})
+
+describe('control auth mode', () => {
+  it('needs the token by default and accepts the local mode without token', () => {
+    const base = { SIM_CONTROL_TOKEN: 'x'.repeat(32), SIM_RAW_TOKEN: 'x'.repeat(32) }
+    expect(loadConfig(base).control.auth).toBe('token')
+    expect(loadConfig({ ...base, SIM_CONTROL_AUTH: 'off' }).control.auth).toBe('off')
+    expect(() => loadConfig({ ...base, SIM_CONTROL_AUTH: 'none' })).toThrow(ConfigError)
   })
 })

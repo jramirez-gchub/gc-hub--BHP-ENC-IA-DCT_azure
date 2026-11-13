@@ -155,6 +155,10 @@ services:
       SIM_CONTROL_HOST: 0.0.0.0
       SIM_CONTROL_PORT: '8700'
       SIM_CONTROL_TOKEN: ${SIM_CONTROL_TOKEN:?run make sim to create the SIM_* variables}
+      # Local use: the console opens without token (user decision of 2026-11-13, ADR 0016). The port is published
+      # on 127.0.0.1 only, and the Host and cross-site checks stay active. Set SIM_CONTROL_AUTH=token in .env to
+      # ask for the token again, for example on a shared machine.
+      SIM_CONTROL_AUTH: ${SIM_CONTROL_AUTH:-off}
       SIM_RAW_HOST: 0.0.0.0
       SIM_RAW_PORT: '8710'
       SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim to create the SIM_* variables}

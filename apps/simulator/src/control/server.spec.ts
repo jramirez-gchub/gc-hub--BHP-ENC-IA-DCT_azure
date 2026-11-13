@@ -55,7 +55,7 @@ function makeFinding(): Finding {
 function config(): SimConfig {
   return {
     scenarioPath: '', seed: 1, width: 64, height: 36, dataDir: tmp,
-    control: { host: '127.0.0.1', port: 0, token: TOKEN },
+    control: { host: '127.0.0.1', port: 0, token: TOKEN, auth: 'token' },
     raw: { host: '127.0.0.1', port: 0, token: TOKEN }, video: false, detector: false, ffmpegPath: 'ffmpeg',
   }
 }
@@ -405,5 +405,43 @@ describe('findings', () => {
       expect((await call('GET', '/api/findings/0f1c2a52-6f1e-4b8e-9f42-2f3c6a1d0a99/clip', { headers: bearer })).status).toBe(404)
       expect((await call('GET', '/api/findings/not-a-uuid/clip', { headers: bearer })).status).toBe(400)
     })
+  })
+})
+
+describe('local mode without token (SIM_CONTROL_AUTH=off)', () => {
+  let open: Awaited<ReturnType<typeof startControlServer>>
+  let openSim: Simulation
+  const req = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown): Promise<{ status: number, text: string }> =>
+    new Promise((resolve, reject) => {
+      const payload = body === undefined ? undefined : JSON.stringify(body)
+      const r = request({ host: '127.0.0.1', port: open.port, method, path, headers: { Host: `127.0.0.1:${open.port}`, ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(payload)) } : {}), ...headers } }, (res) => {
+        let text = ''
+        res.on('data', (chunk: Buffer) => { text += chunk.toString() })
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, text }))
+      })
+      r.on('error', reject)
+      r.end(payload)
+    })
+
+  beforeEach(async () => {
+    openSim = new Simulation({ scenario: p01(), seed: 1 })
+    const feeds = new CameraFeeds(openSim, { width: 64, height: 36 })
+    const cfg = config()
+    open = await startControlServer({ config: { ...cfg, control: { ...cfg.control, auth: 'off' } }, simulation: openSim, feeds, log: { info() {}, warn() {}, error() {} } })
+  })
+  afterEach(async () => { await open.close() })
+
+  it('serves the API without credentials and says so in the state', async () => {
+    const state = await req('GET', '/api/state')
+    expect(state.status).toBe(200)
+    expect((JSON.parse(state.text) as { authRequired: boolean }).authRequired).toBe(false)
+    expect((await req('POST', '/api/sim/pause', {}, {})).status).toBe(200)
+  })
+
+  it('keeps the Host allow-list and the cross-site checks', async () => {
+    expect((await req('GET', '/api/state', { Host: 'evil.example:8700' })).status).toBe(421)
+    expect((await req('GET', '/api/state', { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403)
+    expect((await req('POST', '/api/sim/pause', { Origin: 'http://evil.example' }, {})).status).toBe(403)
+    expect((await req('POST', '/api/sim/pause', { 'Content-Type': 'text/plain' }, {})).status).toBe(415)
   })
 })

@@ -111,6 +111,8 @@ export async function startControlServer(ctx: SimContext): Promise<ControlServer
   }
 
   function authenticate(req: IncomingMessage): void {
+    // Local mode without token (user decision, ADR 0016). The Host and cross-site checks already ran.
+    if (ctx.config.control.auth === 'off') return
     const retry = bearerLimiter.retryAfterSec()
     if (retry > 0) throw new HttpError(429, 'too_many_attempts', 'too many failed attempts', { 'Retry-After': String(retry) })
     const result = checkCredentials(token, req.headers.authorization, req.headers.cookie, sessions)
@@ -257,6 +259,7 @@ export async function startControlServer(ctx: SimContext): Promise<ControlServer
   const port = (server.address() as AddressInfo).port
   allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`])
   ctx.log.info('control server listening', { host, port })
+  if (ctx.config.control.auth === 'off') ctx.log.warn('control API without token (SIM_CONTROL_AUTH=off): keep the port on 127.0.0.1 only')
 
   return {
     port,
