@@ -16,6 +16,7 @@ export default defineNuxtConfig({
   modules: ['nuxt-security', 'nuxt-auth-utils', 'shadcn-nuxt', '@nuxt/eslint'],
   devtools: { enabled: !isProd },
   css: ['~/assets/css/main.css'],
+  app: { head: { link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }] } },
   vite: { plugins: [tailwindcss()], server: { watch: pollingWatch, allowedHosts: devAllowedHosts } },
   watchers: { chokidar: pollingWatch ?? {} },
   nitro: { watchOptions: pollingWatch ?? {} },

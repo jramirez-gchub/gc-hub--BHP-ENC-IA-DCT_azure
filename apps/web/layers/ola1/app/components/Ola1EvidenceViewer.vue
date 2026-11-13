@@ -134,7 +134,7 @@ const boxStyle = (b: FindingDetail['evidence']['boxes'][number]) => ({
           >
             <!-- Persons (the subject and the rest of the group) are part of the finding: red, with the label of the finding. A vehicle is context: its own style and label. -->
             <span
-              class="absolute rounded-sm px-1 text-[10px] font-medium whitespace-nowrap text-white"
+              class="absolute rounded-sm px-1 text-[10px] font-medium whitespace-nowrap text-background"
               :class="[b.bbox[0] > 0.75 ? 'right-0' : 'left-0', b.bbox[1] < 0.1 ? 'top-0' : '-top-5', BOX_LABEL_CLASS[b.kind]]"
             >{{ b.label }}</span>
           </div>

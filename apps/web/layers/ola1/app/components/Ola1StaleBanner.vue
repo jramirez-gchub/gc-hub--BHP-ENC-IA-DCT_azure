@@ -7,7 +7,7 @@ defineProps<{ dataAsOf: string }>()
 </script>
 
 <template>
-  <Alert class="border-status-warning/50 bg-status-warning/10 text-status-warning">
+  <Alert class="border-status-warning/50 bg-card text-status-warning dark:bg-status-warning/10">
     <TriangleAlert />
     <AlertTitle>Dato desactualizado. Último cálculo {{ fmtTime(dataAsOf) }}.</AlertTitle>
     <AlertDescription class="text-foreground/80">

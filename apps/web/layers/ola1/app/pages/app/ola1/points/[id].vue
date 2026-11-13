@@ -208,7 +208,7 @@ const incidentOpen = ref(false)
                     Volver a snapshot
                   </Button>
                   <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" @click="startLive(c)">
-                    <Radio class="size-3" /> En vivo
+                    <Radio class="size-3 text-brand-live" /> En vivo
                   </Button>
                 </template>
               </div>

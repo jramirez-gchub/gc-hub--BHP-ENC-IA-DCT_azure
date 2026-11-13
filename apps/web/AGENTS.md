@@ -73,6 +73,16 @@ Reglas de estructura:
 - Oculta en la UI las acciones sin permiso (con `useCan()`). El servidor también lo comprueba.
 - No uses `v-html`.
 
+### 6.1 Marca
+
+- Fuente: Jost, autoalojada con `@fontsource-variable/jost` (la CSP solo permite `font-src 'self'`). Se enlaza como `--font-sans` en `main.css`.
+- El azul de marca (`primary`, `ring`) es para acción y navegación. El gris pizarra es para estructura.
+- Los colores `status-*` son solo para estado de seguridad. No los uses como adorno. El color nunca es la única señal: deja el texto.
+- `--brand-live` es solo para indicadores de dato en vivo.
+- El logo es `app/components/AppLogo.vue` (variantes `lockup` y `mark`). Toma sus colores de `--logo-arc`, `--logo-disc` y `--logo-word`. El favicon es `public/favicon.svg`.
+- Un fondo de estado con texto de estado: en el tema claro usa `bg-card`, en el oscuro un tinte (`dark:bg-status-*/10`). Así el texto llega a 4.5:1.
+- Los números de tablas y de tarjetas KPI usan cifras tabulares (`tabular-nums`). Jost tiene la característica `tnum`.
+
 ## 7. Base de datos
 
 - Hoy no hay base de datos (ADR 0013). Probablemente será SQL Server. Un ADR nuevo define el motor y el ORM.

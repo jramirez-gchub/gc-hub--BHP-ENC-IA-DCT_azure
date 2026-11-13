@@ -5,9 +5,9 @@ import { cn } from 'cn'
 const props = defineProps<{ tone: 'ok' | 'warning' | 'critical' | 'muted' | 'simulated' | 'neutral', label: string }>()
 
 const TONE: Record<typeof props.tone, string> = {
-  ok: 'border-status-ok/40 bg-status-ok/10 text-status-ok',
-  warning: 'border-status-warning/50 bg-status-warning/10 text-status-warning',
-  critical: 'border-status-critical/40 bg-status-critical/10 text-status-critical',
+  ok: 'border-status-ok/40 bg-card text-status-ok dark:bg-status-ok/10',
+  warning: 'border-status-warning/50 bg-card text-status-warning dark:bg-status-warning/10',
+  critical: 'border-status-critical/40 bg-card text-status-critical dark:bg-status-critical/10',
   muted: 'border-border bg-muted text-muted-foreground',
   simulated: 'border-dashed border-status-warning text-status-warning',
   neutral: 'border-border text-foreground',
