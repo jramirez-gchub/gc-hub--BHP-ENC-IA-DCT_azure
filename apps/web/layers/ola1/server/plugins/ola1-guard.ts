@@ -1,7 +1,23 @@
-// ADR 0011: the mock mode never runs in production. The server stops at startup if both are set.
+import { edgeConfig } from '../edge/config'
+import { sourceConfig } from '../store/config'
+
+// ADR 0020: the development sources of the Ola 1 data (the seed of the simulator and the live ingestion of the
+// simulated edges) never run in production. The server stops at startup when one of them is set with
+// NODE_ENV=production. There is no flag to allow it. `NUXT_OLA1_MOCK` has no effect since ADR 0020 and is still refused.
 export default defineNitroPlugin(() => {
-  const { ola1 } = useRuntimeConfig()
-  if (ola1.mock && process.env.NODE_ENV === 'production') {
-    throw new Error('NUXT_OLA1_MOCK=true is not allowed with NODE_ENV=production (ADR 0011).')
+  if (process.env.NODE_ENV !== 'production') return
+  const source = sourceConfig()
+  if (source.legacyMock) {
+    throw new Error('NUXT_OLA1_MOCK=true is not allowed with NODE_ENV=production (ADR 0011, ADR 0020).')
+  }
+  if (source.seedDir) {
+    throw new Error('NUXT_OLA1_SEED_DIR is not allowed with NODE_ENV=production (ADR 0020).')
+  }
+  // A default scope of every point is a development convenience. In production a user without a scope gets no point.
+  if (source.defaultScope === 'all') {
+    throw new Error('NUXT_OLA1_DEFAULT_SCOPE=all is not allowed with NODE_ENV=production (deny by default, ADR 0020).')
+  }
+  if (edgeConfig().enabled) {
+    throw new Error('NUXT_OLA1_EDGE_ENABLED=true is not allowed with NODE_ENV=production (04_contrato_api.md §8).')
   }
 })

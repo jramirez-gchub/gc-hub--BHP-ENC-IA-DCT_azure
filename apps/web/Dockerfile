@@ -10,10 +10,13 @@ USER node
 WORKDIR /repo
 COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=node:node apps/web/package.json apps/web/
+# Workspace package of the I2 contract (edge and cloud, sim mode). It ships TypeScript source only.
+COPY --chown=node:node packages/edge-contract/package.json packages/edge-contract/
 RUN pnpm install --frozen-lockfile --filter web... --ignore-scripts
+COPY --chown=node:node packages/edge-contract packages/edge-contract
 COPY --chown=node:node apps/web apps/web
-# Synthetic data for the Ola 1 mock mode. Only the dev stage has it (ADR 0011).
-COPY --chown=node:node fixtures/ola1 fixtures/ola1
+# Frozen development seed of the Ola 1 (ADR 0020): the tests read it (`docker exec gchub-web-1 pnpm test`). The app does not load it. Only the dev stage has it.
+COPY --chown=node:node fixtures/seed fixtures/seed
 RUN pnpm --filter web exec nuxt prepare
 WORKDIR /repo/apps/web
 EXPOSE 3100
@@ -26,7 +29,10 @@ RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
+COPY packages/edge-contract/package.json packages/edge-contract/
 RUN pnpm install --frozen-lockfile --filter web... --ignore-scripts
+# Nitro bundles the TypeScript of the contract into .output: the runtime stage needs no copy of it.
+COPY packages/edge-contract packages/edge-contract
 COPY apps/web apps/web
 RUN pnpm --filter web exec nuxt prepare && pnpm --filter web build
 

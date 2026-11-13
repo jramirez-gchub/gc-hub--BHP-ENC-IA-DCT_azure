@@ -1,14 +1,48 @@
 // Generates a .env file with random secrets for LOCAL DEVELOPMENT only.
 import { randomBytes } from 'node:crypto'
-import { existsSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 
+// No argument creates .env. `--add-missing` appends only the missing SIM_* keys to an existing .env
+// (or creates it). It never prints a value and never changes an existing line.
 const target = new URL('../.env', import.meta.url)
+const addMissing = process.argv.includes('--add-missing')
+
+const secret = (bytes = 24) => randomBytes(bytes).toString('base64url')
+const simVariables = () => ({
+  SIM_CONTROL_TOKEN: secret(),
+  SIM_RAW_TOKEN: secret(),
+  SIM_RTSP_READ_USER: 'viewer',
+  SIM_RTSP_READ_PASS: secret(),
+  SIM_EDGE_UPLOAD_TOKEN: secret(),
+  // Credentials of the simulated ONVIF cameras. Only the simulated edge uses them.
+  SIM_ONVIF_USER: 'edge',
+  SIM_ONVIF_PASS: secret(),
+  // Credential of the cloud media relay for the app hook POST /api/edge/v1/relay/auth (ADR 0019).
+  SIM_RELAY_HOOK_SECRET: secret(32),
+  // Bearer token of the Toxiproxy API of the link container (Fase 7). Only the simulator uses it.
+  SIM_LINK_TOKEN: secret(),
+})
+
+if (addMissing && existsSync(target)) {
+  const current = readFileSync(target, 'utf8')
+  const present = new Set(current.split('\n').map(line => /^([A-Z0-9_]+)=/.exec(line)?.[1]).filter(Boolean))
+  const missing = Object.entries(simVariables()).filter(([key]) => !present.has(key))
+  if (missing.length === 0) {
+    console.log('SIM_* variables already present in .env.')
+  }
+  else {
+    const prefix = current === '' || current.endsWith('\n') ? '' : '\n'
+    appendFileSync(target, `${prefix}${missing.map(([k, v]) => `${k}=${v}`).join('\n')}\n`)
+    console.log(`Added to .env: ${missing.map(([key]) => key).join(', ')}`)
+  }
+  process.exit(0)
+}
+
 if (existsSync(target)) {
   console.error('.env already exists. Delete it first if you want new secrets.')
   process.exit(1)
 }
 
-const secret = (bytes = 24) => randomBytes(bytes).toString('base64url')
 const s = {
   VALKEY_PASSWORD: secret(),
   NUXT_APP_SECRET: secret(48),
@@ -26,8 +60,7 @@ const lines = [
   'NUXT_PUBLIC_APP_ORIGIN=http://localhost:3100',
   'NUXT_SESSION_COOKIE_SECURE=false',
   'NUXT_SESSION_NAME=gchub-session',
-  'NUXT_OLA1_MOCK=true',
-  'NUXT_OLA1_MOCK_DEFAULT_SCOPE=all',
+  ...Object.entries(simVariables()).map(([k, v]) => `${k}=${v}`),
 ]
 writeFileSync(target, `${lines.join('\n')}\n`, { mode: 0o600 })
 console.log('.env created with random development secrets (mode 600).')

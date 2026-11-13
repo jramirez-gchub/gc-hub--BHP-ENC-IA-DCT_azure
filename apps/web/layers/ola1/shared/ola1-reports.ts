@@ -107,6 +107,14 @@ export interface ReportSchedule {
 }
 export interface SchedulesResponse extends Envelope { items: ReportSchedule[] }
 
+/** Default schedules (P8-4). Users change them in P8; the change is user state. */
+export const DEFAULT_REPORT_SCHEDULES: readonly ReportSchedule[] = [
+  { type: 'daily', time: '06:00', timeZone: 'America/Santiago', language: 'es', recipients: ['role:hss_bhp', 'role:control_tower', 'role:epcm'], publishToSharePoint: true, active: true },
+  { type: 'weekly', time: 'lunes 08:00', timeZone: 'America/Santiago', language: 'es', recipients: ['role:hss_bhp', 'role:project_controls'], publishToSharePoint: true, active: true },
+  { type: 'monthly', time: 'día 3 09:00', timeZone: 'America/Santiago', language: 'es', recipients: ['role:hss_bhp', 'role:project_controls', 'role:contracts'], publishToSharePoint: true, active: true },
+  { type: 'timelapse', time: null, timeZone: 'America/Santiago', language: 'es', recipients: [], publishToSharePoint: false, active: false, tbdId: 'TBD-14' },
+]
+
 /** Minutes of delay of a late report. Null if the report was on time or has no deadline. */
 export function delayMinutes(report: Pick<Report, 'generatedAt' | 'dueAt'>, nowMs: number): number | null {
   if (!report.dueAt) return null

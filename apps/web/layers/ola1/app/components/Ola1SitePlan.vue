@@ -7,11 +7,13 @@ import type { SpatialBase, SpatialEvent } from '../../shared/ola1-spatial'
 import { labelAnchor, PLAN_SCALE, planSize, polygonPoints, sectorPath, toPlan } from '../../shared/ola1-spatial'
 import { fmtTime } from '../utils/ola1-format'
 
-export type PlanLayer = 'zones' | 'coverage' | 'events' | 'heatmap' | 'equipment'
+export type PlanLayer = 'zones' | 'coverage' | 'events' | 'heatmap'
 
 /**
- * 2D plan of one point in meters (P3-1 to P3-3, P3-6). North is up. Layers: zones, camera coverage,
- * events, heat map and equipment. Zoom with the buttons or the wheel, pan with drag or the arrow keys.
+ * 2D plan of one point in meters (P3-1 to P3-3, P3-6). North is up. The base is the site plan of the `inventory`
+ * (roads, berms, benches, stockpiles, structures). Layers: zones, camera coverage, events and heat map. There is no
+ * equipment layer: the contract has no vehicle positions. Zoom with the buttons or the wheel, pan with drag or the
+ * arrow keys.
  * Every state uses color and shape: critical = diamond, non-critical = circle, pending = filled.
  */
 const props = defineProps<{
@@ -134,18 +136,28 @@ const zones = computed(() => props.plan.zones.map(z => ({
 })))
 const sectors = computed(() => props.plan.coverage.map(c => ({
   ...c,
-  d: sectorPath(extent.value, props.plan.point, c),
-  label: toPlan(extent.value, props.plan.point.x + c.rangeM * 0.42 * Math.cos((c.panDeg * Math.PI) / 180), props.plan.point.y + c.rangeM * 0.42 * Math.sin((c.panDeg * Math.PI) / 180)),
+  d: sectorPath(extent.value, { x: c.x, y: c.y }, c),
+  label: toPlan(extent.value, c.x + c.rangeM * 0.42 * Math.cos((c.panDeg * Math.PI) / 180), c.y + c.rangeM * 0.42 * Math.sin((c.panDeg * Math.PI) / 180)),
+})))
+/** Site plan features: neutral tones, polygons filled lightly, polylines as lines. */
+const FEATURE_CLASS: Record<string, string> = {
+  road: 'stroke-muted-foreground/60',
+  berm: 'stroke-muted-foreground/50',
+  bench: 'stroke-muted-foreground/40',
+  stockpile: 'fill-muted-foreground/15 stroke-muted-foreground/50',
+  structure: 'fill-muted-foreground/25 stroke-muted-foreground/60',
+  parking: 'fill-muted-foreground/10 stroke-muted-foreground/40',
+}
+const features = computed(() => props.plan.plan.features.map((f, i) => ({
+  key: `${f.kind}-${i}`,
+  ...f,
+  points: polygonPoints(extent.value, f.points),
+  className: FEATURE_CLASS[f.kind] ?? 'stroke-muted-foreground/40',
 })))
 const heatMax = computed(() => Math.max(1, ...props.plan.heatmap.cells.map(c => c.count)))
 const cells = computed(() => props.plan.heatmap.cells.map((c) => {
   const [x, y] = toPlan(extent.value, c.x, c.y + c.size)
   return { x, y, size: c.size * PLAN_SCALE, count: c.count, opacity: 0.1 + 0.6 * (c.count / heatMax.value) }
-}))
-const equipment = computed(() => props.plan.equipment.map((e) => {
-  const at = toPlan(extent.value, e.x, e.y)
-  // Near the right edge the label goes to the left of the mark.
-  return { ...e, at, flip: at[0] > size.value.width * 0.6 }
 }))
 const origin = computed(() => toPlan(extent.value, props.plan.point.x, props.plan.point.y))
 // The selected event is drawn last, over the others.
@@ -185,7 +197,8 @@ const scaleBar = computed(() => {
     <svg
       ref="svg"
       :viewBox="`${view.x} ${view.y} ${view.w} ${view.h}`"
-      class="block aspect-square w-full touch-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      :style="{ aspectRatio: `${size.width} / ${size.height}` }"
+      class="block w-full touch-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       :class="panning ? 'cursor-grabbing' : 'cursor-grab'"
       role="group"
       tabindex="0"
@@ -207,6 +220,17 @@ const scaleBar = computed(() => {
         </pattern>
       </defs>
       <rect :width="size.width" :height="size.height" :fill="`url(#${uid}-grid)`" />
+
+      <g data-layer="plan" aria-hidden="true">
+        <template v-for="f in features" :key="f.key">
+          <polygon v-if="f.shape === 'polygon'" :points="f.points" :class="f.className" :stroke-width="1.5 * k">
+            <title>{{ f.label ?? f.kind }}</title>
+          </polygon>
+          <polyline v-else :points="f.points" fill="none" :class="f.className" :stroke-width="(f.kind === 'road' ? 6 : 2) * k" stroke-linecap="round">
+            <title>{{ f.label ?? f.kind }}</title>
+          </polyline>
+        </template>
+      </g>
 
       <g v-if="props.layers.heatmap" data-layer="heatmap">
         <rect v-for="(c, i) in cells" :key="i" :x="c.x" :y="c.y" :width="c.size" :height="c.size" class="fill-series-2" :opacity="c.opacity">
@@ -233,13 +257,6 @@ const scaleBar = computed(() => {
             <title>{{ z.name }} · {{ ZONE_KIND_LABELS[z.kind] }}</title>
           </polygon>
           <text :x="z.anchor[0] + 2 * k" :y="Math.max(14 * k, z.anchor[1] - 7 * k)" class="fill-foreground font-semibold" :font-size="12 * k" paint-order="stroke" stroke="var(--background)" :stroke-width="3 * k">{{ z.name }}</text>
-        </g>
-      </g>
-
-      <g v-if="props.layers.equipment" data-layer="equipment">
-        <g v-for="e in equipment" :key="e.id">
-          <rect :x="e.at[0] - 10 * k" :y="e.at[1] - 10 * k" :width="20 * k" :height="20 * k" :rx="4 * k" class="fill-card stroke-foreground" :stroke-width="2 * k" />
-          <text :x="e.at[0] + (e.flip ? -15 : 15) * k" :y="e.at[1] - 14 * k" :text-anchor="e.flip ? 'end' : 'start'" class="fill-foreground" :font-size="11 * k" paint-order="stroke" stroke="var(--background)" :stroke-width="3 * k">{{ e.label }}{{ e.moving ? ' · en movimiento' : '' }}</text>
         </g>
       </g>
 

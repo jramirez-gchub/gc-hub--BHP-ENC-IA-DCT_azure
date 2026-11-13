@@ -1,6 +1,6 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { exportBodySchema, findingIdParamsSchema } from '../../../../../shared/ola1'
-import { addTrace, audit, findingInScope, userRef } from '../../../../utils/ola1-mock'
+import { addTrace, audit, findingInScope, userRef } from '../../../../utils/ola1-data'
 
 /** Evidence export with a reason (PR-5, DAT-11). Mock mode: the link points to the anonymized image. */
 export default defineEventHandler(async (event) => {

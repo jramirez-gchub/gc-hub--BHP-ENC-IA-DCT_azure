@@ -35,7 +35,10 @@ const status = computed(() => props.tile.status ?? 'neutral')
             </template>
             <span v-if="props.tile.of !== undefined" class="text-base font-normal text-muted-foreground"> / {{ props.tile.of }}</span>
           </p>
-          <p v-if="props.tile.secondary" class="text-xs text-muted-foreground">
+          <p v-if="status === 'no_data' && props.tile.noDataReason" class="text-xs text-muted-foreground" data-testid="kpi-no-data-reason">
+            {{ props.tile.noDataReason }}
+          </p>
+          <p v-else-if="props.tile.secondary" class="text-xs text-muted-foreground">
             {{ props.tile.secondary }}
           </p>
           <Ola1Sparkline v-if="!props.compact && props.tile.trend?.length" :values="props.tile.trend" class="mt-1 w-full" :width="160" :height="24" />

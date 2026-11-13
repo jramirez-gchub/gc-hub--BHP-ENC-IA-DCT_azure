@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Consola del simulador</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <section id="login-view" class="login" hidden>
+    <form id="login-form" class="login-card" autocomplete="off">
+      <p class="badge badge-sim">Datos simulados</p>
+      <h1>Consola del simulador</h1>
+      <p class="muted">Herramienta de desarrollo. Controla un mundo virtual, no una faena real.</p>
+      <label for="login-token">Token de la consola</label>
+      <input id="login-token" name="token" type="password" required maxlength="512" autocomplete="off">
+      <p class="hint">Es el valor de <code>SIM_CONTROL_TOKEN</code> en el archivo <code>.env</code>.</p>
+      <button type="submit" class="btn btn-primary">Ingresar</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Consola del simulador</h1>
+        <p id="scenario-line" class="muted"></p>
+      </div>
+      <p class="badge badge-sim" title="El mundo, las cámaras y los hallazgos son simulados">Datos simulados</p>
+      <div class="clock" aria-live="off">
+        <span class="clock-label">Hora simulada</span>
+        <span id="sim-time" class="clock-value">--</span>
+      </div>
+      <div class="controls" role="group" aria-label="Control de la simulación">
+        <button id="btn-start" type="button" class="btn btn-primary">Iniciar</button>
+        <button id="btn-pause" type="button" class="btn">Pausar</button>
+        <button id="btn-step" type="button" class="btn">Paso</button>
+        <button id="btn-reset" type="button" class="btn">Reiniciar</button>
+      </div>
+      <div class="field-inline">
+        <label for="point-select">Punto</label>
+        <select id="point-select" aria-describedby="point-hint"></select>
+        <span id="point-hint" class="visually-hidden">Los puntos sin activar no tienen mundo en vivo: solo publican su inventario.</span>
+      </div>
+      <div class="field-inline">
+        <label for="scenario-select">Escenario</label>
+        <select id="scenario-select"></select>
+      </div>
+      <p id="run-status" class="status" role="status"></p>
+      <button id="btn-logout" type="button" class="btn btn-ghost">Salir</button>
+    </header>
+
+    <main class="workspace">
+      <section class="stage">
+        <div class="tabs" role="tablist" aria-label="Vistas">
+          <button id="tab-map" type="button" role="tab" class="tab" data-tab="map" aria-selected="true" aria-controls="view-map">Mapa del frente</button>
+          <button id="tab-cameras" type="button" role="tab" class="tab" data-tab="cameras" aria-selected="false" aria-controls="view-cameras">Cámaras</button>
+          <button id="tab-free" type="button" role="tab" class="tab" data-tab="free" aria-selected="false" aria-controls="view-free">Vista libre 3D</button>
+          <button id="tab-findings" type="button" role="tab" class="tab" data-tab="findings" aria-selected="false" aria-controls="view-findings">Hallazgos <span id="findings-count" class="count" hidden></span></button>
+          <button id="tab-faults" type="button" role="tab" class="tab" data-tab="faults" aria-selected="false" aria-controls="view-faults">Fallas</button>
+          <button id="tab-guiones" type="button" role="tab" class="tab" data-tab="guiones" aria-selected="false" aria-controls="view-guiones">Guiones</button>
+          <button id="tab-reconciliation" type="button" role="tab" class="tab" data-tab="reconciliation" aria-selected="false" aria-controls="view-reconciliation">Conciliación</button>
+        </div>
+
+        <div id="view-map" class="view" role="tabpanel" aria-labelledby="tab-map">
+          <div class="canvas-wrap">
+            <canvas id="map-canvas" tabindex="0" aria-label="Mapa del frente, vista desde arriba. Usa más y menos para acercar y las flechas para mover."></canvas>
+            <div class="map-tools">
+              <button id="map-fit-action" type="button" class="btn">Centrar</button>
+              <button id="map-fit-all" type="button" class="btn">Ver todo</button>
+            </div>
+            <p id="map-hint" class="overlay-hint"></p>
+          </div>
+          <ul id="map-legend" class="legend" aria-label="Leyenda"></ul>
+        </div>
+
+        <div id="view-cameras" class="view" role="tabpanel" aria-labelledby="tab-cameras" hidden>
+          <div id="camera-zoom" class="camera-zoom" hidden>
+            <div class="camera-zoom-bar">
+              <strong id="camera-zoom-title"></strong>
+              <button id="camera-zoom-close" type="button" class="btn">Cerrar ampliación</button>
+            </div>
+            <canvas id="camera-zoom-canvas" aria-label="Cámara ampliada"></canvas>
+          </div>
+          <div id="camera-grid" class="camera-grid"></div>
+          <p id="camera-empty" class="muted" hidden>El punto no tiene cámaras.</p>
+        </div>
+
+        <div id="view-free" class="view" role="tabpanel" aria-labelledby="tab-free" hidden>
+          <div class="canvas-wrap free-wrap">
+            <canvas id="free-canvas" tabindex="0" aria-label="Vista libre 3D del frente de trabajo"></canvas>
+            <p class="overlay-hint">W A S D o flechas: mover · Arrastrar: girar · Rueda: altura · Mayús + rueda: zoom · R y F: subir y bajar</p>
+          </div>
+          <div class="free-bar">
+            <button id="free-home" type="button" class="btn">Volver al inicio</button>
+            <label for="free-quality">Resolución</label>
+            <select id="free-quality">
+              <option value="480">Baja (480)</option>
+              <option value="640" selected>Media (640)</option>
+              <option value="960">Alta (960)</option>
+            </select>
+            <span id="free-readout" class="muted"></span>
+          </div>
+        </div>
+
+        <div id="view-findings" class="view" role="tabpanel" aria-labelledby="tab-findings" hidden>
+          <div class="findings-layout">
+            <ul id="finding-list" class="finding-list" aria-label="Hallazgos"></ul>
+            <article id="finding-detail" class="finding-detail" hidden>
+              <h2 id="finding-title"></h2>
+              <p id="finding-meta" class="muted"></p>
+              <div class="video-wrap">
+                <img id="finding-image" alt="Miniatura del hallazgo" hidden>
+                <video id="finding-video" controls preload="metadata" hidden></video>
+                <p id="finding-nomedia" class="no-media" hidden>Evidencia en proceso</p>
+                <canvas id="finding-boxes" aria-hidden="true"></canvas>
+              </div>
+              <p id="finding-note" class="muted"></p>
+            </article>
+          </div>
+          <p id="finding-empty" class="muted" hidden>No hay hallazgos. Si el detector está apagado, la lista queda vacía.</p>
+        </div>
+
+        <div id="view-faults" class="view tool-view" role="tabpanel" aria-labelledby="tab-faults" hidden>
+          <div id="faults-root"></div>
+        </div>
+
+        <div id="view-guiones" class="view tool-view" role="tabpanel" aria-labelledby="tab-guiones" hidden>
+          <div id="guiones-root"></div>
+        </div>
+
+        <div id="view-reconciliation" class="view tool-view" role="tabpanel" aria-labelledby="tab-reconciliation" hidden>
+          <div id="reconciliation-root"></div>
+        </div>
+      </section>
+
+      <aside class="side" aria-label="Panel de la selección">
+        <section class="card" aria-labelledby="sel-title">
+          <h2 id="sel-title">Selección</h2>
+          <div id="selection-body"></div>
+        </section>
+        <section class="card" aria-labelledby="amb-title">
+          <h2 id="amb-title">Ambiente</h2>
+          <div id="ambient-body"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

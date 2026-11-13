@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { zoneDiscardSchema } from '../../../../shared/ola1-config'
 import { discardDraft, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-mock'
+import { audit, pointInScope } from '../../../utils/ola1-data'
 
 /** Deletes the draft of a point. The published version stays. */
 export default defineEventHandler(async (event) => {

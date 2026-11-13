@@ -2,7 +2,7 @@ import { requirePermission } from '~~/server/utils/authz'
 import type { ZoneVersionsResponse } from '../../../../shared/ola1-config'
 import { zonesQuerySchema } from '../../../../shared/ola1-config'
 import { zoneVersions } from '../../../utils/ola1-config'
-import { envelope, pointInScope } from '../../../utils/ola1-mock'
+import { envelope, pointInScope } from '../../../utils/ola1-data'
 
 /** Version history of the zones of one point, newest first (P9-4). */
 export default defineEventHandler(async (event): Promise<ZoneVersionsResponse> => {

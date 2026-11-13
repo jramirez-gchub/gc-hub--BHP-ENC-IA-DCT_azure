@@ -1,13 +1,17 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { cameraIdParamsSchema } from '../../../../../shared/ola1'
-import { sendImage, syntheticMediaPath } from '../../../../utils/ola1-media'
-import { cameraInScope } from '../../../../utils/ola1-mock'
+import { sendImage } from '../../../../utils/ola1-files'
+import { cameraInScope } from '../../../../utils/ola1-data'
 
-/** Last anonymized snapshot of a camera (every 30 s, DIF-02). */
+/**
+ * Last anonymized snapshot of a camera (every 30 s, DIF-02): the last JPEG of the edge, verified with the hash of its
+ * snapshot response. 404 while the cloud has none: the UI shows "Sin imagen".
+ */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
-  const { camera } = await cameraInScope(id, auth)
-  const file = await syntheticMediaPath(camera.snapshot.syntheticSource?.thumbnail)
-  return sendImage(event, file, `${camera.id} · ${camera.label}`, `Snapshot · ${camera.snapshot.at.slice(0, 16).replace('T', ' ')} UTC`)
+  const { ds, camera } = await cameraInScope(id, auth)
+  const shot = ds.snapshots.get(camera.cameraId)
+  if (!shot) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  return sendImage(event, shot.file)
 })

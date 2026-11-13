@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 
 const isProd = process.env.NODE_ENV === 'production'
@@ -6,13 +5,18 @@ const isProd = process.env.NODE_ENV === 'production'
 // file after the first change, so `make dev` turns on polling (ADR 0010). Never used in production.
 const devPolling = !isProd && process.env.NUXT_DEV_POLLING === 'true'
 const pollingWatch = devPolling ? { usePolling: true, interval: 300 } : undefined
+// Vite rejects a request whose Host is not local (DNS rebinding protection). In sim mode the simulated
+// edge calls the dev server by its Compose service name, so that name is allowed. Development only.
+const devAllowedHosts = isProd
+  ? []
+  : (process.env.NUXT_DEV_ALLOWED_HOSTS ?? '').split(',').map(host => host.trim()).filter(host => /^[a-z0-9.-]{1,63}$/.test(host))
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   modules: ['nuxt-security', 'nuxt-auth-utils', 'shadcn-nuxt', '@nuxt/eslint'],
   devtools: { enabled: !isProd },
   css: ['~/assets/css/main.css'],
-  vite: { plugins: [tailwindcss()], server: { watch: pollingWatch } },
+  vite: { plugins: [tailwindcss()], server: { watch: pollingWatch, allowedHosts: devAllowedHosts } },
   watchers: { chokidar: pollingWatch ?? {} },
   nitro: { watchOptions: pollingWatch ?? {} },
 
@@ -22,6 +26,27 @@ export default defineNuxtConfig({
   routeRules: {
     '/': { redirect: '/app' },
     '/app/**': { ssr: false },
+    // Request bodies: server/middleware/00.body-limit.ts rejects a chunked body (411) and a Content-Length over the
+    // route limit (413) before anything reads it. These rules are a second limit. The machine routes and WHEP turn off
+    // the xssValidator of nuxt-security: it reads the whole body before the handler. Their handlers read the body
+    // with a byte counter and validate it (raw file with size and SHA-256, strict Zod schema, SDP schema).
+    // Machine endpoint of the edge (sim mode). A clip can be larger than the global body limit.
+    // The handler enforces the exact size of the evidence manifest while it streams the body.
+    '/api/edge/v1/evidence/**': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 500_000_001, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
+    },
+    // WHEP offer of the browser (sim mode, ADR 0019): an SDP of at most 32 KiB.
+    '/api/ola1/cameras/*/live/whep': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 33_000, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
+    },
+    // Snapshot of the edge (sim mode, ADR 0019): at most 1 MiB, the contract limit of a thumbnail.
+    '/api/edge/v1/snapshots/**': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 1_048_577, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
+    },
+    // Hook of the media relay (sim mode, ADR 0019): a small JSON body, at most 16 KiB.
+    '/api/edge/v1/relay/auth': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 16_385, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
+    },
   },
 
   // AGENTS.md: no server islands (2026 advisories), no server sourcemaps in production.
@@ -34,15 +59,52 @@ export default defineNuxtConfig({
     trustedProxies: '',
     // allowInsecureLocalIdp: plain HTTP to a local dev IdP. Only `make dev` and the dev .env set it (ADR 0010).
     oidc: { issuer: '', clientId: '', clientSecret: '', redirectUri: '', allowInsecureLocalIdp: false },
-    // Ola 1 dashboards. mock=true reads fixtures/ola1 (ADR 0011). The server refuses to start
-    // with mock=true and NODE_ENV=production (layers/ola1/server/plugins/ola1-guard.ts).
+    // Ola 1 dashboards (ADR 0020): every datum comes from the simulated world, through the store of the layer.
+    // Development sources only: the seed of the simulator (seedDir) and the live ingestion (edge). Without a source
+    // the API answers 503. The server refuses to start with seedDir, edge.enabled or mock in production
+    // (layers/ola1/server/plugins/ola1-guard.ts).
     ola1: {
-      mock: false,
-      fixturesDir: fileURLToPath(new URL('../../fixtures/ola1', import.meta.url)),
-      syntheticMediaDir: '',
-      // Point scope for users missing in fixtures/ola1/dataset/users.json. '' = no points (deny by default).
-      // Only `make dev` and the dev .env set 'all', so the dev IdP users see every point.
+      // Folder of the development seed (manifest.json + NDJSON). `make dev` mounts the simulator volume at /seed.
+      seedDir: '',
+      // At startup the app waits this long for a complete manifest, then starts empty and retries in the background.
+      seedWaitSeconds: 60,
+      // Point scope of a user without a stored scope: 'all' or '' (no points, deny by default). Only `make dev` and
+      // the dev .env set 'all'. NUXT_OLA1_MOCK_DEFAULT_SCOPE (old name) still works.
+      defaultScope: '',
       mockDefaultScope: '',
+      // Deprecated since ADR 0020: no effect. Kept so the guard still refuses NUXT_OLA1_MOCK=true in production.
+      mock: false,
+      // Live ingestion of the simulated edges (docs/dashboards/ola1/04_contrato_api.md §8): MQTT 5 with mutual TLS.
+      // Off by default. Never in production.
+      edge: {
+        enabled: false,
+        // Fixed broker URL (mqtts://). The server never connects to a URL from a request (SSRF).
+        mqttUrl: '',
+        caFile: '',
+        certFile: '',
+        keyFile: '',
+        // Ed25519 key that signs every command to the edge (Fase 6). Secret file: only its path is configured.
+        cmdSigningKeyFile: '',
+        // Folder for the uploaded evidence of live findings.
+        evidenceDir: '',
+        // Total bytes of the evidence folder (evidence and snapshots). An upload over it answers 507. 10 GB.
+        evidenceQuotaBytes: 10_000_000_000,
+        // Bytes of the files of evidence.fetch, inside the quota. Least recently used ones leave first. 2 GB.
+        evidenceFetchedBytes: 2_000_000_000,
+        // Bearer token of PUT /api/edge/v1/evidence. Secret: only from NUXT_OLA1_EDGE_UPLOAD_TOKEN.
+        uploadToken: '',
+        // Presence: no message for 2 periods sets the point "offline".
+        heartbeatSeconds: 30,
+        // Live video (ADR 0019): fixed WHEP base URL of the cloud media relay. The server never calls a URL
+        // from a request (SSRF). The browser never talks to the relay HTTP API: the app forwards the SDP.
+        relayWhepUrl: '',
+        // Basic credential of the relay for POST /api/edge/v1/relay/auth. Secret: only from the environment.
+        relayHookSecret: '',
+        // Live session length in sim mode (20 to 300 s). Only a test config shortens it.
+        liveSessionSeconds: 300,
+        // Snapshot command per camera and point with link, in seconds (DIF-02). 0 turns it off.
+        snapshotSeconds: 30,
+      },
     },
     // nuxt-auth-utils session cookie. Override name/secure only for local plain HTTP.
     session: {

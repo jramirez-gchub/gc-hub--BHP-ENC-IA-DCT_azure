@@ -4,6 +4,8 @@
 
 Este archivo dice qué construir, dónde y en qué orden. Sigue también `AGENTS.md` y `apps/web/AGENTS.md`.
 
+Nota (ADR 0020): este plan se escribió con datos de `fixtures/ola1` y modo mock. Esos elementos ya no existen: la aplicación toma todos sus datos del mundo simulado, por un almacén en memoria. Los nombres `ola1-mock.ts` y `fixtures/ola1` de este archivo son historia. El estado vigente está en el [ADR 0020](../../adr/0020-fuente-unica-de-datos-y-almacen.md) y en `apps/web/AGENTS.md` §9.
+
 ## 1. Estructura del layer
 
 Crea el layer `apps/web/layers/ola1/` con esta estructura (el layer `projects`, que era el modelo, se retiró en ADR 0012):

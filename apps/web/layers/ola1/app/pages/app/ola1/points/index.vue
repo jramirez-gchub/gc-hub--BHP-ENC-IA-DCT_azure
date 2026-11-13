@@ -186,7 +186,7 @@ const incidentOpen = ref(false)
               </TableCell>
               <template v-if="p.status === 'not_activated'">
                 <TableCell colspan="7" class="text-xs whitespace-normal text-muted-foreground">
-                  Sin telemetría. {{ p.activation === 'go_no_go_pending' ? 'Go/No-Go de BHP en evaluación.' : 'Disponible para activación con orden de BHP.' }}
+                  Sin telemetría. Punto sin activar: solo informa su inventario.
                 </TableCell>
               </template>
               <template v-else>
@@ -194,14 +194,15 @@ const incidentOpen = ref(false)
                   {{ p.cameras?.online ?? '—' }} / {{ p.cameras?.total ?? 4 }}
                 </TableCell>
                 <TableCell class="max-md:hidden">
-                  {{ p.link?.type === 'none' ? 'Sin enlace' : p.link?.type === 'starlink' ? 'Starlink' : '5G' }}
+                  {{ p.status === 'offline' ? 'Sin enlace' : p.link?.label ?? 'Sin datos' }}
                   <span v-if="p.link?.latencyMs !== null && p.link?.latencyMs !== undefined" class="text-xs text-muted-foreground"> · {{ p.link.latencyMs }} ms</span>
                 </TableCell>
                 <TableCell class="tabular-nums" :class="(p.energy?.batterySocPct ?? 100) < 25 && 'text-status-warning'">
                   {{ p.energy?.batterySocPct === null || p.energy?.batterySocPct === undefined ? '—' : `${p.energy.batterySocPct} %` }}
                 </TableCell>
                 <TableCell class="tabular-nums max-lg:hidden">
-                  {{ p.energy?.autonomyDays ?? '—' }} días
+                  <span v-if="p.energy?.autonomyDays !== null && p.energy?.autonomyDays !== undefined">{{ p.energy.autonomyDays }} días</span>
+                  <span v-else class="text-muted-foreground" title="La autonomía estimada no tiene fuente en el contrato todavía (TBD-05).">Sin datos</span>
                 </TableCell>
                 <TableCell class="tabular-nums max-lg:hidden">
                   {{ p.edge?.tempC ?? '—' }} °C · {{ p.edge?.inferenceFps ?? '—' }} fps
@@ -236,6 +237,9 @@ const incidentOpen = ref(false)
             class="aspect-video w-full object-cover"
             :class="p.lastSnapshot.stale && 'opacity-50 grayscale'"
           >
+          <div v-else class="flex aspect-video w-full items-center justify-center bg-muted text-sm text-muted-foreground">
+            Sin imagen
+          </div>
           <div class="flex items-center justify-between px-3 py-2 text-xs">
             <span class="font-medium">{{ p.id }} · {{ p.lastSnapshot?.cameraId.split('-').slice(2).join('-') }}</span>
             <span :class="p.lastSnapshot?.stale ? 'text-status-warning' : 'text-muted-foreground'">

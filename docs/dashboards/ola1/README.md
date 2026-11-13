@@ -5,7 +5,9 @@
 Versión: 0.1 (propuesta para revisión). Fecha: 11-nov-2026.
 
 Esta carpeta es el plan para construir los dashboards de la Ola 1 en la Torre de Control.
-Un agente de programación debe poder construir las pantallas solo con esta carpeta, `fixtures/ola1/` y las reglas de `AGENTS.md`.
+Un agente de programación debe poder construir las pantallas solo con esta carpeta, el simulador (`docs/simulador/`) y las reglas de `AGENTS.md`.
+
+Nota (ADR 0020): esta carpeta se escribió cuando los datos salían de `fixtures/ola1`. Esa carpeta y el modo mock ya no existen. Hoy todo dato nace en el mundo simulado. Las secciones que hablan de archivos de ejemplo son historia. Para el estado vigente, lee el [ADR 0020](../../adr/0020-fuente-unica-de-datos-y-almacen.md), [`04_contrato_api.md`](04_contrato_api.md) §5 y §8, y [`docs/simulador/09_dato_a_origen.md`](../../simulador/09_dato_a_origen.md).
 
 ## 1. Orden de lectura
 
@@ -26,16 +28,15 @@ Lee los archivos en este orden:
 
 ## 2. Datos sintéticos
 
-- Carpeta: [`fixtures/ola1/`](../../../fixtures/ola1/README.md).
-- Generador: `node scripts/ola1-fixtures/generate.mjs`. El resultado es determinista (semilla fija).
-- `fixtures/ola1/api/`: una respuesta JSON por endpoint, tal como la entrega la API.
-- `fixtures/ola1/dataset/`: colecciones completas (30 días, 4 puntos). El modo mock filtra estas colecciones.
+- Fuente: el mundo simulado de `apps/simulator` (10 puntos, 4 con vida). Historial de 1 mes por una semilla de desarrollo y datos en vivo por el contrato de borde (ADR 0020).
+- Semilla congelada de los tests de la aplicación: [`fixtures/seed/`](../../../fixtures/seed/README.md).
+- Mapa de cada dato de pantalla a su origen: [`docs/simulador/09_dato_a_origen.md`](../../simulador/09_dato_a_origen.md).
 - Todos los valores son simulados. La interfaz muestra la marca "Datos simulados" fuera de producción.
 
 ## 3. Fuentes
 
 - Requerimientos de la Ola 1: [`docs/requerimientos/ola1/`](../../requerimientos/ola1/README.md). Cada componente cita sus ID de requerimiento.
-- Videos sintéticos de prueba: carpeta del proyecto `Ola1_Videos_Sinteticos/` (fuera del repositorio). Los hallazgos de `fixtures/ola1` apuntan a estos videos en `evidence.syntheticSource`.
+- Videos sintéticos de prueba: carpeta del proyecto `Ola1_Videos_Sinteticos/` (fuera del repositorio). Desde el ADR 0020 la aplicación no los usa: las imágenes salen del borde simulado.
 
 ## 4. Convenciones de esta carpeta
 

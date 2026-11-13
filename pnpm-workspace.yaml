@@ -1,5 +1,6 @@
 packages:
   - 'apps/*'
+  - 'packages/*'
 
 # --- Supply chain hardening (see AGENTS.md section 7). Do not relax without an ADR. ---
 

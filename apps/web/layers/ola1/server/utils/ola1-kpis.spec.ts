@@ -1,19 +1,19 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { beforeAll, describe, expect, it } from 'vitest'
-import { findPersonFields } from '../../shared/ola1-compute'
+// P7 on the frozen seed: computed KPI against hand-computed values of the raw bundle, the "Sin datos" indicators,
+// and a hand-checked availability on a tiny store. No canned response.
+import { beforeEach, describe, expect, it } from 'vitest'
+import { availability, findPersonFields, pct } from '../../shared/ola1-compute'
 import { countByStatus, histogramPosition, kpiMargin, kpisQuerySchema } from '../../shared/ola1-kpis'
-import { kpis, monthRange } from './ola1-kpis'
-import type { Ola1Dataset } from './ola1-mock'
-import { loadOla1Dataset } from './ola1-mock'
+import type { Ola1Store } from '../store/store'
+import { resetOla1State, resetOla1Store } from '../tests/state'
+import { SEED_NOW, seedFindings, seedMonths } from '../tests/seed-data'
+import { kpis, monthRange, monthsWithData } from './ola1-kpis'
 
-const FIXTURES = fileURLToPath(new URL('../../../../../../fixtures/ola1', import.meta.url))
-const fixture = (name: string) => JSON.parse(readFileSync(`${FIXTURES}/api/${name}`, 'utf8'))
-
-let ds: Ola1Dataset
-beforeAll(async () => {
-  ds = await loadOla1Dataset(FIXTURES)
+let ds: Ola1Store
+beforeEach(async () => {
+  ds = await resetOla1Store()
+  resetOla1State()
 })
+const MONTHS = seedMonths()
 
 describe('kpisQuerySchema', () => {
   it('accepts a month YYYY-MM and rejects other values', () => {
@@ -37,7 +37,7 @@ describe('kpi helpers', () => {
   })
 
   it('places a latency on the histogram axis', () => {
-    const buckets = fixture('kpis.2027-02.json').latency.histogram
+    const buckets = kpis(ds, MONTHS.current).latency.histogram
     expect(histogramPosition(buckets, 0)).toBe(0)
     // 120 s is the edge between the on-time and the late buckets.
     expect(histogramPosition(buckets, 120)).toBeCloseTo(4 / 6)
@@ -46,37 +46,99 @@ describe('kpi helpers', () => {
   })
 
   it('gives the local month range', () => {
-    expect(new Date(monthRange('2027-02').from).toISOString()).toBe('2027-02-01T03:00:00.000Z')
-    expect(new Date(monthRange('2027-12').to).toISOString()).toBe('2028-01-01T03:00:00.000Z')
+    expect(new Date(monthRange('2026-11').from).toISOString()).toBe('2026-11-01T03:00:00.000Z')
+    expect(new Date(monthRange('2026-12').to).toISOString()).toBe('2027-01-01T03:00:00.000Z')
   })
 })
 
-describe('kpis (P7)', () => {
-  it.each(['2027-01', '2027-02'])('serves month %s like the fixture', (month) => {
-    const expected = fixture(`kpis.${month}.json`)
-    const res = kpis(ds, ds.api.kpis.get(month)!, 'all')
-    for (const key of ['month', 'status', 'closedAt', 'source', 'performance', 'latency', 'availability', 'campaigns', 'business'] as const) expect(res[key]).toEqual(expected[key])
-    expect(res.months).toEqual(['2027-02', '2027-01'])
-    expect(res.formulas['KPI-15']).toContain('2 min')
+describe('availability (KPI-11), hand-checked', () => {
+  const day = 86_400_000
+  const from = Date.parse('2026-11-01T03:00:00Z')
+  const point = { id: 'P-01', activatedAt: '2026-10-01T12:00:00Z' }
+
+  it('is 1 - down / committed, from the activation, with an open outage up to the end', () => {
+    // 10 days committed, 1 day down (12 h closed + 12 h open at the end).
+    const outages = [
+      { pointId: 'P-01', start: new Date(from + 2 * day).toISOString(), end: new Date(from + 2.5 * day).toISOString(), cause: 'link', note: '' },
+      { pointId: 'P-01', start: new Date(from + 9.5 * day).toISOString(), end: null, cause: 'link', note: '' },
+    ]
+    expect(availability([point], outages, from, from + 10 * day)).toBe(90)
   })
 
-  it('keeps a closed month fixed and an open month up to now', () => {
-    const closed = kpis(ds, ds.api.kpis.get('2027-01')!, 'all')
-    const open = kpis(ds, ds.api.kpis.get('2027-02')!, 'all')
-    expect(closed.status).toBe('closed')
-    expect(closed.period.to).toBe('2027-02-01T03:00:00.000Z')
-    expect(open.status).toBe('open')
-    expect(open.period.to).toBe(new Date(ds.now).toISOString())
+  it('leaves out approved maintenance windows and maintenance outages', () => {
+    const maintenance = [{ pointId: 'P-01', start: new Date(from).toISOString(), end: new Date(from + day).toISOString() }]
+    const outages = [
+      { pointId: 'P-01', start: new Date(from).toISOString(), end: new Date(from + day).toISOString(), cause: 'maintenance', note: '' },
+      { pointId: 'P-01', start: new Date(from + 2 * day).toISOString(), end: new Date(from + 2.9 * day).toISOString(), cause: 'energy', note: '' },
+    ]
+    // Committed 9 days (10 minus the window), down 0.9 day.
+    expect(availability([point], outages, from, from + 10 * day, maintenance)).toBe(90)
+    expect(availability([{ id: 'P-02', activatedAt: null }], outages, from, from + day)).toBeNull()
+  })
+})
+
+describe('kpis (P7) on the frozen seed', () => {
+  it('lists the months with data, newest first, and keeps a closed month fixed and the open month up to now', () => {
+    expect(monthsWithData(ds)).toEqual([MONTHS.current, MONTHS.previous])
+    const closed = kpis(ds, MONTHS.previous)
+    const open = kpis(ds, MONTHS.current)
+    expect(closed).toMatchObject({ status: 'closed', closedAt: new Date(monthRange(MONTHS.previous).to).toISOString() })
+    expect(closed.period.to).toBe(new Date(monthRange(MONTHS.previous).to).toISOString())
+    expect(open).toMatchObject({ status: 'open', closedAt: null })
+    expect(open.period.to).toBe(new Date(SEED_NOW).toISOString())
+    expect(open.formulas['KPI-15']).toContain('2 min')
   })
 
-  it('shows per-point values only inside the user scope', () => {
-    const res = kpis(ds, ds.api.kpis.get('2027-02')!, ['P-01', 'P-02'])
-    expect(res.availability.byPoint.map(p => p.pointId)).toEqual(['P-01', 'P-02'])
-    expect(res.performance.find(k => k.key === 'KPI-11-points-below')?.detail).toEqual([])
-    expect(res.availability.aggregated).toEqual(ds.api.kpis.get('2027-02')!.availability.aggregated)
+  it('computes KPI-15 and the histogram from the critical findings of the month (raw seed)', () => {
+    const res = kpis(ds, MONTHS.current)
+    const { from } = monthRange(MONTHS.current)
+    const latencies = seedFindings()
+      .filter(f => f.severity === 'critical' && f.publishedAt !== null && Date.parse(f.capturedAt) >= from && Date.parse(f.capturedAt) < SEED_NOW)
+      .map(f => Math.max(0, Math.round((Date.parse(f.publishedAt!) - Date.parse(f.capturedAt)) / 1000)))
+    const kpi15 = res.performance.find(k => k.id === 'KPI-15')!
+    expect(kpi15).toMatchObject({ value: pct(latencies.filter(l => l <= 120).length, latencies.length), events: latencies.length })
+    expect(res.latency.total).toBe(latencies.length)
+    expect(res.latency.histogram.reduce((n, b) => n + b.count, 0)).toBe(latencies.length)
+    expect(res.latency.late).toBe(latencies.filter(l => l > 120).length)
+  })
+
+  it('computes KPI-12 from the human decisions and KPI-11 from the outages since activation', () => {
+    const res = kpis(ds, MONTHS.current)
+    const kpi12 = res.performance.find(k => k.id === 'KPI-12')!
+    expect(kpi12.value).toBeGreaterThan(0)
+    expect(kpi12.value).toBeLessThanOrEqual(100)
+    const kpi11 = res.performance.find(k => k.id === 'KPI-11' && !k.key)!
+    expect(res.availability.byPoint.map(p => p.pointId)).toEqual(['P-01', 'P-02', 'P-03', 'P-04'])
+    expect(kpi11.value).toBe(res.availability.aggregated.value)
+    // P-04 has an open link outage at the end of the history: it is the lowest.
+    const lowest = [...res.availability.byPoint].sort((a, b) => a.value - b.value)[0]
+    expect(lowest?.pointId).toBe('P-04')
+  })
+
+  it('returns "Sin datos" with a reason for every indicator without a source, and invents no number', () => {
+    const res = kpis(ds, MONTHS.current)
+    const all = [...res.performance, ...res.business]
+    const noData = all.filter(k => k.status === 'no_data')
+    expect(noData.map(k => k.id).sort()).toEqual(['KPI-01', 'KPI-02', 'KPI-03', 'KPI-06', 'KPI-10', 'KPI-13', 'KPI-16'])
+    for (const k of noData) {
+      expect(k.value, k.id).toBeNull()
+      expect(k.noDataReason, k.id).toMatch(/^Sin fuente: /)
+    }
+    expect(res.campaigns).toEqual([])
+    expect(res.campaignsNote).toMatch(/^Sin fuente: /)
+    expect(res.performance.find(k => k.id === 'KPI-14')?.status).toBe('tbd')
+    expect(countByStatus(res.performance).ok + countByStatus(res.performance).warning + countByStatus(res.performance).critical).toBeGreaterThan(0)
+  })
+
+  it('computes KPI-07 from the SLA times of the incidents of the month', () => {
+    const kpi07 = kpis(ds, MONTHS.previous).business.find(k => k.id === 'KPI-07')!
+    const incidents = ds.incidents.filter(i => i.openedAt >= new Date(monthRange(MONTHS.previous).from).toISOString() && i.openedAt < new Date(monthRange(MONTHS.previous).to).toISOString())
+    const closed = incidents.filter(i => i.status === 'resolved' || Date.parse(i.sla.resolutionDueAt) < monthRange(MONTHS.previous).to)
+    const inSla = closed.filter(i => i.resolvedAt && Date.parse(i.resolvedAt) <= Date.parse(i.sla.resolutionDueAt))
+    expect(kpi07.value).toBe(pct(inSla.length, closed.length))
   })
 
   it('has no person-level field', () => {
-    expect([...findPersonFields(kpis(ds, ds.api.kpis.get('2027-02')!, 'all'))]).toEqual([])
+    expect([...findPersonFields(kpis(ds, MONTHS.current))]).toEqual([])
   })
 })

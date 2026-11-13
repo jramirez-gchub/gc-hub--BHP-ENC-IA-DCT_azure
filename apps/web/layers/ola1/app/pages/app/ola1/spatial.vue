@@ -48,10 +48,9 @@ const LAYERS: { key: PlanLayer, label: string }[] = [
   { key: 'coverage', label: 'Cobertura' },
   { key: 'events', label: 'Eventos' },
   { key: 'heatmap', label: 'Mapa de calor' },
-  { key: 'equipment', label: 'Equipos' },
 ]
 // The heat map starts off: with every layer on, the plan is hard to read.
-const activeLayers = ref<PlanLayer[]>(['zones', 'coverage', 'events', 'equipment'])
+const activeLayers = ref<PlanLayer[]>(['zones', 'coverage', 'events'])
 const layers = computed(() => Object.fromEntries(LAYERS.map(l => [l.key, activeLayers.value.includes(l.key)])) as Record<PlanLayer, boolean>)
 
 // ---------------------------------------------------------------- timeline (P3-4)
@@ -148,7 +147,7 @@ const highlightZones = computed(() => zoneIds.value?.split(',') ?? [])
               Plano de {{ data?.pointId ?? pointId }}
             </CardTitle>
             <p v-if="data" class="text-sm text-muted-foreground">
-              {{ data.pointName }} · {{ data.plan.referenceAreaM }} m × {{ data.plan.referenceAreaM }} m · {{ data.period.label }}
+              {{ data.pointName }} · {{ data.plan.extent.xMax - data.plan.extent.xMin }} m × {{ data.plan.extent.yMax - data.plan.extent.yMin }} m · {{ data.period.label }}
             </p>
           </div>
           <ToggleGroup v-model="activeLayers" type="multiple" variant="outline" size="sm" aria-label="Capas del plano" class="flex-wrap">

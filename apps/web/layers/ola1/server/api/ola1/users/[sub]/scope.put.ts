@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { userScopeSchema, userSubParamsSchema } from '../../../../../shared/ola1-config'
 import { usersView } from '../../../../utils/ola1-config'
-import { audit, ola1Dataset, ola1State, requireFullScope } from '../../../../utils/ola1-mock'
+import { audit, ola1Data, ola1State, requireFullScope } from '../../../../utils/ola1-data'
 
 /**
  * Sets the point scope of one user. Roles come from the IdP and do not change here.
@@ -12,17 +12,19 @@ export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-users:admin')
   const { sub } = await getValidatedRouterParams(event, userSubParamsSchema.parse)
   const { pointScope } = await readValidatedBody(event, userScopeSchema.parse)
-  const ds = await ola1Dataset()
+  const ds = await ola1Data()
   requireFullScope(ds, auth)
-  const user = ds.users.find(u => u.sub === sub)
+  // Known users: the actors of the history and the users with a session (P9 never creates a user).
+  const view = usersView(ds, auth)
+  const user = view.items.find(u => u.sub === sub)
   if (!user) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const active = new Set(ds.points.filter(p => p.activation === 'active').map(p => p.id))
+  const active = new Set(ds.points.filter(p => ds.isActivated(p.id)).map(p => p.id))
   if (pointScope !== 'all' && pointScope.some(id => !active.has(id))) throw createError({ statusCode: 400, statusMessage: 'Unknown point' })
   const text = (scope: 'all' | string[]) => (scope === 'all' ? 'todos' : scope.join(',') || 'ninguno')
-  const before = text(user.pointScope)
-  user.pointScope = pointScope === 'all' ? 'all' : [...pointScope].sort()
-  audit(event, auth, 'user_scope_update', { kind: 'user', id: sub }, `${before} -> ${text(user.pointScope)}`)
+  const next = pointScope === 'all' ? 'all' : [...pointScope].sort()
+  ola1State().scopes.set(sub, next)
+  audit(event, auth, 'user_scope_update', { kind: 'user', id: sub }, `${text(user.pointScope)} -> ${text(next)}`)
   // Open streams of the user keep the old scope: close them. The browser reconnects with the new scope.
   for (const close of ola1State().streamClosers.get(sub) ?? []) close()
-  return usersView(ds)
+  return usersView(ds, auth)
 })

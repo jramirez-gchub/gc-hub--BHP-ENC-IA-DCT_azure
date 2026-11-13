@@ -14,7 +14,14 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0008](0008-rate-limiting-propio.md) | Rate limiting propio con Valkey y proxies de confianza | Aceptada |
 | [0009](0009-privilegios-postgresql.md) | Roles de PostgreSQL por servicio y privilegio CREATE para migraciones | Reemplazada por 0013 |
 | [0010](0010-desarrollo-en-docker.md) | Entorno de desarrollo completo en Docker con hot reload (`make dev`) | Aceptada |
-| [0011](0011-ola1-datos-simulados-y-modo-mock.md) | Datos simulados y modo mock para los dashboards de la Ola 1 | Propuesta |
+| [0011](0011-ola1-datos-simulados-y-modo-mock.md) | Datos simulados y modo mock para los dashboards de la Ola 1 | Reemplazado por 0020 |
 | [0012](0012-retiro-proyectos-y-analisis-ia.md) | Retiro de los módulos Proyectos y Análisis IA | Aceptada |
 | [0013](0013-retiro-postgresql-y-servicio-ia.md) | Retiro de PostgreSQL y del servicio de IA | Aceptada |
 | [0014](0014-tests-de-handlers-con-vitest.md) | Tests de handlers con Vitest y h3 | Aceptada |
+| [0016](0016-simulador-en-el-monorepositorio.md) | Simulador de cámaras y borde en el monorepositorio (`apps/simulator`, solo desarrollo) | Aceptada |
+| [0017](0017-renderizador-propio-en-typescript.md) | Renderizador propio por software en TypeScript | Aceptada |
+| [0018](0018-protocolo-borde-nube.md) | Protocolo entre el borde y la nube: MQTT 5 con mTLS, comandos firmados y evidencia por HTTPS | Aceptada para el simulador. Contrato en borrador v0.2 (ADR 0020); pendiente de BHP Technology para producción |
+| [0019](0019-video-en-vivo-por-webrtc-y-rele.md) | Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados (modo `sim`) | Propuesta |
+| [0020](0020-fuente-unica-de-datos-y-almacen.md) | El mundo simulado como única fuente de datos de la aplicación, con almacén y semilla de desarrollo | Aceptada |
+
+Nota: el número 0015 no está en este índice. Lo usó un ADR sobre videos sintéticos en la rama `feat/ola1-videos-sinteticos`, que se eliminó el 2026-11-13 sin fusionar (decisión del usuario). Desde el ADR 0020 la aplicación no usa videos pregrabados: el simulador dibuja la evidencia.

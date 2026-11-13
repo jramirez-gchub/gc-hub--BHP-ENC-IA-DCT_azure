@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { zoneCreateSchema } from '../../../../shared/ola1-config'
 import { createZone, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-mock'
+import { audit, pointInScope } from '../../../utils/ola1-data'
 
 /** New zone in the draft of the point (P9-2 "Dibujar polígono"). The point applies it after "Publicar". */
 export default defineEventHandler(async (event) => {

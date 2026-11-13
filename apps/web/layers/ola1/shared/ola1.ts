@@ -1,5 +1,5 @@
 // Ola 1 dashboards: enums, labels, Zod schemas and DTO types.
-// Contract: docs/dashboards/ola1/04_contrato_api.md. The files in fixtures/ola1/api are the reference.
+// Contract: docs/dashboards/ola1/04_contrato_api.md. Every response comes from the store (ADR 0020).
 import { z } from 'zod'
 
 // ---------------------------------------------------------------- enums
@@ -19,7 +19,7 @@ export const SHIFTS = ['day', 'night'] as const
 export const CONDITIONS = ['normal', 'backlight', 'dust', 'night'] as const
 export const POINT_STATUSES = ['operating', 'attention', 'offline', 'maintenance', 'relocating', 'not_activated'] as const
 export const ZONE_KINDS = ['monitoring', 'restricted', 'exclusion', 'operational_limit'] as const
-export const KPI_STATUSES = ['ok', 'warning', 'critical', 'tbd', 'neutral'] as const
+export const KPI_STATUSES = ['ok', 'warning', 'critical', 'tbd', 'neutral', 'no_data'] as const
 export const INCIDENT_COMPONENTS = ['link', 'energy', 'edge', 'camera', 'platform'] as const
 export const PERIODS = ['current_shift', 'today', '7d', '30d', 'custom'] as const
 export const FINDING_SORTS = ['review_then_time', 'captured_desc', 'latency_desc'] as const
@@ -40,7 +40,7 @@ export type FindingSort = (typeof FINDING_SORTS)[number]
 
 // ---------------------------------------------------------------- labels (UI text in Spanish)
 export const SEVERITY_LABELS: Record<Severity, string> = { critical: 'Crítico', non_critical: 'No crítico' }
-/** Same labels as dataset/event-types.json. The list is a proposal (TBD-02). */
+/** Labels of the event types (shared/ola1-catalog.ts). The list is a proposal (TBD-02). */
 export const EVENT_TYPE_LABELS: Record<EventTypeId, string> = {
   no_helmet: 'Sin casco',
   no_vest: 'Sin chaleco reflectante',
@@ -86,6 +86,7 @@ export const KPI_STATUS_LABELS: Record<KpiStatus, string> = {
   critical: 'No cumple',
   tbd: 'Meta por definir',
   neutral: 'Sin meta',
+  no_data: 'Sin datos',
 }
 export const SHIFT_LABELS: Record<Shift, string> = { day: 'Día', night: 'Noche' }
 export const PERIOD_LABELS: Record<Period, string> = {
@@ -191,7 +192,9 @@ export const findingsQuerySchema = z
 export type FindingsQuery = z.infer<typeof findingsQuerySchema>
 
 export const findingIdParamsSchema = z.strictObject({ id: z.uuid() })
-export const evidenceParamsSchema = z.strictObject({ id: z.uuid(), kind: z.enum(['image', 'clip', 'thumbnail']) })
+export const EVIDENCE_VIEW_KINDS = ['image', 'clip', 'thumbnail'] as const
+export type EvidenceViewKind = (typeof EVIDENCE_VIEW_KINDS)[number]
+export const evidenceParamsSchema = z.strictObject({ id: z.uuid(), kind: z.enum(EVIDENCE_VIEW_KINDS) })
 export const pointIdParamsSchema = z.strictObject({ id: z.string().regex(POINT_ID) })
 export const cameraIdParamsSchema = z.strictObject({ id: z.string().regex(CAMERA_ID) })
 export const telemetryQuerySchema = z.strictObject({ hours: z.coerce.number().int().min(1).max(24).default(24) })
@@ -233,6 +236,7 @@ export type IncidentCreate = z.infer<typeof incidentCreateSchema>
 export interface Envelope {
   generatedAt: string
   dataAsOf: string
+  /** True while the data come from the development seed or the simulated edges (ADR 0020). The UI shows "Datos simulados". */
   simulated: boolean
 }
 
@@ -261,6 +265,8 @@ export interface KpiTile {
   status?: KpiStatus
   link?: string
   tbdId?: string
+  /** Set with status `no_data`: why the value has no source yet, and where it will come from. Spanish, for the UI. */
+  noDataReason?: string
 }
 
 export interface FindingListItem {
@@ -299,7 +305,7 @@ export interface FindingReview {
   escalatedTo: string | null
 }
 
-export type TraceStep = 'captured' | 'detected' | 'queued' | 'published' | 'viewed' | 'decided' | 'noted' | 'preserved' | 'exported' | 'reported'
+export type TraceStep = 'captured' | 'detected' | 'queued' | 'published' | 'closed' | 'viewed' | 'decided' | 'noted' | 'preserved' | 'exported' | 'reported'
 
 export interface TraceEntry {
   step: TraceStep
@@ -324,14 +330,42 @@ export interface FindingDetail extends FindingListItem, Envelope {
     imageUrl: string
     clipUrl: string | null
     clipSeconds: number
+    /** KPI-17: the edge reported complete evidence. */
     complete: boolean
-    boxes: { label: string, ok: boolean, bbox: [number, number, number, number] }[]
+    /** Boxes as fractions of the frame. Empty until the edge sends them (with the finding or with the evidence). */
+    boxes: { label: string, kind: 'person' | 'vehicle', bbox: [number, number, number, number] }[]
+    /** Where each file is: stored in the cloud, or on the edge (the app asks for it when a user opens it). */
+    image: EvidenceAvailability
+    clip: EvidenceAvailability
   }
   review: FindingReview
   preserved: boolean
   retentionUntil: string | null
   trace: TraceEntry[]
   requirementIds: string[]
+}
+
+/** `stored`: the cloud has the file. `on_demand`: the app asks the edge when a user opens it (ADR 0020). */
+export type EvidenceAvailability = 'stored' | 'on_demand'
+
+/** States of the evidence status endpoint (04_contrato_api.md §8). */
+export const EVIDENCE_STATES = ['ready', 'pending', 'unavailable', 'not_found', 'gone'] as const
+export type EvidenceState = (typeof EVIDENCE_STATES)[number]
+
+/**
+ * Answer of GET /api/ola1/findings/:id/evidence/:kind/status. HTTP 200 `ready`, 202 `pending` (with Retry-After),
+ * 409 `unavailable`, 404 `not_found`, 410 `gone`. `reason` is a fixed Spanish text for the UI.
+ */
+export interface EvidenceStatus {
+  findingId: string
+  kind: EvidenceViewKind
+  state: EvidenceState
+  reason: string | null
+  /** URL of the file. Set only when `state` is `ready`. */
+  url: string | null
+  retryAfterSeconds: number | null
+  /** Boxes of the image as fractions of the frame (they come with the file). */
+  boxes: FindingDetail['evidence']['boxes']
 }
 
 export interface MapPoint {
@@ -372,6 +406,19 @@ export interface SummaryResponse extends Envelope {
   staleAfterMinutes: number
 }
 
+export const LINK_TYPE_LABELS: Record<string, string> = {
+  fiber: 'Fibra',
+  lte: 'Celular LTE',
+  '5g': 'Celular 5G',
+  radio: 'Radio',
+  satellite: 'Satelital',
+  other: 'Otro',
+}
+
+/**
+ * Row of the fleet (P4). Every field comes from the store: `inventory`, presence, `telemetry`, `health`, snapshots
+ * and outages. A field without a source is null and the UI shows "—" or "Sin datos".
+ */
 export interface PointRow {
   id: string
   name: string | null
@@ -381,16 +428,19 @@ export interface PointRow {
   status: PointStatus
   statusReason: string | null
   cameras?: { online: number, total: number }
-  link?: { type: 'starlink' | 'cellular' | 'none', latencyMs: number | null, primary: string, backup: string, backupAvailable: boolean }
-  energy?: { batterySocPct: number | null, autonomyDays: number | null, solarW: number | null, loadW: number, batteryWh: number, autonomyTbdId: string }
-  edge?: { tempC: number | null, inferenceFps: number | null, modelVersion: string, rulesVersion: string }
+  /** Link of the newest telemetry sample. `txKb`: kilobytes sent since the sample before. */
+  link?: { type: string, label: string, latencyMs: number | null, txKb: number | null }
+  /** Energy of the newest telemetry sample. `autonomyDays` has no source in the contract yet (TBD-05): always null. */
+  energy?: { batterySocPct: number | null, autonomyDays: number | null, solarW: number | null, loadW: number | null }
+  edge?: { tempC: number | null, inferenceFps: number | null, modelVersion: string, rulesVersion: string, storageUsedPct: number | null, uptimeSec: number | null }
   lastSignalAt?: string
   queuedEvents?: number
   availabilityMonthPct?: number | null
-  snapshotsReceivedTodayPct?: number
   lastSnapshot?: { cameraId: string, at: string, url: string, stale: boolean, hasFinding: boolean }
   mapPosition: { x: number, y: number }
   location?: { lat: number, lon: number }
+  /** The point sent a live message since the server started (simulated edge). */
+  liveSource?: 'simulated_edge'
 }
 
 export interface PointsResponse extends Envelope {
@@ -417,8 +467,9 @@ export interface CameraDetail {
   fovDeg: number
   rangeM: number
   protocol: string[]
-  snapshot: { at: string, url: string, intervalSeconds: number, anonymized: true }
-  live: { available: boolean, maxSessionSeconds: number, estimatedMbps: number, reasonUnavailable: string | null }
+  /** Last snapshot of the edge. Null when the cloud has none: the UI shows "Sin imagen". */
+  snapshot: { at: string, url: string, intervalSeconds: number, anonymized: true } | null
+  live: { available: boolean, maxSessionSeconds: number, estimatedMbps: number | null, reasonUnavailable: string | null }
   ptz?: PtzState
 }
 
@@ -454,6 +505,9 @@ export interface TelemetrySample {
   edgeTempC: number | null
   inferenceFps: number | null
   camerasOnline: number
+  /** Contract v0.2 extras. Null when the edge does not send them. */
+  linkTxKb: number | null
+  storageUsedPct: number | null
 }
 
 export interface TelemetryResponse extends Envelope {
@@ -488,7 +542,8 @@ export type IncidentsResponse = Page<Incident>
 
 export interface MaintenanceResponse extends Envelope { items: Maintenance[] }
 
-export interface LiveSession { sessionId: string, streamUrl: string, expiresAt: string }
+/** Live session (VIS-03). `streamUrl` is the WHEP endpoint of the app (POST an SDP offer, get the answer). */
+export interface LiveSession { sessionId: string, streamUrl: string, expiresAt: string, transport: 'webrtc' }
 
 /** SSE events sent by /api/ola1/stream. */
 export type StreamEvent =

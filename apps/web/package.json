@@ -13,6 +13,7 @@
     "ui:add": "node scripts/ui-add.mjs"
   },
   "dependencies": {
+    "@gchub/edge-contract": "workspace:*",
     "@lucide/vue": "^1.68.0",
     "@tailwindcss/vite": "^4.3.4",
     "@tanstack/vue-form": "^1.33.5",
@@ -20,6 +21,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "ioredis": "^5.11.1",
+    "mqtt": "^5.16.1",
     "nuxt": "^4.6.4",
     "nuxt-auth-utils": "^0.6.0",
     "nuxt-security": "^2.7.0",

@@ -1,6 +1,6 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { findingIdParamsSchema, noteBodySchema } from '../../../../../shared/ola1'
-import { addTrace, audit, findingInScope, userRef } from '../../../../utils/ola1-mock'
+import { addTrace, audit, findingInScope, userRef } from '../../../../utils/ola1-data'
 import { findingDetail } from '../../../../utils/ola1-views'
 
 export default defineEventHandler(async (event) => {

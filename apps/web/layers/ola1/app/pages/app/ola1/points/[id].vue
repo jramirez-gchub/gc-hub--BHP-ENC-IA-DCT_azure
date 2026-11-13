@@ -25,7 +25,11 @@ const snapshotTick = ref(0)
 let snapTimer: ReturnType<typeof setInterval> | undefined
 let teleTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  snapTimer = setInterval(() => snapshotTick.value++, 30_000)
+  snapTimer = setInterval(() => {
+    snapshotTick.value++
+    // The snapshot time and the camera state change with the live data of the edge (sim mode).
+    void refresh()
+  }, 30_000)
   teleTimer = setInterval(() => void refreshTelemetry(), 5 * 60_000)
 })
 onBeforeUnmount(() => {
@@ -37,8 +41,11 @@ onBeforeUnmount(() => {
 // ---- P5-2 camera grid
 const layout = ref<'2x2' | '1x1'>('2x2')
 const focused = ref<string | null>(null)
+/** True while this user has the PTZ control: the top camera goes first and large, the others below it. */
+const controlling = ref(false)
 const cameras = computed(() => {
   const list = data.value?.cameras ?? []
+  if (controlling.value) return [...list.filter(c => c.kind === 'top_ptz'), ...list.filter(c => c.kind !== 'top_ptz')]
   return layout.value === '1x1' ? list.filter(c => c.id === (focused.value ?? list[0]?.id)) : list
 })
 function focus(camera: CameraDetail) {
@@ -53,10 +60,12 @@ async function startLive(camera: CameraDetail) {
     const session = await $api<LiveSession>(`/api/ola1/cameras/${camera.id}/live-session`, { method: 'POST' })
     live.value = { ...live.value, [camera.id]: session }
     liveTimers.set(camera.id, setTimeout(() => void stopLive(camera.id, true), Date.parse(session.expiresAt) - Date.now()))
-    toast.success(`Video en vivo de ${camera.code} por 5 min · ${camera.live.estimatedMbps} Mbps`)
+    toast.success(`Video en vivo de ${camera.code} por ${Math.round(camera.live.maxSessionSeconds / 60)} min`)
   }
-  catch {
-    toast.error('No se pudo abrir el video en vivo.')
+  catch (error) {
+    const reason = (error as { data?: { data?: { reason?: unknown } } })?.data?.data?.reason
+    toast.error(typeof reason === 'string' && reason ? `No se pudo abrir el video en vivo: ${reason}.` : 'No se pudo abrir el video en vivo.')
+    void refresh()
   }
 }
 async function stopLive(cameraId: string, expired: boolean) {
@@ -69,9 +78,9 @@ async function stopLive(cameraId: string, expired: boolean) {
   catch {
     // The session expires on the server anyway.
   }
-  if (expired) toast.info('La sesión de 5 min terminó. La cámara vuelve a snapshot.')
+  if (expired) toast.info('La sesión en vivo terminó. La cámara vuelve a snapshot.')
 }
-const snapshotUrl = (c: CameraDetail) => `${c.snapshot.url}?t=${snapshotTick.value}`
+const snapshotUrl = (c: CameraDetail) => (c.snapshot ? `${c.snapshot.url}?t=${snapshotTick.value}` : null)
 
 // ---- P5-4 telemetry
 const series = computed(() => {
@@ -86,6 +95,27 @@ const series = computed(() => {
 
 const tone = (s: PointStatus) => ({ operating: 'ok', attention: 'warning', offline: 'critical', maintenance: 'warning', relocating: 'muted', not_activated: 'muted' } as const)[s]
 const top = computed(() => data.value?.cameras.find(c => c.kind === 'top_ptz'))
+/** The PTZ control moves the top camera only: show its live video, so the user sees the movement. */
+let liveOpenedByControl = false
+function onPtzControl(taken: boolean) {
+  const camera = top.value
+  controlling.value = taken && !!camera
+  if (!camera) return
+  if (!taken) {
+    // Back to the state before the control: close the live video only if the control opened it.
+    if (liveOpenedByControl && live.value[camera.id]) void stopLive(camera.id, false)
+    liveOpenedByControl = false
+    return
+  }
+  if (live.value[camera.id]) return
+  if (camera.live.available && can('ola1-cameras:live')) {
+    liveOpenedByControl = true
+    void startLive(camera)
+  }
+  else {
+    toast.info('El control mueve la cámara superior. Su video en vivo no está disponible ahora.')
+  }
+}
 const incidentOpen = ref(false)
 </script>
 
@@ -111,6 +141,7 @@ const incidentOpen = ref(false)
                 {{ data.id }} · {{ data.name }}
               </h2>
               <Ola1StatusBadge :tone="tone(data.status)" :label="POINT_STATUS_LABELS[data.status]" />
+              <Ola1StatusBadge v-if="data.liveSource === 'simulated_edge'" tone="simulated" label="Reporta desde el borde simulado" data-testid="live-source-badge" />
             </div>
             <p v-if="data.statusReason" class="text-sm text-muted-foreground">
               {{ data.statusReason }}
@@ -143,7 +174,10 @@ const incidentOpen = ref(false)
             <CardTitle class="text-base">
               Cámaras
             </CardTitle>
-            <ToggleGroup v-model="layout" type="single" variant="outline" size="sm" aria-label="Disposición">
+            <span v-if="controlling" class="text-xs text-muted-foreground" data-testid="cameras-control-mode">
+              Vista de control: cámara superior ampliada
+            </span>
+            <ToggleGroup v-else v-model="layout" type="single" variant="outline" size="sm" aria-label="Disposición">
               <ToggleGroupItem value="1x1" aria-label="1 × 1">
                 <Square class="size-4" /> 1 × 1
               </ToggleGroupItem>
@@ -152,22 +186,28 @@ const incidentOpen = ref(false)
               </ToggleGroupItem>
             </ToggleGroup>
           </CardHeader>
-          <CardContent class="grid gap-3" :class="layout === '2x2' ? 'sm:grid-cols-2' : ''">
-            <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :data-testid="`camera-${c.code}`">
+          <CardContent class="grid gap-3" :class="controlling ? 'sm:grid-cols-3' : layout === '2x2' ? 'sm:grid-cols-2' : ''">
+            <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :class="controlling && c.kind === 'top_ptz' && 'ring-2 ring-primary/60 sm:col-span-3'" :data-testid="`camera-${c.code}`">
               <div class="relative bg-muted">
-                <video v-if="live[c.id]" :src="live[c.id]!.streamUrl" autoplay muted playsinline controls class="aspect-video w-full bg-black" />
-                <button v-else type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
-                  <img :src="snapshotUrl(c)" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
+                <Ola1LivePlayer v-if="live[c.id]?.transport === 'webrtc'" :session="live[c.id]!" :label="c.label" />
+                <button v-else-if="c.snapshot" type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
+                  <img :src="snapshotUrl(c) ?? undefined" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
                 </button>
-                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : `snapshot ${fmtTime(c.snapshot.at)}` }}</span>
+                <div v-else class="flex aspect-video w-full items-center justify-center text-sm text-muted-foreground" :data-testid="`camera-${c.code}-no-image`">
+                  Sin imagen
+                </div>
+                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : c.snapshot ? `snapshot ${fmtTime(c.snapshot.at)}` : 'sin snapshot' }}{{ controlling && c.kind === 'top_ptz' ? ' · control tuyo' : '' }}</span>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                <span class="text-muted-foreground">{{ c.label }} · pan {{ c.panDeg }}° · {{ c.rangeM }} m</span>
+                <span class="text-muted-foreground">
+                  {{ c.label }} · pan {{ c.panDeg }}° · {{ c.rangeM }} m
+                  <span v-if="!c.live.available && c.live.reasonUnavailable" class="text-status-warning" :data-testid="`camera-${c.code}-unavailable`"> · {{ c.live.reasonUnavailable }}</span>
+                </span>
                 <template v-if="can('ola1-cameras:live')">
                   <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
                     Volver a snapshot
                   </Button>
-                  <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? `Consumo estimado ${c.live.estimatedMbps} Mbps`" @click="startLive(c)">
+                  <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" @click="startLive(c)">
                     <Radio class="size-3" /> En vivo
                   </Button>
                 </template>
@@ -188,7 +228,10 @@ const incidentOpen = ref(false)
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <Ola1PtzPad v-if="top.online" :camera-id="top.id" :ptz="top.ptz" />
+              <p class="mb-3 text-xs text-muted-foreground">
+                El control mueve solo la cámara superior ({{ top.code }}). Las otras cámaras mantienen su posición de vigilancia. Al tomar el control, la cámara superior se amplía y se abre su video en vivo. Al liberar el control, la vista vuelve a su estado anterior.
+              </p>
+              <Ola1PtzPad v-if="top.online" :camera-id="top.id" :ptz="top.ptz" @control="onPtzControl" />
               <p v-else class="text-sm text-muted-foreground">
                 Sin enlace. El control no está disponible.
               </p>

@@ -131,7 +131,10 @@ async function exportCsv() {
             <TableCell class="tabular-nums">
               {{ fmtDateTime(row.at) }}
             </TableCell>
-            <TableCell>{{ row.actionLabel }}</TableCell>
+            <TableCell>
+              {{ row.actionLabel }}
+              <Ola1StatusBadge v-if="row.source === 'seed'" class="ml-1" tone="simulated" label="historial simulado" data-testid="audit-seed-tag" />
+            </TableCell>
             <TableCell>{{ row.user.name }}</TableCell>
             <TableCell><Ola1StatusBadge tone="muted" :label="roleText(row.role)" /></TableCell>
             <TableCell class="font-mono text-xs">
@@ -152,7 +155,8 @@ async function exportCsv() {
       <Skeleton v-else class="h-96 w-full" />
       <div v-if="data" class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-muted-foreground">
-          Página {{ page }} de {{ pages }}. La exportación tiene las mismas columnas y los mismos filtros.
+          Página {{ page }} de {{ pages }}. La exportación tiene las mismas columnas y los mismos filtros, más la columna "origen".
+          Una fila "historial simulado" viene de la semilla de desarrollo: no es una acción de esta plataforma.
         </p>
         <div class="flex gap-2">
           <Button variant="outline" size="sm" :disabled="page <= 1" @click="setPage(page - 1)">

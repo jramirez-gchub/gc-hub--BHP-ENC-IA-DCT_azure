@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { zoneIdParamsSchema, zoneUpdateSchema } from '../../../../shared/ola1-config'
 import { saveZone, zonePointId, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-mock'
+import { audit, pointInScope } from '../../../utils/ola1-data'
 
 /** Saves a zone as a draft (P9-4 "Guardar borrador"). The published version does not change. */
 export default defineEventHandler(async (event) => {

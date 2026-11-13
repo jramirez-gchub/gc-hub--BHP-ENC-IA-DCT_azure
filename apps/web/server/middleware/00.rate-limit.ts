@@ -1,14 +1,16 @@
 import { clientIp } from '../utils/client-ip'
+import { machineRequestOf, underPrefix } from '../utils/machine-routes'
 import { logSecurity } from '../utils/security-log'
 import { valkey } from '../utils/valkey'
 
 const WINDOW_SECONDS = 60
-const LIMITS = { auth: 20, api: 300 } as const
+// edge: machine routes of the sim mode. Evidence (2 files per finding plus retries), snapshots (4 cameras every
+// 30 s) and the relay hook (a few calls per live session) share it per client IP.
+const LIMITS = { auth: 20, api: 300, edge: 240 } as const
 
 /** Fixed-window rate limit per client IP, shared across instances through Valkey. */
 export default defineEventHandler(async (event) => {
-  const path = getRequestURL(event).pathname
-  const bucket = path.startsWith('/auth/') ? 'auth' : path.startsWith('/api/') ? 'api' : undefined
+  const bucket = underPrefix(event, '/auth') ? 'auth' : machineRequestOf(event) ? 'edge' : underPrefix(event, '/api') ? 'api' : undefined
   if (!bucket) return
 
   const window = Math.floor(Date.now() / 1000 / WINDOW_SECONDS)

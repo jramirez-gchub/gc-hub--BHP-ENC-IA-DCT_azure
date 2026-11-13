@@ -1,0 +1,36 @@
+{
+  "id": "ataque-identidad",
+  "title": "Ataque de identidad: certificado de otro punto, mensaje malformado y evidencia alterada",
+  "description": "Tres intentos de engañar a la nube: un borde con el certificado de otro punto, un mensaje inválido y muy grande, y un clip alterado después de calcular su huella.",
+  "scenario": "p01-demo-guiado",
+  "endAtSec": 170,
+  "steps": [
+    {
+      "at": 15,
+      "fault": "cert_wrong_point",
+      "params": {
+        "durationSec": 40
+      }
+    },
+    {
+      "at": 70,
+      "fault": "malformed_message",
+      "params": {}
+    },
+    {
+      "at": 80,
+      "fault": "evidence_tamper",
+      "params": {
+        "kind": "clip",
+        "count": 1,
+        "durationSec": 120
+      }
+    }
+  ],
+  "expect": [
+    "Con el certificado de P-02, el broker niega los temas de P-01: la aplicación no acepta ningún dato de P-01.",
+    "El mensaje malformado y el mensaje de más de 64 KiB se rechazan y quedan registrados. La aplicación sigue en marcha.",
+    "El clip alterado se rechaza por su huella: el hallazgo queda sin clip y se registra el rechazo.",
+    "Los hallazgos se entregan completos cuando vuelve la identidad correcta."
+  ]
+}

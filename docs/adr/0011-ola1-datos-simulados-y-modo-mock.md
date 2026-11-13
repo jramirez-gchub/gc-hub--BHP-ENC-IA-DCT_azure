@@ -1,7 +1,9 @@
 # 0011. Datos simulados y modo mock para los dashboards de la Ola 1
 
-- Estado: Propuesta
+- Estado: Reemplazado por el ADR 0020 (13-nov-2026)
 - Fecha: 2026-11-11
+
+> Reemplazado. Desde el ADR 0020 la aplicación no lee `fixtures/ola1` ni la carpeta de medios sintéticos. Todo dato sale de un almacén en memoria que llenan la semilla de desarrollo del simulador (`NUXT_OLA1_SEED_DIR`), la ingesta en vivo del borde simulado y las acciones de los usuarios. La aplicación usa la hora real. `NUXT_OLA1_MOCK` ya no tiene efecto, pero el servidor la sigue rechazando en producción. Los tests usan la semilla congelada `fixtures/seed`. El texto de abajo queda como registro histórico.
 
 ## Contexto
 

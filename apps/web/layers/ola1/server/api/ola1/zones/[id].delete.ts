@@ -1,7 +1,7 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { zoneIdParamsSchema } from '../../../../shared/ola1-config'
 import { deleteZone, zonePointId, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-mock'
+import { audit, pointInScope } from '../../../utils/ola1-data'
 
 /** Removes a zone from the draft (P9-2 "Eliminar zona"). The point keeps the zone until "Publicar". */
 export default defineEventHandler(async (event) => {

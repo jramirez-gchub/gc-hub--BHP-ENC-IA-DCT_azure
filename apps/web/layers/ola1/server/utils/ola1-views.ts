@@ -1,13 +1,11 @@
-// Response builders for the Ola 1 mock mode. Shapes follow fixtures/ola1/api (04_contrato_api.md).
-import type { DatasetFinding, PointScope, Window } from '../../shared/ola1-compute'
+// Responses of P1 (summary), P2 (findings) and P4/P5 (points), computed from the store (ADR 0020).
+import type { PointScope, Window } from '../../shared/ola1-compute'
 import {
   applyFindingFilters,
-  availability,
   bucketsIn,
   complianceRate,
   DAY,
   filterFindings,
-  formatHourMinute,
   hourlyBars,
   inScope,
   localDayStart,
@@ -21,32 +19,34 @@ import {
   toListItem,
 } from '../../shared/ola1-compute'
 import type {
-  CameraDetail,
+  PreserveReason,
   FindingDetail,
   FindingListItem,
   FindingsPage,
   FindingsQuery,
-  HealthRow,
+  Incident,
   KpiTile,
   MapPoint,
   PointDetail,
-  PointRow,
   PointsResponse,
   SummaryQuery,
   SummaryResponse,
   TraceEntry,
 } from '../../shared/ola1'
-import { POINT_STATUS_LABELS, STALE_AFTER_MINUTES } from '../../shared/ola1'
-import type { MockPointDetail, Ola1Dataset } from './ola1-mock'
-import { currentFinding, envelope, ola1State } from './ola1-mock'
+import { INCIDENT_COMPONENT_LABELS, POINT_STATUS_LABELS, PRESERVE_REASON_LABELS, STALE_AFTER_MINUTES } from '../../shared/ola1'
+import { liveTrace } from '../edge/live'
+import { pointStatus } from '../store/status'
+import type { Ola1Store, StoredFinding, StoredIncident } from '../store/store'
+import { currentFinding, envelope, ola1State } from './ola1-data'
+import { availabilityOf, cameraView, healthRows, monthStartOf, pointRows } from './ola1-points'
 
 const iso = (ms: number) => new Date(ms).toISOString()
 
-export function listItem(ds: Ola1Dataset, f: DatasetFinding): FindingListItem {
+export function listItem(ds: Ola1Store, f: StoredFinding): FindingListItem {
   return toListItem(f, ds.eventTypes.get(f.typeId)?.label ?? f.typeId, ds.zonesById.get(f.zoneId)?.name ?? f.zoneId)
 }
 
-function eppZones(ds: Ola1Dataset): Set<string> {
+function eppZones(ds: Ola1Store): Set<string> {
   return new Set(ds.zones.filter(z => z.activeEventTypeIds.includes('no_helmet')).map(z => z.id))
 }
 
@@ -54,12 +54,12 @@ function filtersOf(q: SummaryQuery | FindingsQuery): Record<string, unknown> {
   return Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined))
 }
 
-function allFindings(ds: Ola1Dataset): DatasetFinding[] {
+export function allFindings(ds: Ola1Store): StoredFinding[] {
   return ds.findings.map(currentFinding)
 }
 
 // ---------------------------------------------------------------- P2 findings
-export function findingsPage(ds: Ola1Dataset, q: FindingsQuery, scope: PointScope): FindingsPage {
+export function findingsPage(ds: Ola1Store, q: FindingsQuery, scope: PointScope): FindingsPage {
   const w = resolveWindow(q, ds.now, 'today')
   const base = filterFindings(allFindings(ds), w, q, scope)
   const filtered = sortFindings(applyFindingFilters(base, q), q.sort)
@@ -79,21 +79,27 @@ export function findingsPage(ds: Ola1Dataset, q: FindingsQuery, scope: PointScop
   }
 }
 
-export function findingDetail(ds: Ola1Dataset, f: DatasetFinding): FindingDetail {
+export function findingDetail(ds: Ola1Store, f: StoredFinding): FindingDetail {
   const state = ola1State()
   const zone = ds.zonesById.get(f.zoneId)
   const type = ds.eventTypes.get(f.typeId)
-  const point = ds.points.find(p => p.id === f.pointId)
+  const point = ds.inventory.get(f.pointId)?.data
   const edge = { kind: 'system' as const, id: `${f.pointId}-edge` }
   const trace: TraceEntry[] = [
     { step: 'captured', label: `Captura en ${f.cameraId.split('-').slice(2).join('-')}`, at: f.capturedAt, actor: edge },
     { step: 'detected', label: 'Detección y anonimización en el borde', at: f.detectedAt, actor: edge, detail: { modelVersion: f.modelVersion, rulesVersion: f.rulesVersion } },
   ]
   if (f.queuedLocally) trace.push({ step: 'queued', label: 'En cola local por falta de enlace', at: f.detectedAt, actor: edge })
-  if (f.publishedAt) trace.push({ step: 'published', label: 'Publicado en la plataforma', at: f.publishedAt, actor: { kind: 'system', id: 'platform' } })
+  const live = liveTrace(ds, f)
+  if (f.publishedAt) trace.push({ step: 'published', label: 'Publicado en la plataforma', at: f.publishedAt, actor: { kind: 'system', id: 'platform' }, ...(live.published ? { detail: live.published } : {}) })
+  trace.push(...live.extra)
   if (f.review.decidedAt && f.review.decidedBy) {
     const label = { pending: 'Pendiente', confirmed: 'Hallazgo confirmado', dismissed: 'Hallazgo descartado', escalated: `Escalado a ${f.review.escalatedTo ?? 'HSS'}` }[f.review.status]
     trace.push({ step: 'decided', label, at: f.review.decidedAt, actor: { kind: 'user', ...f.review.decidedBy } })
+  }
+  if (f.preservation) {
+    const reason = PRESERVE_REASON_LABELS[f.preservation.reason as PreserveReason] ?? f.preservation.reason
+    trace.push({ step: 'preserved', label: `Evidencia preservada · ${reason}`, at: f.preservation.at, actor: { kind: 'user', ...f.preservation.by } })
   }
   trace.push(...(state.extraTrace.get(f.id) ?? []))
   const captured = Date.parse(f.capturedAt)
@@ -101,9 +107,7 @@ export function findingDetail(ds: Ola1Dataset, f: DatasetFinding): FindingDetail
   if (reportAt < ds.now) trace.push({ step: 'reported', label: 'Incluido en el reporte diario', at: iso(reportAt), actor: { kind: 'system', id: 'reports' } })
   trace.sort((a, b) => a.at.localeCompare(b.at))
 
-  // The synthetic source is an internal mock detail. The browser only sees the evidence URLs.
-  const evidence = { ...f.evidence }
-  delete evidence.syntheticSource
+  const stored = ds.evidence.get(f.id)?.stored
   return {
     ...listItem(ds, f),
     ...envelope(ds),
@@ -115,7 +119,17 @@ export function findingDetail(ds: Ola1Dataset, f: DatasetFinding): FindingDetail
     modelVersion: f.modelVersion,
     rulesVersion: f.rulesVersion,
     location: f.location,
-    evidence,
+    evidence: {
+      anonymized: f.evidence.anonymized,
+      anonymizedAt: f.evidence.anonymizedAt,
+      imageUrl: f.evidence.imageUrl,
+      clipUrl: f.evidence.clipUrl,
+      clipSeconds: f.evidence.clipSeconds,
+      complete: f.evidence.complete,
+      boxes: f.evidence.boxes,
+      image: stored?.thumbnail ? 'stored' : 'on_demand',
+      clip: stored?.clip ? 'stored' : 'on_demand',
+    },
     review: f.review,
     preserved: f.preserved,
     retentionUntil: f.preserved ? null : iso(captured + 60 * DAY),
@@ -124,143 +138,111 @@ export function findingDetail(ds: Ola1Dataset, f: DatasetFinding): FindingDetail
   }
 }
 
+// ---------------------------------------------------------------- incidents
+/** Incident of the store or of the user state, with the computed fields (point name, SLA state). */
+export function incidentView(ds: Ola1Store, i: StoredIncident | Incident): Incident {
+  const now = ds.now
+  const due = Date.parse(i.sla.resolutionDueAt)
+  const end = i.resolvedAt ? Date.parse(i.resolvedAt) : now
+  return {
+    ...i,
+    pointName: ds.inventory.get(i.pointId)?.data.name ?? null,
+    componentLabel: INCIDENT_COMPONENT_LABELS[i.component],
+    slaBreached: end > due,
+    slaAtRisk: !i.resolvedAt && end <= due && due - end < 60 * MINUTE,
+  }
+}
+
+/** Every incident (users and live health first, then the history), newest first. */
+export function allIncidents(ds: Ola1Store): Incident[] {
+  return [...ola1State().incidents, ...[...ds.incidents].reverse()].map(i => incidentView(ds, i))
+}
+
 // ---------------------------------------------------------------- P4 and P5 points
-function pointRows(ds: Ola1Dataset, scope: PointScope): PointRow[] {
-  return ds.api.points.items.filter(p => p.status === 'not_activated' || inScope(scope, p.id))
+function availabilityKpi(ds: Ola1Store, scope: PointScope, label: string): KpiTile {
+  const from = monthStartOf(ds.now)
+  const pts = ds.points.filter(p => ds.isActivated(p.id) && inScope(scope, p.id))
+  const value = availabilityOf(ds, pts, from, ds.now)
+  const trend = [7, 6, 5, 4, 3, 2, 1, 0].map(d => availabilityOf(ds, pts, from, ds.now - d * DAY)).filter(v => v !== null)
+  return { id: 'KPI-11', label, value, unit: 'percent', target: 97, secondary: 'mes · meta agregada ≥ 97 %', trend, status: value === null ? 'no_data' : statusAgainst(value, 97, 95), ...(value === null ? { noDataReason: 'Sin puntos activados en el mes.' } : {}), link: '/app/ola1/performance' }
 }
 
-function healthRows(rows: PointRow[], ds: Ola1Dataset): HealthRow[] {
-  const active = rows.filter(r => r.status !== 'not_activated')
-  const offline = active.filter(r => r.status === 'offline')
-  const attention = active.filter(r => r.status === 'attention')
-  const camsOnline = active.reduce((n, r) => n + (r.cameras?.online ?? 0), 0)
-  const camsTotal = active.reduce((n, r) => n + (r.cameras?.total ?? 0), 0)
-  const queued = active.reduce((n, r) => n + (r.queuedEvents ?? 0), 0)
-  const hot = Math.max(0, ...active.map(r => r.edge?.tempC ?? 0))
-  return [
-    {
-      component: 'cameras',
-      label: 'Cámaras',
-      status: camsOnline === camsTotal ? 'ok' : 'warning',
-      value: `${camsOnline} de ${camsTotal}`,
-      detail: offline.length ? `${offline.map(r => r.id).join(', ')} sin enlace: ${camsTotal - camsOnline} cámaras sin datos` : 'Todas en línea',
-    },
-    {
-      component: 'link',
-      label: 'Enlace',
-      status: offline.length ? 'critical' : 'ok',
-      value: offline.length ? `${offline.length} ${offline.length === 1 ? 'punto' : 'puntos'} sin enlace` : 'Normal',
-      detail: offline.length ? `${offline.map(r => `${r.id} desde ${r.lastSignalAt ? formatHourMinute(r.lastSignalAt) : '—'}`).join(' · ')} · ${queued} eventos en cola local` : 'Enlace principal activo en todos los puntos',
-    },
-    {
-      component: 'energy',
-      label: 'Energía',
-      status: attention.length ? 'warning' : 'ok',
-      value: attention.length ? `${attention.length} en atención` : 'Normal',
-      detail: attention.length ? attention.map(r => `${r.id} · batería ${r.energy?.batterySocPct ?? '—'} % · autonomía ${r.energy?.autonomyDays?.toLocaleString('es-CL') ?? '—'} días`).join(' · ') : 'Baterías sobre el umbral',
-    },
-    {
-      component: 'edge',
-      label: 'Cómputo de borde',
-      status: hot >= 70 ? 'critical' : 'ok',
-      value: hot >= 70 ? 'Temperatura alta' : 'Normal',
-      detail: `${hot || '—'} °C máx.`,
-    },
-    {
-      component: 'platform',
-      label: 'Plataforma y dashboards',
-      status: 'ok',
-      value: 'Normal',
-      detail: `Último cálculo de KPI ${formatHourMinute(ds.dataAsOf)}`,
-    },
-  ]
+/** Snapshots expected per camera of the points in the list: one every `periodMs`, from the later of the start of the local day and the start of the scheduler. */
+export function snapshotCounts(ds: Ola1Store, pointIds: readonly string[], nowMs: number): { received: number, expected: number } | null {
+  const schedule = ds.snapshotSchedule
+  if (!schedule) return null
+  const from = Math.max(localDayStart(nowMs), schedule.sinceMs)
+  const perCamera = Math.floor((nowMs - from) / schedule.periodMs)
+  let received = 0
+  let expected = 0
+  for (const id of pointIds) {
+    if (!ds.presence.get(id)?.live) continue
+    for (const camera of ds.inventory.get(id)?.data.cameras ?? []) {
+      expected += Math.max(0, perCamera)
+      received += (ds.snapshotReceipts.get(camera.cameraId) ?? []).filter(t => t >= from && t <= nowMs).length
+    }
+  }
+  return { received, expected }
 }
 
-function monthStart(ds: Ola1Dataset): number {
-  const d = new Date(ds.now)
-  return localDayStart(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1, 12))
+/** IND-24: snapshots received today against the expected ones (cadence of the scheduler). */
+function imagesReceivedKpi(ds: Ola1Store, pointIds: readonly string[]): PointsResponse['kpis'][number] {
+  const counts = snapshotCounts(ds, pointIds, ds.now)
+  const base = { id: 'IND-24', label: 'Imágenes recibidas', unit: 'percent' as const }
+  if (!counts || counts.expected === 0) {
+    return { ...base, value: null, secondary: 'de las esperadas · hoy', status: 'no_data', noDataReason: counts ? 'Aún no se cumple el primer período de snapshots.' : 'No hay snapshots programados: el punto no tiene enlace en vivo.' }
+  }
+  const pct = Math.min(100, Math.round((counts.received / counts.expected) * 100))
+  return { ...base, value: pct, secondary: `${counts.received} de ${counts.expected} esperadas · hoy`, target: 95, targetLabel: '≥ 95 %', status: pct >= 95 ? 'ok' : 'warning' }
 }
 
-function scopedPoints(ds: Ola1Dataset, scope: PointScope) {
-  return ds.points.filter(p => p.activatedAt && inScope(scope, p.id))
-}
-
-function availabilityKpi(ds: Ola1Dataset, scope: PointScope, label: string): KpiTile {
-  const from = monthStart(ds)
-  const pts = scopedPoints(ds, scope)
-  const value = availability(pts, ds.outages, from, ds.now)
-  const trend = [7, 6, 5, 4, 3, 2, 1, 0].map(d => availability(pts, ds.outages, from, ds.now - d * DAY)).filter(v => v !== null)
-  return { id: 'KPI-11', label, value, unit: 'percent', target: 97, secondary: 'mes · meta agregada ≥ 97 %', trend, status: statusAgainst(value, 97, 95), link: '/app/ola1/performance' }
-}
-
-export function pointsList(ds: Ola1Dataset, scope: PointScope): PointsResponse {
+export function pointsList(ds: Ola1Store, scope: PointScope): PointsResponse {
   const rows = pointRows(ds, scope)
   const active = rows.filter(r => r.status !== 'not_activated')
   const operating = active.filter(r => r.status !== 'offline').length
   const camsOnline = active.reduce((n, r) => n + (r.cameras?.online ?? 0), 0)
-  const snaps = active.length ? Math.round((active.reduce((n, r) => n + (r.snapshotsReceivedTodayPct ?? 0), 0) / active.length) * 10) / 10 : null
-  const incidents = [...ola1State().incidents, ...ds.incidents].filter(i => inScope(scope, i.pointId) && i.status !== 'resolved')
-  const storage = ds.api.points.kpis.find(k => k.id === 'IND-25')
+  const camsTotal = active.reduce((n, r) => n + (r.cameras?.total ?? 0), 0)
+  const incidents = allIncidents(ds).filter(i => inScope(scope, i.pointId) && i.status !== 'resolved')
+  const storage = active.map(r => r.edge?.storageUsedPct).filter((v): v is number => typeof v === 'number')
+  const storageMax = storage.length ? Math.max(...storage) : null
   return {
     ...envelope(ds),
     kpis: [
       { id: 'KPI-04', label: 'Puntos operando', value: operating, of: active.length, unit: 'count', secondary: `${active.length} activados · tope 10`, status: operating === active.length ? 'ok' : 'warning' },
       availabilityKpi(ds, scope, 'Disponibilidad agregada'),
-      { id: 'IND-20', label: 'Cámaras en línea', value: camsOnline, of: active.length * 4, unit: 'count', secondary: '4 por punto', status: camsOnline === active.length * 4 ? 'ok' : 'warning' },
-      { id: 'IND-24', label: 'Imágenes recibidas', value: snaps, unit: 'percent', secondary: 'de las esperadas · hoy', status: statusAgainst(snaps, 98, 95) },
-      { id: 'IND-31', label: 'Incidentes abiertos', value: incidents.length, unit: 'count', secondary: `${incidents.filter(i => i.slaAtRisk).length} en riesgo de SLA`, status: incidents.some(i => i.slaAtRisk) ? 'warning' : 'ok' },
-      ...(storage ? [{ ...storage, status: statusAgainst(100 - (storage.value ?? 0), 20) }] : []),
+      { id: 'IND-20', label: 'Cámaras en línea', value: camsOnline, of: camsTotal, unit: 'count', secondary: 'cámaras del inventario', status: camsOnline === camsTotal ? 'ok' : 'warning' },
+      imagesReceivedKpi(ds, active.map(r => r.id)),
+      { id: 'IND-31', label: 'Incidentes abiertos', value: incidents.length, unit: 'count', secondary: `${incidents.filter(i => i.slaAtRisk).length} en riesgo de SLA`, status: incidents.some(i => i.slaAtRisk || i.slaBreached) ? 'warning' : 'ok' },
+      storageMax === null
+        ? { id: 'IND-25', label: 'Almacenamiento', value: null, unit: 'percent', status: 'no_data', noDataReason: 'Sin telemetría de almacenamiento del borde.' }
+        : { id: 'IND-25', label: 'Almacenamiento', value: storageMax, unit: 'percent', secondary: 'uso máximo del disco del borde', target: 80, targetLabel: '< 80 %', status: storageMax < 80 ? 'ok' : 'warning' },
     ],
     items: rows,
     maxPoints: 10,
   }
 }
 
-function cameraView(camera: MockPointDetail['cameras'][number]): CameraDetail {
-  const snapshot = { ...camera.snapshot }
-  delete snapshot.syntheticSource
-  const lock = ola1State().ptzLocks.get(camera.id)
-  const locked = lock && lock.expiresAt > Date.now() ? lock : undefined
-  return {
-    id: camera.id,
-    code: camera.code,
-    kind: camera.kind,
-    label: camera.label,
-    online: camera.online,
-    panDeg: camera.panDeg,
-    fovDeg: camera.fovDeg,
-    rangeM: camera.rangeM,
-    protocol: camera.protocol,
-    snapshot,
-    live: camera.live,
-    ...(camera.ptz
-      ? {
-          ptz: {
-            ...camera.ptz,
-            lockedBy: locked?.by ?? null,
-            lockExpiresAt: locked ? iso(locked.expiresAt) : null,
-            position: locked?.position ?? camera.ptz.position,
-          },
-        }
-      : {}),
-  }
-}
-
-export function pointDetail(ds: Ola1Dataset, detail: MockPointDetail): PointDetail {
+export function pointDetail(ds: Ola1Store, pointId: string): PointDetail {
+  const row = pointRows(ds, 'all').find(r => r.id === pointId)!
+  const inventory = ds.inventory.get(pointId)!.data
+  const offline = row.status === 'offline'
   const recent = allFindings(ds)
-    .filter(f => f.pointId === detail.id && f.publishedAt)
+    .filter(f => f.pointId === pointId && f.publishedAt)
     .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))
     .slice(0, 10)
+  const { cameras: _counts, ...rest } = row
   return {
-    ...detail,
+    ...rest,
     ...envelope(ds),
-    cameras: detail.cameras.map(cameraView),
+    zones: ds.currentZones(pointId).map(z => ({ id: z.id, name: z.name, kind: z.kind })),
+    cameras: inventory.cameras.map(c => cameraView(ds, c, offline)),
     recentFindings: recent.map(f => listItem(ds, f)),
+    maintenance: ds.maintenance.filter(m => m.pointId === pointId),
   }
 }
 
 // ---------------------------------------------------------------- P1 summary
-export function summary(ds: Ola1Dataset, q: SummaryQuery, scope: PointScope): SummaryResponse {
+export function summary(ds: Ola1Store, q: SummaryQuery, scope: PointScope): SummaryResponse {
   const w: Window = resolveWindow(q, ds.now, 'current_shift')
   const findings = allFindings(ds)
   const epp = eppZones(ds)
@@ -320,4 +302,9 @@ export function summary(ds: Ola1Dataset, q: SummaryQuery, scope: PointScope): Su
     health: healthRows(rows, ds),
     staleAfterMinutes: STALE_AFTER_MINUTES,
   }
+}
+
+/** Status of one point now (used by P9 to decide the delivery of a zone version). */
+export function pointOnline(ds: Ola1Store, pointId: string): boolean {
+  return pointStatus(ds, pointId, ds.now).status !== 'offline'
 }

@@ -15,10 +15,14 @@ export const CONFIG_TAB_LABELS: Record<ConfigTab, string> = {
 }
 
 // ---------------------------------------------------------------- zones
-export const MAX_VERTICES = 24
+/** Same limit as a zone of the contract `inventory` (32 vertices). */
+export const MAX_VERTICES = 32
 export const MIN_VERTICES = 3
-/** The plan is 100 m x 100 m around the point. A vertex can be up to 60 m from the point. */
-export const VERTEX_LIMIT_M = 60
+/**
+ * A vertex can be up to 1000 m from the point. The plan of the `inventory` covers a few hundred meters (the zones of
+ * the simulated site reach 150 m). The contract accepts ±10 000 m; this limit keeps a typo out.
+ */
+export const VERTEX_LIMIT_M = 1000
 export const SCHEDULE = /^(?:always|(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d)$/
 
 const coordinate = z.number().min(-VERTEX_LIMIT_M).max(VERTEX_LIMIT_M).transform(n => Math.round(n * 10) / 10)
@@ -158,7 +162,8 @@ export const userScopeSchema = z.strictObject({
   pointScope: z.union([z.literal('all'), z.array(z.string().regex(POINT_ID)).max(10).refine(list => new Set(list).size === list.length, 'Duplicate point')]),
 })
 
-export interface ModelVersion { id: string, kind: string, status: string, activeFrom: string | null, activeTo: string | null, approvedByBhp: boolean, notes: string, points?: string[] }
+/** `approvedByBhp`: null while the approval has no source ("Sin datos"). */
+export interface ModelVersion { id: string, kind: string, status: string, activeFrom: string | null, activeTo: string | null, approvedByBhp: boolean | null, notes: string, points?: string[] }
 export interface ModelsResponse extends Envelope {
   items: ModelVersion[]
   rules: { id: string, status: string }[]
@@ -175,6 +180,8 @@ export interface AuditRow {
   target: { kind: string, id: string, code?: string, version?: number } | null
   reason: string | null
   result: 'ok' | 'denied'
+  /** `seed`: a line of the simulated history (development seed). `live`: an action of this server process. */
+  source: 'seed' | 'live'
 }
 export interface AuditResponse extends Page<AuditRow> {
   actions: { id: string, label: string }[]
@@ -201,6 +208,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'zone.publish': 'Publicar versión de zonas',
   'report.download': 'Descargar reporte',
   'fleet.export': 'Exportar flota CSV',
+  'evidence_request': 'Pedir evidencia al borde',
   'evidence_view_image': 'Ver evidencia (imagen)',
   'evidence_view_clip': 'Ver evidencia (clip)',
   'evidence_view_thumbnail': 'Ver evidencia (miniatura)',

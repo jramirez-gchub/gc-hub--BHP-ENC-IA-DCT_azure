@@ -1,0 +1,240 @@
+// Test helpers of the live ingestion: configuration, a fake broker and I2 messages built with the contract.
+// Only *.spec.ts files import this module. It never reaches a build (tests folder).
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { buildTopic, edgeSource, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
+import type { CloudEvent, TopicKind } from '@gchub/edge-contract'
+import { testRuntimeConfig } from '~~/server/tests/runtime-config'
+import type { RelayFetch } from '../edge/cloud'
+import type { BrokerConnector, BrokerHandlers, PublishOptions } from '../edge/mqtt'
+import type { EdgeIngestion } from '../edge/runtime'
+import { startEdgeIngestion } from '../edge/runtime'
+import { ola1Store } from '../store/store'
+
+/** Test value only. Not a secret of any environment. */
+export const TEST_UPLOAD_TOKEN = 'test-upload-token-0123456789abcdef-not-a-secret'
+
+/** Turns the live ingestion on. Call it in `beforeAll`, before the first request. */
+export async function enableSimMode(): Promise<string> {
+  const evidenceDir = await mkdtemp(join(tmpdir(), 'ola1-edge-'))
+  Object.assign(testRuntimeConfig.ola1.edge, {
+    enabled: true,
+    mqttUrl: 'mqtts://mqtt.test.invalid:8883',
+    caFile: '/pki/test/ca.crt',
+    certFile: '/pki/test/client.crt',
+    keyFile: '/pki/test/client.key',
+    evidenceDir,
+    uploadToken: TEST_UPLOAD_TOKEN,
+    heartbeatSeconds: 30,
+  })
+  return evidenceDir
+}
+
+export interface PublishedMessage { topic: string, payload: string, options: PublishOptions }
+
+export interface FakeBroker {
+  connector: BrokerConnector
+  handlers: () => BrokerHandlers
+  closed: () => boolean
+  /** Messages the app published (commands, desired configuration). */
+  published: PublishedMessage[]
+  /** False: `publish` rejects and `connected()` is false (broker link down). */
+  online: boolean
+  /** Called for every publish, after it is recorded (a fake edge answers here). */
+  onPublish?: (message: PublishedMessage) => void
+}
+
+export function fakeBroker(): FakeBroker {
+  let handlers: BrokerHandlers | undefined
+  let closed = false
+  const broker: FakeBroker = {
+    published: [],
+    online: true,
+    connector: (_settings, h) => {
+      handlers = h
+      return {
+        connected: () => broker.online,
+        publish: async (topic, payload, options) => {
+          if (!broker.online) throw new Error('not_connected')
+          const message = { topic, payload, options }
+          broker.published.push(message)
+          queueMicrotask(() => broker.onPublish?.(message))
+        },
+        close: async () => { closed = true },
+      }
+    },
+    handlers: () => {
+      if (!handlers) throw new Error('The ingestion did not connect')
+      return handlers
+    },
+    closed: () => closed,
+  }
+  return broker
+}
+
+export interface TestIngestionOptions {
+  now?: () => number
+  /** PEM of the command signing key. Without it, commands answer 503. */
+  signingKeyPem?: string
+  relayFetch?: RelayFetch
+}
+
+export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() => number) | TestIngestionOptions): Promise<EdgeIngestion> {
+  const options: TestIngestionOptions = typeof nowOrOptions === 'function' ? { now: nowOrOptions } : nowOrOptions ?? {}
+  const { now } = options
+  const ingestion = await startEdgeIngestion({
+    config: {
+      enabled: true,
+      mqttUrl: testRuntimeConfig.ola1.edge.mqttUrl,
+      caFile: 'ca',
+      certFile: 'cert',
+      keyFile: 'key',
+      cmdSigningKeyFile: options.signingKeyPem ? 'cmd-signing.key' : '',
+      evidenceDir: testRuntimeConfig.ola1.edge.evidenceDir,
+      evidenceQuotaBytes: testRuntimeConfig.ola1.edge.evidenceQuotaBytes,
+      evidenceFetchedBytes: testRuntimeConfig.ola1.edge.evidenceFetchedBytes,
+      uploadToken: TEST_UPLOAD_TOKEN,
+      heartbeatSeconds: 30,
+      relayWhepUrl: testRuntimeConfig.ola1.edge.relayWhepUrl,
+      relayHookSecret: testRuntimeConfig.ola1.edge.relayHookSecret,
+      liveSessionSeconds: testRuntimeConfig.ola1.edge.liveSessionSeconds,
+      snapshotSeconds: 30,
+    },
+    connector: broker.connector,
+    dataset: async () => ola1Store(),
+    readPem: async path => Buffer.from(path === 'cmd-signing.key' && options.signingKeyPem ? options.signingKeyPem : 'test pem'),
+    now,
+    relayFetch: options.relayFetch,
+    timers: false,
+  })
+  if (!ingestion) throw new Error('The ingestion did not start')
+  return ingestion
+}
+
+let seq = 0
+const TYPES: Partial<Record<TopicKind, string>> = {
+  state: MESSAGE_TYPES.state,
+  inventory: MESSAGE_TYPES.inventory,
+  obs: MESSAGE_TYPES.observations,
+  finding: MESSAGE_TYPES.finding,
+  evidence: MESSAGE_TYPES.evidence,
+  health: MESSAGE_TYPES.health,
+  tel: MESSAGE_TYPES.telemetry,
+}
+
+/** An edge event of P-01 (or `pointId`) with the next sequence number. */
+export function edgeEvent<T>(kind: TopicKind, data: T, init: { pointId?: string, seq?: number, time?: string, sentAt?: string, source?: string } = {}): CloudEvent<T> {
+  const pointId = init.pointId ?? 'P-01'
+  return makeEvent({ type: TYPES[kind] ?? '', source: init.source ?? edgeSource(pointId), data, seq: init.seq ?? ++seq, time: init.time, sentAt: init.sentAt })
+}
+
+/** Publishes an event on the topic of its kind and waits until the ingestion applied it. */
+export async function deliver(ingestion: EdgeIngestion, broker: FakeBroker, kind: TopicKind, payload: unknown, pointId = 'P-01'): Promise<void> {
+  const body = typeof payload === 'string' ? payload : JSON.stringify(payload)
+  broker.handlers().onMessage(buildTopic(pointId, kind), Buffer.from(body))
+  await ingestion.idle()
+}
+
+export const iso = (ms: number) => new Date(ms).toISOString()
+
+export interface FindingInit {
+  findingId?: string
+  capturedAt?: string
+  zoneId?: string | null
+  status?: 'open' | 'closed'
+  closedAt?: string | null
+  eventTypeId?: string
+  severity?: string
+  thumbnail?: { sha256: string, bytes: number } | null
+  clip?: { sha256: string, bytes: number, durationMs: number } | null
+  cameraId?: string
+  pointId?: string
+}
+
+/** A valid `finding` payload (data of the event). */
+export function findingData(init: FindingInit = {}) {
+  return {
+    findingId: init.findingId ?? crypto.randomUUID(),
+    eventTypeId: init.eventTypeId ?? 'no_helmet',
+    severity: init.severity ?? 'critical',
+    pointId: init.pointId ?? 'P-01',
+    cameraId: init.cameraId ?? 'P-01-PTZ-1',
+    zoneId: init.zoneId === undefined ? 'Z-P01-ACC' : init.zoneId,
+    capturedAt: init.capturedAt ?? iso(Date.now() - 5000),
+    confidence: 0.91,
+    condition: 'dust',
+    frame: { width: 1280, height: 720 },
+    boxes: [{ kind: 'person', bbox: [100, 200, 80, 160] }],
+    anonymized: true,
+    anonymizedAt: 'edge',
+    evidence: {
+      thumbnail: init.thumbnail === undefined ? { sha256: 'a'.repeat(64), bytes: 1000 } : init.thumbnail,
+      clip: init.clip === undefined ? null : init.clip,
+    },
+    status: init.status ?? 'open',
+    closedAt: init.closedAt ?? null,
+  }
+}
+
+export function stateData(cameras: { cameraId: string, online: boolean }[] = [
+  { cameraId: 'P-01-PTZ-1', online: true },
+  { cameraId: 'P-01-PTZ-2', online: true },
+  { cameraId: 'P-01-PTZ-3', online: true },
+  { cameraId: 'P-01-TOP', online: true },
+]) {
+  return {
+    online: true,
+    softwareVersion: '0.1.0',
+    modelVersion: 'sim-epp-0.1',
+    rulesVersion: 'sim-r-1',
+    zonesVersion: 1,
+    bootId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c',
+    uptimeSec: 60,
+    cameras,
+    queuedEvents: 0,
+  }
+}
+
+/** A valid `inventory` of a point that the seed does not have (P-11), with one camera and one monitoring zone. */
+export function inventoryData(pointId = 'P-11', init: { activatedAt?: string | null, zonesVersion?: number } = {}) {
+  const n = pointId.slice(2)
+  const activatedAt = init.activatedAt === undefined ? iso(Date.now() - 86_400_000) : init.activatedAt
+  return {
+    pointId,
+    name: `Punto de prueba ${n}`,
+    front: 'Frente de prueba',
+    activation: activatedAt ? 'operating' : 'not_activated',
+    activatedAt,
+    location: { lat: -24.3, lon: -69.1 },
+    softwareVersion: 'sim-edge/0.2.0',
+    modelVersion: 'epp-v1.3',
+    rulesVersion: 'r-07',
+    cameras: activatedAt
+      ? [{ cameraId: `${pointId}-PTZ-1`, code: 'PTZ-1', kind: 'ptz_ai', label: 'PTZ-1 · IA', position: { x: 0, y: 0, heightM: 6 }, panDeg: 0, tiltDeg: -6, hfovDeg: 60, rangeM: 60 }]
+      : [],
+    zonesVersion: activatedAt ? (init.zonesVersion ?? 1) : 0,
+    zones: activatedAt
+      ? [{ zoneId: `Z-P${n}-MON`, kind: 'monitoring', name: 'Z-Monitoreo de prueba', polygon: [[0, 0], [20, 0], [20, 20], [0, 20]], cameraIds: [`${pointId}-PTZ-1`], activeEventTypeIds: ['no_helmet', 'no_vest'] }]
+      : [],
+  }
+}
+
+/** A valid `observations` period (5 min) of a zone. */
+export function observationsData(init: { pointId?: string, zoneId?: string, startMs?: number, observations?: number, compliant?: number } = {}) {
+  const start = init.startMs ?? Math.floor((Date.now() - 600_000) / 300_000) * 300_000
+  const observations = init.observations ?? 10
+  const compliant = init.compliant ?? 8
+  return {
+    pointId: init.pointId ?? 'P-01',
+    zoneId: init.zoneId ?? 'Z-P01-ACC',
+    periodStart: iso(start),
+    periodEnd: iso(start + 300_000),
+    condition: 'normal',
+    observations,
+    compliant,
+    noHelmet: observations - compliant,
+    noVest: 0,
+    dataGap: false,
+  }
+}

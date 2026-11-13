@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end smoke test of the local stack (development only).
-# Requires: make dev (or pnpm infra:up and pnpm dev).
+# End-to-end smoke test of the local stack (development only): security controls and data of the simulated world.
+# Requires: the full stack (`make up`, or `make dev`). The app has no data without the simulator (ADR 0020).
+# Every id (findings, zones, reports, cameras) is looked up from the API: nothing depends on a fixed id of the world.
 set -euo pipefail
 
 APP=${APP:-http://localhost:3100}
@@ -15,6 +16,18 @@ check() { # name expected actual
 }
 
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1], {'d': d}))" "$1"; }
+
+# wait_evidence <user> <finding id> <kind>: polls the status endpoint until the file is ready (at most 30 s). Prints the last state.
+wait_evidence() {
+  local state="" i
+  for i in $(seq 1 30); do
+    req "$1" GET "/api/ola1/findings/$2/evidence/$3/status" >/dev/null
+    state=$(json "d['state']" < "$WORK/out.json")
+    [[ "$state" == ready ]] && break
+    sleep 1
+  done
+  echo "$state"
+}
 
 # login <user> <name> <role>: full Authorization Code + PKCE flow against the dev IdP.
 login() {
@@ -67,13 +80,14 @@ incident='{"pointId":"P-01","component":"link","description":"Prueba CSRF desde 
 check "POST sin Origin -> 403" 403 "$(curl -s -o /dev/null -w '%{http_code}' -b "$WORK/analista.jar" -X POST -H 'Content-Type: application/json' --data "$incident" "$APP/api/ola1/incidents")"
 check "POST con Origin ajeno -> 403" 403 "$(curl -s -o /dev/null -w '%{http_code}' -b "$WORK/analista.jar" -X POST -H 'Origin: https://evil.example' -H 'Content-Type: application/json' --data "$incident" "$APP/api/ola1/incidents")"
 
-echo "5. Ola 1 · dashboards HSS (modo mock)"
+echo "5. Ola 1 · dashboards HSS (mundo simulado)"
 check "Ola 1 sin sesión -> 401" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/api/ola1/findings")"
 check "Lector ve el resumen (200)" 200 "$(req lector GET /api/ola1/summary)"
 check "Resumen marca datos simulados y 6 KPI" "True 6" "$(json "str(d['simulated']) + ' ' + str(len(d['kpis']))" < "$WORK/out.json")"
 check "Resumen sin campos por persona" 0 "$(grep -cE '"(personId|faceId|workerId|syntheticSource)"' "$WORK/out.json" || true)"
-check "Período de 61 días rechazado (400)" 400 "$(req lector GET '/api/ola1/findings?period=custom&from=2026-12-01T00:00:00Z&to=2027-01-31T00:00:00Z')"
-check "Hallazgos pendientes (200)" 200 "$(req analista GET '/api/ola1/findings?review=pending&period=30d&pageSize=5')"
+check "Período de 61 días rechazado (400)" 400 "$(req lector GET '/api/ola1/findings?period=custom&from=2026-01-01T00:00:00Z&to=2026-03-03T00:00:00Z')"
+check "Hallazgos pendientes de P-01 (200)" 200 "$(req analista GET '/api/ola1/findings?review=pending&period=30d&pageSize=5&pointIds=P-01')"
+check "Hay hallazgos pendientes en P-01" True "$(json "d['total'] > 0" < "$WORK/out.json")"
 fid=$(json "d['items'][0]['id']" < "$WORK/out.json")
 check "Lector no decide (403)" 403 "$(req lector POST "/api/ola1/findings/$fid/decision" '{"decision":"confirm"}')"
 check "Descartar sin motivo (400)" 400 "$(req analista POST "/api/ola1/findings/$fid/decision" '{"decision":"dismiss"}')"
@@ -81,7 +95,15 @@ check "Analista confirma (200)" 200 "$(req analista POST "/api/ola1/findings/$fi
 check "Decisión con usuario y hora" "confirmed True" "$(json "d['review']['status'] + ' ' + str(d['review']['decidedBy'] is not None)" < "$WORK/out.json")"
 check "Segunda decisión -> 409" 409 "$(req admin POST "/api/ola1/findings/$fid/decision" '{"decision":"dismiss","reason":"duplicate"}')"
 check "Hallazgo inexistente (404)" 404 "$(req admin GET /api/ola1/findings/00000000-0000-4000-8000-000000000000)"
-check "Evidencia anonimizada (200)" 200 "$(req lector GET "/api/ola1/findings/$fid/evidence/image")"
+echo "   Evidencia bajo demanda de un hallazgo histórico"
+req lector GET '/api/ola1/findings?review=confirmed&period=30d&pageSize=1&pointIds=P-02' >/dev/null
+hid=$(json "d['items'][0]['id']" < "$WORK/out.json")
+check "Evidencia: el hallazgo histórico existe en P-02" True "$(json "d['total'] > 0" < "$WORK/out.json")"
+check "Evidencia: la imagen llega del borde (estado ready)" ready "$(wait_evidence lector "$hid" image)"
+check "Evidencia: los recuadros vienen con la imagen" True "$(json "len(d['boxes']) > 0 and all(0 <= v <= 1 for b in d['boxes'] for v in b['bbox']) and all(b['kind'] in ('person', 'vehicle') for b in d['boxes'])" < "$WORK/out.json")"
+check "Evidencia: la imagen anonimizada se sirve (200)" 200 "$(curl -s -o "$WORK/evidence.jpg" -w '%{http_code}' -b "$WORK/lector.jar" "$APP/api/ola1/findings/$hid/evidence/image")"
+check "Evidencia: es un JPEG con contenido" "ffd8ff True" "$(head -c 3 "$WORK/evidence.jpg" | od -An -tx1 | tr -d ' \n') $([[ $(wc -c < "$WORK/evidence.jpg") -gt 2000 ]] && echo True || echo False)"
+check "Evidencia sin sesión -> 401" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$APP/api/ola1/findings/$hid/evidence/image")"
 check "Lector no preserva (403)" 403 "$(req lector POST "/api/ola1/findings/$fid/preserve" '{"reason":"incident"}')"
 check "Analista no preserva (403)" 403 "$(req analista POST "/api/ola1/findings/$fid/preserve" '{"reason":"incident"}')"
 check "Login especialista (alcance P-01 y P-02)" "302 $APP/app/ola1" "$(login u-analyst-03 'Especialista HSS 01' analyst)"
@@ -90,15 +112,22 @@ req admin GET '/api/ola1/findings?pointIds=P-03&period=30d&pageSize=1' >/dev/nul
 p3=$(json "d['items'][0]['id']" < "$WORK/out.json")
 check "Alcance: hallazgo de P-03 (404)" 404 "$(req u-analyst-03 GET "/api/ola1/findings/$p3")"
 check "Alcance: lista sin P-03" 0 "$(req u-analyst-03 GET '/api/ola1/findings?pointIds=P-03&period=30d' >/dev/null; json "d['total']" < "$WORK/out.json")"
+check "Alcance: imagen de un hallazgo de P-03 (404)" 404 "$(req u-analyst-03 GET "/api/ola1/findings/$p3/evidence/image")"
+check "Alcance: estado de evidencia de P-03 (404)" 404 "$(req u-analyst-03 GET "/api/ola1/findings/$p3/evidence/image/status")"
+check "Alcance: clip de un hallazgo de P-03 (404)" 404 "$(req u-analyst-03 GET "/api/ola1/findings/$p3/evidence/clip")"
 check "PTZ: analista toma control (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
 check "PTZ: admin bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
 check "PTZ: comando ajeno bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"home"}')"
-check "PTZ: comando del dueño (204)" 204 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":10}')"
+check "PTZ: comando del dueño (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":10}')"
 check "PTZ: movimiento excesivo (400)" 400 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":400}')"
 check "PTZ: lector sin permiso (403)" 403 "$(req lector POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
 check "PTZ: analista libera (200)" 200 "$(req analista DELETE /api/ola1/cameras/P-01-TOP/ptz/lock)"
-check "Vivo sin enlace (409)" 409 "$(req analista POST /api/ola1/cameras/P-04-PTZ-1/live-session)"
+check "Vivo: cámara de un punto sin activar (404)" 404 "$(req analista POST /api/ola1/cameras/P-05-PTZ-1/live-session)"
 check "Flota con 10 puntos" 10 "$(req lector GET /api/ola1/points >/dev/null; json "len(d['items'])" < "$WORK/out.json")"
+check "Flota: 4 puntos activados y 6 sin activar" "4 6" "$(json "str(len([p for p in d['items'] if p['status'] != 'not_activated'])) + ' ' + str(len([p for p in d['items'] if p['status'] == 'not_activated']))" < "$WORK/out.json")"
+check "Flota: los puntos sin activar no traen datos de cámaras" 0 "$(json "len([p for p in d['items'] if p['status'] == 'not_activated' and p.get('cameras')])" < "$WORK/out.json")"
+check "Flota: los 6 KPI de la fila superior" 6 "$(json "len(d['kpis'])" < "$WORK/out.json")"
+check "Flota: las 4 cámaras de P-01 y su plano" "200 4" "$(req lector GET /api/ola1/points/P-01) $(json "len(d['cameras'])" < "$WORK/out.json")"
 check "Escalar con texto libre (400)" 400 "$(req analista POST "/api/ola1/findings/$fid/decision" '{"decision":"escalate","escalatedTo":"Juan Pérez","note":"x"}')"
 check "SSE sin sesión -> 401" 401 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$APP/api/ola1/stream")"
 check "Telemetría 24 h (200)" 200 "$(req lector GET '/api/ola1/points/P-01/telemetry?hours=24')"
@@ -111,7 +140,10 @@ check "Vivo: otra persona no usa la sesión (404)" 404 "$(req admin GET "$stream
 check "Vivo: analista cierra sesión (204)" 204 "$(req analista DELETE /api/ola1/cameras/P-01-PTZ-1/live-session)"
 check "Exportar flota CSV (200)" 200 "$(req lector POST /api/ola1/points/export)"
 check "CSV con 10 puntos y cabecera" 11 "$(grep -c '' "$WORK/out.json")"
-check "P3: plano de P-01 con 3 zonas" "200 3" "$(req lector GET '/api/ola1/spatial?pointId=P-01') $(json "len(d['zones'])" < "$WORK/out.json")"
+check "P3: plano de P-01 con zonas" "200 True" "$(req lector GET '/api/ola1/spatial?pointId=P-01&period=30d') $(json "len(d['zones']) > 0" < "$WORK/out.json")"
+check "P3: el plano mide cientos de metros, no miles" True "$(json "0 < d['plan']['extent']['xMax'] - d['plan']['extent']['xMin'] < 400 and 0 < d['plan']['extent']['yMax'] - d['plan']['extent']['yMin'] < 400" < "$WORK/out.json")"
+check "P3: eventos y zonas dentro del plano" True "$(json "all(d['plan']['extent']['xMin'] <= e['x'] <= d['plan']['extent']['xMax'] and d['plan']['extent']['yMin'] <= e['y'] <= d['plan']['extent']['yMax'] for e in d['events']) and len(d['events']) > 0" < "$WORK/out.json")"
+check "P3: cada cobertura nace en su cámara y hay mapa de calor" True "$(json "len(d['coverage']) == 4 and len(d['heatmap']['cells']) > 0" < "$WORK/out.json")"
 check "P3: sin pointId (400)" 400 "$(req lector GET /api/ola1/spatial)"
 check "P3: alcance, plano de P-03 (404)" 404 "$(req u-analyst-03 GET '/api/ola1/spatial?pointId=P-03')"
 check "P6: analítica con 6 KPI y sin datos por persona" "200 6 False" "$(req lector GET '/api/ola1/analytics/compliance?period=7d') $(json "str(len(d['kpis'])) + ' ' + str(d['privacy']['personLevelData'])" < "$WORK/out.json")"
@@ -119,36 +151,45 @@ check "P6: condición inválida (400)" 400 "$(req lector GET '/api/ola1/analytic
 check "P6: alcance, solo zonas de P-01 y P-02" "['P-01', 'P-02']" "$(req u-analyst-03 GET /api/ola1/analytics/compliance >/dev/null; json "sorted({z['pointId'] for z in d['byZone']})" < "$WORK/out.json")"
 check "P6: exportar CSV agregado (200)" 200 "$(req lector POST '/api/ola1/analytics/compliance/export?period=7d')"
 check "P6: CSV con cabecera y sin columnas por persona" 1 "$(head -1 "$WORK/out.json" | grep -c '^"seccion","punto","zona","hora_local"')"
-check "P2: filtro por hora y zona (200)" 200 "$(req lector GET '/api/ola1/findings?period=7d&zoneIds=Z-P03-ACO&hour=13')"
-check "P7: KPI del mes más nuevo (200)" "200 2027-02 open" "$(req lector GET /api/ola1/kpis) $(json "d['month'] + ' ' + d['status']" < "$WORK/out.json")"
-check "P7: mes cerrado" "closed" "$(req lector GET '/api/ola1/kpis?month=2027-01' >/dev/null; json "d['status']" < "$WORK/out.json")"
+req lector GET '/api/ola1/zones?pointId=P-03' >/dev/null
+z3=$(json "d['items'][0]['id']" < "$WORK/out.json")
+check "P2: filtro por hora y zona (200)" 200 "$(req lector GET "/api/ola1/findings?period=30d&zoneIds=$z3&hour=13")"
+this_month=$(date -u +%Y-%m)
+prev_month=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)
+check "P7: KPI del mes actual (200)" "200 $this_month open" "$(req lector GET /api/ola1/kpis) $(json "d['month'] + ' ' + d['status']" < "$WORK/out.json")"
+check "P7: mes cerrado" "closed" "$(req lector GET "/api/ola1/kpis?month=$prev_month" >/dev/null; json "d['status']" < "$WORK/out.json")"
 check "P7: mes sin datos (404)" 404 "$(req lector GET '/api/ola1/kpis?month=2026-01')"
 check "P7: mes inválido (400)" 400 "$(req lector GET '/api/ola1/kpis?month=2027-13')"
 check "P7: alcance parcial no ve los KPI agregados (404)" 404 "$(req u-analyst-03 GET /api/ola1/kpis)"
-check "P7: exportar paquete de datos y evidencia (200)" "200 gchub.ola1.kpi-package/1" "$(req lector POST '/api/ola1/kpis/export?month=2027-02') $(json "d['format']" < "$WORK/out.json")"
+check "P7: exportar paquete de datos y evidencia (200)" "200 gchub.ola1.kpi-package/1" "$(req lector POST "/api/ola1/kpis/export?month=$this_month") $(json "d['format']" < "$WORK/out.json")"
 check "P8: lista de reportes con KPI-05" "200 KPI-05" "$(req lector GET '/api/ola1/reports?type=daily') $(json "d['kpi']['id']" < "$WORK/out.json")"
-check "P8: vista previa de un reporte (200)" 200 "$(req lector GET /api/ola1/reports/RPT-D-2027-02-10)"
-check "P8: descarga PDF (200)" 200 "$(req lector GET '/api/ola1/reports/RPT-D-2027-02-10/download?format=pdf')"
+rid=$(json "[r['id'] for r in d['items'] if r['generatedAt']][0]" < "$WORK/out.json")
+check "P8: vista previa de un reporte (200)" 200 "$(req lector GET "/api/ola1/reports/$rid")"
+check "P8: descarga PDF (200)" 200 "$(req lector GET "/api/ola1/reports/$rid/download?format=pdf")"
 check "P8: el archivo es un PDF" 1 "$(head -c 8 "$WORK/out.json" | grep -c '^%PDF-1.4')"
 check "P8: reporte inexistente (404)" 404 "$(req lector GET /api/ola1/reports/RPT-D-1999-01-01)"
-check "P8: alcance parcial no ve el contenido (404)" 404 "$(req u-analyst-03 GET /api/ola1/reports/RPT-D-2027-02-10)"
+check "P8: alcance parcial no ve el contenido (404)" 404 "$(req u-analyst-03 GET "/api/ola1/reports/$rid")"
 check "P8: lector no programa (403)" 403 "$(req lector PUT /api/ola1/report-schedules '{"type":"daily","time":"06:30","language":"es","recipients":["role:hss_bhp"],"publishToSharePoint":true,"active":true}')"
 check "P8: analista no genera reportes (403)" 403 "$(req analista POST /api/ola1/reports/generate '{"type":"daily"}')"
 check "P8: destinatario con nombre de persona (400)" 400 "$(req admin PUT /api/ola1/report-schedules '{"type":"daily","time":"06:30","language":"es","recipients":["Juan Pérez"],"publishToSharePoint":true,"active":true}')"
 check "P8: admin guarda la programación (200)" "200 06:30" "$(req admin PUT /api/ola1/report-schedules '{"type":"daily","time":"06:30","language":"es","recipients":["role:hss_bhp","role:control_tower"],"publishToSharePoint":true,"active":true}') $(json "[s['time'] for s in d['items'] if s['type'] == 'daily'][0]" < "$WORK/out.json")"
 check "P8: time-lapse por definir (409)" 409 "$(req admin POST /api/ola1/reports/generate '{"type":"timelapse"}')"
 check "P8: admin genera un reporte (202)" 202 "$(req admin POST /api/ola1/reports/generate '{"type":"weekly"}')"
-zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-20,10],[20,12],[22,-8],[-18,-10]],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
-check "P9: zonas de P-02 (200)" "200 2" "$(req lector GET '/api/ola1/zones?pointId=P-02') $(json "len(d['items'])" < "$WORK/out.json")"
+# The last vertex changes in every run: a draft equal to the published zone is not a change, and the run can repeat.
+zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-20,10],[20,12],[22,-8],[-18,-'$((RANDOM % 9 + 2))']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
+check "P9: zonas de P-02 (200)" "200 True" "$(req lector GET '/api/ola1/zones?pointId=P-02') $(json "len(d['items']) > 0" < "$WORK/out.json")"
+zid=$(json "d['items'][0]['id']" < "$WORK/out.json")
+pv=$(json "d['publishedVersion']" < "$WORK/out.json")
+npv=$((pv + 1))
 check "P9: alcance, zonas de P-03 (404)" 404 "$(req u-analyst-03 GET '/api/ola1/zones?pointId=P-03')"
-check "P9: analista no guarda zonas (403)" 403 "$(req analista PUT /api/ola1/zones/Z-P02-BER "$zone")"
-check "P9: polígono con 2 vértices (400)" 400 "$(req admin PUT /api/ola1/zones/Z-P02-BER '{"name":"Z-Berma","kind":"monitoring","polygon":[[0,0],[1,1]],"activeEventTypeIds":[],"schedule":"always"}')"
-check "P9: admin guarda un borrador (200)" "200 2" "$(req admin PUT /api/ola1/zones/Z-P02-BER "$zone") $(json "d['draft']['version']" < "$WORK/out.json")"
-check "P9: el borrador no cambia la versión publicada" 1 "$(req lector GET '/api/ola1/zones?pointId=P-02' >/dev/null; json "d['publishedVersion']" < "$WORK/out.json")"
+check "P9: analista no guarda zonas (403)" 403 "$(req analista PUT /api/ola1/zones/$zid "$zone")"
+check "P9: polígono con 2 vértices (400)" 400 "$(req admin PUT /api/ola1/zones/$zid '{"name":"Z-Berma","kind":"monitoring","polygon":[[0,0],[1,1]],"activeEventTypeIds":[],"schedule":"always"}')"
+check "P9: admin guarda un borrador (200)" "200 $npv" "$(req admin PUT /api/ola1/zones/$zid "$zone") $(json "d['draft']['version']" < "$WORK/out.json")"
+check "P9: el borrador no cambia la versión publicada" "$pv" "$(req lector GET '/api/ola1/zones?pointId=P-02' >/dev/null; json "d['publishedVersion']" < "$WORK/out.json")"
 check "P9: publicar sin motivo (400)" 400 "$(req admin POST /api/ola1/zones/publish '{"pointId":"P-02"}')"
-check "P9: admin publica la versión (200)" "200 2 None" "$(req admin POST /api/ola1/zones/publish '{"pointId":"P-02","reason":"Prueba del smoke test."}') $(json "str(d['publishedVersion']) + ' ' + str(d['draft'])" < "$WORK/out.json")"
+check "P9: admin publica la versión (200)" "200 $npv None" "$(req admin POST /api/ola1/zones/publish '{"pointId":"P-02","reason":"Prueba del smoke test."}') $(json "str(d['publishedVersion']) + ' ' + str(d['draft'])" < "$WORK/out.json")"
 check "P9: publicar sin cambios (409)" 409 "$(req admin POST /api/ola1/zones/publish '{"pointId":"P-02","reason":"Sin cambios nuevos."}')"
-check "P9: historial de versiones" 2 "$(req lector GET '/api/ola1/zones/versions?pointId=P-02' >/dev/null; json "d['items'][0]['version']" < "$WORK/out.json")"
+check "P9: historial de versiones" "$npv" "$(req lector GET '/api/ola1/zones/versions?pointId=P-02' >/dev/null; json "d['items'][0]['version']" < "$WORK/out.json")"
 check "P9: reglas de eventos (200)" "200 6" "$(req lector GET /api/ola1/event-rules) $(json "len([r for r in d['items'] if not r.get('draft')])" < "$WORK/out.json")"
 check "P9: confianza mínima fuera de rango (400)" 400 "$(req admin PUT /api/ola1/event-rules '{"id":"no_helmet","severity":"critical","minConfidence":0.2,"active":true}')"
 check "P9: el lector no ve el borrador de zonas" None "$(req lector GET '/api/ola1/zones?pointId=P-02' >/dev/null; json "d['draft']" < "$WORK/out.json")"
@@ -157,10 +198,11 @@ check "P9: admin cambia una regla (200)" "200 0.85" "$(req admin PUT /api/ola1/e
 check "P9: modelos (200)" 200 "$(req lector GET /api/ola1/models)"
 check "P9: analista no ve usuarios (403)" 403 "$(req analista GET /api/ola1/users)"
 check "P9: admin ve usuarios (200)" 200 "$(req admin GET /api/ola1/users)"
-check "P9: alcance con punto desconocido (400)" 400 "$(req admin PUT /api/ola1/users/u-analyst-02/scope '{"pointScope":["P-09"]}')"
-check "P9: admin cambia el alcance (200)" 200 "$(req admin PUT /api/ola1/users/u-analyst-02/scope '{"pointScope":["P-01"]}')"
+check "P9: alcance con punto desconocido (400)" 400 "$(req admin PUT /api/ola1/users/u-analyst-03/scope '{"pointScope":["P-09"]}')"
+check "P9: admin cambia el alcance (200)" 200 "$(req admin PUT /api/ola1/users/u-analyst-03/scope '{"pointScope":["P-01"]}')"
+check "P9: admin restaura el alcance (200)" 200 "$(req admin PUT /api/ola1/users/u-analyst-03/scope '{"pointScope":["P-01","P-02"]}')"
 check "P9: analista no ve la auditoría (403)" 403 "$(req analista GET /api/ola1/audit)"
-check "P9: auditoría con la publicación de zonas" 1 "$(req admin GET '/api/ola1/audit?action=zone_publish' >/dev/null; json "len([r for r in d['items'] if r['reason'] == 'Prueba del smoke test.'])" < "$WORK/out.json")"
+check "P9: auditoría con la publicación de zonas" True "$(req admin GET '/api/ola1/audit?action=zone_publish' >/dev/null; json "len([r for r in d['items'] if r['reason'] == 'Prueba del smoke test.']) >= 1" < "$WORK/out.json")"
 check "P9: auditoría sin direcciones IP" 0 "$(grep -c '"ip"' "$WORK/out.json" || true)"
 check "P9: exportar auditoría CSV (200)" 200 "$(req admin POST '/api/ola1/audit/export?result=ok')"
 check "Respuestas Ola 1 sin caché" 1 "$(curl -s -D - -o /dev/null -b "$WORK/lector.jar" "$APP/api/ola1/points" | grep -ci '^cache-control: no-store')"

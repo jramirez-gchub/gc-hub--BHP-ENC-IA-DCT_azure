@@ -1,5 +1,0 @@
-{"event":"finding.created","data":{"id":"cdf462c8-a3a8-4a57-8ad9-764994185b80","code":"H-02670","typeId":"no_helmet","typeLabel":"Sin casco","severity":"critical","pointId":"P-01","zoneId":"Z-P01-ACC","zoneName":"Z-Acceso","cameraId":"P-01-PTZ-1","capturedAt":"2027-02-11T17:02:10.000Z","publishedAt":"2027-02-11T17:03:49.000Z","latencySeconds":98,"publishedOnTime":true,"shift":"day","condition":"normal","confidence":0.93,"groupSize":1,"reviewStatus":"pending","thumbnailUrl":"/api/ola1/findings/cdf462c8-a3a8-4a57-8ad9-764994185b80/evidence/thumbnail"}}
-{"event":"finding.updated","data":{"id":"655c088a-91c9-44ee-91e2-9b43e71c3fb8","reviewStatus":"confirmed","decidedBy":{"sub":"u-analyst-02","name":"Analista Torre 02","initials":"AT"},"decidedAt":"2027-02-11T17:36:00.000Z"}}
-{"event":"point.status","data":{"id":"P-04","status":"offline","statusReason":"Sin enlace desde 14:18. 5G sin cobertura en la ubicación.","lastSignalAt":"2027-02-11T17:18:00.000Z"}}
-{"event":"kpi.refreshed","data":{"dataAsOf":"2027-02-11T17:32:00.000Z","nextRefreshAt":"2027-02-11T18:02:00.000Z"}}
-{"event":"heartbeat","data":{"at":"2027-02-11T17:36:00.000Z"}}
