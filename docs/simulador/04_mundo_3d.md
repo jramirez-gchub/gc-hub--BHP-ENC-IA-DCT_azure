@@ -17,7 +17,7 @@ Este archivo responde 3 preguntas: en qué lenguaje se hace el mundo 3D, con qu�
 | SIM-U6 | Consola del simulador | **Se muestra al cliente en la etapa inicial**, para que vea cómo quedaría el sistema. |
 | SIM-U7 | Empezar la Fase 0 y descargar las imágenes públicas | Aprobado. |
 
-Abierta: SIM-U8 (destino de los videos pregrabados, sección 9). SIM-U5 (broker local) usa Mosquitto 2.1.2 y espera la confirmación del usuario.
+Abierta: SIM-U8 (cerrar el pull request de los videos pregrabados, sección 9; el simulador ya genera los medios de ejemplo). SIM-U5 (broker local) usa Mosquitto 2.1.2 y espera la confirmación del usuario.
 
 ## 2. Lenguaje y herramientas: medición
 
@@ -249,19 +249,29 @@ Una vista 3D libre dentro de la consola es posible con el mismo renderizador en 
 
 ## 9. Videos pregrabados (`infra/ola1-media`)
 
-Respuesta corta: **el simulador no los necesita.** El video en vivo, las miniaturas y los clips salen del mundo 3D.
+Respuesta corta: **el simulador genera los medios de ejemplo de la Ola 1.** Ya no hace falta el pack de videos de la otra rama.
 
-Hoy todavía los usa el modo `mock` de la aplicación: evidencia de P2, snapshot y video de P5, `media.spec.ts` y el smoke test.
+El modo `mock` de la aplicación lee de `infra/ola1-media` 3 archivos por escena: `<base>.mp4`, `<base>_miniatura.jpg` y `<base>.json` (anotaciones por cuadro). Hay 10 escenas, de `V01_` a `V10_`. Antes los hacía un generador Python que vivía en la rama `feat/ola1-videos-sinteticos`.
 
-Dato: el pull request de la rama `feat/ola1-videos-sinteticos` no está fusionado. `main` no tiene los 78 MB de videos.
+El comando `media-pack` del simulador reemplaza ese generador. Cada escena es un escenario del mundo 3D con una cámara fija o una PTZ.
 
-| Opción | Efecto |
+| Paso | Detalle |
 | --- | --- |
-| A. No fusionar el pull request de los videos. Cuando el mundo genere evidencia, el modo `mock` usa clips generados por el mundo. | `main` nunca recibe los 78 MB. Hasta ese momento, `main` muestra imágenes de reemplazo y la rama conserva los videos. |
-| B. Fusionar ahora y borrar los videos después. | Los 78 MB quedan en el historial de `main` para siempre. |
-| C. Conservar los videos de forma permanente. | Sirven como material de presentación con más detalle visual. El repositorio pesa más. |
+| Escenas | `apps/simulator/media-pack/*.json`: un archivo por escena, con el escenario, la cámara, la semilla y la duración (24 s). |
+| Cuadros | 1280 × 720 a 15 cuadros por segundo. El mundo avanza con pasos fijos y es determinista. |
+| Video | ffmpeg codifica H.264 High, `yuv420p`, un cuadro clave por segundo y `+faststart`. Un `<video>` puede buscar un instante. |
+| Miniatura | Cuadro central del video (`frames_data[floor(n / 2)]`), como espera la aplicación. |
+| Anotaciones | Cajas por cuadro en píxeles y eventos con los nombres de tipo de la aplicación (`sin_casco`, `sin_chaleco`, `ingreso_zona_restringida`, `interaccion_persona_vehiculo`, `uso_celular_zona_prohibida`, `uso_celular`). Los eventos salen de `src/detector/rules.ts`. |
 
-Recomendación: opción A. **SIM-U8 sigue abierta: decide el usuario.** Hecho verificado: el simulador funciona sin estos videos desde la Fase 1.
+Las 10 escenas: `V01_dia_cumplimiento_total` (muestra negativa, sin eventos), `V02_dia_retiro_casco_y_jockey`, `V03_dia_sin_chaleco`, `V04_ingreso_zona_exclusion_excavadora`, `V05_cruce_peaton_camino_acarreo`, `V06_atardecer_contraluz`, `V07_noche_torres_iluminacion`, `V08_polvo_en_suspension`, `V09_ptz_zoom_larga_distancia` y `V10_celular_zona_y_oclusion`.
+
+Cómo se genera:
+
+1. Ejecuta `make media`. Usa la imagen del simulador, sin Node en el equipo y sin levantar servicios.
+2. `make dev`, `make up`, `make sim-app` y `make sim-app-up` lo ejecutan solos si falta la última escena (`V10_...json`). No regeneran en cada inicio.
+3. La carpeta no entra en git (ADR 0011). El pack completo pesa cerca de 28 MB y tarda cerca de 40 s.
+
+Decisión SIM-U8: la aplicación ya no necesita los videos de la rama `feat/ola1-videos-sinteticos`. **Cerrar ese pull request sigue siendo decisión del usuario.** Hecho verificado: `main` nunca recibió los 78 MB.
 
 ## 10. Pasos de desarrollo del mundo (Fase 1)
 

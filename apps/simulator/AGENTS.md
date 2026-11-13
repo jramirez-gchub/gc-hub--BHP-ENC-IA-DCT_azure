@@ -18,6 +18,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/detector/` | Detector simulado: lee la verdad-terreno y crea los hallazgos. |
 | `src/ledger/` | Libro de verdad-terreno (NDJSON). |
 | `src/evidence/` | Miniatura y clip de cada hallazgo (`spawner.ts` lanza ffmpeg). |
+| `src/media-pack/` | Medios de ejemplo de la Ola 1: clip, miniatura y anotaciones de cada escena de `media-pack/` (`make media`). |
 | `src/runtime/` | Simulación en tiempo real y publicadores de video (`CameraFeeds`). |
 | `src/control/` | API de control con token, consola estática y vistas previas. |
 | `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots (`snapshots.ts`) y zonas (`desired-config.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
@@ -29,6 +30,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/cli.ts` | Comandos de desarrollo (sección 6). |
 | `src/index.ts` | API pública. Los otros pasos (video, consola, detector) importan solo desde aquí. |
 | `console/` | Consola web: Mapa del frente, Cámaras, Vista libre 3D, Hallazgos, Fallas, Guiones y Conciliación. |
+| `media-pack/` | Escenas JSON de los medios de ejemplo, una por archivo `V01_...` a `V10_...` (escenario, cámara, semilla y duración). |
 | `scenarios/` | Escenarios JSON: `p01-turno-normal`, `p01-demo-guiado`, `p01-frente-carguio` y `p01-noche-polvo`. |
 | `guiones/` | Guiones de fallas en JSON para las presentaciones (5 archivos). |
 
@@ -90,6 +92,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check y tests | `pnpm --filter simulator lint`, `typecheck`, `test` |
 | Escribir un cuadro PNG | `pnpm --filter simulator frame -- --camera p01-ptz1 --t 9 --out /tmp/cuadro.png` |
 | Medir el tiempo por cuadro | `pnpm --filter simulator bench` |
+| Generar los medios de ejemplo de la Ola 1 | `make media` (en Docker). Sin Docker: `pnpm --filter simulator exec node src/cli.ts media-pack --out <carpeta>` |
 | Iniciar el servicio | `pnpm --filter simulator start` (en Docker: `make sim`) |
 
 Los comandos `bench-all`, `realtime` y `faces` no tienen script en `package.json`. Ejecútalos desde `apps/simulator` con `node src/cli.ts <comando>`:
@@ -97,6 +100,7 @@ Los comandos `bench-all`, `realtime` y `faces` no tienen script en `package.json
 - `bench-all`: mide cada escenario y cada ambiente.
 - `realtime --seconds 60 --ffmpeg`: simula en tiempo real 4 cámaras y cuenta los ticks perdidos y la CPU.
 - `faces`: cuenta las caras de cada modelo.
+- `media-pack --out <carpeta>`: genera `<base>.mp4`, `<base>_miniatura.jpg` y `<base>.json` de cada escena de `media-pack/`. Opciones: `--only V02,V05` (por prefijo), `--force` (reemplaza) y `--scenes <carpeta>`. Omite una escena con los 3 archivos. Las anotaciones usan el formato de `apps/web/layers/ola1/server/utils/ola1-synthetic-evidence.ts`: cambia el formato solo junto con esa aplicación.
 
 Opciones de `frame` (también `--x`, `--y` y `--z` para una pose libre): `--scenario`, `--camera`, `--t`, `--seed`, `--width`, `--height`, `--look`, `--visibility`, `--pan`, `--tilt`, `--hfov`, `--no-osd` y `--out`.
 

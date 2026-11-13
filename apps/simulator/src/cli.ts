@@ -6,6 +6,8 @@
  *   bench-all: the bench for every scenario file and every look; median and 95th percentile per camera.
  *   realtime: runs the simulation in real time with 4 camera feeds for --seconds and counts the dropped ticks.
  *             With --ffmpeg it also encodes every feed with x264 to a null output and reports the CPU of ffmpeg.
+ *   media-pack: renders the example media pack of the web app (clip, thumbnail and sidecar per scene) from the
+ *          scenes of media-pack/ into --out. Options: --only <base>[,<base>], --force, --scenes <dir>.
  *   faces: face counts of every vehicle kind, prop kind and a person.
  * Relative paths are resolved from the directory where the command was typed (INIT_CWD under pnpm),
  * then from this package directory.
@@ -21,6 +23,7 @@ import { loadScenarioFile } from './scenario/load.ts'
 import { LOOK_NAMES } from './scenario/schema.ts'
 import type { LookName } from './scenario/schema.ts'
 import { World } from './world/world.ts'
+import { generateScene, loadScenes, writePackReadme } from './media-pack/index.ts'
 import { annotate } from './render/annotate.ts'
 import { encodePng } from './render/png.ts'
 import { renderCamera, renderPose, sceneFaceCounts } from './render/raster.ts'
@@ -70,6 +73,9 @@ const OPTIONS = {
   z: { type: 'string' },
   seconds: { type: 'string' },
   ffmpeg: { type: 'boolean' },
+  force: { type: 'boolean' },
+  only: { type: 'string' },
+  scenes: { type: 'string' },
   'no-osd': { type: 'boolean' },
 } as const
 
@@ -135,6 +141,12 @@ async function main(): Promise<void> {
     return
   }
 
+  if (command === 'media-pack') {
+    if (!values.out) throw new Error('media-pack needs --out <dir>')
+    await mediaPack(resolve(callerDir, values.out), resolveInput(values.scenes ?? 'media-pack'), values.only, values.force === true)
+    return
+  }
+
   const scenario = await loadScenarioFile(resolveInput(values.scenario ?? DEFAULT_SCENARIO))
   const world = new World(scenario, seed)
   if (look) world.setLook(look, optNum('visibility', values.visibility))
@@ -185,7 +197,27 @@ async function main(): Promise<void> {
     return
   }
 
-  throw new Error(`unknown command "${command}" (use frame, bench, bench-all, realtime or faces)`)
+  throw new Error(`unknown command "${command}" (use frame, bench, bench-all, realtime, media-pack or faces)`)
+}
+
+/** Generates the example media pack. One line per scene: duration, file sizes and number of events. */
+async function mediaPack(out: string, scenesDir: string, only: string | undefined, force: boolean): Promise<void> {
+  const all = await loadScenes(scenesDir)
+  const wanted = only ? only.split(',').map(s => s.trim()).filter(Boolean) : null
+  const scenes = wanted ? all.filter(s => wanted.some(w => s.base === w || s.base.startsWith(`${w}_`))) : all
+  if (scenes.length === 0) throw new Error('no scene matches --only')
+  const t0 = performance.now()
+  writePackReadme(out)
+  let total = 0
+  const mb = (n: number): string => (n / 1e6).toFixed(2)
+  for (const scene of scenes) {
+    const s0 = performance.now()
+    const r = await generateScene(scene, { outDir: out, ffmpegPath: 'ffmpeg', force })
+    total += r.bytes.video + r.bytes.thumbnail + r.bytes.sidecar
+    const state = r.skipped ? 'skipped (exists)' : `${((performance.now() - s0) / 1000).toFixed(1)} s, ${r.events} events`
+    console.log(`${r.base}: ${r.seconds} s, ${r.frames} frames, mp4 ${mb(r.bytes.video)} MB, jpg ${Math.round(r.bytes.thumbnail / 1000)} kB, json ${Math.round(r.bytes.sidecar / 1000)} kB, ${state}`)
+  }
+  console.log(`${scenes.length} scenes, ${mb(total)} MB, ${((performance.now() - t0) / 1000).toFixed(1)} s, ${out}`)
 }
 
 /**

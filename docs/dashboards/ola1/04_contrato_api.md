@@ -99,7 +99,7 @@ Etiquetas en español para la interfaz:
 | POST | `/api/ola1/findings/:id/notes` | `ola1-findings:review` | P2 | — (devuelve el detalle) |
 | POST | `/api/ola1/findings/:id/export` | `ola1-evidence:export` | P2 | — (devuelve `{ downloadUrl, expiresAt }`) |
 | POST | `/api/ola1/findings/:id/preserve` | `ola1-evidence:preserve` | P2 | — (devuelve el detalle) |
-| GET | `/api/ola1/findings/:id/evidence/{image,clip,thumbnail}` | `ola1:read` | P2 | binario; en mock, archivo de `Ola1_Videos_Sinteticos` |
+| GET | `/api/ola1/findings/:id/evidence/{image,clip,thumbnail}` | `ola1:read` | P2 | binario; en mock, archivo de `infra/ola1-media` que genera `make media` |
 | GET | `/api/ola1/spatial?pointId=` | `ola1:read` | P3 | `api/spatial.P-0N.json` |
 | GET | `/api/ola1/points` | `ola1:read` | P1, P4 | `api/points.list.json` |
 | GET | `/api/ola1/points/:id` | `ola1:read` | P5 | `api/points.detail.P-0N.json` |

@@ -1,0 +1,177 @@
+{
+ "base": "V01_dia_cumplimiento_total",
+ "description": "Dia, cuadrilla de 4 personas con casco y chaleco. Muestra negativa: sin eventos.",
+ "camera": "cam",
+ "startSec": 0,
+ "seconds": 24,
+ "seed": 1,
+ "scenario": {
+  "version": 1,
+  "id": "v01-dia-cumplimiento-total",
+  "title": "Dia, cuadrilla de 4 personas con casco y chaleco Muestra negativa: si",
+  "point": "P-01",
+  "startTime": "2026-11-12T10:00:00-03:00",
+  "look": {
+   "name": "day"
+  },
+  "terrain": {
+   "extent": {
+    "minX": -90,
+    "maxX": 90,
+    "minY": -8,
+    "maxY": 170
+   },
+   "roads": [],
+   "benches": [
+    {
+     "from": [
+      -120,
+      130
+     ],
+     "to": [
+      120,
+      136
+     ],
+     "height": 10,
+     "bermWidth": 8,
+     "faceAngleDeg": 65,
+     "count": 2,
+     "topDepth": 110
+    }
+   ],
+   "piles": [
+    {
+     "x": -40,
+     "y": 86,
+     "radius": 12,
+     "height": 5,
+     "material": "waste"
+    },
+    {
+     "x": 50,
+     "y": 80,
+     "radius": 10,
+     "height": 6,
+     "material": "ore"
+    }
+   ],
+   "horizon": {
+    "mountains": true,
+    "volcanoBearingDeg": 24
+   }
+  },
+  "props": [
+   {
+    "kind": "container",
+    "x": -14,
+    "y": 30,
+    "rotationDeg": 90
+   },
+   {
+    "kind": "cone",
+    "x": 6,
+    "y": 18
+   },
+   {
+    "kind": "cone",
+    "x": 14,
+    "y": 18
+   }
+  ],
+  "persons": [
+   {
+    "id": 1,
+    "route": {
+     "points": [
+      [
+       -6,
+       16
+      ],
+      [
+       0,
+       22
+      ]
+     ],
+     "loop": true,
+     "pauseSec": 3
+    }
+   },
+   {
+    "id": 2,
+    "route": {
+     "points": [
+      [
+       2,
+       14
+      ],
+      [
+       8,
+       24
+      ]
+     ],
+     "loop": true,
+     "pauseSec": 2
+    }
+   },
+   {
+    "id": 3,
+    "route": {
+     "points": [
+      [
+       10,
+       20
+      ],
+      [
+       16,
+       14
+      ]
+     ],
+     "loop": true,
+     "pauseSec": 4
+    }
+   },
+   {
+    "id": 4,
+    "route": {
+     "points": [
+      [
+       -10,
+       12
+      ],
+      [
+       -3,
+       18
+      ]
+     ],
+     "loop": true,
+     "pauseSec": 3
+    }
+   }
+  ],
+  "cameras": [
+   {
+    "id": "cam",
+    "label": "P-01 PTZ-1",
+    "x": 0,
+    "y": 0,
+    "height": 6,
+    "pan": 0,
+    "tilt": 9,
+    "hfov": 56,
+    "limits": {
+     "panMin": -170,
+     "panMax": 170,
+     "tiltMin": -10,
+     "tiltMax": 70,
+     "hfovMin": 4,
+     "hfovMax": 64
+    },
+    "maxSpeed": {
+     "pan": 60,
+     "tilt": 30,
+     "zoom": 20
+    }
+   }
+  ]
+ }
+}

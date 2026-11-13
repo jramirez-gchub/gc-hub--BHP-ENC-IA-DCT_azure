@@ -68,7 +68,7 @@ Los archivos grandes (`findings.json`, `observation-buckets.json`) tienen un obj
 
 ## 4. Relación con los videos sintéticos
 
-Cada hallazgo tiene `evidence.syntheticSource` con el video y la miniatura de la carpeta `Ola1_Videos_Sinteticos/` del proyecto. En modo mock, el handler de imagen devuelve esa miniatura. Configura la carpeta con `NUXT_OLA1_SYNTHETIC_MEDIA_DIR`.
+Cada hallazgo tiene `evidence.syntheticSource` con el video y la miniatura de la carpeta `Ola1_Videos_Sinteticos/` del proyecto. En modo mock, el handler de imagen devuelve esa miniatura. Configura la carpeta con `NUXT_OLA1_SYNTHETIC_MEDIA_DIR`. El simulador 3D genera los archivos (`<base>.mp4`, `<base>_miniatura.jpg` y `<base>.json`) con `make media` en `infra/ola1-media` (`docs/simulador/04_mundo_3d.md`, sección 9).
 
 ## 5. Usuarios ficticios
 

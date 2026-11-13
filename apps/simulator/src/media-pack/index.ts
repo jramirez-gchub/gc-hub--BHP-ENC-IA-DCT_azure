@@ -1,0 +1,6 @@
+export { generateScene, packComplete, packFiles, middleFrame, writePackReadme, PACK_README, PACK_FPS, PACK_WIDTH, PACK_HEIGHT, EncoderError } from './generate.ts'
+export type { GenerateOptions, SceneResult, PackFiles } from './generate.ts'
+export { loadScenes, parseScene, sceneSchema, SceneError } from './scene.ts'
+export type { Scene } from './scene.ts'
+export { SidecarBuilder } from './sidecar.ts'
+export type { Sidecar, SidecarEvent, SidecarObject } from './sidecar.ts'

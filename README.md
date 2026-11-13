@@ -85,7 +85,7 @@ PRECAUCIÓN: Safari no siempre resuelve `idp.localhost`. Usa Chrome, Edge o Fire
 - Abre <http://localhost:3100/app/ola1>. El menú lateral tiene las 9 pantallas (P1 a P9). Las 9 funcionan en modo mock.
 - Diseños de las pantallas: [docs/dashboards/ola1/diseno](docs/dashboards/ola1/diseno/README.md). Estado del arte: `docs/dashboards/ola1/08_estado_del_arte.md`.
 - Los datos son simulados (`fixtures/ola1`, ADR 0011). La interfaz muestra la marca "Datos simulados".
-- Para ver las miniaturas y los videos sintéticos, agrega en `.env` la ruta de la carpeta `Ola1_Videos_Sinteticos`: `OLA1_SYNTHETIC_MEDIA_DIR=/ruta/Ola1_Videos_Sinteticos`. Sin esta línea, la app muestra imágenes de reemplazo. La carpeta no está en el repositorio: pídela al responsable del proyecto.
+- Las miniaturas y los videos de ejemplo salen del simulador 3D. `make dev`, `make up`, `make sim-app` y `make sim-app-up` los generan solos la primera vez en `infra/ola1-media` (cerca de 40 s, 28 MB, fuera de git). Para regenerarlos: `make media` (`MEDIA_ARGS=--force` reemplaza los existentes). Para usar otra carpeta, define `OLA1_SYNTHETIC_MEDIA_DIR=/ruta` en `.env`.
 - PRECAUCIÓN: el estado del modo mock queda en memoria: decisiones, bloqueos PTZ, auditoría, borradores y versiones de zonas, reglas, programación de reportes y alcance de usuarios. Se pierde al reiniciar Nuxt o al cambiar un archivo del servidor.
 - Para probar el alcance por punto, entra en el IdP local como "Especialista HSS 01". Ese usuario ve solo P-01 y P-02.
 

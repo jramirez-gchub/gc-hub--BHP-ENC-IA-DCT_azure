@@ -29,6 +29,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | `make sim-app-up` | Lo mismo, en segundo plano y esperando que todo esté sano. |
 | `make sim-app-down` | Detiene el simulador y la aplicación. |
 | `make sim-app-logs` | Muestra los logs del simulador y la aplicación. |
+| `make media` | Genera los videos, las miniaturas y las anotaciones de ejemplo de la Ola 1 en `infra/ola1-media` (`MEDIA_ARGS=--force` reemplaza los existentes). Los otros comandos con la app lo ejecutan solos una vez. |
 | `make sim-e2e` | Prueba de fallas de extremo a extremo. Necesita `make sim-app-up`. Dura unos 12 min. |
 
 `make sim` y `make sim-up` hacen estos pasos:
