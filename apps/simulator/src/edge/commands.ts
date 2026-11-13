@@ -209,7 +209,8 @@ export class CommandHandler {
       result: {
         position: {
           pan: round(target.pan),
-          tilt: round(target.tilt),
+          // Contract tilt is positive up; the world tilt is positive down.
+          tilt: round(-target.tilt),
           zoom: round(clamp(limits.hfovMax / target.hfov, 1, 30)),
         },
       },
@@ -225,7 +226,7 @@ export class CommandHandler {
       hfov: clamp(hfov, limits.hfovMin, limits.hfovMax),
     })
     switch (request.action) {
-      case 'move': return fit(camera.pan + request.panDelta, camera.tilt + request.tiltDelta, camera.hfov)
+      case 'move': return fit(camera.pan + request.panDelta, camera.tilt - request.tiltDelta, camera.hfov)
       case 'zoom': return fit(camera.pan, camera.tilt, camera.hfov / ZOOM_STEP ** request.zoomDelta)
       case 'home': {
         const initial = this.#d.simulation.scenario.cameras.find(c => c.id === camera.id)

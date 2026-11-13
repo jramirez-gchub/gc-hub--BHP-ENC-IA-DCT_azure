@@ -204,6 +204,10 @@ const requestBase = {
   jti: uuid,
 }
 
+/**
+ * PTZ sign convention of the contract: pan in degrees, positive to the right; tilt as elevation in degrees,
+ * positive UP (a negative `tiltDelta` looks further down). It matches ONVIF and the app's `tiltDeg`.
+ */
 export const ptzRequestSchema = z.discriminatedUnion('action', [
   z.strictObject({
     ...requestBase,

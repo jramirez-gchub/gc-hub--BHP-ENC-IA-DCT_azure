@@ -62,9 +62,11 @@ describe('calibration', () => {
       { name: 'absoluteZoomPositionSpace', uri: 'urn:gchub:sim:tptz:ZoomSpaces:FieldOfViewDegrees', x: { min: 4, max: 64 }, y: null },
     ])
     expect(c).toEqual({ pan: [-170, 170], elevation: [-70, 10], fov: [4, 64], fromDevice: true })
-    const pose = genericToContract(contractToGeneric({ pan: 25, tilt: 11, hfov: 30 }, c), c)
+    // Contract tilt is the elevation, positive up: -11 looks 11 degrees down.
+    const pose = genericToContract(contractToGeneric({ pan: 25, tilt: -11, hfov: 30 }, c), c)
     expect(pose.pan).toBeCloseTo(25, 9)
-    expect(pose.tilt).toBeCloseTo(11, 9)
+    expect(pose.tilt).toBeCloseTo(-11, 9)
+    expect(contractToGeneric({ pan: 0, tilt: 10, hfov: 30 }, c).y).toBeCloseTo(1, 9) // highest elevation = +1 (ONVIF: up)
     expect(pose.hfov).toBeCloseTo(30, 9)
     expect(calibrationFromSpaces([])).toBe(DEFAULT_CALIBRATION)
   })
@@ -141,9 +143,10 @@ describe('PTZ through ONVIF', () => {
     const move = await r.cameras.ptz(request({ action: 'move', panDelta: 10, tiltDelta: -5 }))
     expect(move).toMatchObject({ status: 'ok', errorCode: null, reason: 'inspection' })
     expect(cam().pan).toBeCloseTo(before.pan + 10, 3)
-    expect(cam().tilt).toBeCloseTo(before.tilt - 5, 3)
+    // tiltDelta -5 looks 5 degrees further down: the world tilt (positive down) grows.
+    expect(cam().tilt).toBeCloseTo(before.tilt + 5, 3)
     expect(cam().motion).toBeNull()
-    expect(move.result).toEqual({ position: { pan: Math.round((before.pan + 10) * 100) / 100, tilt: Math.round((before.tilt - 5) * 100) / 100, zoom: expect.any(Number) as number } })
+    expect(move.result).toEqual({ position: { pan: Math.round((before.pan + 10) * 100) / 100, tilt: -Math.round((before.tilt + 5) * 100) / 100, zoom: expect.any(Number) as number } })
 
     const zoom = await r.cameras.ptz(request({ action: 'zoom', zoomDelta: 3 }))
     expect(cam().hfov).toBeCloseTo(62 / 1.25 ** 3, 3)

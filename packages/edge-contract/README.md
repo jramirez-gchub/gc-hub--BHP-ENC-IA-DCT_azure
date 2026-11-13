@@ -70,6 +70,12 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 - `live.start` lleva también `sessionExpiresAt`. El borde detiene el publicador a esa hora, aunque no llegue `live.stop`.
 - La respuesta de `snapshot` lleva `anonymized: true`. El borde sube el JPEG después por HTTPS. La nube compara el tamaño y la suma con la respuesta.
 
+### Signos del PTZ
+
+- El paneo está en grados. Un valor positivo gira a la derecha.
+- La inclinación es la elevación en grados. Un valor positivo sube la vista y uno negativo la baja.
+- Es la misma convención de ONVIF y del campo `tiltDeg` de la aplicación.
+
 ### Evidencia
 
 - El hallazgo viaja primero, con los descriptores (suma SHA-256 y tamaño).

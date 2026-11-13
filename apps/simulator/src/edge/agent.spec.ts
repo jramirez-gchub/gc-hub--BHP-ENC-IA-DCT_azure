@@ -289,7 +289,7 @@ describe('commands', () => {
     const event = request(r)
     await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(1))
     const response = r.link.events('cmd_res')[0]!
-    expect(response.data).toMatchObject({ requestId: event.id, status: 'ok', errorCode: null, result: { position: { pan: before + 10, tilt: 11 } } })
+    expect(response.data).toMatchObject({ requestId: event.id, status: 'ok', errorCode: null, result: { position: { pan: before + 10, tilt: -11 } } })
     expect(r.link.published.find(p => p.topic === 'gchub/v1/P-01/cmd/ptz/res')?.options.correlationData?.toString()).toBe('corr-1')
     r.sim.world.advanceTo(r.sim.world.timeSec + 5)
     expect(r.sim.world.cameras.find(c => c.id === 'p01-ptz1')!.pan).toBeCloseTo(before + 10, 3)

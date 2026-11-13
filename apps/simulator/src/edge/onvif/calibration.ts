@@ -1,6 +1,8 @@
 /**
  * Conversion between the ONVIF generic PTZ space of a camera and the units of the edge contract
- * (pan and tilt in degrees, tilt positive down; zoom as a magnification 1..30).
+ * (pan in degrees; tilt as elevation in degrees, POSITIVE UP like ONVIF and like the app's `tiltDeg`;
+ * zoom as a magnification 1..30). The simulated world uses the opposite sign (tilt positive down): the ONVIF
+ * device converts it, so nothing here depends on the world.
  * The edge learns the degree ranges from the camera: the standard `SphericalPositionSpaceDegrees` space
  * (pan, elevation positive up) and the field-of-view space of the simulated device. Pure functions.
  */
@@ -11,7 +13,7 @@ export const FOV_SPACE = 'urn:gchub:sim:tptz:ZoomSpaces:FieldOfViewDegrees'
 
 export interface Calibration {
   pan: [number, number]
-  /** Elevation in degrees, positive up (ONVIF). The contract tilt is the opposite sign. */
+  /** Elevation in degrees, positive up (ONVIF). The contract tilt uses the same sign. */
   elevation: [number, number]
   /** Horizontal field of view in degrees: [narrowest, widest]. */
   fov: [number, number]
@@ -49,7 +51,7 @@ export function genericToContract(position: { x: number, y: number, zoom: number
   const [fovMin, fovMax] = c.fov
   return {
     pan: fromUnit(position.x, c.pan),
-    tilt: -fromUnit(position.y, c.elevation),
+    tilt: fromUnit(position.y, c.elevation),
     hfov: fovMax - clamp(position.zoom, 0, 1) * (fovMax - fovMin),
   }
 }
@@ -58,7 +60,7 @@ export function contractToGeneric(pose: ContractPose, c: Calibration): { x: numb
   const [fovMin, fovMax] = c.fov
   return {
     x: toUnit(pose.pan, c.pan),
-    y: toUnit(-pose.tilt, c.elevation),
+    y: toUnit(pose.tilt, c.elevation),
     zoom: fovMax === fovMin ? 0 : clamp((fovMax - pose.hfov) / (fovMax - fovMin), 0, 1),
   }
 }
@@ -67,7 +69,7 @@ export function contractToGeneric(pose: ContractPose, c: Calibration): { x: numb
 export function clampPose(pose: ContractPose, c: Calibration): ContractPose {
   return {
     pan: clamp(pose.pan, c.pan[0], c.pan[1]),
-    tilt: clamp(pose.tilt, -c.elevation[1], -c.elevation[0]),
+    tilt: clamp(pose.tilt, c.elevation[0], c.elevation[1]),
     hfov: clamp(pose.hfov, c.fov[0], c.fov[1]),
   }
 }

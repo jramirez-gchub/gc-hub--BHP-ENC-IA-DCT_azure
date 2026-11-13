@@ -303,6 +303,7 @@ PTZ:
 
 - `POST /ptz/lock` bloquea la cámara superior por 300 s. Si otro usuario la tiene, responde `423`.
 - `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home', panDelta?, tiltDelta?, zoomDelta?, presetId? }`. Responde `200` con el estado PTZ nuevo (antes `204`, cambio de la Fase 6). Sin control: `409`.
+- Signos: `panDelta` positivo gira a la derecha. `tiltDelta` positivo sube la vista y negativo la baja. `tiltDeg` es la elevación: un valor negativo mira hacia abajo.
 - `DELETE /ptz/lock` libera la cámara y la lleva a `homePreset`.
 
 ### 4.7 Analítica de cumplimiento · `GET /api/ola1/analytics/compliance` (P6)

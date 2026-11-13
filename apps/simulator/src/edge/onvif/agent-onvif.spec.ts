@@ -94,8 +94,10 @@ describe('edge agent in ONVIF mode', () => {
     const event = sendPtz(r, { action: 'move', panDelta: 20, tiltDelta: 4 })
     await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(1), WAIT)
     const response = r.link.events('cmd_res')[0]!
-    expect(response.data).toMatchObject({ requestId: event.id, status: 'ok', errorCode: null, result: { position: { pan: before + 20, tilt: 15 } } })
+    expect(response.data).toMatchObject({ requestId: event.id, status: 'ok', errorCode: null, result: { position: { pan: before + 20, tilt: -7 } } })
     // The world camera reached the target before the answer: the move went through ONVIF and finished.
+    // tiltDelta +4 looks 4 degrees up: the world tilt (positive down) goes from 11 to 7; the contract answers -7.
+    expect(r.device.sim.world.getCamera('p01-ptz1')!.tilt).toBeCloseTo(7, 3)
     expect(r.device.sim.world.getCamera('p01-ptz1')!.pan).toBeCloseTo(before + 20, 3)
     expect(r.device.sim.world.getCamera('p01-ptz1')!.motion).toBeNull()
     expect(r.link.published.find(p => p.topic === 'gchub/v1/P-01/cmd/ptz/res')?.options.correlationData?.toString()).toBe('corr-7')
