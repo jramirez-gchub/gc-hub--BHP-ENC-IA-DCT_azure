@@ -32,7 +32,7 @@ Qué existe hoy:
 - Sin IA: el simulador conoce la verdad-terreno y crea los hallazgos.
 - 24 fallas programables, 5 guiones y conciliación en la consola.
 - Pruebas de extremo a extremo: `make sim-e2e` (fallas, recuadros contra la verdad-terreno y origen del dato) y `make smoke` (seguridad y datos de la aplicación).
-- Tests: contrato 332, aplicación 726, simulador 571.
+- Tests: contrato 338, aplicación 773, simulador 577.
 
 Lo que no está hecho está en la sección 8 de `03_plan_desarrollo.md`.
 

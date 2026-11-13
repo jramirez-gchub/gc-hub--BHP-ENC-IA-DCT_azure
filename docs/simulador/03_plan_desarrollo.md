@@ -20,7 +20,7 @@ Estado de las fases (2026-11-13). Las pruebas se ejecutaron en el equipo de desa
 | 9. Realismo del mundo | Hecha | Equipos, cuadrillas, relieve, textura y horizonte (`06_investigacion_faena.md`). | Mediana de 5,4 a 8,6 ms por cuadro a 1280 × 720 (Node 24), dentro del presupuesto de 9 ms. |
 | 10. El mundo simulado como única fuente de datos | Hecha | Contrato v0.2. Faena de 10 puntos (4 con vida, 6 sin activar). Historial de 1 mes y evidencia bajo demanda con `evidence.fetch`. Almacén único en la aplicación y pantallas P1 a P9 calculadas desde él. Se eliminaron `fixtures/ola1`, el generador de ejemplo y el paquete de medios. `make dev` levanta todo. Ver `07_plan_fase10_fuente_unica.md`, `08_faena_e_historial.md` y `09_dato_a_origen.md`. | Arranque de los 10 bordes con la semilla en 0,9 s. 0,06 núcleos y 183 MiB en reposo con 4 mundos. `scripts/smoke-test.sh` contra el mundo simulado. `scripts/sim-e2e.sh` con los grupos nuevos h (recuadros contra la verdad-terreno) e i (origen del dato). |
 
-Totales de tests (Fase 10): contrato 332, aplicación 726, simulador 571. Lint y typecheck pasan en los 3 paquetes. Los totales de las fases anteriores eran: contrato 210, aplicación 667, simulador 439.
+Totales de tests (Fase 10, con las correcciones de la revisión de seguridad): contrato 338, aplicación 773, simulador 577. Lint y typecheck pasan en los 3 paquetes. Los totales de las fases anteriores eran: contrato 210, aplicación 667, simulador 439.
 
 ## 1. Qué es el simulador
 

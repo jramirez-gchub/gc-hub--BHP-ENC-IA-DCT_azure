@@ -259,7 +259,7 @@ Respuesta corta: **ya no existen medios de ejemplo.** Toda imagen de la aplicaci
 - La Fase 7 agregó el comando `media-pack` y la carpeta `infra/ola1-media` para el modo `mock` de la aplicación. La Fase 10 retiró el modo `mock`, el comando, la carpeta, `make media` y las variables de la carpeta de medios.
 - La foto y el clip de un hallazgo del historial salen de un episodio que el borde dibuja bajo demanda (`apps/simulator/src/episodes/`, `08_faena_e_historial.md` sección 8). Los recuadros salen del mismo dibujo.
 - La foto y el clip de un hallazgo en vivo salen del mundo del punto en el momento del hallazgo.
-- Decisión SIM-U8: resuelta. El paquete de medios se eliminó. Cerrar el pull request de la rama `feat/ola1-videos-sinteticos` sigue siendo decisión del usuario. Hecho verificado: `main` nunca recibió los 78 MB.
+- Decisión SIM-U8: resuelta. El paquete de medios se eliminó. El usuario ordenó eliminar la rama `feat/ola1-videos-sinteticos` el 2026-11-13: ya no existe en GitHub ni en local. Hecho verificado: `main` nunca recibió los 78 MB. GitHub conserva la referencia del pull request 2 (`refs/pull/2/head`); solo el soporte de GitHub la puede borrar.
 
 ## 10. Pasos de desarrollo del mundo (Fase 1)
 
