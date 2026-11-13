@@ -2,11 +2,13 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **en desarrollo**. El código está en `apps/simulator` y `packages/edge-contract`. La Fase 1 (mundo 3D, video RTSP, consola, hallazgos) y la Fase 2 (contrato) están hechas. El protocolo entre el borde y la nube está decidido para el simulador en el [ADR 0018](../adr/0018-protocolo-borde-nube.md). Las Fases 3 a 8 están en curso.
+Estado: **terminado** (2026-11-13). Las 10 fases (0 a 9) están hechas. El código está en `apps/simulator` y `packages/edge-contract`. El protocolo entre el borde y la nube está en el [ADR 0018](../adr/0018-protocolo-borde-nube.md). El video en vivo está en el [ADR 0019](../adr/0019-video-en-vivo-por-webrtc-y-rele.md), en estado de propuesta.
 
 El simulador es un "sitio simulado" de caja negra. Reemplaza a las cámaras, al borde y al enlace mientras no hay hardware. Sirve para validar la integración de la aplicación con RTSP, con ONVIF y con el protocolo entre el borde y la nube.
 
-Lee los archivos en este orden:
+Lee los archivos en este orden.
+
+Regla de lectura: si un archivo y el código discrepan, el código manda.
 
 | Archivo | Contenido |
 | --- | --- |
@@ -14,15 +16,20 @@ Lee los archivos en este orden:
 | [02_propuesta_protocolo_seguridad.md](02_propuesta_protocolo_seguridad.md) | Borrador histórico del protocolo entre el borde y la nube. Incluye la tabla de diferencias con lo construido. |
 | [03_plan_desarrollo.md](03_plan_desarrollo.md) | Arquitectura, capacidades, enfoque de presentación, fases y decisiones abiertas. |
 | [04_mundo_3d.md](04_mundo_3d.md) | Mundo 3D: decisiones del usuario, medición del prototipo, diseño del renderizador y pasos de desarrollo. |
-| [05_guia_de_uso.md](05_guia_de_uso.md) | Guía de uso: arranque con `make sim`, puertos, consola, video RTSP, escenarios, tests y problemas comunes. |
+| [05_guia_de_uso.md](05_guia_de_uso.md) | Guía de uso: comandos `make`, puertos, consola, RTSP, video en vivo en la app, escenarios, guiones, fallas, guion de presentación y problemas comunes. |
+| [06_investigacion_faena.md](06_investigacion_faena.md) | Investigación de un frente de trabajo minero: equipos, cuadrillas y relieve. Base de la Fase 9. |
 
-Resumen de la propuesta:
+Qué existe hoy:
 
-- Cámaras virtuales con RTSP (MediaMTX) y un dispositivo ONVIF mínimo en TypeScript.
-- Un borde simulado que consume las cámaras y habla con la nube por MQTT 5 con mTLS.
-- Video en vivo bajo demanda por WebRTC. Evidencia por HTTPS.
+- Mundo 3D de cajas en vivo con 4 cámaras por punto, PTZ y 4 ambientes. Un renderizador propio en TypeScript genera el video. No usa los clips de `infra/ola1-media`.
+- Cámaras virtuales con RTSP (MediaMTX) y un dispositivo ONVIF por cámara, en TypeScript.
+- Borde simulado que habla con la nube por MQTT 5 sobre TLS 1.3 con mTLS. Evidencia por HTTPS.
+- Video en vivo por WebRTC, PTZ y snapshots en la pantalla P5 de la aplicación en modo `sim`.
 - Sin IA: el simulador conoce la verdad-terreno y crea los hallazgos.
-- Fallas programables: cámara caída, corte de enlace, latencia, duplicados, reloj con desfase y certificados inválidos.
-- El mundo 3D de cajas en vivo va primero (decisión del 2026-11-12). Un renderizador propio en TypeScript genera el video; no usa los clips de `infra/ola1-media`.
+- 24 fallas programables, 5 guiones y conciliación en la consola.
+- Prueba de extremo a extremo `make sim-e2e` con 52 aserciones.
+- Tests: contrato 210, aplicación 667, simulador 439.
+
+Lo que no está hecho está en la sección 8 de `03_plan_desarrollo.md`.
 
 ADVERTENCIA: el simulador no es evidencia de aceptación del servicio. No mide la precisión de la IA ni la red real de la faena.

@@ -86,13 +86,13 @@ export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() 
   const ingestion = await startEdgeIngestion({
     config: {
       enabled: true,
-      allowInProduction: false,
       mqttUrl: testRuntimeConfig.ola1.edge.mqttUrl,
       caFile: 'ca',
       certFile: 'cert',
       keyFile: 'key',
       cmdSigningKeyFile: options.signingKeyPem ? 'cmd-signing.key' : '',
       evidenceDir: testRuntimeConfig.ola1.edge.evidenceDir,
+      evidenceQuotaBytes: testRuntimeConfig.ola1.edge.evidenceQuotaBytes,
       uploadToken: TEST_UPLOAD_TOKEN,
       heartbeatSeconds: 30,
       relayWhepUrl: testRuntimeConfig.ola1.edge.relayWhepUrl,

@@ -1,10 +1,11 @@
 // Evidence files of live findings (sim mode). The edge uploads them with PUT /api/edge/v1/evidence.
 // The file name never comes from the request: it is the finding UUID plus the kind.
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, realpath, rename, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
+import { edgeConfig } from './config'
 import type { EvidenceKind, ExpectedFile } from './live'
 
 /** Lowercase UUID, the same pattern as the exception of the session middleware (machine-routes.ts). */
@@ -40,13 +41,68 @@ export async function prepareEvidenceDir(dir: string): Promise<string> {
   return realpath(dir)
 }
 
-export type UploadFailure = 'too_large' | 'size_mismatch' | 'hash_mismatch'
+export type UploadFailure = 'too_large' | 'size_mismatch' | 'hash_mismatch' | 'quota_exceeded'
 
 export class UploadError extends Error {
   constructor(readonly reason: UploadFailure) {
     super(reason)
     this.name = 'UploadError'
   }
+}
+
+// ---------------------------------------------------------------- quota of the evidence folder
+/** Bytes of the evidence folder: verified files, and uploads in progress. One server process owns the folder. */
+const usage = { stored: 0, reserved: 0 }
+
+/** Bytes counted in the evidence folder (tests and logs). */
+export function evidenceUsage(): { stored: number, reserved: number } {
+  return { ...usage }
+}
+
+/** Temp file of an upload in progress: `.<uuid>.part`. */
+const PART_FILE = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.part$/
+/** Files that this module writes: the evidence of a finding, and the last snapshot of a camera. */
+const EVIDENCE_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:thumbnail\.jpg|clip\.mp4)$/
+const SNAPSHOT_FILE = /^P-\d{2}-[A-Z0-9-]{1,40}\.jpg$/
+
+/**
+ * Startup of the sim mode. In the evidence folder and its `snapshots` folder, it deletes:
+ * - the temp files of uploads that a crash or a stop interrupted (`.part`);
+ * - the files of this module that no finding or snapshot in memory uses. The live data is in memory (ADR 0013): after
+ *   a restart, no finding points to the old files, and they only fill the quota.
+ * Other files stay and count in the quota. Returns what it did; sets the stored bytes of the quota.
+ */
+export async function reconcileEvidenceDir(dir: string, inUse: ReadonlySet<string>): Promise<{ removedParts: number, removedOrphans: number, storedBytes: number }> {
+  const root = await prepareEvidenceDir(dir)
+  const result = { removedParts: 0, removedOrphans: 0, storedBytes: 0 }
+  for (const [folder, owned] of [[root, EVIDENCE_FILE], [join(root, 'snapshots'), SNAPSHOT_FILE]] as const) {
+    let entries
+    try {
+      entries = await readdir(folder, { withFileTypes: true })
+    }
+    catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (!entry.isFile()) continue
+      const file = join(folder, entry.name)
+      if (PART_FILE.test(entry.name) || (owned.test(entry.name) && !inUse.has(file))) {
+        await rm(file, { force: true })
+        if (PART_FILE.test(entry.name)) result.removedParts++
+        else result.removedOrphans++
+        continue
+      }
+      result.storedBytes += (await stat(file)).size
+    }
+  }
+  usage.stored = result.storedBytes
+  return result
+}
+
+/** Tests: forget the counted bytes. */
+export function resetEvidenceUsage(): void {
+  usage.stored = 0
+  usage.reserved = 0
 }
 
 /**
@@ -58,12 +114,44 @@ export async function storeEvidence(chunks: AsyncIterable<Uint8Array>, target: {
   return storeVerified(chunks, { dir: target.dir, name: evidenceFileName(target.findingId, target.kind), expected: target.expected })
 }
 
-/** Same as `storeEvidence`, with a file name fixed by the caller (never from the request). */
-export async function storeVerified(chunks: AsyncIterable<Uint8Array>, target: { dir: string, name: string, expected: ExpectedFile }): Promise<string> {
+/**
+ * Same as `storeEvidence`, with a file name fixed by the caller (never from the request).
+ * Before it reads the body, it reserves the expected bytes in the quota of the evidence folder
+ * (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`). Over the quota: `UploadError('quota_exceeded')`, no byte read.
+ */
+export async function storeVerified(chunks: AsyncIterable<Uint8Array>, target: { dir: string, name: string, expected: ExpectedFile, quotaBytes?: number }): Promise<string> {
   if (!/^[\w.-]{1,80}$/.test(target.name) || target.name.startsWith('.')) throw new RangeError('Invalid file name')
   const root = await prepareEvidenceDir(target.dir)
   const final = join(root, target.name)
   if (dirname(final) !== root) throw new RangeError('Invalid evidence path')
+  const quotaBytes = target.quotaBytes ?? edgeConfig().evidenceQuotaBytes
+  if (usage.stored + usage.reserved + target.expected.bytes > quotaBytes) throw new UploadError('quota_exceeded')
+  usage.reserved += target.expected.bytes
+  try {
+    return await streamVerified(chunks, root, final, target.expected)
+  }
+  finally {
+    usage.reserved -= target.expected.bytes
+  }
+}
+
+/** Final names with a rename in progress. One chain per name; the entry leaves when the chain is idle. */
+const nameLocks = new Map<string, Promise<void>>()
+
+async function withNameLock(name: string, work: () => Promise<void>): Promise<void> {
+  const previous = nameLocks.get(name) ?? Promise.resolve()
+  const current = previous.then(work, work)
+  const tail = current.catch(() => undefined)
+  nameLocks.set(name, tail)
+  try {
+    await current
+  }
+  finally {
+    if (nameLocks.get(name) === tail) nameLocks.delete(name)
+  }
+}
+
+async function streamVerified(chunks: AsyncIterable<Uint8Array>, root: string, final: string, expected: ExpectedFile): Promise<string> {
   const temp = join(root, `.${randomUUID()}.part`)
   const handle = await open(temp, 'wx', 0o600)
   let isOpen = true
@@ -72,15 +160,21 @@ export async function storeVerified(chunks: AsyncIterable<Uint8Array>, target: {
   try {
     for await (const chunk of chunks) {
       size += chunk.byteLength
-      if (size > target.expected.bytes) throw new UploadError('too_large')
+      if (size > expected.bytes) throw new UploadError('too_large')
       hash.update(chunk)
       await handle.write(chunk)
     }
     await handle.close()
     isOpen = false
-    if (size !== target.expected.bytes) throw new UploadError('size_mismatch')
-    if (hash.digest('hex') !== target.expected.sha256) throw new UploadError('hash_mismatch')
-    await rename(temp, final)
+    if (size !== expected.bytes) throw new UploadError('size_mismatch')
+    if (hash.digest('hex') !== expected.sha256) throw new UploadError('hash_mismatch')
+    // A snapshot replaces the last file of its camera: the quota counts the difference. Two uploads to the same
+    // name are serialized here, so each one sees the size that the other one wrote.
+    await withNameLock(final, async () => {
+      const previous = await stat(final).then(s => s.size, () => 0)
+      await rename(temp, final)
+      usage.stored = Math.max(0, usage.stored + size - previous)
+    })
     return final
   }
   catch (error) {
@@ -88,6 +182,22 @@ export async function storeVerified(chunks: AsyncIterable<Uint8Array>, target: {
     await rm(temp, { force: true })
     throw error
   }
+}
+
+/**
+ * Reads a small request body with a byte counter. It stops reading and answers 413 when the body passes `maxBytes`.
+ * The global body-limit middleware already refused a chunked body and a Content-Length over the route limit; this is
+ * the second limit, enforced while reading (never `readRawBody` without a limit).
+ */
+export async function readBoundedText(event: H3Event, maxBytes: number): Promise<string> {
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of bodyChunks(event)) {
+    size += chunk.byteLength
+    if (size > maxBytes) throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+    parts.push(chunk)
+  }
+  return Buffer.concat(parts, size).toString('utf8')
 }
 
 /** Raw request body as chunks. In Nitro it is the Node stream (with back pressure). */

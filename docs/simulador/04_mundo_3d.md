@@ -2,7 +2,7 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **diseño**. Hay un prototipo medido, fuera del repositorio. El código del mundo no empezó.
+Estado: **construido** (Fases 1 y 9). El código está en `apps/simulator/src/world` y `apps/simulator/src/render`. Las secciones 2 y 10 conservan la medición del prototipo y el plan original.
 
 Este archivo responde 3 preguntas: en qué lenguaje se hace el mundo 3D, con qué herramientas y cómo se desarrolla. También dice qué pasa con los videos pregrabados.
 
@@ -17,7 +17,7 @@ Este archivo responde 3 preguntas: en qué lenguaje se hace el mundo 3D, con qu�
 | SIM-U6 | Consola del simulador | **Se muestra al cliente en la etapa inicial**, para que vea cómo quedaría el sistema. |
 | SIM-U7 | Empezar la Fase 0 y descargar las imágenes públicas | Aprobado. |
 
-Abiertas: SIM-U5 (broker local) y SIM-U8 (destino de los videos pregrabados, sección 9).
+Abierta: SIM-U8 (destino de los videos pregrabados, sección 9). SIM-U5 (broker local) usa Mosquitto 2.1.2 y espera la confirmación del usuario.
 
 ## 2. Lenguaje y herramientas: medición
 
@@ -243,7 +243,7 @@ La consola se muestra al cliente en la etapa inicial. Por eso tiene textos en es
 | Acciones | "Quitar casco", "Entrar a zona", "Usar celular" y "Acercar vehículo". |
 | Ambiente | Día, atardecer, noche y polvo. |
 | Escenarios | Cargar, iniciar, pausar y reiniciar un escenario guiado. |
-| Fallas (fases posteriores) | Cámara caída, corte de enlace y otras. |
+| Fallas, Guiones y Conciliación | Pestañas de la Fase 7 (`05_guia_de_uso.md`, sección 9). |
 
 Una vista 3D libre dentro de la consola es posible con el mismo renderizador en el navegador. No está probada. Se evalúa después del primer hito.
 
@@ -261,7 +261,7 @@ Dato: el pull request de la rama `feat/ola1-videos-sinteticos` no está fusionad
 | B. Fusionar ahora y borrar los videos después. | Los 78 MB quedan en el historial de `main` para siempre. |
 | C. Conservar los videos de forma permanente. | Sirven como material de presentación con más detalle visual. El repositorio pesa más. |
 
-Recomendación: opción A. Decide el usuario (SIM-U8).
+Recomendación: opción A. **SIM-U8 sigue abierta: decide el usuario.** Hecho verificado: el simulador funciona sin estos videos desde la Fase 1.
 
 ## 10. Pasos de desarrollo del mundo (Fase 1)
 

@@ -4,13 +4,14 @@
 
 export interface EdgeConfig {
   enabled: boolean
-  allowInProduction: boolean
   mqttUrl: string
   caFile: string
   certFile: string
   keyFile: string
   cmdSigningKeyFile: string
   evidenceDir: string
+  /** Total bytes of the evidence folder (evidence and snapshots). An upload over it answers 507. */
+  evidenceQuotaBytes: number
   uploadToken: string
   heartbeatSeconds: number
   /** WHEP base URL of the cloud media relay (Fase 6, ADR 0019). Empty: no live video in sim mode. */
@@ -24,6 +25,8 @@ export interface EdgeConfig {
 }
 
 export const MIN_UPLOAD_TOKEN_LENGTH = 32
+/** Default quota of the evidence folder: 10 GB. Accepted range: 1 byte to 1 TB. */
+export const DEFAULT_EVIDENCE_QUOTA_BYTES = 10_000_000_000
 /** The relay hook credential has the same minimum length as the upload token. */
 export const MIN_RELAY_SECRET_LENGTH = 32
 
@@ -39,15 +42,16 @@ export function edgeConfig(): EdgeConfig {
   const heartbeat = Number(raw.heartbeatSeconds)
   const live = Number(raw.liveSessionSeconds)
   const snapshots = Number(raw.snapshotSeconds)
+  const quota = Number(raw.evidenceQuotaBytes)
   return {
     enabled: flag(raw.enabled),
-    allowInProduction: flag(raw.allowInProduction),
     mqttUrl: text(raw.mqttUrl),
     caFile: text(raw.caFile),
     certFile: text(raw.certFile),
     keyFile: text(raw.keyFile),
     cmdSigningKeyFile: text(raw.cmdSigningKeyFile),
     evidenceDir: text(raw.evidenceDir),
+    evidenceQuotaBytes: Number.isSafeInteger(quota) && quota >= 1 && quota <= 1_000_000_000_000 ? quota : DEFAULT_EVIDENCE_QUOTA_BYTES,
     uploadToken: text(raw.uploadToken),
     heartbeatSeconds: Number.isInteger(heartbeat) && heartbeat >= 5 && heartbeat <= 3600 ? heartbeat : 30,
     relayWhepUrl: text(raw.relayWhepUrl),
@@ -69,12 +73,13 @@ export type EdgeStartDecision
     | { start: true }
 
 /**
- * Decides if the ingestion may start. Pure: the plugin, the upload endpoint and the tests use it.
- * The production rule follows the mock guard (ADR 0011): a second, explicit flag is required.
+ * Decides if the ingestion may start. Pure: the plugin, the machine routes, the upload endpoints and the tests use it.
+ * Never in production, like the mock mode (ADR 0011). There is no flag to change this: `ola1-guard.ts` also stops
+ * the server at startup.
  */
 export function edgeStartDecision(cfg: EdgeConfig, env: EdgeEnvironment): EdgeStartDecision {
   if (!cfg.enabled) return { start: false, reason: 'disabled' }
-  if (env.production && !cfg.allowInProduction) return { start: false, reason: 'production', missing: [] }
+  if (env.production) return { start: false, reason: 'production', missing: [] }
   // The sim mode adds live data to the mock dataset. Without the dataset there is nothing to update.
   if (!env.mock) return { start: false, reason: 'needs_mock', missing: ['NUXT_OLA1_MOCK'] }
   const missing: string[] = []

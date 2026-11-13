@@ -39,9 +39,13 @@ Reglas de estructura:
 - Cada handler llama a `requirePermission(event, '<permiso>')` como primera instrucción.
 - Excepción: `/api/me` y `/api/health` solo exigen sesión. Todo usuario con sesión los necesita, también un usuario sin permisos (página `/app`). No devuelven datos de negocio.
 - Excepciones de máquina: no usan sesión ni verificación de origen. La lista está en `server/utils/machine-routes.ts`. Agregar una ruta ahí necesita un ADR.
+  - La excepción existe solo con el modo `sim` activo. Con el modo apagado, la ruta exige sesión como toda ruta de `/api`.
+  - La excepción compara el destino crudo de la petición, byte por byte. Usa `machineRequestOf(event)`. No decidas una excepción con `getRequestURL(event).pathname`: el router de Nitro no ve la ruta normalizada.
   - `PUT /api/edge/v1/evidence/:findingId/:kind` y `PUT /api/edge/v1/snapshots/:requestId`: primera instrucción `requireEdgeUploader(event)` (token bearer del borde).
   - `POST /api/edge/v1/relay/auth`: primera instrucción `requireRelayHook(event)` (credencial Basic del relé de medios, ADR 0019).
 - Valida la entrada con Zod: `readValidatedBody(event, schema.parse)`, `getValidatedQuery`, `getValidatedRouterParams`.
+- El middleware `server/middleware/00.body-limit.ts` es el primero. Responde `411` a un cuerpo con `Transfer-Encoding` y `413` a un `Content-Length` sobre el límite de la ruta (`server/utils/body-limit.ts`). Una ruta con un límite propio necesita una entrada en ese archivo y en `routeRules`.
+- Un handler que lee un cuerpo grande o sin el `xssValidator` de nuxt-security cuenta los bytes mientras lee. No uses `readRawBody` sin límite.
 - Los métodos que cambian datos (POST, PUT, PATCH, DELETE) pasan por la verificación de origen (`server/middleware/02.origin.ts`). No la saltes.
 - Devuelve objetos con campos explícitos. No devuelvas filas completas.
 - Usa `createError({ statusCode, statusMessage })` con mensajes genéricos. No incluyas detalles internos.
@@ -93,7 +97,8 @@ Los tests montan los handlers reales en una app de `h3`, sin Nuxt, sin Valkey y 
 | `layers/ola1/server/tests/state.ts` | Reinicia el estado en memoria del modo mock entre tests. |
 | `server/tests/api.spec.ts`, `origin.spec.ts` | Tests de `/api/me`, `/api/health` y de los middlewares de sesión y de origen. |
 | `server/tests/structure.spec.ts` | Lista fija de rutas fuera de `/api`, middlewares y plugins. |
-| `server/tests/machine-routes.spec.ts` | La excepción de máquina es exacta: toda otra ruta exige sesión y origen. |
+| `server/tests/machine-routes.spec.ts` | La excepción de máquina es exacta y existe solo en modo `sim`. Envía el destino crudo por un socket real. |
+| `server/tests/body-limit.spec.ts` | Límite del cuerpo: `411` y `413` antes de leer el cuerpo, con un socket real. |
 | `layers/ola1/server/tests/edge-*.spec.ts` | Modo `sim`: ingesta con un broker simulado, subida de evidencia, video en vivo con un relé simulado, PTZ, snapshots y zonas. |
 
 Para agregar un handler al layer `ola1`:
@@ -126,7 +131,8 @@ Reglas:
 - Plan y contrato: `docs/dashboards/ola1/`. Lee `01_principios.md` antes de cambiar una pantalla.
 - Modos de datos:
   - `mock`: `NUXT_OLA1_MOCK=true`. Sin esta variable, los handlers responden 503. No hay fuente de datos real todavía (ADR 0011).
-  - `sim`: `NUXT_OLA1_MOCK=true` y `NUXT_OLA1_EDGE_ENABLED=true`. Ingesta del borde simulado en `server/edge/` y plugin `server/plugins/ola1-edge.ts`. El servidor no inicia con el modo `sim` en producción sin `NUXT_OLA1_EDGE_ALLOW_IN_PRODUCTION=true`.
+  - `sim`: `NUXT_OLA1_MOCK=true` y `NUXT_OLA1_EDGE_ENABLED=true`. Ingesta del borde simulado en `server/edge/` y plugin `server/plugins/ola1-edge.ts`. El modo `sim` nunca funciona en producción: el servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`. Ninguna variable cambia esta regla.
+  - La carpeta de evidencia tiene una cuota total (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`, 10 GB por defecto). Una subida sobre la cuota responde `507`. Al iniciar, la ingesta borra los `.part` y los archivos sin hallazgo en memoria.
 - `server/edge/` no es una carpeta de auto-imports de Nitro. Importa sus funciones de forma explícita. La lógica de mapeo es pura (`map.ts`) y tiene tests.
 - Nunca agregues campos por persona (`personId`, `faceId`, nombre de trabajador). El test de privacidad de `ola1-views.spec.ts` falla si aparecen.
 - Cada lectura y escritura filtra por el alcance por punto del usuario. Un recurso fuera de alcance responde 404.

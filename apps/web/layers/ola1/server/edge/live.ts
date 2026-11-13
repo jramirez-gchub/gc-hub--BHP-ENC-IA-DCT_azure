@@ -536,6 +536,16 @@ export function liveSnapshot(cameraId: string) {
 export function setLiveSnapshot(cameraId: string, file: string, capturedWallMs: number): void {
   snapshots.set(cameraId, { file, at: iso(datasetTime(Math.min(capturedWallMs, Date.now()))) })
 }
+/** Absolute paths of the files that the live data uses: stored evidence and the last snapshot of each camera. */
+export function liveFilesInUse(): Set<string> {
+  const files = new Set<string>()
+  for (const live of store.findings.values()) {
+    for (const stored of Object.values(live.stored)) if (stored) files.add(stored.file)
+  }
+  for (const shot of snapshots.values()) files.add(shot.file)
+  return files
+}
+
 /** Tests: forget the positions and the snapshots. */
 export function clearLiveMedia(): void {
   ptzPositions.clear()

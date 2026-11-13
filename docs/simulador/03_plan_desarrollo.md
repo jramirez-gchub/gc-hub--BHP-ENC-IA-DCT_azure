@@ -2,18 +2,24 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **aprobado en sus decisiones base** (sección 7). La prueba S3 de la Fase 0 está hecha. El código del simulador existe desde la Fase 1. La evidencia está en `01_bap.md`. El protocolo está en `02_propuesta_protocolo_seguridad.md`.
+Estado: **las 10 fases (0 a 9) están hechas** (2026-11-13). Las decisiones base están en la sección 7. La evidencia previa está en `01_bap.md`. El protocolo está en `02_propuesta_protocolo_seguridad.md` y en el [ADR 0018](../adr/0018-protocolo-borde-nube.md). Lo que no se hizo y las decisiones abiertas están en la sección 8.
 
-Estado de las fases (2026-11-12):
+Estado de las fases (2026-11-13). Las pruebas se ejecutaron en el equipo de desarrollo, con Docker.
 
-| Fase | Estado |
-| --- | --- |
-| Fase 0. Pruebas de factibilidad | S3 hecha. S1 parcial: la ruta RTSP está verificada y falta WebRTC hasta el navegador. S4, S5, S6 y S7 pendientes. |
-| Fase 1. Mundo 3D en vivo | **Hecha.** |
-| Fase 2. Contrato entre el borde y la nube | **Hecha.** Borrador v0, pendiente del ADR 0018. |
-| Fase 6. Video en vivo y PTZ de extremo a extremo | **Hecha** (ADR 0019, propuesta). WebRTC verificado en Chrome 157 sin interfaz: 1280 × 720 a 15 cuadros/s, primer cuadro en 2,3 s a 3,2 s. |
-| Fase 7. Fallas y escenarios | **Hecha**, salvo el perfil `netem` para UDP (no hecho, ver `05_guia_de_uso.md` sección 9.2). Catálogo de 24 fallas, 5 guiones, conciliación y prueba `make sim-e2e`. El enlace es una frontera de red real (2 redes y Toxiproxy 2.13.0). |
-| Fases 3 a 5 y 8 | En curso. |
+| Fase | Estado | Resultado | Verificación |
+| --- | --- | --- | --- |
+| 0. Pruebas de factibilidad | Hecha | S1 a S7 resueltas: renderizador, video, ONVIF, MQTT con mTLS, Toxiproxy y CSP. | S3: 5,4 a 8,6 ms por cuadro. S7: WHEP funciona sin cambiar la CSP. |
+| 1. Mundo 3D en vivo | Hecha | Mundo, renderizador, 4 cámaras RTSP, consola, detector y libro. | 4 cámaras a 15 fps en tiempo real durante 60 s: 0 de 899 ticks perdidos. Node 0,56 núcleos. |
+| 2. Contrato entre el borde y la nube | Hecha | `packages/edge-contract` y ADR 0018 (borrador v0). | 210 tests del contrato. |
+| 3. Borde simulado | Hecha | MQTT 5 con mTLS, cola en disco, Will, comandos firmados y subida de evidencia. | Un corte de 150 s del broker entregó los 3 hallazgos en cola, con latencias de 153 s, 124 s y 98 s. La ACL rechaza el certificado de otro punto. |
+| 4. Ingesta en la aplicación | Hecha | Modo `sim`: P1, P2 y P4 muestran los datos del borde. | 667 tests de la aplicación. Prueba `make sim-e2e`, casos a y b. |
+| 5. ONVIF | Hecha | Un dispositivo ONVIF por cámara y un cliente ONVIF en el borde. RTSP con Digest. | 4 cámaras conectadas con Digest SHA-256. Comando PTZ firmado de extremo a extremo en 0,35 a 0,7 s. Evento `image_too_dark` al pasar a noche. RTSP: H.264 Constrained Baseline, primer cuadro en unos 2 s, 0,3 % de CPU sin lectores. |
+| 6. Video en vivo y PTZ | Hecha | WebRTC por un relé de medios, PTZ y snapshots en P5 (ADR 0019, propuesta). | Chrome real: 1280 × 720 a 15 fps, primer cuadro en 2,3 s a 3,2 s. PTZ de 21° a 41° en 529 ms. Snapshots de las 4 cámaras. Sin cambio de CSP. |
+| 7. Fallas y escenarios | Hecha, salvo `netem` | 24 fallas, 5 guiones, conciliación y la prueba `make sim-e2e`. | `scripts/sim-e2e.sh`: 52 aserciones pasadas, 0 fallidas. |
+| 8. Seguridad y cierre | Hecha | 2 revisiones independientes y documentación. | Sin hallazgos críticos ni altos. 2 hallazgos medios en la aplicación, corregidos con tests de socket crudo. Los bajos están corregidos o en los ADR 0016 y 0018. |
+| 9. Realismo del mundo | Hecha | Equipos, cuadrillas, relieve, textura y horizonte (`06_investigacion_faena.md`). | Mediana de 5,4 a 8,6 ms por cuadro a 1280 × 720 (Node 24), dentro del presupuesto de 9 ms. |
+
+Totales de tests: contrato 210, aplicación 667, simulador 439. Lint y typecheck pasan en los 3 paquetes.
 
 ## 1. Qué es el simulador
 
@@ -81,7 +87,7 @@ ADVERTENCIA: el simulador no es evidencia de aceptación. Toda pantalla y toda p
 | API de control y consola | TypeScript propio | Agrega cámaras, mueve actores, lanza eventos y fallas, y carga escenarios. |
 | Libro de verdad-terreno | NDJSON | Registra cada evento enviado. Se compara con lo que guardó la aplicación. |
 | Enlace | Toxiproxy (MIT) | Corte, latencia, ancho de banda y reinicio de conexiones TCP. |
-| Broker MQTT | Mosquitto (por confirmar en la Fase 0) | MQTT 5, mTLS y ACL por punto. |
+| Broker MQTT | Mosquitto 2.1.2 | MQTT 5, mTLS y ACL por punto. |
 | Relé de medios | MediaMTX (MIT) | Recibe el video del borde y lo entrega al navegador por WHEP. |
 | Ingesta | Plugin de Nitro en `apps/web` | Lee MQTT, valida con Zod y actualiza el estado de la Ola 1 en memoria. |
 
@@ -91,12 +97,18 @@ ADVERTENCIA: el simulador no es evidencia de aceptación. Toda pantalla y toda p
 apps/simulator/            Paquete TypeScript (Node 24): mundo, cámaras, borde y consola
   src/world/               Modelo del mundo, actores, zonas, reloj y semilla
   src/scenario/            Formato y motor de escenarios
-  src/cameras/             Dispositivo ONVIF y control de los publicadores de video
-  src/edge/                Borde simulado: ONVIF, cola, MQTT, video en vivo y evidencia
-  src/faults/              Fallas de aplicación y cliente de Toxiproxy
-  src/control/             API de control y libro de verdad-terreno
+  src/render/              Rasterizador por software y codificador PNG
+  src/onvif/               Dispositivos ONVIF simulados
+  src/detector/            Detector simulado (verdad-terreno)
+  src/ledger/              Libro de verdad-terreno
+  src/evidence/            Miniatura y clip
+  src/runtime/             Simulación en tiempo real y publicadores de video
+  src/edge/                Borde simulado: cliente ONVIF, cola, MQTT, video en vivo y evidencia
+  src/faults/              Fallas de aplicación, guiones, conciliación y cliente de Toxiproxy
+  src/control/             API de control
   console/                 Consola web
   scenarios/               Escenarios en JSON
+  guiones/                 Guiones de fallas en JSON
 packages/edge-contract/    Esquemas Zod y documento AsyncAPI de I2. Lo usan `web` y `simulator`
 infra/compose.sim.yaml     Servicios del simulador (perfil "sim")
 infra/sim/                 Configuración de MediaMTX y del broker; script de la CA de desarrollo
@@ -199,12 +211,12 @@ El usuario decidió el 2026-11-12 que el mundo 3D va primero (SIM-U1). El tamañ
 
 | Prueba | Pregunta | Estado |
 | --- | --- | --- |
-| S3. Renderizador en vivo | ¿Qué opción dibuja 4 cámaras a 720p y 15 fps con menos de 2 núcleos? | **Hecha.** Rasterizador propio en TypeScript: cerca de 0,95 núcleos (`04_mundo_3d.md`). |
-| S1. Ruta de video | ¿El video del mundo llega a Chrome por MediaMTX y WHEP en menos de 1 s? | Pendiente |
-| S4. ONVIF mínimo | ¿El cliente `onvif` (npm) lee perfiles, mueve el PTZ y recibe un evento de un dispositivo propio? | Pendiente |
-| S5. MQTT | ¿El broker acepta mTLS, MQTT 5 y ACL por certificado? | Pendiente |
-| S6. Fallas | ¿Toxiproxy corta y limita MQTT y RTSP por TCP en Linux y en WSL 2? | Pendiente |
-| S7. CSP | ¿WHEP funciona con la CSP actual? | Pendiente |
+| S3. Renderizador en vivo | ¿Qué opción dibuja 4 cámaras a 720p y 15 fps con menos de 2 núcleos? | **Hecha.** Rasterizador propio en TypeScript: cerca de 0,95 núcleos en el prototipo (`04_mundo_3d.md`). |
+| S1. Ruta de video | ¿El video del mundo llega a Chrome por MediaMTX y WHEP en menos de 1 s? | **Hecha.** WebRTC hasta Chrome: 1280 × 720 a 15 fps, primer cuadro en 2,3 s a 3,2 s. |
+| S4. ONVIF mínimo | ¿El cliente `onvif` (npm) lee perfiles, mueve el PTZ y recibe un evento de un dispositivo propio? | **Hecha.** 4 cámaras conectadas con Digest SHA-256. |
+| S5. MQTT | ¿El broker acepta mTLS, MQTT 5 y ACL por certificado? | **Hecha.** MQTT 5 con mTLS 1.3. La ACL rechaza el certificado de otro punto. |
+| S6. Fallas | ¿Toxiproxy corta y limita MQTT y RTSP por TCP en Linux y en WSL 2? | **Hecha** para TCP con Toxiproxy 2.13.0. El perfil `netem` para UDP no se hizo. |
+| S7. CSP | ¿WHEP funciona con la CSP actual? | **Hecha.** WHEP funciona sin cambiar la CSP. |
 
 Entregables: resultados en `04_mundo_3d.md` y en los ADR 0016 (simulador en el monorepositorio) y 0017 (renderizador propio en TypeScript).
 
@@ -326,7 +338,63 @@ Abiertas:
 
 | ID | Decisión | Recomendación |
 | --- | --- | --- |
-| SIM-U5 | Broker local | Mosquitto, si pasa la prueba S5. |
+| SIM-U5 | Broker local | Mosquitto 2.1.2 pasó la prueba S5 y es el que se usa. Falta que el usuario lo confirme. |
 | SIM-U8 | Destino de los videos pregrabados de `infra/ola1-media` | No fusionar su pull request. El modo `mock` usa después clips generados por el mundo (`04_mundo_3d.md`, sección 9). |
 
 Las decisiones que dependen de BHP están en la sección 9 de `02_propuesta_protocolo_seguridad.md`.
+
+## 8. Estado final y pendientes
+
+### 8.1 Qué está hecho
+
+- Mundo 3D con 4 cámaras por punto, PTZ y 4 ambientes (`04_mundo_3d.md`).
+- Video RTSP (H.264 Constrained Baseline, 1280 × 720, 15 fps) y dispositivos ONVIF con Digest SHA-256.
+- Borde simulado con MQTT 5 sobre TLS 1.3 con mTLS, cola en disco, comandos firmados y evidencia por HTTPS.
+- Modo `sim` de la aplicación: P1, P2, P4 y P5 con datos del borde, video en vivo por WebRTC, PTZ y snapshots.
+- Catálogo de 24 fallas, 5 guiones y conciliación en la consola.
+- Prueba `make sim-e2e` con 52 aserciones.
+- Revisión de seguridad con 2 revisores independientes. Los hallazgos medios están corregidos.
+- Guía de uso: `05_guia_de_uso.md`.
+
+### 8.2 Qué NO está hecho
+
+| Tema | Estado |
+| --- | --- |
+| Pérdida y jitter de UDP con `netem` | No hecho. Las fallas de enlace usan solo TCP. |
+| WS-Discovery | No hecho. El borde usa un registro estático de cámaras. |
+| Conformidad ONVIF | Probada con 2 bibliotecas cliente. No se usó la herramienta de pruebas oficial. |
+| Firma del manifiesto de evidencia y de `cfg/*` | No hecho. Los protegen mTLS y la ACL. |
+| Token de subida | Un solo token para todos los bordes. |
+| Subida reanudable (tus) | No hecho. La subida es un `PUT` simple. |
+| Video del borde al relé | RTSP por TCP dentro de la red de Compose. WHIP, SRT y TURN no se probaron. |
+| Certificados | Sin alta, rotación ni revocación. Los certificados de desarrollo duran 30 días. |
+| Base de datos | No hay. El estado del modo `sim` está en memoria. |
+| Polígonos de zona | El borde los recibe y los guarda. El mundo simulado no los aplica. |
+| Tipos de hallazgo nuevos de `06_investigacion_faena.md` | No construidos. |
+| Límites visuales del mundo | Listados en `04_mundo_3d.md`, sección 4.1. Un ejemplo: la plataforma no tiene vegetación. |
+| CI de GitHub | No se ejecutó para esta rama: no se hizo `git push`. |
+| Evidencia de aceptación | El simulador no la da. No mide la precisión de la IA ni la red real. |
+
+### 8.3 Decisiones abiertas
+
+| ID | Decisión | Quién decide |
+| --- | --- | --- |
+| SIM-U5 | Confirmar Mosquitto como broker local. | Usuario |
+| SIM-U8 | Destino de los videos pregrabados de `infra/ola1-media` (sección 7). El simulador no los necesita. | Usuario |
+| SIM-D1 | Tráfico de salida de la red de BHP (solo TCP 443, UDP, proxy con inspección TLS). | BHP Technology |
+| SIM-D2 | Broker MQTT de producción: administrado o propio (TBD-12). | GC-HUB y BHP |
+| SIM-D3 | Quién opera la CA y si el borde tiene TPM. | GC-HUB y BHP |
+| SIM-D4 | Anonimización del video en vivo (TBD-04). | BHP Data Privacy |
+| SIM-D5 | Perfiles ONVIF y funciones de la cámara elegida. | GC-HUB (BOM) |
+| SIM-D6 | Tamaño de la cola del borde y qué se descarta primero. | GC-HUB |
+| SIM-D7 | Seguir el Perfil V de ONVIF cuando sea final. | GC-HUB |
+| SIM-D8 | Nivel objetivo de IEC 62443 y modelo de zonas. | BHP y GC-HUB |
+| INT-02 | Aprobación del contrato borde–nube para producción (ADR 0018). | BHP Technology |
+
+El ADR 0018, sección "Lo que falta para producción", agrega estas decisiones:
+
+- Alta, renovación y revocación de certificados (EST).
+- Firma del manifiesto de evidencia y de `cfg/*`.
+- Subida reanudable y credencial por cámara.
+- Hora autenticada (NTS).
+- Cola máxima del borde con hardware real.

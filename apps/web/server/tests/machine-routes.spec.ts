@@ -1,16 +1,35 @@
 // The machine endpoints (evidence and snapshot upload of the edge, relay hook; ADR 0018 and ADR 0019) skip the
-// session middleware and the origin middleware. These tests check that the exception is exact: every other route
-// and method still needs a session and the origin check.
+// session middleware and the origin middleware, only in the sim mode. These tests check that the exception is exact:
+// every other route, method and raw request target still needs a session and the origin check.
+// The `Request`-based tests below get a URL that the WHATWG parser already normalized. The tests of the raw request
+// target send the request line over a real socket to a real h3 listener, as Nitro receives it.
 import { existsSync, readdirSync } from 'node:fs'
+import type { Server } from 'node:http'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { connect } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import type { EventHandler } from 'h3'
-import { createApp, eventHandler, toWebHandler } from 'h3'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, createRouter, eventHandler, toNodeListener, toWebHandler } from 'h3'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import authMiddleware from '../middleware/01.auth'
 import originMiddleware from '../middleware/02.origin'
 import { isEdgeUploadRequest, isMachineRequest, machineRoute } from '../utils/machine-routes'
 import { fill, handlerFiles, routeOf } from './harness'
 import { testRuntimeConfig } from './runtime-config'
+
+/** Test values only: a complete sim mode configuration, so `edgeModeActive()` is true. */
+const SIM_ON = {
+  enabled: true,
+  mqttUrl: 'mqtts://mqtt.test.invalid:8883',
+  caFile: '/pki/test/ca.crt',
+  certFile: '/pki/test/client.crt',
+  keyFile: '/pki/test/client.key',
+  evidenceDir: '/tmp/gchub-test-evidence-not-used',
+  uploadToken: 'test-upload-token-0123456789abcdef-not-a-secret',
+}
+const SIM_OFF = { ...testRuntimeConfig.ola1.edge }
+const simMode = (on: boolean) => Object.assign(testRuntimeConfig.ola1.edge, on ? SIM_ON : SIM_OFF)
 
 vi.mock('../utils/session-store', () => ({ getServerSession: vi.fn() }))
 vi.mock('../utils/session-refresh', () => ({ ensureFreshSession: vi.fn() }))
@@ -41,8 +60,14 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
-  // No session cookie in every case.
+  // No session cookie in every case. The sim mode is on, unless a test turns it off.
+  getUserSession.mockReset()
   getUserSession.mockResolvedValue({})
+  simMode(true)
+})
+
+afterAll(() => {
+  simMode(false)
 })
 
 const status = async (handler: ReturnType<typeof toWebHandler>, method: string, path: string, headers: Record<string, string> = {}) =>
@@ -123,6 +148,16 @@ describe('machine route exception', () => {
     expect(await status(auth, 'GET', '/api/ola1/points')).toBe(401)
   })
 
+  it('grants no exception when the sim mode is off: a machine path is like any other /api path', async () => {
+    simMode(false)
+    expect(await status(auth, 'PUT', UPLOAD)).toBe(401)
+    expect(await status(auth, 'PUT', SNAPSHOT)).toBe(401)
+    expect(await status(auth, 'POST', RELAY)).toBe(401)
+    expect(getUserSession).toHaveBeenCalledTimes(3)
+    expect(await status(origin, 'PUT', UPLOAD)).toBe(403)
+    expect(await status(origin, 'POST', RELAY)).toBe(403)
+  })
+
   it('lets the upload pass the origin check without Origin, and only the upload', async () => {
     expect(await status(origin, 'PUT', UPLOAD)).toBe(200)
     expect(await status(origin, 'POST', UPLOAD)).toBe(403)
@@ -151,5 +186,141 @@ describe('machine route exception', () => {
       'PUT edge/v1/evidence/[findingId]/[kind].put.ts',
       'PUT edge/v1/snapshots/[requestId].put.ts',
     ])
+  })
+})
+
+// ---------------------------------------------------------------- raw request target over a real socket
+/** Handlers reached through the raw servers. */
+const reachedHandlers: string[] = []
+
+/** Stand-ins of the routes that Nitro registers: the same h3 router, the same middlewares before it. */
+function rawServer(middleware: EventHandler): Promise<Server> {
+  const app = createApp()
+  app.use(middleware)
+  const router = createRouter()
+  const reached = (name: string) => eventHandler((event) => {
+    reachedHandlers.push(name)
+    return { handler: name, routed: event.path }
+  })
+  router.put('/api/ola1/zones/:id', reached('zones'))
+  router.post('/api/ola1/zones/publish', reached('zones-publish'))
+  router.put('/api/edge/v1/evidence/:findingId/:kind', reached('evidence'))
+  router.put('/api/edge/v1/snapshots/:requestId', reached('snapshot'))
+  router.post('/api/edge/v1/relay/auth', reached('relay'))
+  app.use(router)
+  const server = createServer(toNodeListener(app))
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
+}
+
+/** Sends one request line as is (no URL parsing on the client) and returns the status code. */
+function rawStatus(server: Server, method: string, target: string, headers: Record<string, string> = {}): Promise<number> {
+  const { port } = server.address() as AddressInfo
+  const lines = [`${method} ${target} HTTP/1.1`, 'Host: localhost', 'Content-Length: 0', 'Connection: close', ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`)]
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => socket.write(`${lines.join('\r\n')}\r\n\r\n`))
+    let out = ''
+    socket.on('data', (d) => {
+      out += d.toString('latin1')
+    })
+    socket.on('error', reject)
+    socket.on('end', () => resolve(Number(/^HTTP\/1\.1 (\d{3})/.exec(out)?.[1] ?? 0)))
+  })
+}
+
+describe('machine route exception on the raw request target', () => {
+  let authServer: Server
+  let originServer: Server
+
+  beforeAll(async () => {
+    authServer = await rawServer(authMiddleware)
+    originServer = await rawServer(originMiddleware)
+  })
+
+  afterAll(() => {
+    authServer.close()
+    originServer.close()
+  })
+
+  beforeEach(() => {
+    reachedHandlers.length = 0
+  })
+
+  it('skips the session check only for the exact raw paths and methods, also with a query', async () => {
+    expect(await rawStatus(authServer, 'PUT', UPLOAD)).toBe(200)
+    expect(await rawStatus(authServer, 'PUT', SNAPSHOT)).toBe(200)
+    expect(await rawStatus(authServer, 'POST', RELAY)).toBe(200)
+    expect(await rawStatus(authServer, 'POST', `${RELAY}?x=1`)).toBe(200)
+    expect(getUserSession).not.toHaveBeenCalled()
+  })
+
+  // Every target is routed to a handler (or to no handler) by the raw path; none may skip the session middleware.
+  const BYPASS_ATTEMPTS: [string, string][] = [
+    // Backslashes: the WHATWG parser turns them into slashes, the router does not.
+    ['PUT', `/api/ola1/zones/..\\..\\edge\\v1\\snapshots\\${UUID}`],
+    ['PUT', `/api/ola1/zones/..\\..\\edge\\v1\\evidence\\${UUID}\\clip`],
+    ['POST', '/api/ola1/zones/..\\..\\edge\\v1\\relay\\auth'],
+    ['PUT', `/api/edge\\v1\\snapshots\\${UUID}`],
+    ['PUT', `${SNAPSHOT}\\..\\..\\..\\ola1\\zones\\Z-P01-ACC`],
+    // Normalized out of /api (`/x`), but routed to a handler under /api.
+    ['PUT', '/api/ola1/zones/..\\..\\..\\..\\x'],
+    // Encoded slashes, dots and letters: h3 decodes some of them before the router.
+    ['PUT', `/api/edge/v1/snapshots%2f${UUID}`],
+    ['PUT', `/api/edge/v1/snapshots%2F${UUID}`],
+    ['PUT', `/api/edge/v1/%73napshots/${UUID}`],
+    ['POST', '/api/edge/v1/relay/%61uth'],
+    ['POST', '/api/edge/v1/relay/auth%2e'],
+    ['POST', '/api/edge/v1/relay/%2e%2e/relay/auth'],
+    ['POST', '/api/ola1/zones/%2e%2e%2f%2e%2e%2fedge/v1/relay/auth'],
+    // Dot segments.
+    ['POST', '/api/edge/v1/relay/./auth'],
+    ['POST', '/api/edge/v1/x/../relay/auth'],
+    ['PUT', `${SNAPSHOT}/../../../ola1/zones/Z-P01-ACC`],
+    ['POST', `${RELAY}/../../../../ola1/zones/publish`],
+    // Double slashes, upper case, trailing slash.
+    ['POST', `/${RELAY}`],
+    ['POST', '/api//edge/v1/relay/auth'],
+    ['POST', '/api/edge/v1/relay//auth'],
+    ['POST', '/API/edge/v1/relay/auth'],
+    ['PUT', `/api/edge/v1/snapshots/${UUID.toUpperCase()}`],
+    ['PUT', `${UPLOAD.replace('clip', 'CLIP')}`],
+    ['POST', `${RELAY}/`],
+    ['PUT', `${SNAPSHOT}/`],
+    // Absolute form of the request target.
+    ['POST', `http://localhost${RELAY}`],
+    // Wrong method on an exact path.
+    ['GET', RELAY],
+    ['PUT', RELAY],
+    ['POST', SNAPSHOT],
+    ['DELETE', SNAPSHOT],
+    ['POST', UPLOAD],
+    ['PATCH', UPLOAD],
+  ]
+
+  // `/API/…` is under no /api prefix and matches no route (the router is case-sensitive): 404, no handler.
+  const NO_ROUTE = new Set(['/API/edge/v1/relay/auth'])
+
+  it.each(BYPASS_ATTEMPTS)('runs the session middleware for %s %s', async (method, target) => {
+    const code = await rawStatus(authServer, method, target)
+    expect(reachedHandlers, 'no handler without the session middleware').toEqual([])
+    if (NO_ROUTE.has(target)) {
+      expect(code).toBe(404)
+      return
+    }
+    expect(getUserSession, 'the session middleware must run').toHaveBeenCalledTimes(1)
+    expect(code).toBe(401)
+  })
+
+  it.each(BYPASS_ATTEMPTS.filter(([method]) => method !== 'GET'))('runs the origin check for %s %s', async (method, target) => {
+    expect(await rawStatus(originServer, method, target)).toBe(NO_ROUTE.has(target) ? 404 : 403)
+    expect(reachedHandlers).toEqual([])
+  })
+
+  it('runs the session middleware for the exact paths when the sim mode is off', async () => {
+    simMode(false)
+    expect(await rawStatus(authServer, 'PUT', UPLOAD)).toBe(401)
+    expect(await rawStatus(authServer, 'PUT', SNAPSHOT)).toBe(401)
+    expect(await rawStatus(authServer, 'POST', RELAY)).toBe(401)
+    expect(getUserSession).toHaveBeenCalledTimes(3)
+    expect(await rawStatus(originServer, 'POST', RELAY)).toBe(403)
   })
 })

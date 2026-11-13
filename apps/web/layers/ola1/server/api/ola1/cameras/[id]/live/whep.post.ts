@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { requirePermission } from '~~/server/utils/authz'
 import { cameraIdParamsSchema } from '../../../../../../shared/ola1'
+import { readBoundedText } from '../../../../../edge/evidence'
 import { forwardWhepOffer, MAX_SDP_CHARS, sdpSchema } from '../../../../../edge/video'
 import { cameraInScope, ola1State } from '../../../../../utils/ola1-mock'
 
@@ -23,11 +24,12 @@ export default defineEventHandler(async (event) => {
   if (!/^application\/sdp(?:;|$)/.test(getRequestHeader(event, 'content-type') ?? '')) {
     throw createError({ statusCode: 415, statusMessage: 'Unsupported media type' })
   }
-  // A length is required (no chunked body). The route rule of nuxt.config.ts also limits the body size.
+  // A length is required (no chunked body). The body-limit middleware and the route rule of nuxt.config.ts also
+  // limit the body size; the read below counts the bytes (the xssValidator of nuxt-security is off for this route).
   const length = getRequestHeader(event, 'content-length')
   if (length === undefined || !/^\d{1,6}$/.test(length)) throw createError({ statusCode: 411, statusMessage: 'Length required' })
   if (Number(length) > MAX_SDP_CHARS) throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
-  const offer = sdpSchema.safeParse(await readRawBody(event, 'utf8'))
+  const offer = sdpSchema.safeParse(await readBoundedText(event, MAX_SDP_CHARS))
   if (!offer.success) throw createError({ statusCode: 400, statusMessage: 'Bad request' })
   const answer = await forwardWhepOffer(session, id, auth.user.sub, offer.data)
   setResponseHeaders(event, { 'Content-Type': 'application/sdp', 'Cache-Control': 'no-store' })

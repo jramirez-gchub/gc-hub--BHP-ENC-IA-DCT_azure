@@ -66,6 +66,7 @@ Si no ejecutaste una verificación, dilo. Si una prueba falló, muestra el error
 | Hallazgo | Evento de seguridad que la IA detecta. Una persona decide sobre cada hallazgo. |
 | Alcance por punto | Lista de puntos que un usuario puede ver. Un recurso fuera del alcance responde 404. |
 | Modo mock | Fuente de datos simulados de `fixtures/ola1`, con estado en memoria (ADR 0011). |
+| Modo `sim` | Modo mock más los datos en vivo del borde simulado por MQTT 5 (ADR 0018, ADR 0019). Solo desarrollo. |
 | Simulador | Paquete `apps/simulator`. Reemplaza a las cámaras y al borde en desarrollo. Nunca entra en producción (ADR 0016). |
 | Mundo | Modelo 3D del frente de trabajo del simulador: actores, zonas, cámaras y reloj simulado. |
 | Cámara virtual | Cámara del mundo. Entrega video RTSP de una vista dibujada por el renderizador. |
@@ -117,7 +118,9 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Tests | `pnpm test` |
 | Smoke test end-to-end (stack en marcha) | `make smoke` o `./scripts/smoke-test.sh` |
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
-| Levantar el simulador de cámaras | `make sim` (también `make sim-up`, `make sim-down`, `make sim-logs`) |
+| Levantar el simulador de cámaras | `make sim` (también `make sim-up`, `make sim-down`, `make sim-reset`, `make sim-logs`) |
+| Levantar el simulador y la app en modo de datos `sim` | `make sim-app` (también `make sim-app-up`, `make sim-app-down`, `make sim-app-logs`) |
+| Prueba de fallas de extremo a extremo del simulador | `make sim-e2e` (necesita `make sim-app-up`; unos 12 min) |
 | Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
 | Generar otra vez los datos simulados | `node scripts/ola1-fixtures/generate.mjs` |

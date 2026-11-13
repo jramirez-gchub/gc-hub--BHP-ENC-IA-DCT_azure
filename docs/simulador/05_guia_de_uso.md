@@ -2,7 +2,7 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **en uso**. La Fase 1 (mundo 3D, video RTSP, consola, hallazgos), la Fase 2 (contrato) y la Fase 7 (fallas, guiones y conciliación) están hechas. El diseño está en `04_mundo_3d.md`. La decisión está en el [ADR 0016](../adr/0016-simulador-en-el-monorepositorio.md).
+Estado: **en uso**. Las 10 fases (0 a 9) están hechas (2026-11-13). El diseño del mundo está en `04_mundo_3d.md`. Las decisiones están en los ADR [0016](../adr/0016-simulador-en-el-monorepositorio.md), [0018](../adr/0018-protocolo-borde-nube.md) y [0019](../adr/0019-video-en-vivo-por-webrtc-y-rele.md).
 
 ADVERTENCIA: el simulador no es evidencia de aceptación del servicio. No mide la precisión de la IA ni la red real de la faena. Toda presentación con el simulador muestra la marca "Datos simulados".
 
@@ -11,7 +11,7 @@ ADVERTENCIA: el simulador no es evidencia de aceptación del servicio. No mide l
 - Docker con Docker Compose 2.23 o superior y GNU Make.
 - No necesitas Node en el equipo para `make sim`.
 - Acceso a internet en la primera ejecución, para descargar las imágenes base.
-- Puertos 8700, 8554, 8889 y 8189/udp libres en `127.0.0.1`.
+- Puertos 8700, 8554, 8889, 8189/udp y 8883 libres en `127.0.0.1`. Con `make sim-app`, también 3100 y 8190/udp.
 - VLC o ffplay, si quieres ver una cámara fuera de la consola.
 
 ## 2. Cómo iniciar
@@ -22,17 +22,20 @@ Ejecuta los comandos desde la raíz del repositorio.
 | --- | --- |
 | `make sim` | Levanta el simulador con logs en la terminal. Ctrl+C lo detiene. |
 | `make sim-up` | Levanta el simulador en segundo plano y espera que esté sano. |
-| `make sim-down` | Detiene los contenedores del simulador. |
+| `make sim-down` | Detiene los contenedores del simulador. Conserva los volúmenes. |
+| `make sim-reset` | Detiene el simulador y borra sus volúmenes (`sim-data`, `sim-pki`, `mqtt-data`). |
 | `make sim-logs` | Muestra los logs del simulador. |
-| `make sim-app` | Levanta el simulador y la aplicación en modo `sim` (puerto 3100). |
+| `make sim-app` | Levanta el simulador y la aplicación en modo `sim` (puerto 3100), con `--watch`. |
 | `make sim-app-up` | Lo mismo, en segundo plano y esperando que todo esté sano. |
+| `make sim-app-down` | Detiene el simulador y la aplicación. |
+| `make sim-app-logs` | Muestra los logs del simulador y la aplicación. |
 | `make sim-e2e` | Prueba de fallas de extremo a extremo. Necesita `make sim-app-up`. Dura unos 12 min. |
 
 `make sim` y `make sim-up` hacen estos pasos:
 
 1. Crean `.env` si no existe, o agregan solo las variables `SIM_*` que faltan. No imprimen valores.
 2. Construyen la imagen del simulador (`--build`).
-3. Levantan `simulator` y `mediamtx` con `infra/compose.sim.yaml`.
+3. Levantan los servicios de `infra/compose.sim.yaml`: `pki`, `mqtt`, `link`, `simulator` y `mediamtx`.
 
 `make sim` no levanta Nuxt, Valkey ni el IdP. El simulador y `make dev` son stacks separados.
 
@@ -44,9 +47,10 @@ Ejecuta los comandos desde la raíz del repositorio.
 | RTSP (MediaMTX) | 8554 | Video por TCP, con usuario y contraseña |
 | WebRTC (MediaMTX) | 8889 | Señalización de WebRTC |
 | WebRTC (MediaMTX) | 8189/udp | Medios de WebRTC |
+| Broker MQTT | 8883 | MQTT 5 con TLS 1.3. Exige certificado de cliente |
 | Relé de medios (`make sim-app`) | 8190/udp | Medios WebRTC del video en vivo de la aplicación (ADR 0019) |
 
-El puerto 8710 (video sin comprimir) es interno. Solo el contenedor `mediamtx` lo alcanza.
+Los puertos 8710 (video sin comprimir) y 8720 (ONVIF) son internos. El puerto 8720 no se publica. `infra/compose.sim-onvif-debug.yaml` lo publica para una revisión manual.
 
 ## 4. Cómo abrir la consola
 
@@ -103,7 +107,7 @@ Requisito: el stack completo con `make sim-app` (simulador, relé de medios y ap
 
 1. Ejecuta `make sim-app`. Si falta `SIM_RELAY_HOOK_SECRET` en `.env`, `make sim-env` lo agrega.
 2. Abre `http://localhost:3100` e inicia sesión con un usuario de prueba, por ejemplo "Ana Admin".
-3. Abre P5 de `P-01`: menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
+3. Abre P5 del punto `P-01` (el único punto simulado): menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
 4. Espera unos 30 s. Las 4 cámaras muestran snapshots reales del mundo simulado.
 5. Haz clic en "En vivo" en una cámara. El video aparece en 2 s a 4 s. El texto de la esquina muestra el estado y el tiempo que queda.
 6. Para mover la cámara superior, haz clic en "Tomar control" y usa las flechas y el zoom. La imagen en vivo se mueve. La posición que muestra P5 es la que leyó el borde.
@@ -115,16 +119,20 @@ Requisito: el stack completo con `make sim-app` (simulador, relé de medios y ap
 - Si el punto no tiene enlace o la cámara no tiene video, la aplicación muestra el motivo y no abre la sesión.
 - Los presets de P5 no existen en las cámaras simuladas. Un preset muestra "El borde no tiene esta acción disponible".
 
+- En el modo `sim`, `P-01` también alimenta P1, P2 y P4 con los hallazgos, la salud y la latencia del borde simulado.
+
 PRECAUCIÓN: no ejecutes `make sim-app` junto con `make dev`. Los 2 usan el puerto 3100.
 
 ## 6. Escenarios
 
 Los escenarios están en `apps/simulator/scenarios/`.
 
-| Escenario | Contenido |
-| --- | --- |
-| `p01-turno-normal` | Turno sin incidentes. No genera hallazgos. |
-| `p01-demo-guiado` | Demostración guiada con 3 hallazgos. |
+| Escenario | Título | Contenido |
+| --- | --- | --- |
+| `p01-turno-normal` | P-01 turno normal | Turno sin incidentes. No genera hallazgos. |
+| `p01-demo-guiado` | Demostración guiada | Demostración con 3 hallazgos. |
+| `p01-frente-carguio` | Frente de carguío | Frente con equipos y ciclo de carguío. La cámara `p01-top` hace 3 movimientos PTZ. |
+| `p01-noche-polvo` | Frente de carguío de noche con polvo | Mismo frente. A los 90 s pasa a noche con 80 m de visibilidad. |
 
 Línea de tiempo de `p01-demo-guiado`:
 
@@ -155,6 +163,7 @@ El CI ejecuta lint, typecheck y tests de los dos paquetes.
 | El simulador no refleja un cambio de código | La imagen se construye con `--build` en cada `make sim` y `make sim-up`. Ejecuta el comando otra vez. |
 | La consola rechaza el token | Usa el valor actual de `SIM_CONTROL_TOKEN` en `.env`. |
 | El lector RTSP pide credenciales | Usa el usuario `viewer` y el valor de `SIM_RTSP_READ_PASS` de `.env`. |
+| Un volumen `sim-pki` antiguo (anterior a la Fase 7) no tiene los certificados de prueba | Ejecuta `make sim-reset` y levanta el stack otra vez. |
 | El ledger y los clips desaparecen | Se guardan en el volumen `sim-data` de Docker. `make sim-down` conserva el volumen. |
 
 ## 9. Fallas, guiones y conciliación (Fase 7)
@@ -219,7 +228,7 @@ Reglas de las fallas:
 
 Fallas que no están hechas:
 
-- Pérdida y jitter de UDP con `netem`. No está hecha: necesita un contenedor con `NET_ADMIN`, solo corre en Linux y su efecto solo se comprueba con una sesión WebRTC real en un navegador. Queda como mejora de la Fase 8.
+- Pérdida y jitter de UDP con `netem`. No está hecha: necesita un contenedor con `NET_ADMIN`, solo corre en Linux y su efecto solo se comprueba con una sesión WebRTC real en un navegador. Queda como mejora futura (`03_plan_desarrollo.md`, sección 8.2).
 
 ### 9.3 Pestaña "Guiones"
 
@@ -280,3 +289,59 @@ La pestaña compara lo que el simulador generó con lo que la nube confirmó. La
 | g | `clock_skew` 300 s | El hallazgo queda sin latencia ni puntualidad. |
 
 PRECAUCIÓN: la prueba cambia el escenario y las fallas del simulador. No la ejecutes durante una presentación.
+
+## 10. Variables de entorno
+
+`make sim` agrega al archivo `.env` las variables `SIM_*` que faltan, con valores aleatorios. No imprime valores. Usa `.env.example` como referencia.
+
+| Variable | Uso |
+| --- | --- |
+| `SIM_CONTROL_TOKEN` | Token de la consola y de la API de control. |
+| `SIM_RAW_TOKEN` | Token del video sin comprimir entre `simulator` y `mediamtx`. |
+| `SIM_RTSP_READ_USER`, `SIM_RTSP_READ_PASS` | Credencial de lectura RTSP. El usuario por defecto es `viewer`. |
+| `SIM_EDGE_UPLOAD_TOKEN` | Token de la subida de evidencia. La aplicación lee el mismo valor. |
+| `SIM_EDGE_CLOUD_URL` | URL base de la nube para la subida de evidencia. Vacía: el borde no sube. |
+| `SIM_ONVIF_USER`, `SIM_ONVIF_PASS` | Credencial HTTP Digest de las cámaras ONVIF simuladas. |
+| `SIM_RELAY_HOOK_SECRET` | Credencial del relé de medios para el hook de la aplicación. Mínimo 32 caracteres. |
+| `SIM_LINK_TOKEN` | Token de la API de Toxiproxy del contenedor `link`. |
+| `SIM_LIVE_SESSION_SECONDS` | Duración de una sesión de video en vivo. Opcional (por defecto 300 s). |
+| `SIM_SNAPSHOT_SECONDS` | Período de los snapshots. Opcional (por defecto 30 s). |
+
+ADVERTENCIA: son secretos de desarrollo. No los copies a un chat, a un commit ni a un log.
+
+## 11. Guion sugerido para una presentación
+
+Duración: los 5 guiones suman 880 s (unos 15 min), más el tiempo de las explicaciones. Prepara el stack antes, con `make sim-app-up`.
+
+1. Prepara 2 ventanas: la consola en `http://127.0.0.1:8700` y la aplicación en `http://localhost:3100/app/ola1`.
+2. Muestra la tabla de la sección 12. Di que los datos son simulados y que la marca "Datos simulados" está visible.
+3. Muestra en la consola el mapa del frente y la pestaña "Cámaras". Di que el video sale del mundo 3D.
+4. En "Guiones", inicia `turno-normal`. En la aplicación, abre P1 y P2. Muestra el punto en línea y los hallazgos con miniatura y clip.
+5. Inicia `ingreso-zona-exclusion`. Espera el hallazgo crítico en P2. Un analista lo confirma o lo descarta.
+6. Abre P5 de `P-01`. Haz clic en "En vivo" en una cámara, toma el control y mueve la cámara superior. Muestra que la imagen se mueve.
+7. Inicia `camara-caida`. Muestra la cámara fuera de línea en P5 y el evento de manipulación. Muestra que el punto pasa a "atención".
+8. Inicia `corte-enlace`. Muestra el punto "sin enlace" y la cola en el borde. Al volver el enlace, muestra los hallazgos tardíos (más de 120 s).
+9. Abre la pestaña "Conciliación". Muestra que lo generado coincide con lo confirmado por la nube.
+10. Inicia `ataque-identidad`. Muestra que el broker y la nube rechazan el certificado de otro punto, el mensaje malformado y el clip alterado.
+11. Cierra con la sección 12: qué valida y qué no valida el simulador.
+
+- `corte-enlace` dura 200 s y `ataque-identidad` 170 s. Cuenta con esos tiempos.
+- Para responder una pregunta, usa las pestañas "Mapa del frente" y "Fallas".
+- Como respaldo, graba antes un escenario en video. No tiene el mismo valor que la demostración en vivo.
+- PRECAUCIÓN: no ejecutes `make sim-e2e` durante la presentación.
+
+## 12. Qué valida y qué no valida el simulador
+
+Fuente: `03_plan_desarrollo.md`, sección 1.
+
+| El simulador valida | El simulador no valida |
+| --- | --- |
+| El protocolo entre el borde y la nube y su seguridad | La precisión de la IA (KPI-12, KPI-13) |
+| La integración RTSP y ONVIF (video, PTZ y eventos de cámara) | La óptica, el zoom y la visión nocturna reales |
+| La factibilidad del video en "tiempo real" y su latencia | El ancho de banda real de la faena |
+| La reacción de la aplicación ante fallas | El consumo de energía y la capacidad del borde real (TBD-11) |
+| Los flujos de las pantallas P1 a P9 con datos que cambian | La aceptación del servicio (ACE-04) |
+
+ADVERTENCIA: el simulador no es evidencia de aceptación. No presentes una cifra del simulador como desempeño de la IA ni como dato de la faena.
+
+Límites conocidos: no hay pérdida ni jitter de UDP (`netem`), ni WS-Discovery. Las fallas de enlace solo afectan TCP. Los demás límites están en `03_plan_desarrollo.md`, sección 8.2.

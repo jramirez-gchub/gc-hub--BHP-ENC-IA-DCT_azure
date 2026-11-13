@@ -135,11 +135,64 @@ describe('sim mode: findings of the edge', () => {
 
   it('does not log the content of an invalid message', async () => {
     const log = vi.mocked(console.info)
-    log.mockClear()
-    await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...findingData(), workerName: 'secret-name-value' }))
+    // The invalid-message line is aggregated per minute and source: start a new interval.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61_000 })
+    try {
+      log.mockClear()
+      await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...findingData(), workerName: 'secret-name-value' }))
+    }
+    finally {
+      vi.useRealTimers()
+    }
     const lines = log.mock.calls.map(call => String(call[0]))
     expect(lines.some(line => line.includes('edge_message_invalid'))).toBe(true)
     expect(lines.join('\n')).not.toContain('secret-name-value')
+  })
+
+  it('writes at most one invalid-message line per minute and source, with the count of the interval', async () => {
+    const log = vi.mocked(console.info)
+    let now = Date.now() + 10 * 60_000
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    try {
+      log.mockClear()
+      for (let i = 0; i < 50; i++) await deliver(ingestion, broker, 'finding', '{not json')
+      const invalidLines = () => log.mock.calls.map(c => String(c[0])).filter(l => l.includes('edge_message_invalid'))
+      expect(invalidLines()).toHaveLength(1)
+      expect(JSON.parse(invalidLines()[0]!)).toMatchObject({ source: 'P-01', count: 1, reasons: 'invalid_json:1' })
+      ingestion.ingestor.flushLogs()
+      expect(invalidLines()).toHaveLength(1)
+      now += 60_000
+      vi.setSystemTime(now)
+      ingestion.ingestor.flushLogs()
+      expect(invalidLines()).toHaveLength(2)
+      expect(JSON.parse(invalidLines()[1]!)).toMatchObject({ source: 'P-01', count: 49, reasons: 'invalid_json:49' })
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    // The counters still count every message.
+    expect(liveStore().stats.invalid.invalid_json).toBe(50)
+  })
+
+  it('drops messages past the byte limit of the queue, with one aggregated log line', async () => {
+    const log = vi.mocked(console.info)
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 20 * 60_000 })
+    try {
+      log.mockClear()
+      // 400 messages of 64 KiB (25 MiB) are far under the count limit (5000), but over the byte limit (16 MiB).
+      const payload = Buffer.alloc(64 * 1024, 0x20)
+      for (let i = 0; i < 400; i++) broker.handlers().onMessage('gchub/v1/P-01/evt/finding', payload)
+      await ingestion.idle()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    const dropped = log.mock.calls.map(c => String(c[0])).filter(l => l.includes('edge_message_dropped'))
+    expect(dropped).toHaveLength(1)
+    expect(JSON.parse(dropped[0]!)).toMatchObject({ reasons: 'queue_bytes_full:1' })
+    // Applied: at most MAX_QUEUED_BYTES / 64 KiB = 256 messages; the rest never entered the queue.
+    expect(liveStore().stats.received).toBeLessThanOrEqual(256)
+    expect(liveStore().stats.received).toBeGreaterThan(0)
   })
 
   it('records a sequence gap and a reordered message (DAT-08) and still applies them', async () => {

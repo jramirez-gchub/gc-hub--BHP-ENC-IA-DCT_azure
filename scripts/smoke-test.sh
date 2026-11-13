@@ -93,7 +93,7 @@ check "Alcance: lista sin P-03" 0 "$(req u-analyst-03 GET '/api/ola1/findings?po
 check "PTZ: analista toma control (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
 check "PTZ: admin bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
 check "PTZ: comando ajeno bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"home"}')"
-check "PTZ: comando del dueño (204)" 204 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":10}')"
+check "PTZ: comando del dueño (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":10}')"
 check "PTZ: movimiento excesivo (400)" 400 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":400}')"
 check "PTZ: lector sin permiso (403)" 403 "$(req lector POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
 check "PTZ: analista libera (200)" 200 "$(req analista DELETE /api/ola1/cameras/P-01-TOP/ptz/lock)"

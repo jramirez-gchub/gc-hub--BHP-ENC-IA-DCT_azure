@@ -1,6 +1,7 @@
 import { requireRelayHook } from '../../../../edge/auth'
+import { readBoundedText } from '../../../../edge/evidence'
 import { edgeLog } from '../../../../edge/live'
-import { relayAuthBodySchema, relayDecision } from '../../../../edge/video'
+import { MAX_RELAY_HOOK_BYTES, relayAuthBodySchema, relayDecision } from '../../../../edge/video'
 import { logSecurity } from '~~/server/utils/security-log'
 
 /**
@@ -11,7 +12,10 @@ import { logSecurity } from '~~/server/utils/security-log'
  */
 export default defineEventHandler(async (event) => {
   requireRelayHook(event)
-  const body = await readValidatedBody(event, relayAuthBodySchema.parse)
+  // A small JSON body, read with a byte counter (the xssValidator of nuxt-security is off for this route).
+  const parsed = relayAuthBodySchema.safeParse(parseJson(await readBoundedText(event, MAX_RELAY_HOOK_BYTES)))
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Bad request' })
+  const body = parsed.data
   const verdict = relayDecision(body)
   // The log has the action and the decision. Never the user, password, token, query or path.
   const where = { relayAction: body.action, protocol: body.protocol.slice(0, 16) }
@@ -23,3 +27,12 @@ export default defineEventHandler(async (event) => {
   edgeLog('relay_access_allowed', where)
   return { expireAt: verdict.expireAt }
 })
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  }
+  catch {
+    return undefined
+  }
+}

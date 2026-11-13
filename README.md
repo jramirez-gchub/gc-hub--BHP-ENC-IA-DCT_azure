@@ -1,6 +1,6 @@
 # GC-HUB
 
-Sistema web interno: Torre de Control HSS de la Ola 1. Aplicación Nuxt 4 (web, BFF OIDC y API de datos). Hoy no tiene base de datos: los dashboards usan datos simulados (ADR 0011, ADR 0013).
+Sistema web interno: Torre de Control HSS de la Ola 1. Aplicación Nuxt 4 (web, BFF OIDC y API de datos). Hoy no tiene base de datos: los dashboards usan datos simulados (ADR 0011, ADR 0013). El modo `sim` usa un borde simulado.
 
 - Reglas para agentes y personas: [AGENTS.md](AGENTS.md)
 - Decisiones de arquitectura: [docs/adr](docs/adr/README.md)
@@ -16,10 +16,10 @@ ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador` y `fixtu
 
 ```text
 apps/web/            Nuxt 4: Torre de Control HSS, BFF OIDC y API de datos (modo mock)
-apps/simulator/      Simulador de cámaras y borde (mundo 3D, RTSP, consola). Solo desarrollo
-packages/edge-contract/ Contrato de mensajes entre el borde y la nube (borrador v0)
+apps/simulator/      Simulador de cámaras y borde (mundo 3D, RTSP, ONVIF, consola). Solo desarrollo
+packages/edge-contract/ Contrato de mensajes entre el borde y la nube (borrador v0, ADR 0018)
 infra/               Docker Compose local (Valkey e IdP de desarrollo)
-infra/compose.sim.yaml Compose del simulador (make sim)
+infra/compose.sim.yaml Compose del simulador (make sim). compose.sim-web.yaml agrega la app en modo sim
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
 docs/requerimientos/ Requerimientos de la Ola 1 y matriz de trazabilidad
@@ -72,7 +72,11 @@ Para detener todo, presiona Ctrl+C o ejecuta `make down`. Las sesiones de Valkey
 | `make sim` | Levanta el simulador de cámaras con logs en la terminal |
 | `make sim-up` | Levanta el simulador en segundo plano |
 | `make sim-down` | Detiene el simulador |
+| `make sim-reset` | Detiene el simulador y borra sus volúmenes |
 | `make sim-logs` | Muestra los logs del simulador |
+| `make sim-app` | Levanta el simulador y la aplicación en modo de datos `sim` (puerto 3100) |
+| `make sim-app-up`, `make sim-app-down`, `make sim-app-logs` | Lo mismo en segundo plano, detenerlo y ver sus logs |
+| `make sim-e2e` | Prueba de fallas de extremo a extremo (unos 12 min). Necesita `make sim-app-up` |
 
 PRECAUCIÓN: Safari no siempre resuelve `idp.localhost`. Usa Chrome, Edge o Firefox (ADR 0010).
 
@@ -92,7 +96,7 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 1. Ejecuta `make sim` desde la raíz del repositorio.
 2. Abre <http://127.0.0.1:8700> y escribe el token (`SIM_CONTROL_TOKEN` en `.env`).
 
-Los puertos 8700, 8554, 8889 y 8189/udp quedan en `127.0.0.1`. La guía completa está en [docs/simulador/05_guia_de_uso.md](docs/simulador/05_guia_de_uso.md).
+Para ver el video en vivo y el PTZ en la aplicación, ejecuta `make sim-app` (modo de datos `sim`, ADR 0019). Los puertos 8700, 8554, 8889, 8189/udp y 8883 quedan en `127.0.0.1`. `make sim-app` agrega el 8190/udp. La guía completa está en [docs/simulador/05_guia_de_uso.md](docs/simulador/05_guia_de_uso.md).
 
 ## Arranque con Nuxt fuera de Docker (alternativa)
 

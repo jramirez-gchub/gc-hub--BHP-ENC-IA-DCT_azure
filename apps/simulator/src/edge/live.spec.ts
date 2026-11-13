@@ -127,7 +127,7 @@ function rig(options: { clock?: ReturnType<typeof fakeClock>, uploadStatus?: num
   })
   const agent = new EdgeAgent({
     pointId: 'P-01', link, simulation: makeSimulation(), findings: undefined, dataDir: dir, publicKey: cloud.publicKey,
-    replayGuard: new ReplayGuard(), clock: clock.now, uploader: null, log, cameras, live, snapshots,
+    replayGuard: new ReplayGuard(), clock: clock.now, referenceNow: () => clock.now().getTime(), uploader: null, log, cameras, live, snapshots,
   })
   agent.start({ intervals: false })
   link.connect()

@@ -40,7 +40,7 @@ function rig(options: { dir?: string, clock?: ReturnType<typeof fakeClock>, keys
     stop() {},
   } as unknown as EvidenceUploader
   const agent = new EdgeAgent({
-    pointId: 'P-01', link, simulation: sim, findings, dataDir: dir, publicKey: cloud.publicKey, replayGuard: new ReplayGuard(), clock: clock.now, uploader, log, outboxMax: options.outboxMax,
+    pointId: 'P-01', link, simulation: sim, findings, dataDir: dir, publicKey: cloud.publicKey, replayGuard: new ReplayGuard(), clock: clock.now, referenceNow: () => clock.now().getTime(), uploader, log, outboxMax: options.outboxMax,
   })
   agent.start({ intervals: false })
   return { agent, link, findings, clock, sim, dir, cloud, log, uploads }
@@ -367,5 +367,17 @@ describe('commands', () => {
     await settle()
     expect(r.link.events('cmd_res')).toHaveLength(0)
     expect(audit(r).map(a => a.outcome)).toEqual(['ignored', 'ignored'])
+  })
+})
+
+describe('telemetry clock offset', () => {
+  it('reports the offset between the edge clock and the reference clock', async () => {
+    const r = rig()
+    r.link.connect()
+    r.agent.sendTelemetry()
+    await vi.waitFor(() => expect(r.link.events('tel')).toHaveLength(1))
+    // The rig uses one fake clock for both: the offset is 0 on any calendar day.
+    expect(r.link.events('tel')[0]?.data.clockOffsetMs).toBe(0)
+    expectAllValid(r.link)
   })
 })

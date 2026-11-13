@@ -500,7 +500,7 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 | `sim` | `NUXT_OLA1_MOCK=true` y `NUXT_OLA1_EDGE_ENABLED=true` | El mismo dataset, más los datos en vivo de los puntos que informa un borde (hoy `P-01`). |
 
 - El modo `sim` está apagado por defecto. Sin `NUXT_OLA1_EDGE_ENABLED=true`, el modo `mock` no cambia.
-- El servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`, salvo con `NUXT_OLA1_EDGE_ALLOW_IN_PRODUCTION=true`. El modo `mock` sigue prohibido en producción (§5).
+- El modo `sim` nunca funciona en producción. El servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`. Ninguna variable cambia esta regla. El build de producción fija `NODE_ENV=production`. El modo `mock` sigue prohibido en producción (§5).
 - Si falta una variable, la ingesta no inicia. El log indica el nombre de la variable, nunca su valor.
 - Los datos en vivo quedan en memoria, como el estado del modo mock (ADR 0013). Se pierden al reiniciar.
 - Toda respuesta mantiene `simulated: true`. La marca "Datos simulados" sigue visible.
@@ -515,6 +515,7 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 | `NUXT_OLA1_EDGE_LIVE_SESSION_SECONDS` | Duración de una sesión en vivo, de 20 s a 300 s. Por defecto 300 s. Solo una configuración de prueba la acorta. |
 | `NUXT_OLA1_EDGE_SNAPSHOT_SECONDS` | Período del snapshot por cámara. Por defecto 30 s. `0` lo apaga. |
 | `NUXT_OLA1_EDGE_EVIDENCE_DIR` | Carpeta de la evidencia subida por el borde. |
+| `NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES` | Cuota total de la carpeta de evidencia (evidencia y snapshots). Por defecto 10 000 000 000 bytes (10 GB). |
 | `NUXT_OLA1_EDGE_UPLOAD_TOKEN` | Token del endpoint de subida. Mínimo 32 caracteres. Es un secreto. |
 | `NUXT_OLA1_EDGE_HEARTBEAT_SECONDS` | Período de presencia. Por defecto 30 s. |
 
@@ -524,7 +525,9 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 2. Cada mensaje pasa por `parseTopic`, `parseEvent` (tamaño máximo 64 KiB y esquema estricto del tema) y la comparación de `source` con el punto del tema.
 3. Un par `source` + `id` repetido se descarta. Un hueco o un desorden de `seq` se cuenta y se registra (DAT-08). El mensaje se aplica igual.
 4. Un mensaje inválido se cuenta y se registra sin su contenido.
-5. Si se pierde la conexión, el cliente reconecta con espera exponencial: 1 s a 30 s.
+5. Los logs de mensajes inválidos, huecos y desórdenes de `seq` y mensajes descartados son agregados: 1 línea por minuto como máximo para cada acción y origen. La línea tiene la cantidad y los motivos del intervalo. Los contadores cuentan cada mensaje.
+6. La cola de mensajes pendientes tiene 2 límites: 5000 mensajes y 16 MiB. Un mensaje sobre un límite se descarta y se registra.
+7. Si se pierde la conexión, el cliente reconecta con espera exponencial: 1 s a 30 s.
 
 | Mensaje | Efecto |
 | --- | --- |
@@ -582,9 +585,12 @@ Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` 
 | `413` | Cuerpo más grande que el manifiesto. |
 | `415` | Tipo de contenido que no corresponde a `kind`. |
 | `422` | Suma o tamaño distinto del manifiesto. Escribe un evento de seguridad `edge_evidence_rejected`. |
+| `507` | La carpeta de evidencia pasa la cuota. La aplicación no lee el cuerpo. Escribe `edge_storage_quota_exceeded`. El borde reintenta. |
 
 - El servidor escribe el cuerpo en un archivo temporal de `NUXT_OLA1_EDGE_EVIDENCE_DIR`, corta al pasar el tamaño del manifiesto, verifica la suma y renombra. El nombre del archivo es el UUID del hallazgo más el tipo. La petición no elige rutas.
-- El middleware de sesión y el de origen saltan solo `PUT` en esta ruta exacta (`server/utils/machine-routes.ts`). Toda otra ruta y método siguen con sesión y verificación de origen. Un test lo comprueba.
+- El middleware de sesión y el de origen saltan solo `PUT` en esta ruta exacta (`server/utils/machine-routes.ts`), y solo con el modo `sim` activo. Con el modo apagado, la ruta exige sesión como toda ruta de `/api`. Toda otra ruta y método siguen con sesión y verificación de origen.
+- La excepción compara el destino crudo de la petición, byte por byte, sin la consulta. Un `\`, un `%`, un `..`, una barra doble, una mayúscula o una barra final no reciben la excepción. Los tests envían la línea de la petición por un socket real.
+- Al iniciar el modo `sim`, la aplicación borra los archivos temporales `.part` de subidas interrumpidas y los archivos de hallazgos que ya no están en memoria. Los datos en vivo se pierden al reiniciar (ADR 0013).
 - El limitador de tasa aplica un cupo propio a los endpoints de máquina: 240 peticiones por minuto e IP (antes 120 solo para la evidencia; ADR 0019).
 - `GET /findings/:id/evidence/*` entrega la miniatura o el clip subidos, con el mismo permiso, alcance por punto y auditoría. Antes de la subida entrega la imagen de reemplazo. El clip responde `404` y `clipUrl` es `null` hasta que el clip está verificado.
 - `PointRow.liveSource` (`'simulated_edge'`) es un campo nuevo. P5 muestra "Reporta desde el borde simulado".
@@ -644,16 +650,18 @@ Snapshots:
 | `401` | Sin token o con un token incorrecto. Una sesión de usuario no sirve. |
 | `404` | Modo `sim` apagado, comando desconocido, vencido (2 min), ya usado o de otro punto. El borde reintenta. |
 | `413`, `422` | Más grande que la respuesta, o suma o tamaño distinto. `422` escribe `edge_snapshot_rejected`. |
+| `507` | La carpeta de evidencia pasa la cuota. Escribe `edge_storage_quota_exceeded`. |
 
 `POST /api/edge/v1/relay/auth` (endpoint de máquina del relé):
 
 | Respuesta | Caso |
 | --- | --- |
 | `200` | Permitido. Cuerpo `{ expireAt }` = fin de la sesión. |
-| `400` | Cuerpo con un campo desconocido o un tipo inválido. |
+| `400` | Cuerpo que no es JSON, con un campo desconocido o con un tipo inválido. Mensaje genérico. |
 | `401` | Sin la credencial Basic del relé o con una incorrecta. También sin credencial del cliente RTSP (pide una). |
 | `403` | Cualquier otra acción, ruta, protocolo, token o usuario. Escribe `relay_access_denied`. |
 | `404` | Modo `sim` o relé apagados. |
+| `413` | Cuerpo de más de 16 384 bytes. El handler cuenta los bytes mientras lee. |
 
 Zonas:
 
@@ -665,4 +673,28 @@ Diferencias con el plan:
 - `POST /ptz/command` responde `200` con el estado PTZ en los 2 modos (antes `204`).
 - `LiveSession` tiene el campo nuevo `transport`.
 - Los snapshots usan el comando `snapshot`, no un evento periódico del borde (ADR 0019 §4).
+
+### 8.6 Límite del cuerpo de las peticiones (revisión de seguridad, 13-nov-2026)
+
+El middleware `server/middleware/00.body-limit.ts` es el primero. Decide solo con las cabeceras, antes de leer un byte del cuerpo. Aplica a todas las rutas, también a las rutas de máquina.
+
+| Caso | Respuesta |
+| --- | --- |
+| Cabecera `Transfer-Encoding` (cuerpo `chunked` de tamaño desconocido) | `411` y cierre de la conexión |
+| `Content-Length` que no es un número | `411` |
+| `Content-Length` sobre el límite de la ruta | `413` y cierre de la conexión |
+| Sin `Content-Length` y sin `Transfer-Encoding` | Cuerpo vacío (RFC 9112 §6.3). Sigue. |
+
+| Ruta | Límite |
+| --- | --- |
+| `PUT /api/edge/v1/evidence/…` (ruta exacta, modo `sim`) | 500 000 000 bytes |
+| `PUT /api/edge/v1/snapshots/…` (ruta exacta, modo `sim`) | 1 048 576 bytes |
+| `POST /api/edge/v1/relay/auth` (ruta exacta, modo `sim`) | 16 384 bytes |
+| `POST /api/ola1/cameras/:id/live/whep` | 32 768 bytes |
+| Toda otra ruta | 1 000 000 bytes |
+
+- Supuesto: el servidor habla HTTP/1.1 detrás de un proxy inverso. Si el cliente usa HTTP/2 sin `Content-Length`, el proxy debe guardar el cuerpo y enviar `Content-Length` (nginx lo hace por defecto). Si no lo hace, la petición recibe `411`.
+- El navegador envía `Content-Length` en `fetch` con cuerpo, y `Content-Length: 0` en un `POST` sin cuerpo. El callback OIDC y el SSE son `GET`. El borde y el relé envían `Content-Length`.
+- Las rutas de máquina y el WHEP apagan el `xssValidator` de nuxt-security, que lee el cuerpo completo. Sus handlers leen el cuerpo con un contador de bytes y lo validan con su esquema.
+- Un evento `request_body_rejected` registra cada rechazo, con el motivo.
 

@@ -20,5 +20,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0014](0014-tests-de-handlers-con-vitest.md) | Tests de handlers con Vitest y h3 | Aceptada |
 | [0016](0016-simulador-en-el-monorepositorio.md) | Simulador de cámaras y borde en el monorepositorio (`apps/simulator`, solo desarrollo) | Aceptada |
 | [0017](0017-renderizador-propio-en-typescript.md) | Renderizador propio por software en TypeScript | Aceptada |
-| [0018](0018-protocolo-borde-nube.md) | Protocolo entre el borde y la nube: MQTT 5 con mTLS, comandos firmados y evidencia por HTTPS | Aceptada para el simulador |
+| [0018](0018-protocolo-borde-nube.md) | Protocolo entre el borde y la nube: MQTT 5 con mTLS, comandos firmados y evidencia por HTTPS | Aceptada para el simulador. Contrato en borrador v0; pendiente de BHP Technology para producción |
 | [0019](0019-video-en-vivo-por-webrtc-y-rele.md) | Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados (modo `sim`) | Propuesta |
+
+Nota: el ADR 0015 (videos sintéticos) está en la rama `feat/ola1-videos-sinteticos`, que no está fusionada. Por eso falta en este índice y en `docs/adr/`.

@@ -27,18 +27,26 @@ export default defineNuxtConfig({
   routeRules: {
     '/': { redirect: '/app' },
     '/app/**': { ssr: false },
+    // Request bodies: server/middleware/00.body-limit.ts rejects a chunked body (411) and a Content-Length over the
+    // route limit (413) before anything reads it. These rules are a second limit. The machine routes and WHEP turn off
+    // the xssValidator of nuxt-security: it reads the whole body before the handler. Their handlers read the body
+    // with a byte counter and validate it (raw file with size and SHA-256, strict Zod schema, SDP schema).
     // Machine endpoint of the edge (sim mode). A clip can be larger than the global body limit.
     // The handler enforces the exact size of the evidence manifest while it streams the body.
     '/api/edge/v1/evidence/**': {
-      security: { requestSizeLimiter: { maxRequestSizeInBytes: 500_000_001, maxUploadFileRequestInBytes: 1 } },
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 500_000_001, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
     },
     // WHEP offer of the browser (sim mode, ADR 0019): an SDP of at most 32 KiB.
     '/api/ola1/cameras/*/live/whep': {
-      security: { requestSizeLimiter: { maxRequestSizeInBytes: 33_000, maxUploadFileRequestInBytes: 1 } },
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 33_000, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
     },
     // Snapshot of the edge (sim mode, ADR 0019): at most 1 MiB, the contract limit of a thumbnail.
     '/api/edge/v1/snapshots/**': {
-      security: { requestSizeLimiter: { maxRequestSizeInBytes: 1_048_577, maxUploadFileRequestInBytes: 1 } },
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 1_048_577, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
+    },
+    // Hook of the media relay (sim mode, ADR 0019): a small JSON body, at most 16 KiB.
+    '/api/edge/v1/relay/auth': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 16_385, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
     },
   },
 
@@ -62,11 +70,10 @@ export default defineNuxtConfig({
       // Only `make dev` and the dev .env set 'all', so the dev IdP users see every point.
       mockDefaultScope: '',
       // Data mode `sim` (docs/dashboards/ola1/04_contrato_api.md §8): mock data plus live data of a
-      // simulated edge over MQTT 5 with mutual TLS. Off by default. It needs mock=true. The server
-      // refuses to start with enabled=true and NODE_ENV=production, unless allowInProduction=true.
+      // simulated edge over MQTT 5 with mutual TLS. Off by default. It needs mock=true. Never in production:
+      // the server refuses to start with mock=true or enabled=true and NODE_ENV=production (ola1-guard.ts).
       edge: {
         enabled: false,
-        allowInProduction: false,
         // Fixed broker URL (mqtts://). The server never connects to a URL from a request (SSRF).
         mqttUrl: '',
         caFile: '',
@@ -76,6 +83,8 @@ export default defineNuxtConfig({
         cmdSigningKeyFile: '',
         // Folder for the uploaded evidence of live findings.
         evidenceDir: '',
+        // Total bytes of the evidence folder (evidence and snapshots). An upload over it answers 507. 10 GB.
+        evidenceQuotaBytes: 10_000_000_000,
         // Bearer token of PUT /api/edge/v1/evidence. Secret: only from NUXT_OLA1_EDGE_UPLOAD_TOKEN.
         uploadToken: '',
         // Presence: no message for 2 periods sets the point "offline".

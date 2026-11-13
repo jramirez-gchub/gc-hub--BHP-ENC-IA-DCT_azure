@@ -15,8 +15,10 @@ describe('server entry points', () => {
     expect(files('../routes')).toEqual(['auth/callback.get.ts', 'auth/login.get.ts', 'auth/logout.post.ts'])
   })
 
-  it('has the three global middlewares in this order: rate limit, session, origin', () => {
-    expect(files('../middleware')).toEqual(['00.rate-limit.ts', '01.auth.ts', '02.origin.ts'])
+  // Nitro runs the global middlewares in file name order, before the layer middlewares and the nuxt-security
+  // handlers. The body limit is first: nothing may read a body before it (server/utils/body-limit.ts).
+  it('has the four global middlewares in this order: body limit, rate limit, session, origin', () => {
+    expect(files('../middleware')).toEqual(['00.body-limit.ts', '00.rate-limit.ts', '01.auth.ts', '02.origin.ts'])
   })
 
   it('has no global plugin or task', () => {

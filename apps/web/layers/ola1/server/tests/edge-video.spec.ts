@@ -58,7 +58,7 @@ let evidenceDir: string
 let behavior: Partial<Record<CommandName, Behavior>>
 let verdicts: VerifyResult[]
 let resSeq = 1000
-const relay = { calls: [] as { method: string, url: string, auth: string }[], ready: true, down: false }
+const relay = { calls: [] as { method: string, url: string, auth: string }[], ready: true, down: false, redirect: false }
 
 beforeAll(async () => {
   vi.spyOn(console, 'info').mockImplementation(() => undefined)
@@ -74,6 +74,7 @@ beforeAll(async () => {
       const method = init.method ?? 'GET'
       relay.calls.push({ method, url, auth: new Headers(init.headers).get('authorization') ?? '' })
       if (relay.down) throw new TypeError('fetch failed')
+      if (relay.redirect) return new Response(null, { status: 307, headers: { location: 'http://attacker.test.invalid/steal' } })
       if (method === 'DELETE') return new Response(null, { status: 200 })
       if (!relay.ready) return new Response('no stream is available on path', { status: 404 })
       const id = /\/live\/([0-9a-f-]{36})\/whep$/.exec(new URL(url).pathname)?.[1]
@@ -94,7 +95,7 @@ beforeEach(async () => {
   verdicts = []
   broker.published.length = 0
   broker.online = true
-  Object.assign(relay, { calls: [], ready: true, down: false })
+  Object.assign(relay, { calls: [], ready: true, down: false, redirect: false })
   testRuntimeConfig.ola1.edge.liveSessionSeconds = 300
   // P-01 reports from the edge, with its 4 cameras online.
   await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
@@ -240,6 +241,16 @@ describe('WHEP endpoint', () => {
     expect(relay.calls.filter(c => c.method === 'POST')).toHaveLength(1)
   })
 
+  it('counts the bytes while it reads the offer: a body longer than its Content-Length stops at the SDP limit (413)', async () => {
+    const { session } = await openLive()
+    const url = new URL(`/api/ola1/cameras/P-01-PTZ-1/live/whep`, testRuntimeConfig.public.appOrigin)
+    url.searchParams.set('session', session.sessionId)
+    const body = `${OFFER}${'a=x\r\n'.repeat(10_000)}`
+    const res = await fetch(new Request(url, { method: 'POST', headers: { 'content-type': 'application/sdp', 'content-length': '100' }, body }), { auth: authFor(USERS.analyst) })
+    expect(res.status).toBe(413)
+    expect(relay.calls).toHaveLength(0)
+  })
+
   it('needs a numeric Content-Length (no chunked body)', async () => {
     const { session } = await openLive()
     const url = new URL(`/api/ola1/cameras/P-01-PTZ-1/live/whep`, testRuntimeConfig.public.appOrigin)
@@ -260,6 +271,13 @@ describe('WHEP endpoint', () => {
     expect((await whep(USERS.analyst, 'P-01-PTZ-1', session.sessionId, `${OFFER}a=x:${'\u0000'}\r\n`)).status).toBe(400)
     expect((await whep(USERS.viewer, 'P-01-PTZ-1', session.sessionId)).status).toBe(403)
     expect(relay.calls).toHaveLength(0)
+  })
+
+  it('never follows a redirect of the relay with the read token: 502 and one call only', async () => {
+    const { session } = await openLive()
+    relay.redirect = true
+    expect((await whep(USERS.analyst, 'P-01-PTZ-1', session.sessionId)).status).toBe(502)
+    expect(relay.calls.map(c => new URL(c.url).host)).toEqual(['media-relay.test.invalid:8889'])
   })
 
   it('waits for the publisher of the edge, then answers 504; 502 when the relay is down', async () => {
@@ -329,6 +347,16 @@ describe('POST /api/edge/v1/relay/auth (machine endpoint of the relay)', () => {
     testRuntimeConfig.ola1.edge.relayHookSecret = RELAY_SECRET
     testRuntimeConfig.ola1.edge.enabled = false
     expect((await hook(hookBody({}))).status).toBe(404)
+  })
+
+  it('reads the body with a byte counter: 413 over 16 KiB, 400 for a body that is not JSON', async () => {
+    const big = await hook(hookBody({ userAgent: 'x'.repeat(20_000) }))
+    expect(big.status).toBe(413)
+    const headers = new Headers({ 'content-type': 'application/json', 'authorization': `Basic ${Buffer.from(`mediamtx:${RELAY_SECRET}`).toString('base64')}` })
+    const notJson = await fetch(new Request(new URL('/api/edge/v1/relay/auth', testRuntimeConfig.public.appOrigin), { method: 'POST', headers, body: '{not json' }))
+    expect(notJson.status).toBe(400)
+    // A generic message: no Zod issue and no value of the body in the answer.
+    expect(await notJson.text()).not.toContain('not json')
   })
 
   it('allows only the edge of the point with the session token to publish, and only the app read token to read', async () => {

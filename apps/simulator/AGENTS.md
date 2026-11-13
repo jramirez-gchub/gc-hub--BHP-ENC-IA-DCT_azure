@@ -6,7 +6,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 
 - Este paquete es solo para desarrollo y demostración. Simula el frente de trabajo, las cámaras PTZ y el borde.
 - El paquete nunca entra en una imagen de producción. No lo agregues al `Dockerfile` de `apps/web`.
-- El diseño está en `docs/simulador/04_mundo_3d.md`.
+- El diseño está en `docs/simulador/04_mundo_3d.md`. La guía de uso está en `docs/simulador/05_guia_de_uso.md`.
 
 ## 2. Estructura
 
@@ -15,14 +15,22 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/world/` | Modelo del mundo: actores, zonas, cámaras, PTZ, línea de tiempo y reloj simulado. |
 | `src/render/` | Rasterizador por software, búfer de identificadores, OSD y codificador PNG. |
 | `src/scenario/` | Esquema Zod del escenario y carga del archivo. |
+| `src/detector/` | Detector simulado: lee la verdad-terreno y crea los hallazgos. |
+| `src/ledger/` | Libro de verdad-terreno (NDJSON). |
+| `src/evidence/` | Miniatura y clip de cada hallazgo (`spawner.ts` lanza ffmpeg). |
+| `src/runtime/` | Simulación en tiempo real y publicadores de video (`CameraFeeds`). |
+| `src/control/` | API de control con token, consola estática y vistas previas. |
 | `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots (`snapshots.ts`) y zonas (`desired-config.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
 | `src/edge/onvif/` | Cliente ONVIF del borde: un `CameraLink` por cámara, registro estático, PTZ y salud de cámara. |
 | `src/onvif/` | Dispositivos ONVIF simulados (subconjunto del Perfil T): un dispositivo por cámara del mundo. |
 | `src/faults/` | Fallas (Fase 7): catálogo, controlador, cliente de Toxiproxy, guiones y conciliación. |
-| `guiones/` | Guiones de fallas en JSON para las presentaciones. |
 | `src/testing/` | Utilidades de los tests. Solo los archivos `*.spec.ts` las importan. |
-| `scenarios/` | Escenarios JSON. Ejemplo: `p01-turno-normal.json`. |
+| `src/main.ts` | Punto de entrada del servicio (`pnpm --filter simulator start`). |
+| `src/cli.ts` | Comandos de desarrollo (sección 6). |
 | `src/index.ts` | API pública. Los otros pasos (video, consola, detector) importan solo desde aquí. |
+| `console/` | Consola web: Mapa del frente, Cámaras, Vista libre 3D, Hallazgos, Fallas, Guiones y Conciliación. |
+| `scenarios/` | Escenarios JSON: `p01-turno-normal`, `p01-demo-guiado`, `p01-frente-carguio` y `p01-noche-polvo`. |
+| `guiones/` | Guiones de fallas en JSON para las presentaciones (5 archivos). |
 
 ## 3. Reglas
 
@@ -82,9 +90,16 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check y tests | `pnpm --filter simulator lint`, `typecheck`, `test` |
 | Escribir un cuadro PNG | `pnpm --filter simulator frame -- --camera p01-ptz1 --t 9 --out /tmp/cuadro.png` |
 | Medir el tiempo por cuadro | `pnpm --filter simulator bench` |
+| Iniciar el servicio | `pnpm --filter simulator start` (en Docker: `make sim`) |
 
-Opciones de `frame`: `--scenario`, `--camera`, `--t`, `--seed`, `--width`, `--height`, `--look`, `--visibility`, `--pan`, `--tilt`, `--hfov`, `--no-osd` y `--out`.
+Los comandos `bench-all`, `realtime` y `faces` no tienen script en `package.json`. Ejecútalos desde `apps/simulator` con `node src/cli.ts <comando>`:
+
+- `bench-all`: mide cada escenario y cada ambiente.
+- `realtime --seconds 60 --ffmpeg`: simula en tiempo real 4 cámaras y cuenta los ticks perdidos y la CPU.
+- `faces`: cuenta las caras de cada modelo.
+
+Opciones de `frame` (también `--x`, `--y` y `--z` para una pose libre): `--scenario`, `--camera`, `--t`, `--seed`, `--width`, `--height`, `--look`, `--visibility`, `--pan`, `--tilt`, `--hfov`, `--no-osd` y `--out`.
 
 - Sin `--out`, el comando escribe en el directorio temporal del sistema. No escribas cuadros dentro del repositorio.
 - Para un valor negativo, usa `=`. Ejemplo: `--pan=-20`.
-- Presupuesto: 8 ms o menos por cuadro a 1280 × 720 (paso del mundo, dibujo y verdad-terreno).
+- Presupuesto: 9 ms por cuadro a 1280 × 720 (paso del mundo, dibujo y verdad-terreno). La mediana medida es de 5,4 a 8,6 ms (`docs/simulador/04_mundo_3d.md`, sección 4.1).

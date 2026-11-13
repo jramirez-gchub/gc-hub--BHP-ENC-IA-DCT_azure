@@ -4,10 +4,11 @@ import type { KeyObject } from 'node:crypto'
 import { cloudSubscriptionFilters, MAX_MESSAGE_BYTES, privateKeyFromPem } from '@gchub/edge-contract'
 import type { Ola1Dataset } from '../utils/ola1-mock'
 import type { EdgeConfig } from './config'
-import { prepareEvidenceDir } from './evidence'
+import { reconcileEvidenceDir } from './evidence'
 import type { Ingestor } from './ingest'
 import { createIngestor } from './ingest'
-import { edgeLog, refreshPresence } from './live'
+import { edgeLog, liveFilesInUse, refreshPresence } from './live'
+import { createLogThrottle } from './log-throttle'
 import type { RelayFetch } from './cloud'
 import { setEdgeCloud } from './cloud'
 import { EdgeCommander } from './commands'
@@ -18,8 +19,10 @@ import { applyCfgAck, redeliverPendingZones } from './zones'
 
 /** Room for the MQTT fixed header, the topic and the MQTT 5 properties around a 64 KiB message. */
 const PACKET_OVERHEAD_BYTES = 2048
-/** At most this many messages wait for the ingestion. More are dropped and counted (back pressure). */
+/** At most this many messages wait for the ingestion. More are dropped and logged (back pressure). */
 const MAX_QUEUED_MESSAGES = 5000
+/** At most this many payload bytes wait for the ingestion (256 messages of 64 KiB). More are dropped and logged. */
+export const MAX_QUEUED_BYTES = 16 * 1024 * 1024
 
 export interface EdgeIngestionOptions {
   config: EdgeConfig
@@ -52,7 +55,9 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   try {
     const [ca, cert, key] = await Promise.all([readPem(config.caFile), readPem(config.certFile), readPem(config.keyFile)])
     tls = { ca, cert, key }
-    await prepareEvidenceDir(config.evidenceDir)
+    // Temp files of interrupted uploads and files of findings lost with the last restart: deleted. Sets the quota use.
+    const cleaned = await reconcileEvidenceDir(config.evidenceDir, liveFilesInUse())
+    if (cleaned.removedParts || cleaned.removedOrphans) edgeLog('edge_evidence_dir_cleaned', { removedParts: cleaned.removedParts, removedOrphans: cleaned.removedOrphans })
   }
   catch {
     // The paths and the error text are not logged: the names of the settings are enough.
@@ -92,16 +97,23 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   })
   let chain: Promise<unknown> = Promise.resolve()
   let queued = 0
+  let queuedBytes = 0
+  const dropped = createLogThrottle((action, data) => edgeLog(action, data), options.now)
   const onMessage = (topic: string, payload: Uint8Array) => {
-    if (queued >= MAX_QUEUED_MESSAGES) {
-      edgeLog('edge_message_dropped', { reason: 'queue_full' })
+    const bytes = payload.byteLength
+    if (queued >= MAX_QUEUED_MESSAGES || queuedBytes + bytes > MAX_QUEUED_BYTES) {
+      dropped.note('edge_message_dropped', 'queue', queued >= MAX_QUEUED_MESSAGES ? 'queue_full' : 'queue_bytes_full')
       return
     }
     queued++
+    queuedBytes += bytes
     chain = chain
       .then(() => ingestor.handle(topic, payload))
       .catch(() => edgeLog('edge_message_failed', { reason: 'apply_error' }))
-      .finally(() => queued--)
+      .finally(() => {
+        queued--
+        queuedBytes -= bytes
+      })
   }
 
   connection = options.connector({
@@ -123,7 +135,8 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     commander,
     publish: (topic: string, payload: string, publishOptions: Parameters<BrokerConnection['publish']>[2]) => connection ? connection.publish(topic, payload, publishOptions) : Promise.reject(new Error('not_connected')),
     connected: () => connection?.connected() ?? false,
-    relayFetch: options.relayFetch ?? ((url: string, init: RequestInit) => fetch(url, init)),
+    // A redirect never carries the bearer token of the relay elsewhere: the callers handle a 3xx as a failure.
+    relayFetch: options.relayFetch ?? ((url: string, init: RequestInit) => fetch(url, { ...init, redirect: 'manual' })),
   }
   setEdgeCloud(cloud)
   const snapshots = createSnapshotScheduler(cloud)
@@ -135,7 +148,11 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   edgeLog('edge_ingestion_started', { heartbeatSeconds: config.heartbeatSeconds, commands: privateKey !== null, snapshotSeconds: config.snapshotSeconds })
 
   const now = options.now ?? Date.now
-  const presence = setInterval(() => refreshPresence(now()), Math.min(5000, config.heartbeatSeconds * 500))
+  const presence = setInterval(() => {
+    refreshPresence(now())
+    ingestor.flushLogs()
+    dropped.flush()
+  }, Math.min(5000, config.heartbeatSeconds * 500))
   presence.unref?.()
 
   return {

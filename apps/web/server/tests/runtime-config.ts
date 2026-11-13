@@ -12,13 +12,13 @@ export const testRuntimeConfig = {
     // Sim mode is off by default, like in nuxt.config.ts. The edge specs turn it on.
     edge: {
       enabled: false,
-      allowInProduction: false,
       mqttUrl: '',
       caFile: '',
       certFile: '',
       keyFile: '',
       cmdSigningKeyFile: '',
       evidenceDir: '',
+      evidenceQuotaBytes: 10_000_000_000,
       uploadToken: '',
       heartbeatSeconds: 30,
       relayWhepUrl: '',

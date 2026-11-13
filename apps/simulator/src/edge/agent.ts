@@ -47,6 +47,8 @@ export const SOFTWARE_VERSION = 'sim-edge/0.1.0'
 export const MODEL_VERSION = 'sim-ground-truth-1'
 export const RULES_VERSION = 'builtin-1'
 export const TELEMETRY_PERIOD_MS = 10_000
+/** Bound of `clockOffsetMs` in the telemetry schema of the contract. */
+const MAX_CLOCK_OFFSET_MS = 86_400_000
 export const CAMERA_POLL_MS = 1000
 export const STATE_HEARTBEAT_MS = 60_000
 const FLUSH_DEADLINE_MS = 3000
@@ -67,6 +69,8 @@ export interface EdgeAgentDeps {
   replayGuard: ReplayGuard
   /** Edge wall clock. */
   clock: () => Date
+  /** True time in ms, without the skew of `clock`. Only for the clock offset of the telemetry. Default: `Date.now`. */
+  referenceNow?: () => number
   uploader: EvidenceUploader | null
   log: Logger
   outboxMax?: number
@@ -482,7 +486,8 @@ export class EdgeAgent {
       inferenceFps: 5,
       camerasOnline: [...this.#cameras.values()].filter(Boolean).length,
       queueLength: this.outbox.length,
-      clockOffsetMs: Math.round(clock.getTime() - Date.now()),
+      // The contract bounds the offset to one day: clamp it, so a large skew never drops the telemetry.
+      clockOffsetMs: Math.max(-MAX_CLOCK_OFFSET_MS, Math.min(MAX_CLOCK_OFFSET_MS, Math.round(clock.getTime() - (this.#d.referenceNow?.() ?? Date.now())))),
       observedAt: clock.toISOString(),
     }
     this.#emit('telemetry', 'tel', MESSAGE_TYPES.telemetry, telemetry, telemetry.observedAt)

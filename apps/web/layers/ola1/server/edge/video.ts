@@ -22,6 +22,8 @@ const LIVE_PATH = /^live\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 /** Location of a WHEP resource on MediaMTX: `/<path>/whep/<secret uuid>`. */
 const WHEP_LOCATION = /^\/live\/[0-9a-f-]{36}\/whep\/[0-9a-f-]{36}$/
 export const MAX_SDP_CHARS = 32_768
+/** Largest body of the relay hook: the limits of `relayAuthBodySchema` plus the JSON syntax. */
+export const MAX_RELAY_HOOK_BYTES = 16_384
 /** The relay answers 404 until the publisher of the edge is up: the app retries the offer until this deadline. */
 export const STREAM_WAIT_MS = 12_000
 const RETRY_EVERY_MS = 250

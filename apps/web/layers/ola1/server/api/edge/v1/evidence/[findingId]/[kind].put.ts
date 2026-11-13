@@ -50,6 +50,10 @@ export default defineEventHandler(async (event) => {
   catch (error) {
     if (!(error instanceof UploadError)) throw error
     if (error.reason === 'too_large') throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+    if (error.reason === 'quota_exceeded') {
+      logSecurity(event, 'edge_storage_quota_exceeded', where)
+      throw createError({ statusCode: 507, statusMessage: 'Insufficient storage' })
+    }
     // Evidence altered on the way or on the edge: a security event (02_propuesta §6).
     logSecurity(event, 'edge_evidence_rejected', { ...where, reason: error.reason })
     throw createError({ statusCode: 422, statusMessage: 'Unprocessable content' })

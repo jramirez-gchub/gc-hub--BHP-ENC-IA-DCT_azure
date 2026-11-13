@@ -1,5 +1,5 @@
 import { clientIp } from '../utils/client-ip'
-import { isMachineRequest } from '../utils/machine-routes'
+import { machineRequestOf, underPrefix } from '../utils/machine-routes'
 import { logSecurity } from '../utils/security-log'
 import { valkey } from '../utils/valkey'
 
@@ -10,8 +10,7 @@ const LIMITS = { auth: 20, api: 300, edge: 240 } as const
 
 /** Fixed-window rate limit per client IP, shared across instances through Valkey. */
 export default defineEventHandler(async (event) => {
-  const path = getRequestURL(event).pathname
-  const bucket = path.startsWith('/auth/') ? 'auth' : isMachineRequest(event.method, path) ? 'edge' : path.startsWith('/api/') ? 'api' : undefined
+  const bucket = underPrefix(event, '/auth') ? 'auth' : machineRequestOf(event) ? 'edge' : underPrefix(event, '/api') ? 'api' : undefined
   if (!bucket) return
 
   const window = Math.floor(Date.now() / 1000 / WINDOW_SECONDS)

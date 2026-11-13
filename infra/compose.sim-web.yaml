@@ -89,7 +89,7 @@ services:
         volume:
           subpath: cloud
     # Nuxt dev server with hot reload. Generous limits, not tested under load.
-    mem_limit: 2g
+    mem_limit: 4g
     pids_limit: 1024
     # Evidence of live findings: in memory, lost on restart like the rest of the sim state (ADR 0013).
     tmpfs:

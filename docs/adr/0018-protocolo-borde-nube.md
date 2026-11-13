@@ -225,6 +225,26 @@ Excepciones de máquina en la aplicación (`apps/web/server/utils/machine-routes
 - `…/cfg/rules` existe en el contrato. El borde simulado no lo aplica: sus reglas son fijas (`builtin-1`).
 - El borde guarda los polígonos. No los aplica al mundo simulado.
 
+## Revisión de seguridad (13-nov-2026)
+
+La revisión de la Fase 7 encontró 6 problemas en la aplicación. Esta tabla tiene las correcciones.
+
+| Severidad | Problema | Corrección |
+| --- | --- | --- |
+| Media | La excepción de máquina usaba la ruta normalizada. El router usa la ruta cruda. `PUT /api/ola1/zones/..\..\edge\v1\snapshots\<uuid>` saltaba la sesión y el origen. | `machineRequestOf(event)` exige que la ruta del router, el destino crudo y la ruta normalizada sean iguales y exactos. La excepción existe solo con el modo `sim` activo. Los middlewares de sesión y de origen comprueban toda forma de la ruta bajo `/api`. |
+| Media | Un cuerpo `chunked` no tenía límite antes de la autenticación: h3 y el `xssValidator` lo guardaban completo en memoria. | Middleware `00.body-limit.ts`: `411` con `Transfer-Encoding`, `413` sobre el límite de la ruta, antes de leer el cuerpo (`04_contrato_api.md` §8.6). Las rutas de máquina y el WHEP apagan el `xssValidator` y leen con un contador de bytes. |
+| Baja | La evidencia no tenía cuota total. Un fallo dejaba archivos `.part`. | Cuota `NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES` (`507` y `edge_storage_quota_exceeded`). Al iniciar, la ingesta borra los `.part` y los archivos sin hallazgo en memoria. |
+| Baja | La cola de la ingesta tenía límite de mensajes, no de bytes. Cada mensaje inválido escribía un log. | Límite de 16 MiB. Logs agregados: 1 línea por minuto por acción y origen. |
+| Baja | Una redirección del relé podía llevar el token de lectura a otro host. | El cliente del relé usa `redirect: 'manual'` siempre. Un `3xx` es un fallo (`502`). El cliente OIDC (oauth4webapi) ya usa `redirect: 'manual'`. La subida del borde usa `redirect: 'error'`. |
+| Info | `NUXT_OLA1_EDGE_ALLOW_IN_PRODUCTION` no tenía efecto. | Variable borrada. El modo `sim` nunca funciona en producción. |
+
+Riesgos residuales aceptados:
+
+- Un solo token de subida para todos los bordes (sección "Consecuencias").
+- El nombre del usuario viaja dentro de los comandos firmados (Fase 6, ADR 0019).
+- Un cliente que envía un cuerpo `chunked` puede no recibir el `411`: la aplicación cierra la conexión sin leer el cuerpo y el sistema operativo puede enviar un reset.
+- El límite del cuerpo supone HTTP/1.1 detrás de un proxy que envía `Content-Length` (§8.6 del contrato).
+
 ## Alternativas descartadas
 
 Fuente: `docs/simulador/01_bap.md` §4.5.

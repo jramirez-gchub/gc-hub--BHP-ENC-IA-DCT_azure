@@ -6,6 +6,7 @@ import type { CommandResponse } from './commands'
 import { eventSchemaForTopic, expectedSource, parseEvent, parseTopic, SeenSet, SequenceGapDetector, TOPIC_SPECS } from '@gchub/edge-contract'
 import type { Ola1Dataset } from '../utils/ola1-mock'
 import { applyFinding, applyHealth, applyManifest, applyState, applyTelemetry, count, edgeLog, liveStore, noteSignal } from './live'
+import { createLogThrottle } from './log-throttle'
 
 export type IngestOutcome = 'accepted' | 'duplicate' | 'invalid' | 'rejected' | 'ignored'
 
@@ -22,19 +23,23 @@ export interface IngestorOptions {
 
 export interface Ingestor {
   handle: (topic: string, payload: Uint8Array | string) => Promise<IngestOutcome>
+  /** Writes the aggregated log lines whose interval ended (invalid messages, sequence gaps). */
+  flushLogs: () => void
 }
 
 type EdgeEvent = CloudEvent<unknown>
 
 export function createIngestor(options: IngestorOptions): Ingestor {
-  const now = options.now ?? Date.now
+  const now = options.now ?? (() => Date.now())
   const seen = new SeenSet()
   const sequence = new SequenceGapDetector()
   const stats = liveStore().stats
+  // At most one line per minute per source for the frequent, low-value events (AGENTS.md §5.6: no log flooding).
+  const throttled = createLogThrottle((action, data) => edgeLog(action, data), now)
 
   const invalid = (reason: string, data: Record<string, string | undefined> = {}): IngestOutcome => {
     count(stats.invalid, reason)
-    edgeLog('edge_message_invalid', { reason, ...data })
+    throttled.note('edge_message_invalid', data.pointId ?? 'unknown', reason, data)
     return 'invalid'
   }
   const rejected = (reason: string, data: Record<string, string | undefined> = {}, security = false): IngestOutcome => {
@@ -69,11 +74,11 @@ export function createIngestor(options: IngestorOptions): Ingestor {
     if (order.kind === 'gap') {
       stats.gaps++
       stats.missing += order.missing
-      edgeLog('edge_sequence_gap', { source: event.source, expected: order.expected, received: order.seq, missing: order.missing })
+      throttled.note('edge_sequence_gap', event.source, 'gap', { expected: order.expected, received: order.seq, missing: order.missing })
     }
     else if (order.kind === 'reordered') {
       stats.reordered++
-      edgeLog('edge_sequence_reordered', { source: event.source, received: order.seq, highest: order.highest })
+      throttled.note('edge_sequence_reordered', event.source, 'reordered', { received: order.seq, highest: order.highest })
     }
 
     const receivedWallMs = now()
@@ -136,5 +141,5 @@ export function createIngestor(options: IngestorOptions): Ingestor {
     return 'accepted'
   }
 
-  return { handle }
+  return { handle, flushLogs: () => throttled.flush() }
 }

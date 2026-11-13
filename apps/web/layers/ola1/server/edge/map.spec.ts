@@ -148,13 +148,13 @@ describe('derivePointStatus', () => {
 describe('edgeStartDecision', () => {
   const ok: EdgeConfig = {
     enabled: true,
-    allowInProduction: false,
     mqttUrl: 'mqtts://mqtt:8883',
     caFile: '/pki/cloud/ca.crt',
     certFile: '/pki/cloud/client.crt',
     keyFile: '/pki/cloud/client.key',
     cmdSigningKeyFile: '',
     evidenceDir: '/tmp/evidence',
+    evidenceQuotaBytes: 10_000_000_000,
     uploadToken: 'x'.repeat(32),
     heartbeatSeconds: 30,
     relayWhepUrl: '',
@@ -169,9 +169,10 @@ describe('edgeStartDecision', () => {
     expect(edgeStartDecision({ ...ok, enabled: false }, dev)).toEqual({ start: false, reason: 'disabled' })
   })
 
-  it('never starts in production without the second flag, and needs the mock dataset', () => {
+  it('never starts in production (no flag allows it), and needs the mock dataset', () => {
     expect(edgeStartDecision(ok, { mock: true, production: true })).toMatchObject({ start: false, reason: 'production' })
-    expect(edgeStartDecision({ ...ok, allowInProduction: true }, { mock: true, production: true })).toEqual({ start: true })
+    // An old setting NUXT_OLA1_EDGE_ALLOW_IN_PRODUCTION has no field any more and changes nothing.
+    expect(edgeStartDecision({ ...ok, allowInProduction: true } as EdgeConfig, { mock: true, production: true })).toMatchObject({ start: false, reason: 'production' })
     expect(edgeStartDecision(ok, { mock: false, production: false })).toMatchObject({ start: false, reason: 'needs_mock' })
   })
 

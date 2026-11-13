@@ -1,14 +1,14 @@
 // Tests of the machine endpoint PUT /api/edge/v1/evidence/:findingId/:kind (sim mode, 04_contrato_api.md §8).
 // The edge authenticates with a bearer token, not with a user session.
 import { createHash } from 'node:crypto'
-import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authFor, createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { FindingDetail } from '../../shared/ola1'
-import { storeEvidence, UploadError } from '../edge/evidence'
+import { evidenceUsage, reconcileEvidenceDir, storeEvidence, storeVerified, UploadError } from '../edge/evidence'
 import type { EdgeIngestion } from '../edge/runtime'
 import type { Ola1Dataset } from '../utils/ola1-mock'
 import { ola1Dataset, ola1State } from '../utils/ola1-mock'
@@ -52,6 +52,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   testRuntimeConfig.ola1.edge.enabled = true
+  testRuntimeConfig.ola1.edge.evidenceQuotaBytes = 10_000_000_000
 })
 
 interface Upload {
@@ -227,6 +228,67 @@ describe('PUT /api/edge/v1/evidence/:findingId/:kind', () => {
     const manifest = { findingId: id, pointId: 'P-01', cameraId: 'P-01-PTZ-1', files: [{ kind: 'thumbnail', sha256: 'b'.repeat(64), bytes: 2_000_000, capturedAt: now, capturedUntil: now }] }
     await deliver(ingestion, broker, 'evidence', edgeEvent('evidence', manifest))
     expect((await upload({ findingId: id, sha256: 'b'.repeat(64), contentLength: '2000000' })).status).toBe(404)
+  })
+})
+
+describe('quota and cleanup of the evidence folder', () => {
+  it('answers 507 with a security log line when the upload passes the quota, and reads no byte', async () => {
+    const id = await liveFinding([{ kind: 'thumbnail', bytes: JPEG }, { kind: 'clip', bytes: MP4 }])
+    testRuntimeConfig.ola1.edge.evidenceQuotaBytes = JPEG.byteLength
+    // The thumbnail fits exactly. Then the clip does not fit.
+    expect((await upload({ findingId: id })).status).toBe(201)
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+    const log = vi.mocked(console.info)
+    log.mockClear()
+    expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(507)
+    expect(log.mock.calls.map(c => String(c[0])).some(l => l.includes('"type":"security"') && l.includes('edge_storage_quota_exceeded'))).toBe(true)
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+    expect(await readdir(evidenceDir)).toEqual([`${id}.thumbnail.jpg`])
+    // With room, the same upload passes.
+    testRuntimeConfig.ola1.edge.evidenceQuotaBytes = JPEG.byteLength + MP4.byteLength
+    expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(201)
+    expect(evidenceUsage().stored).toBe(JPEG.byteLength + MP4.byteLength)
+  })
+
+  it('reserves the bytes of an upload in progress and frees them on failure; a replaced file counts once', async () => {
+    const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
+    const quotaBytes = JPEG.byteLength * 2
+    await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-TOP.jpg', expected, quotaBytes })
+    // Same name again (a new snapshot of the camera): replaced, still counted once.
+    await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-TOP.jpg', expected, quotaBytes })
+    expect(evidenceUsage().stored).toBe(JPEG.byteLength)
+    await expect(storeVerified((async function* () { yield JPEG.subarray(1) })(), { dir: evidenceDir, name: 'P-01-PTZ-1.jpg', expected, quotaBytes }))
+      .rejects.toEqual(new UploadError('size_mismatch'))
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+    await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-PTZ-1.jpg', expected, quotaBytes })
+    await expect(storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-PTZ-2.jpg', expected, quotaBytes }))
+      .rejects.toEqual(new UploadError('quota_exceeded'))
+  })
+
+  it('counts two concurrent uploads of the same snapshot name once', async () => {
+    const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
+    const one = () => storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-TOP.jpg', expected, quotaBytes: 10 * JPEG.byteLength })
+    await Promise.all([one(), one(), one()])
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+  })
+
+  it('deletes orphan temp files and the files of findings that are not in memory at startup, and keeps the rest', async () => {
+    const kept = await liveFinding([{ kind: 'thumbnail', bytes: JPEG }])
+    expect((await upload({ findingId: kept })).status).toBe(201)
+    const lost = crypto.randomUUID()
+    await writeFile(`${evidenceDir}/${lost}.clip.mp4`, MP4)
+    await writeFile(`${evidenceDir}/.${crypto.randomUUID()}.part`, MP4)
+    await writeFile(`${evidenceDir}/notes.txt`, 'operator file')
+    await mkdir(`${evidenceDir}/snapshots`, { recursive: true })
+    await writeFile(`${evidenceDir}/snapshots/P-01-TOP.jpg`, JPEG)
+    await writeFile(`${evidenceDir}/snapshots/.${crypto.randomUUID()}.part`, JPEG)
+    const inUse = new Set([`${await (await import('node:fs/promises')).realpath(evidenceDir)}/${kept}.thumbnail.jpg`])
+    const result = await reconcileEvidenceDir(evidenceDir, inUse)
+    expect(result).toEqual({ removedParts: 2, removedOrphans: 2, storedBytes: JPEG.byteLength + 'operator file'.length })
+    expect((await readdir(evidenceDir)).sort()).toEqual([`${kept}.thumbnail.jpg`, 'notes.txt', 'snapshots'].sort())
+    expect(await readdir(`${evidenceDir}/snapshots`)).toEqual([])
+    expect(evidenceUsage().stored).toBe(result.storedBytes)
+    await rm(`${evidenceDir}/snapshots`, { recursive: true })
   })
 })
 
