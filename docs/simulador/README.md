@@ -18,6 +18,7 @@ Regla de lectura: si un archivo y el código discrepan, el código manda.
 | [04_mundo_3d.md](04_mundo_3d.md) | Mundo 3D: decisiones del usuario, medición del prototipo, diseño del renderizador y pasos de desarrollo. |
 | [05_guia_de_uso.md](05_guia_de_uso.md) | Guía de uso: comandos `make`, puertos, consola, RTSP, video en vivo en la app, escenarios, guiones, fallas, guion de presentación y problemas comunes. |
 | [06_investigacion_faena.md](06_investigacion_faena.md) | Investigación de un frente de trabajo minero: equipos, cuadrillas y relieve. Base de la Fase 9. |
+| [07_plan_fase10_fuente_unica.md](07_plan_fase10_fuente_unica.md) | Fase 10: el mundo simulado como única fuente de datos de la aplicación. Plan aprobado. |
 
 Qué existe hoy:
 
