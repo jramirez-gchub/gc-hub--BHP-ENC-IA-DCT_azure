@@ -47,6 +47,8 @@ async function reusable(options: PrepareSeedOptions, days: number): Promise<Date
   const manifest = parsed.value
   const age = options.now.getTime() - Date.parse(manifest.now)
   if (manifest.seed !== options.seed || manifest.windowDays !== days || !(age >= 0 && age < options.maxAgeMin * 60_000)) return null
+  // A seed of an older generator has no `scopes.ndjson` (counts.scopes): write a new one, never reuse it.
+  if (manifest.counts.scopes === undefined) return null
   return new Date(manifest.now)
 }
 

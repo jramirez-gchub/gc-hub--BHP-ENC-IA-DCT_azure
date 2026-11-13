@@ -47,7 +47,8 @@ export default defineEventHandler(async (event) => {
 
   evidence.uploading.add(kind)
   try {
-    const file = await storeEvidence(bodyChunks(event), { dir: edgeConfig().evidenceDir, findingId, kind, expected })
+    // A file of `evidence.fetch` can be rendered again: it uses its own budget and may leave the folder later.
+    const file = await storeEvidence(bodyChunks(event), { dir: edgeConfig().evidenceDir, findingId, kind, expected, fetched: expected.source === 'fetch' })
     markStored(ds, finding, kind, file)
   }
   catch (error) {

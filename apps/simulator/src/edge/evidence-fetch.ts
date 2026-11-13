@@ -1,7 +1,8 @@
 /**
  * Evidence on demand (contract v0.2, command `evidence.fetch`). The cloud asks for the photo or the clip of a finding.
  *   - A live finding of this edge whose file exists (recorder): the edge answers with its hash, size, frame and boxes,
- *     then uploads it again through the evidence uploader.
+ *     then uploads it again through the evidence uploader. The upload starts only after the response is published
+ *     (`afterResponse`): the cloud learns the expected hash and size from the response and answers 404 before it.
  *   - A historical finding (its id is in the recipes of this point): the episode renderer draws it (photo, clip and
  *     boxes from the same drawing), then the file goes the same way.
  *   - Anything else: `not_found`.
@@ -95,7 +96,8 @@ export class EvidenceFetcher {
 
   /**
    * Runs one `evidence.fetch` command. `upload` queues the file on the evidence uploader of the running edge; `null`
-   * (no cloud URL) answers `unsupported`.
+   * (no cloud URL) answers `unsupported`. This method never calls `upload`: an `ok` outcome carries it in
+   * `afterResponse`, and the command handler runs it once the response is published.
    */
   async fetch(request: EvidenceFetchRequest, upload: ((job: UploadRequest) => void) | null): Promise<CommandOutcome> {
     if (upload === null) return rejected('unsupported', 'no cloud URL on this edge')
@@ -104,8 +106,8 @@ export class EvidenceFetcher {
       const path = this.#o.findings?.evidencePath(request.findingId, request.kind) ?? null
       if (path === null) return live.status === 'open' ? rejected('busy', 'evidence is being recorded') : rejected('not_found', 'evidence not available')
       const { sha256, bytes } = await hashFile(path)
-      upload({ findingId: request.findingId, kind: request.kind, path, sha256, bytes })
-      return ok(request.kind, { path, sha256, bytes, frame: live.frame, boxes: live.boxes, ...(request.kind === 'clip' ? { durationMs: CLIP_SECONDS * 1000 } : {}) })
+      const job: UploadRequest = { findingId: request.findingId, kind: request.kind, path, sha256, bytes }
+      return { ...ok(request.kind, { path, sha256, bytes, frame: live.frame, boxes: live.boxes, ...(request.kind === 'clip' ? { durationMs: CLIP_SECONDS * 1000 } : {}) }), afterResponse: () => upload(job) }
     }
     const recipe = this.#o.recipes.get(request.findingId)
     if (recipe === undefined) return rejected('not_found', 'finding not found')
@@ -123,8 +125,8 @@ export class EvidenceFetcher {
       this.#o.log.error('evidence render failed', { kind: request.kind, error: error instanceof Error ? error.name : 'unknown' })
       return { status: 'failed', errorCode: 'internal', result: null, reason: 'render failed' }
     }
-    upload({ findingId: request.findingId, kind: request.kind, path: rendered.path, sha256: rendered.sha256, bytes: rendered.bytes })
-    return ok(request.kind, rendered)
+    const job: UploadRequest = { findingId: request.findingId, kind: request.kind, path: rendered.path, sha256: rendered.sha256, bytes: rendered.bytes }
+    return { ...ok(request.kind, rendered), afterResponse: () => upload(job) }
   }
 
   /**

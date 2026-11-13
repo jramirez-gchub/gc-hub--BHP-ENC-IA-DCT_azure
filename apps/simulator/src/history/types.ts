@@ -12,6 +12,7 @@ export type SeedHealth = seed.SeedHealth
 export type SeedIncident = seed.SeedIncident
 export type SeedMaintenance = seed.SeedMaintenance
 export type SeedAudit = seed.SeedAudit
+export type SeedScope = seed.SeedScope
 export type SeedManifest = seed.SeedManifest
 
 /** Time frame of one generation. Epoch milliseconds. */
@@ -108,6 +109,8 @@ export interface History {
   readonly incidents: readonly SeedIncident[]
   readonly maintenance: readonly SeedMaintenance[]
   readonly audit: readonly SeedAudit[]
+  /** Initial point scope of the development users with a partial scope (`scopes.ndjson`). */
+  readonly scopes: readonly SeedScope[]
   /** Not in the seed. One per finding, same order. */
   readonly recipes: readonly FindingRecipe[]
 }

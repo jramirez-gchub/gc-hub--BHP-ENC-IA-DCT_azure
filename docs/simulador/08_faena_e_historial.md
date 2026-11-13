@@ -110,11 +110,14 @@ El esquema de cada archivo está en `packages/edge-contract/src/seed/`. El gener
 | `incidents.ndjson` | Una incidencia por corte y por cámara sin video, la batería baja y una creada por un usuario | 10 líneas |
 | `maintenance.ndjson` | Una mantención pasada y una programada por punto operando | 8 líneas |
 | `audit.ndjson` | Decisiones de revisión, preservaciones, exportaciones, video en vivo, PTZ, zonas y alcance | 2937 líneas |
+| `scopes.ndjson` (opcional) | Alcance inicial de los usuarios de prueba con alcance parcial | 1 línea: `u-analyst-03` con `["P-01","P-02"]` |
 
 Reglas:
 
 - Los recuadros quedan vacíos (`boxes: []`) y `evidence` no tiene archivos. La foto, el clip y los recuadros salen del episodio que el borde dibuja bajo demanda (etapa 10.3, `evidence.fetch`).
 - Los revisores y actores son los usuarios de prueba del IdP de desarrollo: `admin` (Ana Admin), `analista` (Andrés Analista), `lector` (Laura Lectora) y `u-analyst-03` (Especialista HSS 01, solo P-01 y P-02).
+- El alcance de `u-analyst-03` está en `scopes.ndjson` (`seedScopes()` de `src/history/users.ts`). Los usuarios con todos los puntos no tienen línea. La línea `user_scope_update` de `audit.ndjson` es solo historial: la aplicación nunca lee un alcance desde la auditoría (revisión de seguridad de la Fase 10).
+- La aplicación aplica `scopes.ndjson` solo como alcance inicial de desarrollo: comprueba los puntos con el inventario, nunca amplía el alcance por defecto (`NUXT_OLA1_DEFAULT_SCOPE`) y un alcance fijado por un administrador en P9 gana (`docs/dashboards/ola1/04_contrato_api.md` §5.2).
 - Un período de observación dentro de un corte de enlace en curso no está en la semilla: la nube aún no lo recibe.
 - `detectedAt` es la hora de detección en el borde (0,4 a 1,8 s después de la captura).
 
@@ -171,6 +174,8 @@ Un hallazgo del historial no tiene imagen. Cuando alguien lo abre, el borde dibu
 - **Visibilidad:** el sujeto debe tener al menos 900 px visibles y una caja de 36 px de alto a 1280 × 720, sin corte en el borde ni oclusión. La puesta en escena busca más: 2200 px y 90 px de alto. Si no se logra, aplica en orden: (a) la cámara apunta y hace zoom (las 4 cámaras de un punto tienen límites PTZ), (b) el sujeto se acerca a la cámara dentro de la zona, (c) otra cámara de la zona, (d) la cámara TOP con zoom y (e) otro lugar de la zona. La imagen muestra la cámara real en el OSD. Nunca falla por visibilidad: si nada funciona, queda el mejor intento.
 - **Miniatura:** JPEG del cuadro del segundo 2. **Clip:** MP4 de 6 s a 15 cuadros por segundo, H.264 Constrained Baseline. Los recuadros del clip son los de la miniatura.
 - **Caché:** `<cacheDir>/<punto>/<uuid>.<jpg|mp4>` y un `.json` con hash, tamaño y recuadros. Límite de 1 GiB con expulsión del menos usado. Una llamada repetida lee la caché. Dos llamadas a la vez dibujan una sola vez.
+- **Orden de la respuesta y la subida:** el borde publica primero la respuesta de `evidence.fetch` (con hash y tamaño) y después empieza la subida (`afterResponse` de `CommandOutcome`). Espera la confirmación del broker, como máximo 2 s (`RESPONSE_PUBLISH_WAIT_MS`). Antes, la subida salía primero, el primer `PUT` recibía `404` y el reintento esperaba 1 s. Medida con el enlace y la nube simulados (`src/edge/evidence-fetch-order.spec.ts`): el primer `PUT` sale 2 a 11 ms después del comando y la nube lo acepta (`201`).
+- **Nube:** los archivos pedidos usan un presupuesto propio en la carpeta de evidencia de la aplicación (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). El archivo usado hace más tiempo sale primero; la próxima vista lo pide otra vez. Cada usuario tiene un máximo de 30 pedidos nuevos por minuto y 400 por día UTC.
 
 Revisión visual:
 

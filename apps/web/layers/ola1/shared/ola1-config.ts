@@ -180,6 +180,8 @@ export interface AuditRow {
   target: { kind: string, id: string, code?: string, version?: number } | null
   reason: string | null
   result: 'ok' | 'denied'
+  /** `seed`: a line of the simulated history (development seed). `live`: an action of this server process. */
+  source: 'seed' | 'live'
 }
 export interface AuditResponse extends Page<AuditRow> {
   actions: { id: string, label: string }[]

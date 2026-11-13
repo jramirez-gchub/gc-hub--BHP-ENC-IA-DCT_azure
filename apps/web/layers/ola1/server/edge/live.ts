@@ -6,7 +6,7 @@ import type { Incident, TraceEntry } from '../../shared/ola1'
 import { EVENT_TYPE_LABELS, INCIDENT_COMPONENT_LABELS } from '../../shared/ola1'
 import { ola1State, publish } from '../utils/ola1-data'
 import { pointStatus } from '../store/status'
-import type { Ola1Store, PointPresence, StoredFinding, StoredOutage } from '../store/store'
+import type { EvidenceExpectation, Ola1Store, PointPresence, StoredFinding, StoredOutage } from '../store/store'
 import { ola1Now, STORE_LIMITS } from '../store/store'
 import {
   chooseZone,
@@ -26,9 +26,14 @@ export interface ExpectedFile { sha256: string, bytes: number }
 /** Contract limit of a thumbnail (`evidenceDescriptorSchema`). The manifest allows more: the cloud keeps this one. */
 export const MAX_THUMBNAIL_BYTES = 1_048_576
 const MAX_PENDING_MANIFESTS = 1000
+/** Manifests of one point that wait for their finding: one point never takes the share of another one. */
+const MAX_PENDING_MANIFESTS_PER_POINT = MAX_PENDING_MANIFESTS / STORE_LIMITS.points
 const SLA = { responseMinutes: 60, resolutionMinutes: 480 } // TBD-18 proposal, same as POST /incidents
 /** A flapping component cannot fill the memory: no automatic incident above this count. */
 const MAX_INCIDENTS = 2000
+/** Automatic incidents of one point: a flapping edge never blocks the incidents of the other points. */
+const MAX_AUTO_INCIDENTS_PER_POINT = MAX_INCIDENTS / STORE_LIMITS.points
+const AUTO_INCIDENT_NOTE = 'Abierto por un evento de salud del borde.'
 
 export interface IngestStats {
   received: number
@@ -116,21 +121,35 @@ export function applyInventory(ds: Ola1Store, event: CloudEvent<Inventory>, rece
   return 'applied'
 }
 
-export type ObservationsOutcome = 'merged' | 'replaced' | 'unknown_point' | 'unknown_zone' | 'overlap' | 'full' | 'out_of_window'
+export type ObservationsOutcome = 'merged' | 'replaced' | 'unknown_point' | 'unknown_zone' | 'overlap' | 'full' | 'out_of_window' | 'stale'
 
 /** A live period must end at most 5 min after the reception and start at most 62 days before it (retention + margin). */
 const OBSERVATIONS_FUTURE_MS = 5 * 60_000
 const OBSERVATIONS_PAST_MS = 62 * 86_400_000
 
-/** `observations` of one zone and period, merged into its hour bucket (idempotent by zone and `periodStart`). */
+/**
+ * Zones where a point may report observations now: the zones of its current inventory and of its published zone
+ * version (P9). An older zone that the point reported once is not enough.
+ */
+export function observableZones(ds: Ola1Store, pointId: string): Set<string> {
+  const zones = new Set(ds.currentZones(pointId).map(z => z.id))
+  for (const z of ola1State().zones?.published.get(pointId) ?? []) zones.add(z.id)
+  return zones
+}
+
+/**
+ * `observations` of one zone and period, merged into its hour bucket (idempotent by zone and `periodStart`).
+ * A replacement of a period is counted. Only a live period of the last 2 hours may be replaced (`stale` otherwise),
+ * never a period of the seed.
+ */
 export function applyObservations(ds: Ola1Store, event: CloudEvent<Observations>, receivedMs: number): ObservationsOutcome {
   const o = event.data
   if (!ds.isActivated(o.pointId)) return 'unknown_point'
-  if (ds.zonesById.get(o.zoneId)?.pointId !== o.pointId) return 'unknown_zone'
+  if (ds.zonesById.get(o.zoneId)?.pointId !== o.pointId || !observableZones(ds, o.pointId).has(o.zoneId)) return 'unknown_zone'
   // A wrong edge clock (or a bad edge) cannot fill the store with buckets far in the past or the future.
   if (Date.parse(o.periodEnd) > receivedMs + OBSERVATIONS_FUTURE_MS || Date.parse(o.periodStart) < receivedMs - OBSERVATIONS_PAST_MS) return 'out_of_window'
   signal(ds, o.pointId, receivedMs)
-  return ds.mergeObservations(o)
+  return ds.mergeObservations(o, { source: 'live', nowMs: receivedMs })
 }
 
 // ---------------------------------------------------------------- findings and evidence
@@ -216,7 +235,12 @@ export function applyManifest(ds: Ola1Store, event: CloudEvent<EvidenceManifest>
     registerManifest(ds, finding.id, m)
     return 'registered'
   }
-  if (pendingManifests.size >= MAX_PENDING_MANIFESTS) return 'full'
+  if (!pendingManifests.has(m.findingId)) {
+    let ofPoint = 0
+    for (const waiting of pendingManifests.values()) if (waiting.pointId === m.pointId) ofPoint++
+    if (pendingManifests.size >= MAX_PENDING_MANIFESTS || ofPoint >= MAX_PENDING_MANIFESTS_PER_POINT) return 'full'
+  }
+  else if (pendingManifests.get(m.findingId)?.pointId !== m.pointId) return 'conflict'
   pendingManifests.set(m.findingId, m)
   return 'pending'
 }
@@ -224,8 +248,12 @@ export function applyManifest(ds: Ola1Store, event: CloudEvent<EvidenceManifest>
 /**
  * Registers the file that an edge will upload after an `evidence.fetch` response (it plays the role of the manifest).
  * The boxes of the response (pixels of its frame) replace the boxes of the finding: they come from the same render.
+ * They go to the record of the store (`findingsById`), never to a copy: `currentFinding()` returns a copy for a
+ * finding with a review or a preservation, and a change to that copy would be lost.
  */
-export function registerFetchedEvidence(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKind, file: ExpectedFile & { durationMs?: number }, boxes: Finding['boxes'] | undefined, frame: { width: number, height: number }): void {
+export function registerFetchedEvidence(ds: Ola1Store, given: StoredFinding, kind: EvidenceKind, file: ExpectedFile & { durationMs?: number }, boxes: Finding['boxes'] | undefined, frame: { width: number, height: number }): void {
+  const finding = ds.findingsById.get(given.id)
+  if (!finding) return
   const evidence = ds.evidenceOf(finding.id)
   if (!evidence.stored[kind]) evidence.expected[kind] = { sha256: file.sha256, bytes: file.bytes, source: 'fetch', ...(file.durationMs ? { durationMs: file.durationMs } : {}) }
   if (kind === 'clip' && file.durationMs) finding.evidence.clipSeconds = Math.round(file.durationMs / 1000)
@@ -237,7 +265,7 @@ export function registerFetchedEvidence(ds: Ola1Store, finding: StoredFinding, k
 }
 
 /** The finding and its expected file for an upload of an edge. Null for an unknown finding, another point or no manifest. */
-export function uploadTarget(ds: Ola1Store, findingId: string, pointId: string, kind: EvidenceKind): { finding: StoredFinding, expected: ExpectedFile } | null {
+export function uploadTarget(ds: Ola1Store, findingId: string, pointId: string, kind: EvidenceKind): { finding: StoredFinding, expected: EvidenceExpectation } | null {
   const finding = ds.findingsById.get(findingId)
   const expected = ds.evidence.get(findingId)?.expected[kind]
   if (!finding || finding.pointId !== pointId || !expected) return null
@@ -317,7 +345,8 @@ export function applyState(ds: Ola1Store, event: CloudEvent<StateMessage>, recei
 
 function openIncident(ds: Ola1Store, p: PointPresence, h: Health, receivedMs: number): void {
   const state = ola1State()
-  if (state.incidents.length >= MAX_INCIDENTS) {
+  const ofPoint = state.incidents.reduce((n, i) => n + (i.pointId === p.pointId && i.note === AUTO_INCIDENT_NOTE ? 1 : 0), 0)
+  if (state.incidents.length >= MAX_INCIDENTS || ofPoint >= MAX_AUTO_INCIDENTS_PER_POINT) {
     edgeLog('edge_incident_dropped', { pointId: p.pointId, reason: 'limit' })
     return
   }
@@ -329,7 +358,7 @@ function openIncident(ds: Ola1Store, p: PointPresence, h: Health, receivedMs: nu
     component,
     componentLabel: INCIDENT_COMPONENT_LABELS[component],
     title: healthTitle(h),
-    note: 'Abierto por un evento de salud del borde.',
+    note: AUTO_INCIDENT_NOTE,
     openedAt: iso(receivedMs),
     status: 'open',
     resolvedAt: null,

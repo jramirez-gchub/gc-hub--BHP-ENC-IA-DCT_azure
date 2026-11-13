@@ -159,6 +159,7 @@ describe('edgeStartDecision', () => {
     cmdSigningKeyFile: '',
     evidenceDir: '/tmp/evidence',
     evidenceQuotaBytes: 10_000_000_000,
+    evidenceFetchedBytes: 2_000_000_000,
     uploadToken: 'x'.repeat(32),
     heartbeatSeconds: 30,
     relayWhepUrl: '',

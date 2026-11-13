@@ -46,7 +46,7 @@ function rig(options: { render?: (r: FindingRecipe, kind: 'thumbnail' | 'clip') 
 }
 
 describe('evidence.fetch', () => {
-  it('answers a live finding with the hash, size, frame and boxes of its file and uploads it again', async () => {
+  it('answers a live finding with the hash, size, frame and boxes of its file and uploads it again after the response', async () => {
     const r = rig()
     const live = makeFinding({ status: 'closed', point: 'P-02', cameraId: 'p02-ptz1' })
     const path = join(r.dir, 'live.jpg')
@@ -56,16 +56,24 @@ describe('evidence.fetch', () => {
     const outcome = await r.fetcher.fetch(request(live.id), r.upload)
     expect(outcome).toMatchObject({ status: 'ok', result: { kind: 'thumbnail', bytes: 3, frame: live.frame, boxes: live.boxes } })
     expect(asResponse(outcome).success).toBe(true)
+    // The fetcher never uploads by itself: the upload waits for the published response (`afterResponse`).
+    expect(r.uploads).toEqual([])
+    expect(outcome.afterResponse).toBeTypeOf('function')
+    outcome.afterResponse?.()
     expect(r.uploads).toEqual([{ findingId: live.id, kind: 'thumbnail', path, sha256: (outcome.result as { sha256: string }).sha256, bytes: 3 }])
     expect(r.renders).toEqual([])
     // A clip that is still recording: busy. A closed finding without the file: not_found.
     const open = makeFinding({ status: 'open' })
     r.findings.items.set(open.id, open)
-    expect(await r.fetcher.fetch(request(open.id, 'clip'), r.upload)).toMatchObject({ status: 'rejected', errorCode: 'busy' })
-    expect(await r.fetcher.fetch(request(live.id, 'clip'), r.upload)).toMatchObject({ status: 'rejected', errorCode: 'not_found' })
+    const busy = await r.fetcher.fetch(request(open.id, 'clip'), r.upload)
+    expect(busy).toMatchObject({ status: 'rejected', errorCode: 'busy' })
+    const missing = await r.fetcher.fetch(request(live.id, 'clip'), r.upload)
+    expect(missing).toMatchObject({ status: 'rejected', errorCode: 'not_found' })
+    expect(busy.afterResponse).toBeUndefined()
+    expect(missing.afterResponse).toBeUndefined()
   })
 
-  it('renders a historical finding from its recipe and uploads the file of that render', async () => {
+  it('renders a historical finding from its recipe and uploads the file of that render after the response', async () => {
     const r = rig()
     const thumb = await r.fetcher.fetch(request(r.historical), r.upload)
     expect(thumb).toMatchObject({ status: 'ok', result: { kind: 'thumbnail', sha256: 'a'.repeat(64), bytes: 5, boxes: [{ kind: 'person', bbox: [10, 20, 30, 60] }] } })
@@ -74,7 +82,11 @@ describe('evidence.fetch', () => {
     expect(clip).toMatchObject({ status: 'ok', result: { kind: 'clip', durationMs: 6000 } })
     expect(asResponse(clip).success).toBe(true)
     expect(r.renders).toEqual([`${r.historical}/thumbnail`, `${r.historical}/clip`])
+    expect(r.uploads).toEqual([])
+    thumb.afterResponse?.()
+    clip.afterResponse?.()
     expect(r.uploads.map(u => u.kind)).toEqual(['thumbnail', 'clip'])
+    expect(r.uploads[0]).toMatchObject({ findingId: r.historical, sha256: 'a'.repeat(64), bytes: 5 })
   })
 
   it('answers not_found for an unknown id or an episode the renderer cannot draw, unsupported without a cloud URL', async () => {
@@ -83,8 +95,11 @@ describe('evidence.fetch', () => {
     expect(await r.fetcher.fetch(request(r.historical), r.upload)).toMatchObject({ status: 'rejected', errorCode: 'not_found' })
     expect(await r.fetcher.fetch(request(r.historical), null)).toMatchObject({ status: 'rejected', errorCode: 'unsupported' })
     const broken = rig({ render: () => Promise.reject(new Error('ffmpeg crashed')) })
-    expect(await broken.fetcher.fetch(request(broken.historical), broken.upload)).toMatchObject({ status: 'failed', errorCode: 'internal' })
+    const failed = await broken.fetcher.fetch(request(broken.historical), broken.upload)
+    expect(failed).toMatchObject({ status: 'failed', errorCode: 'internal' })
+    expect(failed.afterResponse).toBeUndefined()
     expect(r.uploads).toEqual([])
+    expect(broken.uploads).toEqual([])
   })
 
   it('runs 2 renders at a time with 8 waiting, answers busy beyond that, and shares a render of the same file', async () => {

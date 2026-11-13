@@ -8,5 +8,5 @@ export { serializeSeedBundle, writeSeedBundle, serializeRecipes, writeRecipes, i
 export type { SerializedBundle } from './write.ts'
 export { findingRecipeSchema } from './types.ts'
 export type { FindingRecipe, History, HistoryWindow } from './types.ts'
-export { DEV_USERS, ALL_DEV_USERS, reviewersOf } from './users.ts'
+export { DEV_USERS, ALL_DEV_USERS, reviewersOf, seedScopes } from './users.ts'
 export type { DevUser, DevRole } from './users.ts'

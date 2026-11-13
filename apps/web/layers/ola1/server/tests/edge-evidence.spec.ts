@@ -10,14 +10,15 @@ import { createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { EvidenceStatus, FindingDetail } from '../../shared/ola1'
-import { evidenceFlightCount, FETCHES_PER_MINUTE } from '../edge/evidence-fetch'
+import { EVIDENCE_REASONS, evidenceFlightCount, FETCHES_PER_DAY, FETCHES_PER_MINUTE, takeFetchBudget } from '../edge/evidence-fetch'
 import type { EdgeIngestion } from '../edge/runtime'
-import type { Ola1Store } from '../store/store'
+import { applySeedBundle } from '../store/seed'
+import { Ola1Store, swapOla1Store } from '../store/store'
 import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker, PublishedMessage } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, startTestIngestion, stateData, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1State, resetOla1Store } from './state'
+import { frozenBundle, resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array.from({ length: 400 }, (_, i) => (i * 7) % 256), 0xFF, 0xD9])
@@ -246,6 +247,66 @@ describe('evidence on demand', () => {
     // Another user still has its own budget.
     expect((await status(findings.at(-1)!.id, 'image', USERS.admin)).status).toBe(404)
     expect(evidenceFlightCount()).toBeGreaterThan(0)
+  })
+
+  it('keeps the boxes and the clip length of a fetched file on the finding record, also for a reviewed finding', async () => {
+    const f = ds.findings.find(x => x.pointId === 'P-01' && x.source === 'seed' && x.publishedAt && x.review.status === 'pending')!
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: `/api/ola1/findings/${f.id}/decision`, body: { decision: 'confirm' } })).status).toBe(200)
+    expect((await status(f.id, 'clip', USERS.analyst)).status).toBe(200)
+    expect(ds.findingsById.get(f.id)?.evidence).toMatchObject({ clipSeconds: 8, boxes: [{ kind: 'person', bbox: [0.5, 0.5, 0.1, 0.2] }, { kind: 'vehicle' }] })
+    expect(ds.findingsById.get(f.id)?.frame).toEqual({ width: 1280, height: 720 })
+    const detail = (await request(fetch, { as: USERS.analyst, path: `/api/ola1/findings/${f.id}` })).json as FindingDetail
+    expect(detail.review.status).toBe('confirmed')
+    expect(detail.evidence.boxes).toHaveLength(2)
+  })
+
+  it('uses the store of now after a seed reload: the old flights are forgotten and a command in flight writes into the new store', async () => {
+    const f = historyFinding()
+    uploads = false
+    expect((await status(f.id)).status).toBe(202)
+    expect(evidenceFlightCount()).toBe(1)
+    const next = new Ola1Store()
+    await applySeedBundle(next, await frozenBundle())
+    swapOla1Store(next)
+    // The expectation of the old store is gone with it: no request waits 120 s for an upload that cannot be stored.
+    expect(evidenceFlightCount()).toBe(0)
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
+    uploads = true
+    // The reload happens while the next command is on its way.
+    const third = new Ola1Store()
+    await applySeedBundle(third, await frozenBundle())
+    behavior = (data) => {
+      swapOla1Store(third)
+      return okAnswer(data)
+    }
+    // The swap wakes the waiting request (202, Retry-After); the next request finds the file in the new store.
+    expect([200, 202]).toContain((await status(f.id)).status)
+    behavior = okAnswer
+    const res = await status(f.id)
+    expect(res.status).toBe(200)
+    expect(res.body.boxes).toHaveLength(2)
+    expect(third.evidence.get(f.id)?.stored.thumbnail).toBeDefined()
+    expect(next.evidence.get(f.id)?.expected.thumbnail).toBeUndefined()
+    expect(ds.evidence.get(f.id)?.stored.thumbnail).toBeUndefined()
+    expect(fetches()).toHaveLength(2)
+  })
+
+  it(`limits the new commands per user and UTC day (${FETCHES_PER_DAY}), in addition to the limit per minute`, async () => {
+    const noon = Date.parse('2026-11-12T12:00:00Z')
+    const outcomes = Array.from({ length: FETCHES_PER_DAY }, (_, i) => takeFetchBudget('u-test-daily', noon + i * 2100))
+    expect(outcomes.every(o => o === 'ok')).toBe(true)
+    expect(takeFetchBudget('u-test-daily', noon + FETCHES_PER_DAY * 2100)).toBe('day')
+    expect(takeFetchBudget('u-test-other', noon + FETCHES_PER_DAY * 2100)).toBe('ok')
+    expect(takeFetchBudget('u-test-daily', noon + 86_400_000)).toBe('ok')
+    // Through the endpoint: a user at the daily limit gets 429 with its reason, and no command is sent.
+    const now = Date.now()
+    const start = now - 61_000 - FETCHES_PER_DAY * 2100
+    if (Math.floor(start / 86_400_000) !== Math.floor(now / 86_400_000)) return
+    for (let i = 0; i < FETCHES_PER_DAY; i++) takeFetchBudget(USERS.viewer.sub, start + i * 2100)
+    const res = await status(historyFinding().id)
+    expect(res.status).toBe(429)
+    expect(res.body.reason).toBe(EVIDENCE_REASONS.dailyLimit)
+    expect(fetches()).toHaveLength(0)
   })
 
   it('answers 404 for a finding out of the point scope, before any command', async () => {

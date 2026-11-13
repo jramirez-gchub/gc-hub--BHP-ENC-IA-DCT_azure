@@ -44,3 +44,12 @@ export function inScope(u: DevUser, pointId: string): boolean {
 export function reviewersOf(pointId: string): DevUser[] {
   return ALL_DEV_USERS.filter(u => u.role === 'analyst' && inScope(u, pointId))
 }
+
+/**
+ * Lines of `scopes.ndjson`: the users with a partial scope. A user with every point gets no line: the app gives it
+ * its default scope. The audit line `user_scope_update` of the history is only text: the app never reads a scope
+ * from it.
+ */
+export function seedScopes(): { sub: string, pointScope: string[] }[] {
+  return ALL_DEV_USERS.flatMap(u => (u.scope === 'all' ? [] : [{ sub: u.sub, pointScope: [...u.scope].sort() }]))
+}

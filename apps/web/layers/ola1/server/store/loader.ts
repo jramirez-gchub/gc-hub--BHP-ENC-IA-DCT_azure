@@ -3,7 +3,7 @@
 import { isProduction, seedStartDecision, sourceConfig } from './config'
 import type { SeedLoader } from './seed'
 import { seedLog, startSeedLoader } from './seed'
-import { ola1Store, replaceOla1Store } from './store'
+import { ola1Store, swapOla1Store } from './store'
 
 let loader: SeedLoader | null = null
 let refusedLogged = false
@@ -20,8 +20,9 @@ export function ensureSeedLoader(): SeedLoader | null {
     }
     return null
   }
-  // The simulator rewrites the bundle at every start: a new complete bundle replaces the store (new history).
-  loader = startSeedLoader(ola1Store(), { dir: cfg.seedDir, waitMs: cfg.seedWaitSeconds * 1000, onReplace: next => replaceOla1Store(next) })
+  // The simulator rewrites the bundle at every start: a new complete bundle replaces the store (new history). The swap
+  // closes the open SSE streams and forgets the evidence fetches of the old store (`onOla1StoreSwapped`).
+  loader = startSeedLoader(ola1Store(), { dir: cfg.seedDir, waitMs: cfg.seedWaitSeconds * 1000, onReplace: next => swapOla1Store(next) })
   return loader
 }
 

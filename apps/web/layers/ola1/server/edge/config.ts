@@ -12,6 +12,11 @@ export interface EdgeConfig {
   evidenceDir: string
   /** Total bytes of the evidence folder (evidence and snapshots). An upload over it answers 507. */
   evidenceQuotaBytes: number
+  /**
+   * Bytes of the files of `evidence.fetch` (re-renderable), inside the quota. Over it, the least recently used fetched
+   * files leave the folder. Never more than `evidenceQuotaBytes`.
+   */
+  evidenceFetchedBytes: number
   uploadToken: string
   heartbeatSeconds: number
   /** WHEP base URL of the cloud media relay (Fase 6, ADR 0019). Empty: no live video in sim mode. */
@@ -27,6 +32,8 @@ export interface EdgeConfig {
 export const MIN_UPLOAD_TOKEN_LENGTH = 32
 /** Default quota of the evidence folder: 10 GB. Accepted range: 1 byte to 1 TB. */
 export const DEFAULT_EVIDENCE_QUOTA_BYTES = 10_000_000_000
+/** Default budget of the fetched files: 2 GB (capped by the quota). */
+export const DEFAULT_EVIDENCE_FETCHED_BYTES = 2_000_000_000
 /** The relay hook credential has the same minimum length as the upload token. */
 export const MIN_RELAY_SECRET_LENGTH = 32
 
@@ -43,6 +50,8 @@ export function edgeConfig(): EdgeConfig {
   const live = Number(raw.liveSessionSeconds)
   const snapshots = Number(raw.snapshotSeconds)
   const quota = Number(raw.evidenceQuotaBytes)
+  const fetched = Number(raw.evidenceFetchedBytes)
+  const quotaBytes = Number.isSafeInteger(quota) && quota >= 1 && quota <= 1_000_000_000_000 ? quota : DEFAULT_EVIDENCE_QUOTA_BYTES
   return {
     enabled: flag(raw.enabled),
     mqttUrl: text(raw.mqttUrl),
@@ -51,7 +60,8 @@ export function edgeConfig(): EdgeConfig {
     keyFile: text(raw.keyFile),
     cmdSigningKeyFile: text(raw.cmdSigningKeyFile),
     evidenceDir: text(raw.evidenceDir),
-    evidenceQuotaBytes: Number.isSafeInteger(quota) && quota >= 1 && quota <= 1_000_000_000_000 ? quota : DEFAULT_EVIDENCE_QUOTA_BYTES,
+    evidenceQuotaBytes: quotaBytes,
+    evidenceFetchedBytes: Math.min(quotaBytes, Number.isSafeInteger(fetched) && fetched >= 1 && fetched <= 1_000_000_000_000 ? fetched : DEFAULT_EVIDENCE_FETCHED_BYTES),
     uploadToken: text(raw.uploadToken),
     heartbeatSeconds: Number.isInteger(heartbeat) && heartbeat >= 5 && heartbeat <= 3600 ? heartbeat : 30,
     relayWhepUrl: text(raw.relayWhepUrl),

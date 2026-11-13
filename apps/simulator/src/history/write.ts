@@ -30,6 +30,7 @@ function rows(history: History, key: CountKey): readonly unknown[] {
     case 'maintenance': return history.maintenance
     case 'audit': return history.audit
     case 'health': return history.health
+    case 'scopes': return history.scopes
   }
 }
 
@@ -63,6 +64,7 @@ export function serializeSeedBundle(history: History): SerializedBundle {
       maintenance: counts.maintenance ?? 0,
       audit: counts.audit ?? 0,
       health: counts.health ?? 0,
+      scopes: counts.scopes ?? 0,
     },
     complete: true,
   }

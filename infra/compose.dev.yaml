@@ -102,6 +102,10 @@ services:
       NUXT_OLA1_EDGE_LIVE_SESSION_SECONDS: ${SIM_LIVE_SESSION_SECONDS:-300}
       NUXT_OLA1_EDGE_SNAPSHOT_SECONDS: ${SIM_SNAPSHOT_SECONDS:-30}
       NUXT_OLA1_EDGE_EVIDENCE_DIR: /evidence
+      # Quota of /evidence below the size of its tmpfs (512 MiB): the app answers 507 before the disk is full.
+      # Files of evidence.fetch (the edge renders them again) use at most 200 MB and leave least recently used first.
+      NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES: "400000000"
+      NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES: "200000000"
       # Bearer token of PUT /api/edge/v1/evidence (live findings and evidence on demand). The same value as the simulator (make sim creates it).
       NUXT_OLA1_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
       # The edge sends telemetry every 10 s: 2 periods of 30 s without a message set the point offline.

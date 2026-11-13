@@ -91,6 +91,13 @@ export function createIngestor(options: IngestorOptions): Ingestor {
         break
       case 'obs': {
         const outcome = applyObservations(ds, event as CloudEvent<Observations>, receivedWallMs)
+        // A replaced or a stale period is logged in aggregate: an edge that resends old periods writes 1 line a minute.
+        if (outcome === 'replaced') throttled.note('edge_observations_replaced', parsed.pointId, 'replaced')
+        if (outcome === 'stale') {
+          count(stats.rejected, 'observations_stale')
+          throttled.note('edge_observations_stale', parsed.pointId, 'stale')
+          return 'rejected'
+        }
         if (outcome !== 'merged' && outcome !== 'replaced') return rejected(`observations_${outcome}`, where)
         break
       }

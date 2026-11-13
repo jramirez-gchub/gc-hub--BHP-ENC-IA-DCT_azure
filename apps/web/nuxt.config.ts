@@ -89,6 +89,8 @@ export default defineNuxtConfig({
         evidenceDir: '',
         // Total bytes of the evidence folder (evidence and snapshots). An upload over it answers 507. 10 GB.
         evidenceQuotaBytes: 10_000_000_000,
+        // Bytes of the files of evidence.fetch, inside the quota. Least recently used ones leave first. 2 GB.
+        evidenceFetchedBytes: 2_000_000_000,
         // Bearer token of PUT /api/edge/v1/evidence. Secret: only from NUXT_OLA1_EDGE_UPLOAD_TOKEN.
         uploadToken: '',
         // Presence: no message for 2 periods sets the point "offline".

@@ -250,7 +250,7 @@ describe('more cases of the Ola 1 handlers', () => {
     expect(ola1State().audit.find(e => e.action === 'user_scope_update')?.reason).toBe('todos -> P-01')
   })
 
-  it('takes the scope of a user from the scope changes of the seed audit', async () => {
+  it('takes the initial scope of a user from scopes.ndjson of the seed', async () => {
     const users = await request(fetch, { as: USERS.admin, path: '/api/ola1/users' })
     const scoped = (users.json as { items: { sub: string, pointScope: unknown }[] }).items.find(u => u.sub === USERS.scopedAnalyst.sub)
     expect(scoped?.pointScope).toEqual(['P-01', 'P-02'])

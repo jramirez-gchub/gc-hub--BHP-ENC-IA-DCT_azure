@@ -12,9 +12,8 @@ import { EVENT_TYPE_CATALOG } from '../../shared/ola1-catalog'
 import { isEdgePoint } from '../edge/cloud'
 import type { Ola1Store } from '../store/store'
 import { ola1Now } from '../store/store'
-import { sourceConfig } from '../store/config'
 import type { ZoneStore } from './ola1-data'
-import { envelope, ola1State, pointScope, userRef } from './ola1-data'
+import { defaultPointScope, envelope, ola1State, pointScope, seedScopeWithin, userRef } from './ola1-data'
 import { pointOnline } from './ola1-views'
 
 const SYSTEM: UserRef = { sub: 'system', name: 'Configuración inicial', initials: 'CI' }
@@ -209,23 +208,27 @@ export function eventRules(): EventRule[] {
 export function usersView(ds: Ola1Store, auth: AuthContext): UsersResponse {
   pointScope(ds, auth)
   const state = ola1State()
-  const scopeOf = (sub: string) => state.scopes.get(sub) ?? ds.seedScopes.get(sub) ?? 'default'
+  const policy = defaultPointScope()
+  // Same order as `pointScope()`: the scope of P9, the seed scope inside the default policy, the default policy.
+  const scopeOf = (sub: string): PointScope => {
+    const own = state.scopes.get(sub)
+    if (own) return own
+    const seeded = ds.seedScopes.get(sub)
+    return seeded ? seedScopeWithin(seeded, policy) : policy
+  }
   return {
     ...envelope(ds),
     items: [...ds.knownUsers.values()]
       .sort((a, b) => a.name.localeCompare(b.name, 'es'))
       .map((u) => {
         const scope = scopeOf(u.sub)
-        return { sub: u.sub, name: u.name, initials: u.initials, roles: u.roles, pointScope: scope === 'default' ? defaultScope() : scope }
+        return { sub: u.sub, name: u.name, initials: u.initials, roles: u.roles, pointScope: scope === 'all' ? 'all' as const : [...scope] }
       }),
     note: 'Los roles vienen del IdP (OIDC). La plataforma solo guarda el alcance por punto.',
     points: ds.points.filter(p => ds.isActivated(p.id)).map(p => ({ id: p.id, name: p.name })),
   }
 }
 
-function defaultScope(): 'all' | string[] {
-  return sourceConfig().defaultScope === 'all' ? 'all' : []
-}
 
 /**
  * Model and rule versions (IND-14): every version that a finding or an inventory reports, with the first and last time
@@ -279,10 +282,13 @@ export function modelsView(ds: Ola1Store, scope: PointScope): ModelsResponse {
 }
 
 // ---------------------------------------------------------------- audit
-/** Audit rows: actions of this server process and the history of the seed, newest first. No IP address. */
+/**
+ * Audit rows: actions of this server process and the history of the seed, newest first. No IP address. Every row
+ * carries its source: a seed row is simulated history (it may name any development user) and is marked as such.
+ */
 export function auditRows(ds: Ola1Store): AuditRow[] {
-  const row = (e: AuditRow | Omit<AuditRow, 'actionLabel'>): AuditRow => ({ id: e.id, at: e.at, action: e.action, actionLabel: auditActionLabel(e.action), user: e.user, role: e.role, target: e.target, reason: e.reason, result: e.result })
-  return [...ola1State().audit.map(row), ...ds.seedAudit.map(row)].sort((a, b) => b.at.localeCompare(a.at))
+  const row = (e: Omit<AuditRow, 'actionLabel' | 'source'>, source: AuditRow['source']): AuditRow => ({ id: e.id, at: e.at, action: e.action, actionLabel: auditActionLabel(e.action), user: e.user, role: e.role, target: e.target, reason: e.reason, result: e.result, source })
+  return [...ola1State().audit.map(e => row(e, 'live')), ...ds.seedAudit.map(e => row(e, e.source))].sort((a, b) => b.at.localeCompare(a.at))
 }
 
 export function filterAudit(rows: readonly AuditRow[], q: Pick<AuditQuery, 'action' | 'user' | 'result'>): AuditRow[] {

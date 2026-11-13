@@ -12,6 +12,7 @@ import { pointActivity } from './activity.ts'
 import { pointEvents } from './events.ts'
 import type { PointEvents } from './events.ts'
 import { pointHealth, pointTelemetry, siteAudit, siteIncidents } from './operations.ts'
+import { seedScopes } from './users.ts'
 import type {
   FindingRecipe, History, HistoryWindow, PointContext, SeedFinding, SeedHealth, SeedMaintenance, SeedObservations, SeedOutage,
   SeedTelemetry, ZoneInfo,
@@ -117,6 +118,7 @@ export function generateHistory(options: GenerateHistoryOptions): History {
     incidents,
     maintenance: maintenance.map((m, i) => ({ id: `MNT-${String(i + 1).padStart(4, '0')}`, ...m })),
     audit,
+    scopes: seedScopes(),
   }
 }
 

@@ -89,6 +89,25 @@ Privacidad:
 - Un solo enlace sirve a los 4 puntos activos en el simulador. Un corte de enlace afecta a todos. En el mundo real, el corte por punto lo informa el borde de ese punto.
 - El almacén sigue en memoria. Un reinicio borra las decisiones de los usuarios y recarga el mismo historial.
 
+## Revisión de seguridad de la Fase 10 (13-nov-2026)
+
+Correcciones:
+
+1. Autorización (media): la aplicación ya no lee un alcance desde el texto de la auditoría de la semilla. La única fuente de la semilla es `scopes.ndjson` (esquema estricto, máximo 100 líneas). Cada punto debe existir en el inventario. El alcance de la semilla solo reduce el alcance por defecto. Un alcance de P9 gana y sobrevive a una recarga. Cada fila de auditoría de la semilla lleva `source: 'seed'`: P9 la muestra como "historial simulado" y la exportación tiene la columna `origen`. Una recarga cierra los streams SSE abiertos.
+2. Límites por punto (baja): hallazgos, bloques de observaciones, cortes, zonas, manifiestos en espera e incidentes automáticos tienen un límite por punto. El total es 20 veces ese límite. Una zona anterior sin datos sale del almacén. Una observación solo entra en una zona del inventario actual o de la versión publicada.
+3. Evidencia bajo demanda (baja): presupuesto propio para los archivos pedidos, con salida del menos usado. La evidencia en vivo nunca sale. Compose fija la cuota (400 MB) y el presupuesto (200 MB) bajo el tmpfs de 512 MiB. Cada usuario tiene un máximo de 400 pedidos nuevos por día UTC, además de 30 por minuto. Una recarga de la semilla borra la evidencia que el almacén nuevo no usa. La salida de un archivo y la subida del mismo nombre usan un solo bloqueo (hallazgos de una segunda revisión: 1 medio y 2 bajos, corregidos).
+4. Carga de la semilla (baja): `O_NOFOLLOW` y `fstat` sobre el mismo descriptor, conteo de bytes durante la lectura, corte de una línea larga sin guardarla, carga por partes que cede el event loop cada 8 ms y recarga archivo por archivo (pico documentado en `04_contrato_api.md` §5.2).
+5. Reemplazo de observaciones (baja): un borde reemplaza un período propio solo en las últimas 2 h. Un período más antiguo o de la semilla se rechaza como `stale`. Cada reemplazo y cada rechazo se cuentan y se registran de forma agregada.
+6. Usuarios conocidos (informativa): con la lista llena, un usuario nuevo reemplaza al usuario visto hace más tiempo que no es actor de la semilla ni tiene un alcance guardado.
+7. Errores funcionales: los recuadros de un archivo pedido se guardan en el registro del hallazgo (también si ya tiene revisión). Un pedido de evidencia lee el almacén en cada paso. El borde simulado sube el archivo después de publicar la respuesta de `evidence.fetch`.
+
+Riesgos residuales aceptados (solo desarrollo):
+
+- Un solo token de subida para todos los puntos. El punto se declara en `X-Point-Id`. La integridad de un archivo depende de la suma SHA-256 de la respuesta MQTT del propio punto (canal con mTLS por punto). Un proceso con el token puede subir un archivo de otro punto solo si conoce su suma esperada.
+- Un solo proceso del simulador tiene las 10 llaves de los bordes. Un proceso comprometido actúa como cualquier punto.
+- `cfg/zones` y `cfg/rules` no van firmados. Los protege el ACL del broker y el mTLS.
+- Las coordenadas de la faena en `apps/simulator/faena/faena.json` están cerca de una zona minera real. Decisión pendiente del usuario: no se cambian en esta revisión.
+
 ## Relación con otros ADR
 
 - ADR 0011 (modo mock con archivos de ejemplo): quedó reemplazado al terminar la etapa 10.6. El ADR 0011 tiene el estado "Reemplazado".

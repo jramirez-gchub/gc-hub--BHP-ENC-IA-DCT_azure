@@ -52,6 +52,12 @@ export interface CommandOutcome {
   errorCode: CommandErrorCode | null
   result: unknown
   reason: string | null
+  /**
+   * Work that must start only after the response is published. Example: the evidence upload of `evidence.fetch`,
+   * because the cloud learns the expected hash and size from the response and refuses an earlier PUT (404).
+   * It runs once, also when the publish fails or times out. An error inside it is logged, never thrown.
+   */
+  afterResponse?: () => void
 }
 
 export interface CommandHandlerDeps {
@@ -62,7 +68,8 @@ export interface CommandHandlerDeps {
   clock: () => Date
   simulation: Simulation
   audit: AuditLog
-  respond: (name: AnyCommandName, data: CommandResponseData, correlationData: Uint8Array | null) => void
+  /** Queues the response. A promise settles when the response is published (or after a bounded wait). */
+  respond: (name: AnyCommandName, data: CommandResponseData, correlationData: Uint8Array | null) => void | Promise<void>
   log: Logger
   /** Commands issued before this instant are refused: the replay memory does not survive a restart. */
   bootAt: Date
@@ -122,7 +129,7 @@ export class CommandHandler {
     const base = { at, requestId: event.id, command: name, cameraId: event.data.cameraId ?? null, issuedBy: event.data.issuedBy.sub }
     const reject = (errorCode: CommandErrorCode, reason: string): void => {
       audit.append({ ...base, verified: false, outcome: 'rejected', status: 'rejected', errorCode, reason })
-      this.#respond(name, event.id, 'rejected', errorCode, null, message)
+      void this.#respond(name, event.id, 'rejected', errorCode, null, message)
     }
 
     if (event.source !== CLOUD_SOURCE) return reject('bad_signature', 'unexpected source')
@@ -155,7 +162,19 @@ export class CommandHandler {
         errorCode: outcome.errorCode,
         reason: outcome.reason,
       })
-      this.#respond(name, event.id, outcome.status, outcome.errorCode, outcome.result, message)
+      const published = this.#respond(name, event.id, outcome.status, outcome.errorCode, outcome.result, message)
+      const after = outcome.afterResponse
+      if (after === undefined) return
+      const run = (): void => {
+        try {
+          after()
+        }
+        catch (error) {
+          this.#d.log.error('command follow-up failed', { command: name, error: error instanceof Error ? error.name : 'unknown' })
+        }
+      }
+      if (published instanceof Promise) published.then(run, run)
+      else run()
     }
     let outcome: CommandOutcome | Promise<CommandOutcome>
     try {
@@ -173,8 +192,8 @@ export class CommandHandler {
     else finish(outcome)
   }
 
-  #respond(name: AnyCommandName, requestId: string, status: 'ok' | 'rejected' | 'failed', errorCode: CommandErrorCode | null, result: unknown, message: IncomingMessage): void {
-    this.#d.respond(name, { requestId, status, errorCode, completedAt: this.#d.clock().toISOString(), result }, message.correlationData)
+  #respond(name: AnyCommandName, requestId: string, status: 'ok' | 'rejected' | 'failed', errorCode: CommandErrorCode | null, result: unknown, message: IncomingMessage): void | Promise<void> {
+    return this.#d.respond(name, { requestId, status, errorCode, completedAt: this.#d.clock().toISOString(), result }, message.correlationData)
   }
 
   #execute(name: AnyCommandName, event: unknown, requestId: string): CommandOutcome | Promise<CommandOutcome> {

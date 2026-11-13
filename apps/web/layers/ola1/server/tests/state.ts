@@ -33,7 +33,7 @@ export async function resetOla1Store(clock: number | null = SEED_NOW): Promise<O
   await ensureSeedLoader()?.loaded
   setOla1Clock(clock === null ? null : () => clock)
   const store = new Ola1Store()
-  applySeedBundle(store, await frozenBundle())
+  await applySeedBundle(store, await frozenBundle())
   replaceOla1Store(store)
   resetIngestMemory()
   resetEvidenceFetches()

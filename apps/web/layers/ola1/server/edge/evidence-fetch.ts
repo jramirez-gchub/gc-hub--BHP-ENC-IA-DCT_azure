@@ -10,17 +10,22 @@
 // - No link to the point: `unavailable` (409, with a reason for the UI). No link of the cloud to the broker or no
 //   signing key: `unavailable` (503).
 // - The edge answers `not_found` (404) or `gone` (410): remembered 10 min, no new command meanwhile.
-// - At most `FETCHES_PER_MINUTE` new commands per user and minute (429, Retry-After).
+// - At most `FETCHES_PER_MINUTE` new commands per user and minute, and `FETCHES_PER_DAY` per user and UTC day
+//   (429, Retry-After).
+// - The store is resolved at every step (`ola1Store()`): after a seed reload, a command in flight never writes into the
+//   old store, and the swap forgets every flight of the old store.
 import { evidenceFetchResponseSchema } from '@gchub/edge-contract'
 import type { EvidenceFetchResponse } from '@gchub/edge-contract'
 import type { EvidenceState, EvidenceViewKind } from '../../shared/ola1'
 import { pointStatus } from '../store/status'
-import type { Ola1Store, StoredFinding } from '../store/store'
+import type { StoredFinding } from '../store/store'
+import { ola1Store, onOla1StoreSwapped } from '../store/store'
 import { edgeCloud } from './cloud'
 import type { CommandIssuer } from './commands'
-import { edgeModeActive } from './config'
+import { edgeConfig, edgeModeActive } from './config'
 import type { EvidenceKind } from './live'
-import { edgeLog, MAX_THUMBNAIL_BYTES, registerFetchedEvidence, storedEvidenceFile } from './live'
+import { onFetchedEvidenceEvicted, pruneEvidenceFiles, touchEvidenceFile } from './evidence'
+import { edgeLog, liveFilesInUse, MAX_THUMBNAIL_BYTES, registerFetchedEvidence, storedEvidenceFile } from './live'
 
 /** Longest wait of one request for the file. The browser asks again after `EVIDENCE_RETRY_AFTER_SECONDS`. */
 export const EVIDENCE_WAIT_MS = 3000
@@ -36,6 +41,8 @@ const FAILED_MS = 5000
 /** The edge renders at most 2 files at once (8 waiting) and answers `busy` over that: ask again soon. */
 const BUSY_MS = 2000
 export const FETCHES_PER_MINUTE = 30
+/** New commands per user and UTC day. Each command renders a file on the edge and stores it in the cloud. */
+export const FETCHES_PER_DAY = 400
 /** A live finding uploads its own evidence: the app waits this long before it asks with a command. */
 const OWN_UPLOAD_GRACE_MS = 120_000
 const MAX_FLIGHTS = 5000
@@ -49,6 +56,7 @@ export const EVIDENCE_REASONS = {
   notFound: 'El borde no tiene la evidencia de este hallazgo.',
   gone: 'La retención de la evidencia venció en el borde.',
   rateLimited: 'Pediste mucha evidencia en poco tiempo. Espera un momento.',
+  dailyLimit: 'Llegaste al máximo diario de evidencia pedida al borde. Intenta mañana o usa la evidencia ya disponible.',
 } as const
 
 export type EnsureState = EvidenceState | 'rate_limited'
@@ -60,6 +68,10 @@ export interface EnsureResult {
   retryAfterSeconds: number | null
   /** True when this request sent a new command (the handler writes an audit entry). */
   requested: boolean
+  /** Verified file when `ready`, else null. Read from the store of now (after a reload too). */
+  file: string | null
+  /** The finding in the store of now (its boxes may come from the response). Null after a reload without it. */
+  finding: StoredFinding | null
 }
 
 type Flight
@@ -70,16 +82,44 @@ type Flight
 const flights = new Map<string, Flight>()
 const waiters = new Map<string, Set<() => void>>()
 const rate = new Map<string, number[]>()
+/** New commands per user in the current UTC day. */
+const daily = new Map<string, { day: number, count: number }>()
 
 const keyOf = (findingId: string, kind: EvidenceKind) => `${findingId}:${kind}`
 export const edgeKindOf = (kind: EvidenceViewKind): EvidenceKind => (kind === 'clip' ? 'clip' : 'thumbnail')
 
+/** Forgets every fetch and wakes every waiter. The rate counters stay (a reload does not reset a user budget). */
+function forgetFlights(): void {
+  flights.clear()
+  for (const set of [...waiters.values()]) for (const wake of [...set]) wake()
+  waiters.clear()
+}
+// A seed reload swaps the store: the expectations of the old store are gone, so its flights are too. The evidence files
+// of the old store leave the folder and the quota (no finding of the new store uses them).
+onOla1StoreSwapped(() => {
+  forgetFlights()
+  if (!edgeModeActive()) return
+  const since = Date.now()
+  void pruneEvidenceFiles(edgeConfig().evidenceDir, liveFilesInUse(ola1Store()), since)
+    .then(result => edgeLog('edge_evidence_pruned', { files: result.removed, bytes: result.bytes }))
+    .catch(() => undefined)
+})
+
+// A fetched file left the folder (budget of fetched files): the store forgets it, and the next view fetches it again.
+onFetchedEvidenceEvicted((findingId, kind, file) => {
+  const evidence = ola1Store().evidence.get(findingId)
+  if (evidence?.stored[kind]?.file === file) {
+    if (kind === 'clip') delete evidence.stored.clip
+    else delete evidence.stored.thumbnail
+  }
+  flights.delete(keyOf(findingId, kind))
+})
+
 /** Tests: forget every fetch, waiter and rate counter. */
 export function resetEvidenceFetches(): void {
-  flights.clear()
-  for (const set of waiters.values()) for (const wake of set) wake()
-  waiters.clear()
+  forgetFlights()
   rate.clear()
+  daily.clear()
 }
 
 /** Commands in flight or remembered (tests). */
@@ -112,19 +152,30 @@ function waitStored(key: string, ms: number): Promise<void> {
   })
 }
 
-function takeRate(sub: string, nowMs: number): boolean {
+const DAY_MS = 86_400_000
+
+/** Takes one new command from the budget of the user: `minute` or `day` when a limit is reached. Exported for tests. */
+export function takeFetchBudget(sub: string, nowMs: number): 'ok' | 'minute' | 'day' {
+  const day = Math.floor(nowMs / DAY_MS)
+  const today = daily.get(sub)
+  if (today && today.day === day && today.count >= FETCHES_PER_DAY) return 'day'
   const recent = (rate.get(sub) ?? []).filter(t => t > nowMs - 60_000)
   if (recent.length >= FETCHES_PER_MINUTE) {
     rate.set(sub, recent)
-    return false
+    return 'minute'
   }
   if (!rate.has(sub) && rate.size >= MAX_RATE_USERS) {
     for (const [user, times] of rate) if (!times.some(t => t > nowMs - 60_000)) rate.delete(user)
-    if (rate.size >= MAX_RATE_USERS) return false
+    if (rate.size >= MAX_RATE_USERS) return 'minute'
+  }
+  if (!daily.has(sub) && daily.size >= MAX_RATE_USERS) {
+    for (const [user, entry] of daily) if (entry.day !== day) daily.delete(user)
+    if (daily.size >= MAX_RATE_USERS) return 'day'
   }
   recent.push(nowMs)
   rate.set(sub, recent)
-  return true
+  daily.set(sub, { day, count: today && today.day === day ? today.count + 1 : 1 })
+  return 'ok'
 }
 
 function prune(nowMs: number): void {
@@ -132,16 +183,27 @@ function prune(nowMs: number): void {
   for (const [key, flight] of flights) if (flight.state !== 'fetching' && flight.untilMs < nowMs) flights.delete(key)
 }
 
-const ready = (): EnsureResult => ({ state: 'ready', reason: null, status: 200, retryAfterSeconds: null, requested: false })
-const pending = (requested = false): EnsureResult => ({ state: 'pending', reason: EVIDENCE_REASONS.pending, status: 202, retryAfterSeconds: EVIDENCE_RETRY_AFTER_SECONDS, requested })
+type Answer = Omit<EnsureResult, 'file' | 'finding'>
+const ready = (): Answer => ({ state: 'ready', reason: null, status: 200, retryAfterSeconds: null, requested: false })
+const pending = (requested = false): Answer => ({ state: 'pending', reason: EVIDENCE_REASONS.pending, status: 202, retryAfterSeconds: EVIDENCE_RETRY_AFTER_SECONDS, requested })
 
-function remembered(flight: Flight & { untilMs: number }, requested: boolean): EnsureResult {
+function remembered(flight: Flight & { untilMs: number }, requested: boolean): Answer {
   if (flight.state === 'not_found') return { state: 'not_found', reason: EVIDENCE_REASONS.notFound, status: 404, retryAfterSeconds: null, requested }
   if (flight.state === 'gone') return { state: 'gone', reason: EVIDENCE_REASONS.gone, status: 410, retryAfterSeconds: null, requested }
   // The edge is busy: the file is still coming, the browser asks again after Retry-After.
   if (flight.state === 'busy') return { state: 'pending', reason: EVIDENCE_REASONS.pending, status: 202, retryAfterSeconds: EVIDENCE_RETRY_AFTER_SECONDS, requested }
   if (flight.state === 'failed') return { state: 'unavailable', reason: (flight as { reason: string }).reason, status: 409, retryAfterSeconds: Math.max(1, Math.ceil((flight.untilMs - Date.now()) / 1000)), requested }
   return pending(requested)
+}
+
+/** The answer with the file and the finding of the store of now. A file that a reload or an eviction removed is not ready. */
+function complete(answer: Answer, findingId: string, kind: EvidenceKind): EnsureResult {
+  const ds = ola1Store()
+  const file = storedEvidenceFile(ds, findingId, kind)
+  const finding = ds.findingsById.get(findingId) ?? null
+  if (answer.state === 'ready' && !file) return { ...pending(answer.requested), file: null, finding }
+  if (answer.state === 'ready' && file) touchEvidenceFile(file)
+  return { ...answer, file: answer.state === 'ready' ? file : null, finding }
 }
 
 /** Response result of the command, checked against the request (kind, sizes). */
@@ -153,7 +215,7 @@ function checkResult(result: unknown, kind: EvidenceKind): NonNullable<EvidenceF
   return r
 }
 
-async function runFetch(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKind, issuer: CommandIssuer): Promise<void> {
+async function runFetch(finding: StoredFinding, kind: EvidenceKind, issuer: CommandIssuer): Promise<void> {
   const key = keyOf(finding.id, kind)
   const cloud = edgeCloud()
   const outcome = cloud
@@ -167,7 +229,14 @@ async function runFetch(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKin
       flights.set(key, { state: 'failed', untilMs: now + FAILED_MS, reason: EVIDENCE_REASONS.failed })
       return
     }
-    registerFetchedEvidence(ds, finding, kind, { sha256: result.sha256, bytes: result.bytes, ...(result.durationMs ? { durationMs: result.durationMs } : {}) }, result.boxes, result.frame)
+    // The store of now: a seed reload during the command must not write into the old store.
+    const ds = ola1Store()
+    const canonical = ds.findingsById.get(finding.id)
+    if (!canonical || canonical.pointId !== finding.pointId) {
+      flights.delete(key)
+      return
+    }
+    registerFetchedEvidence(ds, canonical, kind, { sha256: result.sha256, bytes: result.bytes, ...(result.durationMs ? { durationMs: result.durationMs } : {}) }, result.boxes, result.frame)
     // The upload may have arrived while the response was on its way.
     if (storedEvidenceFile(ds, finding.id, kind)) flights.delete(key)
     else flights.set(key, { state: 'awaiting_upload', untilMs: now + UPLOAD_WAIT_MS })
@@ -187,12 +256,18 @@ async function runFetch(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKin
 
 /**
  * Makes sure the file of a finding is in the cloud, or on its way. Waits at most `waitMs` for it. Never throws for an
- * edge problem: the result carries the state, the HTTP status and a Spanish reason for the UI.
+ * edge problem: the result carries the state, the HTTP status and a Spanish reason for the UI. The store is read at
+ * every step (`ola1Store()`), so a seed reload during the wait never leaves the request on the old store.
  */
-export async function ensureEvidence(ds: Ola1Store, finding: StoredFinding, viewKind: EvidenceViewKind, issuer: CommandIssuer, waitMs = EVIDENCE_WAIT_MS): Promise<EnsureResult> {
+export async function ensureEvidence(finding: StoredFinding, viewKind: EvidenceViewKind, issuer: CommandIssuer, waitMs = EVIDENCE_WAIT_MS): Promise<EnsureResult> {
   const kind = edgeKindOf(viewKind)
+  return complete(await ensureAnswer(finding, kind, issuer, waitMs), finding.id, kind)
+}
+
+async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: CommandIssuer, waitMs: number): Promise<Answer> {
   const key = keyOf(finding.id, kind)
-  if (storedEvidenceFile(ds, finding.id, kind)) return ready()
+  const stored = () => storedEvidenceFile(ola1Store(), finding.id, kind) !== null
+  if (stored()) return ready()
   const now = Date.now()
   prune(now)
   const flight = flights.get(key)
@@ -200,13 +275,14 @@ export async function ensureEvidence(ds: Ola1Store, finding: StoredFinding, view
   const current = flights.get(key)
 
   // A live finding uploads the files it announced by itself: wait for that upload first.
+  const ds = ola1Store()
   const evidence = ds.evidence.get(finding.id)
   const ownUpload = finding.live && evidence?.announced.has(kind) && now - finding.live.receivedMs < OWN_UPLOAD_GRACE_MS
   if (current?.state === 'fetching' || current?.state === 'awaiting_upload' || (ownUpload && !current)) {
     if (current?.state === 'fetching') await Promise.race([current.promise, waitStored(key, waitMs)])
     const left = Math.max(0, waitMs - (Date.now() - now))
-    if (!storedEvidenceFile(ds, finding.id, kind) && left > 0 && flights.get(key)?.state !== 'failed') await waitStored(key, left)
-    if (storedEvidenceFile(ds, finding.id, kind)) return ready()
+    if (!stored() && left > 0 && flights.get(key)?.state !== 'failed') await waitStored(key, left)
+    if (stored()) return ready()
     const after = flights.get(key)
     return after && after.state !== 'fetching' && after.state !== 'awaiting_upload' ? remembered(after, false) : pending()
   }
@@ -218,17 +294,22 @@ export async function ensureEvidence(ds: Ola1Store, finding: StoredFinding, view
   if (!presence?.live || pointStatus(ds, finding.pointId, now).status === 'offline') {
     return { state: 'unavailable', reason: EVIDENCE_REASONS.pointOffline, status: 409, retryAfterSeconds: null, requested: false }
   }
-  if (!takeRate(issuer.sub, now)) return { state: 'rate_limited', reason: EVIDENCE_REASONS.rateLimited, status: 429, retryAfterSeconds: 10, requested: false }
+  const budget = takeFetchBudget(issuer.sub, now)
+  if (budget === 'minute') return { state: 'rate_limited', reason: EVIDENCE_REASONS.rateLimited, status: 429, retryAfterSeconds: 10, requested: false }
+  if (budget === 'day') {
+    edgeLog('edge_evidence_fetch_daily_limit', { sub: issuer.sub })
+    return { state: 'rate_limited', reason: EVIDENCE_REASONS.dailyLimit, status: 429, retryAfterSeconds: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000), requested: false }
+  }
 
-  const promise = runFetch(ds, finding, kind, issuer).catch(() => {
+  const promise = runFetch(finding, kind, issuer).catch(() => {
     flights.set(key, { state: 'failed', untilMs: Date.now() + FAILED_MS, reason: EVIDENCE_REASONS.failed })
   })
   flights.set(key, { state: 'fetching', promise })
   edgeLog('edge_evidence_fetch_sent', { pointId: finding.pointId, findingId: finding.id, kind, sub: issuer.sub })
   await Promise.race([promise, waitStored(key, waitMs)])
   const left = Math.max(0, waitMs - (Date.now() - now))
-  if (!storedEvidenceFile(ds, finding.id, kind) && flights.get(key)?.state === 'awaiting_upload' && left > 0) await waitStored(key, left)
-  if (storedEvidenceFile(ds, finding.id, kind)) return { ...ready(), requested: true }
+  if (!stored() && flights.get(key)?.state === 'awaiting_upload' && left > 0) await waitStored(key, left)
+  if (stored()) return { ...ready(), requested: true }
   const after = flights.get(key)
   return after && after.state !== 'fetching' && after.state !== 'awaiting_upload' ? remembered(after, true) : pending(true)
 }

@@ -51,12 +51,90 @@ export class UploadError extends Error {
 }
 
 // ---------------------------------------------------------------- quota of the evidence folder
-/** Bytes of the evidence folder: verified files, and uploads in progress. One server process owns the folder. */
-const usage = { stored: 0, reserved: 0 }
+// Two budgets (one server process owns the folder):
+// - the quota of the whole folder (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`): live evidence, snapshots and fetched files;
+// - a smaller budget for the files of `evidence.fetch` (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). The edge renders
+//   them again on demand, so they leave the folder least recently used first when a new file needs room. Live evidence
+//   and snapshots never leave the folder to make room: over the quota without a fetched file to evict, `507`.
+/** Bytes of the evidence folder: verified files, uploads in progress, and the part of both that fetched files use. */
+const usage = { stored: 0, reserved: 0, fetched: 0, fetchedReserved: 0 }
+/** Fetched files, least recently used first (a view moves a file to the end). */
+const fetchedFiles = new Map<string, { bytes: number, findingId: string, kind: EvidenceKind }>()
+const evictionListeners = new Set<(findingId: string, kind: EvidenceKind, file: string) => void>()
 
 /** Bytes counted in the evidence folder (tests and logs). */
-export function evidenceUsage(): { stored: number, reserved: number } {
-  return { ...usage }
+export function evidenceUsage(): { stored: number, reserved: number, fetched: number, fetchedFiles: number } {
+  return { stored: usage.stored, reserved: usage.reserved, fetched: usage.fetched, fetchedFiles: fetchedFiles.size }
+}
+
+/** Runs when a fetched file leaves the folder: the store forgets it, and the next view fetches it again. */
+export function onFetchedEvidenceEvicted(listener: (findingId: string, kind: EvidenceKind, file: string) => void): void {
+  evictionListeners.add(listener)
+}
+
+/** A view of a file: a fetched file becomes the most recently used one. */
+export function touchEvidenceFile(file: string): void {
+  const entry = fetchedFiles.get(file)
+  if (!entry) return
+  fetchedFiles.delete(file)
+  fetchedFiles.set(file, entry)
+}
+
+/**
+ * Deletes the least recently used fetched file. False when there is none. The delete runs under the lock of the file
+ * name, like a rename of an upload: an upload of the same name never loses its new file, and the bytes count once.
+ */
+async function evictOldestFetched(): Promise<boolean> {
+  const oldest = fetchedFiles.entries().next()
+  if (oldest.done) return false
+  const [file, entry] = oldest.value
+  await withNameLock(file, async () => {
+    // Another upload replaced or another eviction removed this entry while we waited: nothing to do here.
+    if (fetchedFiles.get(file) !== entry) return
+    fetchedFiles.delete(file)
+    usage.fetched = Math.max(0, usage.fetched - entry.bytes)
+    usage.stored = Math.max(0, usage.stored - entry.bytes)
+    await rm(file, { force: true })
+    for (const listener of evictionListeners) listener(entry.findingId, entry.kind, file)
+  })
+  return true
+}
+
+/**
+ * After a seed reload: deletes the evidence files that no finding of the new store uses (the live evidence of the old
+ * store), under the lock of each name, and takes their bytes out of the quota. A file renamed after `sinceMs` (an
+ * upload that ended during the reload) stays. Snapshots stay: each camera replaces its own file.
+ */
+export async function pruneEvidenceFiles(dir: string, inUse: ReadonlySet<string>, sinceMs: number): Promise<{ removed: number, bytes: number }> {
+  const result = { removed: 0, bytes: 0 }
+  let root: string
+  let entries
+  try {
+    root = await realpath(dir)
+    entries = await readdir(root, { withFileTypes: true })
+  }
+  catch {
+    return result
+  }
+  for (const entry of entries) {
+    if (!entry.isFile() || !EVIDENCE_FILE.test(entry.name)) continue
+    const file = join(root, entry.name)
+    if (inUse.has(file)) continue
+    await withNameLock(file, async () => {
+      const info = await stat(file).catch(() => null)
+      if (!info || info.ctimeMs > sinceMs) return
+      await rm(file, { force: true })
+      usage.stored = Math.max(0, usage.stored - info.size)
+      const fetched = fetchedFiles.get(file)
+      if (fetched) {
+        fetchedFiles.delete(file)
+        usage.fetched = Math.max(0, usage.fetched - fetched.bytes)
+      }
+      result.removed++
+      result.bytes += info.size
+    })
+  }
+  return result
 }
 
 /** Temp file of an upload in progress: `.<uuid>.part`. */
@@ -96,6 +174,8 @@ export async function reconcileEvidenceDir(dir: string, inUse: ReadonlySet<strin
     }
   }
   usage.stored = result.storedBytes
+  usage.fetched = 0
+  fetchedFiles.clear()
   return result
 }
 
@@ -103,6 +183,9 @@ export async function reconcileEvidenceDir(dir: string, inUse: ReadonlySet<strin
 export function resetEvidenceUsage(): void {
   usage.stored = 0
   usage.reserved = 0
+  usage.fetched = 0
+  usage.fetchedReserved = 0
+  fetchedFiles.clear()
 }
 
 /**
@@ -110,28 +193,60 @@ export function resetEvidenceUsage(): void {
  * the manifest, checks the size and the SHA-256, and then renames the temp file to its final name.
  * On any failure the temp file is deleted. Returns the absolute path of the final file.
  */
-export async function storeEvidence(chunks: AsyncIterable<Uint8Array>, target: { dir: string, findingId: string, kind: EvidenceKind, expected: ExpectedFile }): Promise<string> {
-  return storeVerified(chunks, { dir: target.dir, name: evidenceFileName(target.findingId, target.kind), expected: target.expected })
+export async function storeEvidence(chunks: AsyncIterable<Uint8Array>, target: { dir: string, findingId: string, kind: EvidenceKind, expected: ExpectedFile, fetched?: boolean, quotaBytes?: number, fetchedBudgetBytes?: number }): Promise<string> {
+  return storeVerified(chunks, {
+    dir: target.dir,
+    name: evidenceFileName(target.findingId, target.kind),
+    expected: target.expected,
+    ...(target.fetched ? { fetched: { findingId: target.findingId, kind: target.kind } } : {}),
+    ...(target.quotaBytes === undefined ? {} : { quotaBytes: target.quotaBytes }),
+    ...(target.fetchedBudgetBytes === undefined ? {} : { fetchedBudgetBytes: target.fetchedBudgetBytes }),
+  })
 }
 
 /**
  * Same as `storeEvidence`, with a file name fixed by the caller (never from the request).
  * Before it reads the body, it reserves the expected bytes in the quota of the evidence folder
- * (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`). Over the quota: `UploadError('quota_exceeded')`, no byte read.
+ * (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`). A file of `evidence.fetch` (`fetched`) also stays inside its own budget
+ * (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). To make room, only fetched files leave the folder, least recently used
+ * first. Still over: `UploadError('quota_exceeded')`, no byte read.
  */
-export async function storeVerified(chunks: AsyncIterable<Uint8Array>, target: { dir: string, name: string, expected: ExpectedFile, quotaBytes?: number }): Promise<string> {
+export async function storeVerified(chunks: AsyncIterable<Uint8Array>, target: { dir: string, name: string, expected: ExpectedFile, quotaBytes?: number, fetchedBudgetBytes?: number, fetched?: { findingId: string, kind: EvidenceKind } }): Promise<string> {
   if (!/^[\w.-]{1,80}$/.test(target.name) || target.name.startsWith('.')) throw new RangeError('Invalid file name')
   const root = await prepareEvidenceDir(target.dir)
   const final = join(root, target.name)
   if (dirname(final) !== root) throw new RangeError('Invalid evidence path')
   const quotaBytes = target.quotaBytes ?? edgeConfig().evidenceQuotaBytes
-  if (usage.stored + usage.reserved + target.expected.bytes > quotaBytes) throw new UploadError('quota_exceeded')
-  usage.reserved += target.expected.bytes
+  const bytes = target.expected.bytes
+  const budget = target.fetched ? Math.min(quotaBytes, target.fetchedBudgetBytes ?? edgeConfig().evidenceFetchedBytes) : Number.POSITIVE_INFINITY
+  // Both limits in one loop. The last check and the reservation run in the same synchronous step (no await between).
+  for (;;) {
+    const overBudget = target.fetched !== undefined && usage.fetched + usage.fetchedReserved + bytes > budget
+    const overQuota = usage.stored + usage.reserved + bytes > quotaBytes
+    if (!overBudget && !overQuota) break
+    if (!(await evictOldestFetched())) throw new UploadError('quota_exceeded')
+  }
+  usage.reserved += bytes
+  if (target.fetched) usage.fetchedReserved += bytes
+  const fetched = target.fetched
   try {
-    return await streamVerified(chunks, root, final, target.expected)
+    // Under the lock of the name: an older entry of the same file (a fetched file of a store before a reload) leaves
+    // the fetched list, so its bytes never count twice.
+    return await streamVerified(chunks, root, final, target.expected, (size) => {
+      const old = fetchedFiles.get(final)
+      if (old) {
+        fetchedFiles.delete(final)
+        usage.fetched = Math.max(0, usage.fetched - old.bytes)
+      }
+      if (fetched) {
+        fetchedFiles.set(final, { bytes: size, findingId: fetched.findingId, kind: fetched.kind })
+        usage.fetched += size
+      }
+    })
   }
   finally {
-    usage.reserved -= target.expected.bytes
+    usage.reserved -= bytes
+    if (target.fetched) usage.fetchedReserved -= bytes
   }
 }
 
@@ -151,7 +266,7 @@ async function withNameLock(name: string, work: () => Promise<void>): Promise<vo
   }
 }
 
-async function streamVerified(chunks: AsyncIterable<Uint8Array>, root: string, final: string, expected: ExpectedFile): Promise<string> {
+async function streamVerified(chunks: AsyncIterable<Uint8Array>, root: string, final: string, expected: ExpectedFile, onRenamed?: (size: number) => void): Promise<string> {
   const temp = join(root, `.${randomUUID()}.part`)
   const handle = await open(temp, 'wx', 0o600)
   let isOpen = true
@@ -174,6 +289,7 @@ async function streamVerified(chunks: AsyncIterable<Uint8Array>, root: string, f
       const previous = await stat(final).then(s => s.size, () => 0)
       await rename(temp, final)
       usage.stored = Math.max(0, usage.stored + size - previous)
+      onRenamed?.(size)
     })
     return final
   }

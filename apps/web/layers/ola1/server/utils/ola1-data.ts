@@ -12,7 +12,7 @@ import { edgeModeActive } from '../edge/config'
 import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
 import { ensureSeedLoader } from '../store/loader'
 import type { Ola1Store, StoredFinding } from '../store/store'
-import { ola1Now, ola1Store } from '../store/store'
+import { ola1Now, ola1Store, onOla1StoreSwapped } from '../store/store'
 
 export type { Ola1Store, StoredFinding } from '../store/store'
 
@@ -60,7 +60,10 @@ export interface Ola1State {
   zones: ZoneStore | null
   /** Event rules after the first change (P9). Defaults in shared/ola1-catalog.ts. */
   rules: EventRule[] | null
-  /** Point scope per user set in P9. It wins over the scope of the seed and the default scope. */
+  /**
+   * Point scope per user set in P9 by an administrator. It wins over the initial scope of the seed and the default
+   * scope, and it survives a seed reload (it is user state, not part of the store).
+   */
   scopes: Map<string, 'all' | string[]>
 }
 
@@ -91,6 +94,16 @@ const state: Ola1State = emptyState()
 export function ola1State(): Ola1State {
   return state
 }
+
+/** Closes every open SSE stream. The browser reconnects, and the new stream checks the session and the scope again. */
+export function closeAllStreams(): void {
+  for (const closers of [...state.streamClosers.values()]) {
+    for (const close of [...closers]) close()
+  }
+}
+
+// A seed reload swaps the store: the open streams keep the old store and the old scope in their closure. Close them.
+onOla1StoreSwapped(closeAllStreams)
 
 /** True when a data source is configured: the seed (outside production) or the live ingestion. */
 export function ola1SourceAvailable(): boolean {
@@ -131,16 +144,35 @@ export function userRef(auth: AuthContext): UserRef {
   return { sub: auth.user.sub, name, initials }
 }
 
+/** The default scope policy (`NUXT_OLA1_DEFAULT_SCOPE`): `all`, or empty = no point (deny by default). */
+export function defaultPointScope(): PointScope {
+  return sourceConfig().defaultScope === 'all' ? 'all' : []
+}
+
 /**
- * Point scope of the user (05_roles_permisos.md §3): the scope set in P9, else the scope of the seed history, else the
- * default scope (`NUXT_OLA1_DEFAULT_SCOPE`: `all`, or empty = no point, deny by default). It also records the user as
- * a known user of P9 (name and IdP roles of the session).
+ * The initial scope of the seed (`scopes.ndjson`) inside the default policy: it may only narrow it, never widen it.
+ * With the default `all`, the seed scope applies. With the default "no point", the seed grants nothing.
+ */
+export function seedScopeWithin(seedScope: PointScope, policy: PointScope): PointScope {
+  if (policy === 'all') return seedScope
+  if (seedScope === 'all') return [...policy]
+  return seedScope.filter(id => policy.includes(id))
+}
+
+/**
+ * Point scope of the user (05_roles_permisos.md §3), in order:
+ * 1. The scope set in P9 by an administrator (user state: it survives a seed reload).
+ * 2. The initial development scope of the seed (`scopes.ndjson`), only inside the default policy (see `seedScopeWithin`).
+ * 3. The default scope (`NUXT_OLA1_DEFAULT_SCOPE`).
+ * The text of an audit line never gives a scope. It also records the user as a known user of P9 (name and IdP roles).
  */
 export function pointScope(ds: Ola1Store, auth: AuthContext): PointScope {
-  ds.noteUser(userRef(auth), auth.user.roles, new Date(ola1Now()).toISOString())
-  const own = state.scopes.get(auth.user.sub) ?? ds.seedScopes.get(auth.user.sub)
+  ds.noteUser(userRef(auth), auth.user.roles, new Date(ola1Now()).toISOString(), { pinned: sub => state.scopes.has(sub) })
+  const own = state.scopes.get(auth.user.sub)
   if (own) return own
-  return sourceConfig().defaultScope === 'all' ? 'all' : []
+  const policy = defaultPointScope()
+  const seeded = ds.seedScopes.get(auth.user.sub)
+  return seeded ? seedScopeWithin(seeded, policy) : policy
 }
 
 /**

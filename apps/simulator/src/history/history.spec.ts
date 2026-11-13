@@ -66,6 +66,12 @@ describe('history generator', () => {
     expect(bundle.manifest.points).toHaveLength(10)
   })
 
+  it('writes the initial scope of the scoped development user only (scopes.ndjson)', () => {
+    expect(history.scopes).toEqual([{ sub: 'u-analyst-03', pointScope: ['P-01', 'P-02'] }])
+    const text = serializeSeedBundle(history).files.get('scopes.ndjson')
+    expect(text).toBe('{"sub":"u-analyst-03","pointScope":["P-01","P-02"]}\n')
+  })
+
   it('rejects invalid options', () => {
     expect(() => generateHistory({ faena, now: new Date('nope') })).toThrow(RangeError)
     expect(() => generateHistory({ faena, now: NOW, days: 0 })).toThrow(RangeError)

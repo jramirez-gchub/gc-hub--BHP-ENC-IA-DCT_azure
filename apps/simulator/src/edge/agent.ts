@@ -55,6 +55,11 @@ const MAX_CLOCK_OFFSET_MS = 86_400_000
 export const CAMERA_POLL_MS = 1000
 export const STATE_HEARTBEAT_MS = 60_000
 const FLUSH_DEADLINE_MS = 3000
+/**
+ * Longest wait for the broker to confirm a command response before the follow-up work of the command
+ * (`afterResponse`, e.g. the evidence upload) starts anyway. A link that is down must not block that work.
+ */
+export const RESPONSE_PUBLISH_WAIT_MS = 2000
 const MAX_TRACKED_FINDINGS = 2000
 /** Seconds of battery capacity model: 1200 Wh. */
 const BATTERY_WH = 1200
@@ -145,6 +150,8 @@ export class EdgeAgent {
   readonly #config: DesiredConfig
   /** Wall-clock ms at which each pending outbox item was queued. Items read from disk have none. */
   readonly #queuedAt = new Map<number, number>()
+  /** Waiters of the command responses not yet confirmed by the broker, by outbox `seq`. */
+  readonly #responseWaiters = new Map<number, { resolve: () => void, timer: ReturnType<typeof setTimeout> }>()
   readonly #streamHealth = new Map<string, string>()
   #release: ReturnType<typeof setTimeout> | null = null
   #unsubscribe: (() => void) | null = null
@@ -288,6 +295,7 @@ export class EdgeAgent {
     await this.#d.live?.stopAll()
     if (options.crash === true) {
       // No offline state and no flush: the broker publishes the Will.
+      this.#settleAllResponses()
       await this.#d.link.end(true)
       return
     }
@@ -297,6 +305,7 @@ export class EdgeAgent {
       await this.drain()
       if (this.outbox.length > 0) await new Promise(resolve => setTimeout(resolve, 50))
     }
+    this.#settleAllResponses()
     await this.#d.link.end()
   }
 
@@ -345,6 +354,7 @@ export class EdgeAgent {
         this.#txBytes += Buffer.byteLength(message, 'utf8')
         this.outbox.ack(item.seq)
         this.#queuedAt.delete(item.seq)
+        this.#settleResponse(item.seq)
         if (finding !== null) this.#d.delivery?.acked(finding.findingId, finding.status)
         const chaos = this.#d.chaos
         if (chaos !== undefined && chaos.duplicate && CHAOS_CLASSES.has(item.class)) {
@@ -410,8 +420,8 @@ export class EdgeAgent {
     this.#retry.unref()
   }
 
-  /** Validates against the contract, persists, then tries to send. */
-  #emit(cls: OutboxClass, kind: TopicKind, type: string, data: unknown, time: string, options: { name?: AnyCommandName, correlation?: Uint8Array | null } = {}): void {
+  /** Validates against the contract, persists, then tries to send. Returns the outbox `seq`, or `null` when rejected. */
+  #emit(cls: OutboxClass, kind: TopicKind, type: string, data: unknown, time: string, options: { name?: AnyCommandName, correlation?: Uint8Array | null } = {}): number | null {
     const topic = buildTopic(this.#d.pointId, kind, options.name)
     const schema = eventSchemaForTopic(kind, options.name)
     const candidate = makeEvent({ type, source: this.#source, data, seq: 1, time, sentAt: time })
@@ -419,7 +429,7 @@ export class EdgeAgent {
     if (check === undefined || !check.success) {
       const issues = check?.error.issues.slice(0, 3).map(issue => `${issue.path.join('.')}: ${issue.code}`).join('; ')
       this.#d.log.error('event rejected by the contract schema', { type, issues })
-      return
+      return null
     }
     const spec = TOPIC_SPECS[kind]
     const { item, dropped } = this.outbox.enqueue({
@@ -433,11 +443,15 @@ export class EdgeAgent {
       data,
     })
     this.#queuedAt.set(item.seq, Date.now())
-    for (const gone of dropped) this.#queuedAt.delete(gone.seq)
+    for (const gone of dropped) {
+      this.#queuedAt.delete(gone.seq)
+      this.#settleResponse(gone.seq)
+    }
     if (dropped.length > 0 && this.outbox.dropped % 100 === 1) {
       this.#d.log.warn('outbox is full: dropped events', { total: this.outbox.dropped, lastClass: dropped.at(-1)?.class })
     }
     if (this.#d.link.connected) void this.drain()
+    return item.seq
   }
 
   #onConnect(): void {
@@ -775,8 +789,32 @@ export class EdgeAgent {
 
   // ------------------------------------------------------------------ commands
 
-  #respond(name: AnyCommandName, data: CommandResponseData, correlation: Uint8Array | null): void {
-    this.#emit('response', 'cmd_res', RESPONSE_TYPES[name], data, data.completedAt, { name, correlation })
+  /**
+   * Queues a command response. The promise resolves when the broker confirmed it, when it left the outbox
+   * unsent (bound, stop) or after `RESPONSE_PUBLISH_WAIT_MS`. It never rejects.
+   */
+  #respond(name: AnyCommandName, data: CommandResponseData, correlation: Uint8Array | null): Promise<void> {
+    const seq = this.#emit('response', 'cmd_res', RESPONSE_TYPES[name], data, data.completedAt, { name, correlation })
+    // `null`: refused by the schema. Not queued any more: already confirmed or dropped (a guard: `drain` awaits the link).
+    if (seq === null || !this.#queuedAt.has(seq) || this.#stopping) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(() => this.#settleResponse(seq), RESPONSE_PUBLISH_WAIT_MS)
+      timer.unref()
+      this.#responseWaiters.set(seq, { resolve, timer })
+    })
+  }
+
+  /** Releases the waiter of one response, if any. */
+  #settleResponse(seq: number): void {
+    const waiter = this.#responseWaiters.get(seq)
+    if (waiter === undefined) return
+    this.#responseWaiters.delete(seq)
+    clearTimeout(waiter.timer)
+    waiter.resolve()
+  }
+
+  #settleAllResponses(): void {
+    for (const seq of [...this.#responseWaiters.keys()]) this.#settleResponse(seq)
   }
 }
 

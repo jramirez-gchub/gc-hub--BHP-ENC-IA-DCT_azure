@@ -23,6 +23,10 @@ export const OUTAGE_CAUSES = ['link', 'energy', 'edge', 'maintenance'] as const
 export const AUDIT_RESULTS = ['ok', 'denied'] as const
 
 export const SEED_VERSION = 1
+/** Most lines of `scopes.ndjson` (one per development user). */
+export const SEED_MAX_SCOPES = 100
+/** Most points in one scope line (the fleet has at most 10 points, ALC-03). */
+export const SEED_MAX_SCOPE_POINTS = 10
 export const SEED_TIME_ZONE = 'America/Santiago'
 
 const text = (max: number) => z.string().max(max)
@@ -48,6 +52,8 @@ export const seedCountsSchema = z.strictObject({
   audit: z.number().int().min(0).max(10_000_000),
   /** `health.ndjson` is optional: the key is missing when the file is. */
   health: z.number().int().min(0).max(10_000_000).optional(),
+  /** `scopes.ndjson` is optional: the key is missing when the file is. */
+  scopes: z.number().int().min(0).max(SEED_MAX_SCOPES).optional(),
 })
 
 export const seedManifestSchema = z.strictObject({
@@ -232,3 +238,22 @@ export const seedAuditSchema = z.strictObject({
   result: z.enum(AUDIT_RESULTS),
 })
 export type SeedAudit = z.infer<typeof seedAuditSchema>
+
+// ---------------------------------------------------------------- scopes.ndjson
+/**
+ * Initial point scope of one development user. Optional file. It is the only source of a seed scope: the app never
+ * derives a scope from the text of an audit line. The app applies it only as an initial development scope: it checks
+ * the points against the inventory, never widens the default scope policy, and a scope set by an administrator wins.
+ */
+export const seedScopeSchema = z.strictObject({
+  sub: z.string().min(1).max(128),
+  pointScope: z.union([
+    z.literal('all'),
+    z.array(pointIdSchema).min(1).max(SEED_MAX_SCOPE_POINTS),
+  ]),
+}).superRefine((value, ctx) => {
+  if (Array.isArray(value.pointScope) && new Set(value.pointScope).size !== value.pointScope.length) {
+    ctx.addIssue({ code: 'custom', message: 'duplicate point', path: ['pointScope'] })
+  }
+})
+export type SeedScope = z.infer<typeof seedScopeSchema>

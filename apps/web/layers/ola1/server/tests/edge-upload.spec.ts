@@ -8,14 +8,15 @@ import { authFor, createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { FindingDetail } from '../../shared/ola1'
-import { evidenceUsage, reconcileEvidenceDir, storeEvidence, storeVerified, UploadError } from '../edge/evidence'
+import { evidenceUsage, onFetchedEvidenceEvicted, reconcileEvidenceDir, storeEvidence, storeVerified, touchEvidenceFile, UploadError } from '../edge/evidence'
 import type { EdgeIngestion } from '../edge/runtime'
-import type { Ola1Store } from '../store/store'
+import { applySeedBundle } from '../store/seed'
+import { Ola1Store, swapOla1Store } from '../store/store'
 import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, iso, startTestIngestion, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1State, resetOla1Store } from './state'
+import { frozenBundle, resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 const P03_ONLY: TestUser = { sub: 'u-test-p03-only', name: 'Usuario de prueba P-03', roles: ['analyst'] }
@@ -52,6 +53,7 @@ beforeEach(async () => {
 afterEach(() => {
   testRuntimeConfig.ola1.edge.enabled = true
   testRuntimeConfig.ola1.edge.evidenceQuotaBytes = 10_000_000_000
+  testRuntimeConfig.ola1.edge.evidenceFetchedBytes = 2_000_000_000
 })
 
 interface Upload {
@@ -240,12 +242,12 @@ describe('quota and cleanup of the evidence folder', () => {
     testRuntimeConfig.ola1.edge.evidenceQuotaBytes = JPEG.byteLength
     // The thumbnail fits exactly. Then the clip does not fit.
     expect((await upload({ findingId: id })).status).toBe(201)
-    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0, fetched: 0, fetchedFiles: 0 })
     const log = vi.mocked(console.info)
     log.mockClear()
     expect((await upload({ findingId: id, kind: 'clip', body: MP4, contentType: 'video/mp4' })).status).toBe(507)
     expect(log.mock.calls.map(c => String(c[0])).some(l => l.includes('"type":"security"') && l.includes('edge_storage_quota_exceeded'))).toBe(true)
-    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0, fetched: 0, fetchedFiles: 0 })
     expect(await readdir(evidenceDir)).toEqual([`${id}.thumbnail.jpg`])
     // With room, the same upload passes.
     testRuntimeConfig.ola1.edge.evidenceQuotaBytes = JPEG.byteLength + MP4.byteLength
@@ -262,7 +264,7 @@ describe('quota and cleanup of the evidence folder', () => {
     expect(evidenceUsage().stored).toBe(JPEG.byteLength)
     await expect(storeVerified((async function* () { yield JPEG.subarray(1) })(), { dir: evidenceDir, name: 'P-01-PTZ-1.jpg', expected, quotaBytes }))
       .rejects.toEqual(new UploadError('size_mismatch'))
-    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0, fetched: 0, fetchedFiles: 0 })
     await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-PTZ-1.jpg', expected, quotaBytes })
     await expect(storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-PTZ-2.jpg', expected, quotaBytes }))
       .rejects.toEqual(new UploadError('quota_exceeded'))
@@ -272,7 +274,76 @@ describe('quota and cleanup of the evidence folder', () => {
     const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
     const one = () => storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-TOP.jpg', expected, quotaBytes: 10 * JPEG.byteLength })
     await Promise.all([one(), one(), one()])
-    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0 })
+    expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0, fetched: 0, fetchedFiles: 0 })
+  })
+
+  it('keeps the files of evidence.fetch inside their own budget: the least recently used one leaves, live evidence never', async () => {
+    const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
+    const body = () => (async function* () { yield JPEG })()
+    const evicted: string[] = []
+    onFetchedEvidenceEvicted((findingId, kind) => evicted.push(`${findingId}:${kind}`))
+    const [a, b, c, d] = Array.from({ length: 4 }, () => crypto.randomUUID())
+    const opts = { dir: evidenceDir, kind: 'thumbnail' as const, expected, quotaBytes: JPEG.byteLength * 3, fetchedBudgetBytes: JPEG.byteLength * 2 }
+    // A live file and two fetched files fill the quota (3 files); the fetched budget is 2 files.
+    const live = await storeEvidence(body(), { ...opts, findingId: a! })
+    const fileB = await storeEvidence(body(), { ...opts, findingId: b!, fetched: true })
+    await storeEvidence(body(), { ...opts, findingId: c!, fetched: true })
+    expect(evidenceUsage()).toMatchObject({ stored: JPEG.byteLength * 3, fetched: JPEG.byteLength * 2, fetchedFiles: 2 })
+    // A view of b makes c the least recently used fetched file: a new fetched file d takes the place of c.
+    touchEvidenceFile(fileB)
+    await storeEvidence(body(), { ...opts, findingId: d!, fetched: true })
+    expect(evicted).toEqual([`${c}:thumbnail`])
+    expect((await readdir(evidenceDir)).sort()).toEqual([`${a}.thumbnail.jpg`, `${b}.thumbnail.jpg`, `${d}.thumbnail.jpg`].sort())
+    // A new live file over the quota takes the place of a fetched file (they are rendered again on demand).
+    await storeEvidence(body(), { ...opts, findingId: c! })
+    expect(evicted).toEqual([`${c}:thumbnail`, `${b}:thumbnail`])
+    expect(await readdir(evidenceDir)).toContain(live.split('/').at(-1))
+    // Only live files left: nothing can leave, the next upload answers quota_exceeded.
+    await storeEvidence(body(), { ...opts, findingId: b! })
+    await expect(storeEvidence(body(), { ...opts, findingId: crypto.randomUUID() })).rejects.toEqual(new UploadError('quota_exceeded'))
+    expect(evidenceUsage()).toMatchObject({ stored: JPEG.byteLength * 3, fetched: 0, fetchedFiles: 0, reserved: 0 })
+  })
+
+  it('stores a fetched upload through the endpoint in the fetched budget, and forgets an evicted file in the store', async () => {
+    const f = ds.findings.find(x => x.pointId === 'P-01' && x.source === 'seed')!
+    ds.evidenceOf(f.id).expected.thumbnail = { sha256: sha(JPEG), bytes: JPEG.byteLength, source: 'fetch' }
+    expect((await upload({ findingId: f.id })).status).toBe(201)
+    expect(evidenceUsage()).toMatchObject({ fetched: JPEG.byteLength, fetchedFiles: 1 })
+    expect(ds.evidence.get(f.id)?.stored.thumbnail).toBeDefined()
+    // Another fetched file with a budget of one file: the first one leaves, and the store forgets it.
+    testRuntimeConfig.ola1.edge.evidenceFetchedBytes = JPEG.byteLength
+    const g = ds.findings.find(x => x.pointId === 'P-01' && x.source === 'seed' && x.id !== f.id)!
+    ds.evidenceOf(g.id).expected.thumbnail = { sha256: sha(JPEG), bytes: JPEG.byteLength, source: 'fetch' }
+    expect((await upload({ findingId: g.id })).status).toBe(201)
+    expect(ds.evidence.get(f.id)?.stored.thumbnail).toBeUndefined()
+    expect(ds.evidence.get(g.id)?.stored.thumbnail).toBeDefined()
+  })
+
+  it('counts a fetched file once when the same name is stored again (a reload forgot it), and keeps the fetched budget under concurrent uploads', async () => {
+    const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
+    const body = () => (async function* () { yield JPEG })()
+    const opts = { dir: evidenceDir, kind: 'thumbnail' as const, expected, fetched: true, quotaBytes: JPEG.byteLength * 10, fetchedBudgetBytes: JPEG.byteLength }
+    const id = crypto.randomUUID()
+    await storeEvidence(body(), { ...opts, findingId: id })
+    await storeEvidence(body(), { ...opts, findingId: id })
+    expect(evidenceUsage()).toMatchObject({ stored: JPEG.byteLength, fetched: JPEG.byteLength, fetchedFiles: 1 })
+    // Two concurrent fetched uploads with room for one file in the budget: the old file leaves once, one new file stays.
+    const results = await Promise.allSettled([storeEvidence(body(), { ...opts, findingId: crypto.randomUUID() }), storeEvidence(body(), { ...opts, findingId: crypto.randomUUID() })])
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter(r => r.status === 'rejected').map(r => (r as PromiseRejectedResult).reason)).toEqual([new UploadError('quota_exceeded')])
+    expect(evidenceUsage()).toMatchObject({ stored: JPEG.byteLength, fetched: JPEG.byteLength, fetchedFiles: 1, reserved: 0 })
+    expect((await readdir(evidenceDir)).filter(n => n.endsWith('.jpg'))).toHaveLength(1)
+  })
+
+  it('removes the evidence files of the old store from the folder and the quota after a seed reload', async () => {
+    const id = await liveFinding([{ kind: 'thumbnail', bytes: JPEG }])
+    expect((await upload({ findingId: id })).status).toBe(201)
+    expect(evidenceUsage().stored).toBe(JPEG.byteLength)
+    const next = new Ola1Store()
+    await applySeedBundle(next, await frozenBundle())
+    swapOla1Store(next)
+    await vi.waitFor(() => expect(evidenceUsage().stored).toBe(0))
+    expect((await readdir(evidenceDir)).filter(n => n.startsWith(id))).toEqual([])
   })
 
   it('deletes orphan temp files and the files of findings that are not in memory at startup, and keeps the rest', async () => {

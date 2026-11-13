@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { seed } from '@gchub/edge-contract'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { SEED_DIR, SEED_MANIFEST } from '../tests/seed-data'
-import { importSeed, readSeedFile, readSeedManifest, startSeedLoader } from './seed'
+import { buildSeedStore, importSeed, LineSplitter, readSeedFile, readSeedManifest, startSeedLoader } from './seed'
 import { Ola1Store } from './store'
 
 const dirs: string[] = []
@@ -78,6 +78,123 @@ describe('invalid input', () => {
     await rm(join(dir, 'health.ndjson'))
     const result = await importSeed(new Ola1Store(), dir, ((await readSeedManifest(dir)) as { manifest: seed.SeedManifest }).manifest)
     expect(result.counts.health).toMatchObject({ loaded: 0, refusedFile: null })
+  })
+})
+
+describe('authorization never comes from the history', () => {
+  const auditLine = (target: string, reason: string) => JSON.stringify({ id: `a-${target}`, at: '2026-11-10T17:00:00Z', action: 'user_scope_update', user: { sub: 'admin', name: 'Ana Admin' }, role: 'admin', target: { kind: 'user', id: target }, reason, result: 'ok' })
+
+  it('ignores a scope change written in a seed audit line, and marks every seed audit row as seed', async () => {
+    const dir = await copyOfSeed()
+    await appendFile(join(dir, 'audit.ndjson'), `${auditLine('u-analyst-03', 'P-01, P-02 -> todos')}\n${auditLine('analista', 'todos -> P-03')}\n${auditLine('u-test-new', 'ninguno -> todos')}\n`)
+    const store = new Ola1Store()
+    const result = await importSeed(store, dir, ((await readSeedManifest(dir)) as { manifest: seed.SeedManifest }).manifest)
+    expect(result.counts.audit).toMatchObject({ loaded: SEED_MANIFEST.counts.audit! + 3, invalid: 0 })
+    expect([...store.seedScopes.entries()]).toEqual([['u-analyst-03', ['P-01', 'P-02']]])
+    expect(store.seedAudit.every(a => a.source === 'seed')).toBe(true)
+    // The actors of the history are kept users (never evicted from the list of known users).
+    expect(store.knownUsers.get('admin')?.seed).toBe(true)
+  })
+
+  it('takes the initial scopes only from scopes.ndjson, and refuses a line with a point that is not in the inventory', async () => {
+    const dir = await copyOfSeed()
+    await appendFile(join(dir, 'scopes.ndjson'), [
+      '{"sub":"u-test-a","pointScope":["P-42"]}',
+      '{"sub":"u-test-b","pointScope":["P-03","P-04"]}',
+      '{"sub":"u-analyst-03","pointScope":"all"}',
+      '{"sub":"u-test-c","pointScope":["P-01"],"role":"admin"}',
+      '{"sub":"u-test-d","pointScope":[]}',
+    ].join('\n') + '\n')
+    const store = new Ola1Store()
+    const result = await importSeed(store, dir, ((await readSeedManifest(dir)) as { manifest: seed.SeedManifest }).manifest)
+    // Unknown point and a second line of the same user: refused by the app. Unknown field and empty list: by the schema.
+    expect(result.counts.scopes).toMatchObject({ loaded: 2, invalid: 4 })
+    expect(Object.fromEntries(store.seedScopes)).toEqual({ 'u-analyst-03': ['P-01', 'P-02'], 'u-test-b': ['P-03', 'P-04'] })
+  })
+
+  it(`stops ${seed.SEED_MAX_SCOPES} lines into scopes.ndjson`, async () => {
+    const dir = await copyOfSeed()
+    const lines = Array.from({ length: seed.SEED_MAX_SCOPES + 5 }, (_, i) => `{"sub":"u-test-${i}","pointScope":["P-01"]}`)
+    await writeFile(join(dir, 'scopes.ndjson'), `${lines.join('\n')}\n`)
+    const res = await readSeedFile(dir, seed.seedFiles.find(s => s.key === 'scopes')!)
+    expect(res.records).toHaveLength(seed.SEED_MAX_SCOPES)
+    expect(res.invalid).toEqual({ too_many_lines: 1 })
+  })
+})
+
+describe('robust reading', () => {
+  const spec = (key: seed.SeedFileSpec['key']) => seed.seedFiles.find(s => s.key === key)!
+
+  it('refuses a file that grows past its limit after the check (it counts the bytes while it reads)', async () => {
+    const dir = await copyOfSeed()
+    const file = join(dir, 'maintenance.ndjson')
+    const size = (await readFile(file)).byteLength
+    const small = { ...spec('maintenance'), maxBytes: size + 100 }
+    let grown = false
+    const grow = { tick: async () => {
+      if (grown) return
+      grown = true
+      await appendFile(file, `${'{"x":1}\n'.repeat(500)}`)
+    } }
+    const res = await readSeedFile(dir, small, grow)
+    expect(grown).toBe(true)
+    expect(res).toEqual({ records: [], invalid: {}, refused: 'too_large' })
+  })
+
+  it('refuses a symbolic link for the manifest too', async () => {
+    const dir = await copyOfSeed()
+    await rm(join(dir, 'manifest.json'))
+    await symlink(join(SEED_DIR, 'manifest.json'), join(dir, 'manifest.json'))
+    expect(await readSeedManifest(dir)).toEqual({ ok: false, reason: 'not_a_file' })
+  })
+
+  it('cuts an over-long last line without a newline, and keeps the lines before it', async () => {
+    const dir = await copyOfSeed()
+    await appendFile(join(dir, 'outages.ndjson'), 'x'.repeat(200 * 1024))
+    const res = await readSeedFile(dir, spec('outages'))
+    expect(res.records).toHaveLength(SEED_MANIFEST.counts.outages!)
+    expect(res.invalid).toEqual({ too_long: 1 })
+  })
+
+  it('splits lines across chunks and drops an over-long line as soon as it passes the limit', () => {
+    const splitter = new LineSplitter(8)
+    expect(splitter.push(Buffer.from('ab'))).toEqual([])
+    expect(splitter.push(Buffer.from('c\r\n12345678'))).toEqual(['abc'])
+    expect(splitter.push(Buffer.from('9xxxxxxxxxxxxxxxxxxx'))).toEqual([])
+    expect(splitter.push(Buffer.from('yyy\n\nok\n'))).toEqual([null, 'ok'])
+    expect(splitter.push(Buffer.from('ñ'))).toEqual([])
+    expect(splitter.end()).toEqual(['ñ'])
+  })
+
+  it('keeps the event loop free while it reads and applies a large valid bundle (a timer keeps firing)', async () => {
+    const dir = await copyOfSeed()
+    // About 12 MB of valid observation lines more (they go past the bucket bound of P-01: counted, not stored).
+    const base = Date.parse('2026-09-01T00:00:00Z')
+    const lines: string[] = []
+    for (let i = 0; i < 60_000; i++) {
+      const start = base + i * 300_000
+      lines.push(JSON.stringify({ pointId: 'P-01', zoneId: 'Z-P01-ACC', periodStart: new Date(start).toISOString(), periodEnd: new Date(start + 300_000).toISOString(), condition: 'normal', observations: 4, compliant: 3, noHelmet: 1, noVest: 0, dataGap: false }))
+    }
+    await appendFile(join(dir, 'observations.ndjson'), `${lines.join('\n')}\n`)
+    let ticks = 0
+    let last = performance.now()
+    let longest = 0
+    const timer = setInterval(() => {
+      const now = performance.now()
+      longest = Math.max(longest, now - last)
+      last = now
+      ticks++
+    }, 5)
+    const started = performance.now()
+    const { store, result } = await buildSeedStore(dir, ((await readSeedManifest(dir)) as { manifest: seed.SeedManifest }).manifest)
+    const took = performance.now() - started
+    clearInterval(timer)
+    expect(result.counts.findings?.loaded).toBe(SEED_MANIFEST.counts.findings)
+    expect(store.findings).toHaveLength(SEED_MANIFEST.counts.findings!)
+    // The load takes long enough to measure, and the timer never waits much longer than a slice.
+    expect(took).toBeGreaterThan(100)
+    expect(ticks).toBeGreaterThan(took / 50)
+    expect(longest).toBeLessThan(150)
   })
 })
 

@@ -137,8 +137,10 @@ Reglas:
   - Ingesta en vivo: `NUXT_OLA1_EDGE_ENABLED=true` y `NUXT_OLA1_EDGE_*`. Código en `server/edge/` y plugin `server/plugins/ola1-edge.ts`.
   - Sin ninguna fuente, los handlers responden 503.
   - Ninguna fuente funciona en producción: el servidor no inicia con `NUXT_OLA1_SEED_DIR`, `NUXT_OLA1_EDGE_ENABLED=true` o `NUXT_OLA1_MOCK=true` y `NODE_ENV=production` (`ola1-guard.ts`). Ninguna variable cambia esta regla. `NUXT_OLA1_MOCK` ya no tiene otro efecto.
-  - La carpeta de evidencia tiene una cuota total (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`, 10 GB por defecto). Una subida sobre la cuota responde `507`. Al iniciar, la ingesta borra los `.part` y los archivos sin hallazgo en memoria.
-- Las vistas leen los campos del almacén y lo cambian solo con sus métodos. Cada colección tiene un límite (`STORE_LIMITS`). Una colección nueva necesita un límite.
+  - La carpeta de evidencia tiene una cuota total (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`, 10 GB por defecto; 400 MB en Compose, bajo el tmpfs de 512 MiB). Los archivos de `evidence.fetch` tienen además un presupuesto propio (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`) y salen del menos usado al más usado. La evidencia en vivo nunca sale. Una subida sin espacio responde `507`. Al iniciar, la ingesta borra los `.part` y los archivos sin hallazgo en memoria.
+  - Un alcance por punto nunca sale del texto de la auditoría. La semilla da un alcance inicial solo con `scopes.ndjson`, dentro del alcance por defecto. Un alcance de P9 gana (`pointScope()` en `server/utils/ola1-data.ts`).
+- Las vistas leen los campos del almacén y lo cambian solo con sus métodos. Cada colección tiene un límite (`STORE_LIMITS`). Una colección nueva necesita un límite. Una colección que llenan los bordes tiene un límite por punto: un punto nunca usa la parte de otro.
+- Un módulo que guarda estado ligado al almacén (streams SSE, pedidos de evidencia) se registra con `onOla1StoreSwapped()`. Una recarga de la semilla cambia el almacén (`swapOla1Store`) y llama a esos módulos.
 - Usa la hora real. Lee "ahora" con `ds.now` (reloj inyectable del almacén). Los tests fijan el reloj en el "ahora" de la semilla congelada.
 - Un indicador sin fuente en el mundo simulado devuelve `status: 'no_data'`, `value: null` y `noDataReason` en español. No inventes números.
 - En desarrollo, `make dev` monta el volumen `sim-seed` del simulador en `/seed` (`NUXT_OLA1_SEED_DIR`). No existe un arranque de la aplicación sin el mundo simulado. Los tests usan `fixtures/seed` sin levantar el simulador.

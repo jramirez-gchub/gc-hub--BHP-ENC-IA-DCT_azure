@@ -400,7 +400,7 @@ Reglas:
 | --- | --- |
 | `NUXT_OLA1_SEED_DIR` | Carpeta de la semilla (`manifest.json` y archivos NDJSON). `make dev` monta el volumen `sim-seed` del simulador en `/seed`, de solo lectura. Los tests de la aplicación usan `fixtures/seed`. |
 | `NUXT_OLA1_SEED_WAIT_SECONDS` | Espera inicial del manifiesto completo. Por defecto 60 s. |
-| `NUXT_OLA1_DEFAULT_SCOPE` | Alcance de un usuario sin alcance guardado: `all` o vacío (ningún punto). El nombre anterior `NUXT_OLA1_MOCK_DEFAULT_SCOPE` sigue funcionando. El servidor no inicia con `all` en producción. |
+| `NUXT_OLA1_DEFAULT_SCOPE` | Alcance de un usuario sin alcance guardado: `all` o vacío (ningún punto). El nombre anterior `NUXT_OLA1_MOCK_DEFAULT_SCOPE` sigue funcionando. El servidor no inicia con `all` en producción. Un alcance inicial de la semilla solo puede reducir este alcance (§5.2, regla 9). |
 | `NUXT_OLA1_EDGE_*` | Ingesta en vivo (§8.1). |
 | `NUXT_OLA1_MOCK` | Obsoleta desde el ADR 0020. No tiene efecto. El servidor la rechaza en producción. |
 | `NUXT_OLA1_FIXTURES_DIR`, `NUXT_OLA1_SYNTHETIC_MEDIA_DIR` | Eliminadas. La aplicación las ignora. |
@@ -413,12 +413,21 @@ ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no in
 2. La carga espera `manifest.json` con `complete: true`. Reintenta con espera creciente (250 ms a 5 s) hasta `NUXT_OLA1_SEED_WAIT_SECONDS`.
 3. Si el manifiesto no llega, la aplicación arranca sin historial y sigue intentando cada 30 s. El log registra la espera una sola vez (`seed_waiting`), sin la ruta.
 4. Cada línea pasa por el esquema estricto de su archivo (`seed.parseSeedLine`). Una línea inválida se salta y se cuenta por motivo. El log tiene solo conteos y nombres de archivo.
-5. Un archivo sobre su límite de bytes se rechaza antes de leerlo. Un enlace simbólico se rechaza.
+5. La aplicación abre cada archivo con `O_NOFOLLOW` y lo revisa con `fstat` sobre el mismo descriptor: solo un archivo regular bajo su límite de bytes. Un enlace simbólico se rechaza. Un archivo cambiado después de la revisión no se lee.
+5a. La aplicación cuenta los bytes mientras lee. Un archivo que crece sobre su límite durante la lectura se rechaza completo (`too_large`). Una línea se corta apenas pasa su límite (`too_long`), sin guardar el resto de la línea en memoria. `scopes.ndjson` se detiene en 100 líneas (`too_many_lines`).
+5b. La lectura y la carga ceden el event loop cada 8 ms (`SLICE_MS`). Una semilla grande no bloquea las peticiones.
 6. El historial no pasa por la ingesta en vivo. Así no cambia la latencia de KPI-15.
 7. La latencia de un hallazgo del historial es `publishedAt − capturedAt`, igual que en vivo.
 8. Los códigos `H-…` siguen el orden de captura de la semilla. Los hallazgos en vivo continúan la numeración.
-9. El alcance de un usuario sale de P9 (estado de usuario), si no del último cambio de alcance aceptado de un administrador en la auditoría de la semilla, si no del alcance por defecto.
+9. El alcance de un usuario sale, en este orden, de:
+   1. P9: el alcance que fija un administrador (estado de usuario). Gana siempre y se conserva al recargar la semilla.
+   2. `scopes.ndjson` de la semilla (alcance inicial de desarrollo, revisión de seguridad de la Fase 10). Cada punto debe existir en el inventario: si no, la línea se rechaza. El alcance de la semilla solo reduce el alcance por defecto: con `NUXT_OLA1_DEFAULT_SCOPE` vacío, la semilla no entrega ningún punto.
+   3. El alcance por defecto (`NUXT_OLA1_DEFAULT_SCOPE`).
+
+   La auditoría de la semilla nunca decide un alcance ni un permiso. Una línea `user_scope_update` de la semilla es solo texto del historial. Cada fila de la semilla lleva `source: 'seed'`. P9 la muestra con la marca "historial simulado" y la exportación CSV la indica en la columna `origen`.
 10. El simulador escribe la semilla otra vez en cada arranque. Después de la carga, la aplicación revisa el manifiesto cada 30 s. Un manifiesto completo con otro `generatedAt`, `now` o `seed` carga la semilla nueva en un almacén nuevo (`seed_reloaded`). Mientras el manifiesto falta o está incompleto, el almacén actual sigue. Los datos en vivo anteriores se descartan con el almacén anterior. El estado de los usuarios se conserva.
+10a. La recarga arma el almacén nuevo archivo por archivo: lee, aplica y libera cada archivo antes del siguiente. Pico de memoria: almacén actual + almacén nuevo + registros del archivo más grande (`observations`, máximo 64 MiB de texto). La primera carga lee la semilla completa y la aplica al almacén existente (puede tener datos en vivo).
+10b. Al cambiar el almacén, la aplicación cierra todos los streams SSE abiertos. El navegador se conecta otra vez y el stream nuevo revisa la sesión y el alcance. La aplicación también olvida los pedidos de evidencia del almacén anterior (§8.7).
 11. La aplicación lee el manifiesto antes y después de los archivos. Si cambió durante la lectura, descarta la lectura y espera.
 
 ### 5.3 Límites del almacén
@@ -426,10 +435,10 @@ ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no in
 | Colección | Límite |
 | --- | --- |
 | Puntos con inventario | 20 |
-| Zonas conocidas (actuales y anteriores) | 2000 |
-| Hallazgos | 200 000 |
-| Bloques de observaciones (zona × hora) | 150 000, con 60 períodos por bloque |
-| Cortes | 10 000 |
+| Zonas conocidas por punto (actuales y anteriores con datos) | 100 (total 2000) |
+| Hallazgos por punto | 10 000 (total 200 000) |
+| Bloques de observaciones (zona × hora) por punto | 7500 (total 150 000), con 60 períodos por bloque |
+| Cortes por punto | 500 (total 10 000) |
 | Cambios de salud por punto | 2000 (se conservan los más nuevos) |
 | Muestras de telemetría por punto | 1440 (24 h, una por minuto; se conservan las más nuevas) |
 | Incidentes del historial / de usuarios y salud | 5000 / 2000 |
@@ -437,9 +446,16 @@ ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no in
 | Auditoría del historial / de la sesión del servidor | 20 000 / 5000 |
 | Usuarios conocidos | 1000 |
 | Estados en espera del inventario de su punto | 20 |
-| Manifiestos de evidencia en espera de su hallazgo | 1000 |
+| Manifiestos de evidencia en espera de su hallazgo | 50 por punto (total 1000) |
+| Incidentes automáticos de salud | 100 por punto (total 2000) |
 
 Sobre un límite, la escritura se rechaza y se cuenta. Nunca crece sin límite.
+
+Reglas de los límites (revisión de seguridad de la Fase 10):
+
+- Un límite por punto multiplicado por 20 puntos da el límite total. Un borde comprometido llena solo la parte de su punto. Nunca bloquea a otro punto.
+- Una zona anterior sin hallazgos ni observaciones sale del almacén cuando llega un inventario nuevo del punto. Una zona con datos queda para el historial.
+- Una lista de usuarios conocidos llena no rechaza a un usuario nuevo. El usuario nuevo reemplaza al usuario visto hace más tiempo, salvo los actores de la semilla, los usuarios con alcance de la semilla y los usuarios con alcance fijado en P9. El rechazo (`users_full`) ocurre solo si todos los usuarios se conservan.
 
 ## 6. Cambios de la implementación (Fase 1, 11-nov-2026)
 
@@ -575,7 +591,8 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 | `NUXT_OLA1_EDGE_LIVE_SESSION_SECONDS` | Duración de una sesión en vivo, de 20 s a 300 s. Por defecto 300 s. Solo una configuración de prueba la acorta. |
 | `NUXT_OLA1_EDGE_SNAPSHOT_SECONDS` | Período del snapshot por cámara. Por defecto 30 s. `0` lo apaga. |
 | `NUXT_OLA1_EDGE_EVIDENCE_DIR` | Carpeta de la evidencia subida por el borde. |
-| `NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES` | Cuota total de la carpeta de evidencia (evidencia y snapshots). Por defecto 10 000 000 000 bytes (10 GB). |
+| `NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES` | Cuota total de la carpeta de evidencia (evidencia y snapshots). Por defecto 10 000 000 000 bytes (10 GB). En `make dev` y `make up`: 400 000 000 bytes, bajo el tmpfs de 512 MiB de `/evidence`. |
+| `NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES` | Parte de la cuota para los archivos de `evidence.fetch` (§8.7). Por defecto 2 000 000 000 bytes; nunca más que la cuota. En `make dev` y `make up`: 200 000 000 bytes. |
 | `NUXT_OLA1_EDGE_UPLOAD_TOKEN` | Token del endpoint de subida. Mínimo 32 caracteres. Es un secreto. |
 | `NUXT_OLA1_EDGE_HEARTBEAT_SECONDS` | Período de presencia. Por defecto 30 s. |
 
@@ -592,7 +609,7 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 | Mensaje | Efecto |
 | --- | --- |
 | `inventory` (retenido) | Crea el punto o reemplaza lo que la aplicación sabe de él: nombre, frente, activación, ubicación, cámaras (posición, orientación, alcance, rangos PTZ, presets), zonas aplicadas, versiones y plano. Un `state` que llega antes que el inventario espera (máximo 20 puntos). |
-| `observations` | Período de conteos EPP de una zona. Se suma a su bloque de la hora (P1 IND-03, P6). La clave es zona + `periodStart`: el mismo período otra vez reemplaza al anterior. Un período que se cruza con otro período del bloque se rechaza (`observations_overlap`). Una zona desconocida se rechaza. |
+| `observations` | Período de conteos EPP de una zona. Se suma a su bloque de la hora (P1 IND-03, P6). La clave es zona + `periodStart`. Un período que se cruza con otro período del bloque se rechaza (`observations_overlap`). Solo se aceptan las zonas del inventario actual del punto o de su versión publicada de zonas (P9). Una zona de un inventario anterior o desconocida se rechaza (`observations_unknown_zone`). Reemplazo: ver la regla de abajo. |
 | `finding` abierto | Hallazgo nuevo del punto: P1, P2, P3, detalle, trazabilidad y SSE `finding.created`. Código `H-…` que sigue la numeración del historial. Revisión `pending`. Usa `location`, `groupSize`, `modelVersion` y `rulesVersion` del mensaje (v0.2). |
 | `finding` cerrado | Paso `closed` en la trazabilidad y SSE `finding.updated`. |
 | `evidence` | Registra los archivos esperados (SHA-256 y tamaño). Un manifiesto que llega antes del hallazgo espera al hallazgo. |
@@ -600,6 +617,13 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 | Will o 2 períodos sin mensajes | Punto `offline` con motivo. SSE `point.status`. Abre un corte derivado (`link`) desde la última señal (sin mensajes) o desde el Will. El primer estado que no es `offline` cierra el corte abierto del punto, también un corte abierto de la semilla. Los cortes alimentan KPI-11. |
 | `health` | Cámara en línea o fuera de línea, punto `attention` e incidente automático. El estado `ok` resuelve el incidente. |
 | `tel` | Muestra en `GET /points/:id/telemetry` (una por minuto, después de las 24 h de la semilla) y bloque de enlace, energía, almacenamiento y borde de P4 y P5. Usa `linkTxKb`, `storageUsedPct` y `uptimeSec` (v0.2) si llegan. |
+
+Reemplazo de un período de observaciones (revisión de seguridad de la Fase 10):
+
+- El mismo período en vivo otra vez (un reintento o una corrección) reemplaza al anterior solo si empezó hace menos de 2 h (`LIVE_REPLACE_WINDOW_MS`).
+- Un período en vivo más antiguo que ya existe se rechaza como `stale` (`observations_stale`). Un período de la semilla nunca se reemplaza (`observations_seed_period`, también `stale`).
+- Un período nuevo de hasta 62 días se acepta: el borde envía su cola después de un corte.
+- La aplicación cuenta cada reemplazo (`replacedPeriods`) y cada rechazo. El log es agregado: `edge_observations_replaced` y `edge_observations_stale`, 1 línea por minuto y punto como máximo.
 
 Reglas del hallazgo en vivo:
 
@@ -639,9 +663,10 @@ Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` 
 | `413` | Cuerpo más grande que el manifiesto. |
 | `415` | Tipo de contenido que no corresponde a `kind`. |
 | `422` | Suma o tamaño distinto del manifiesto. Escribe un evento de seguridad `edge_evidence_rejected`. |
-| `507` | La carpeta de evidencia pasa la cuota. La aplicación no lee el cuerpo. Escribe `edge_storage_quota_exceeded`. El borde reintenta. |
+| `507` | La carpeta de evidencia pasa la cuota, y no queda un archivo de `evidence.fetch` que pueda salir. La aplicación no lee el cuerpo. Escribe `edge_storage_quota_exceeded`. El borde reintenta. |
 
 - El servidor escribe el cuerpo en un archivo temporal de `NUXT_OLA1_EDGE_EVIDENCE_DIR`, corta al pasar el tamaño del manifiesto, verifica la suma y renombra. El nombre del archivo es el UUID del hallazgo más el tipo. La petición no elige rutas.
+- Presupuestos de la carpeta (revisión de seguridad de la Fase 10): un archivo de `evidence.fetch` usa también su propio presupuesto (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). Para hacer espacio, sale el archivo de `evidence.fetch` usado hace más tiempo (cada vista lo marca como usado). La evidencia en vivo y los snapshots nunca salen para hacer espacio. Un archivo que sale se pide otra vez al borde en la próxima vista. La salida y el cambio de nombre de una subida usan el mismo bloqueo por nombre de archivo: los bytes cuentan una sola vez. Después de una recarga de la semilla, la aplicación borra los archivos de evidencia que ningún hallazgo del almacén nuevo usa y los descuenta de la cuota (`edge_evidence_pruned`).
 - El middleware de sesión y el de origen saltan solo `PUT` en esta ruta exacta (`server/utils/machine-routes.ts`), y solo con el modo `sim` activo. Con el modo apagado, la ruta exige sesión como toda ruta de `/api`. Toda otra ruta y método siguen con sesión y verificación de origen.
 - La excepción compara el destino crudo de la petición, byte por byte, sin la consulta. Un `\`, un `%`, un `..`, una barra doble, una mayúscula o una barra final no reciben la excepción. Los tests envían la línea de la petición por un socket real.
 - Al iniciar el modo `sim`, la aplicación borra los archivos temporales `.part` de subidas interrumpidas y los archivos de hallazgos que ya no están en memoria. Los datos en vivo se pierden al reiniciar (ADR 0013).
@@ -784,6 +809,7 @@ Flujo:
 | `404` | `not_found` | El borde no tiene la evidencia de ese hallazgo. Se recuerda 10 min. | "El borde no tiene la evidencia de este hallazgo." |
 | `410` | `gone` | La retención del borde venció. Se recuerda 10 min. | "La retención de la evidencia venció en el borde." |
 | `429` | `unavailable` | Más de 30 comandos nuevos del mismo usuario en 1 min. `Retry-After: 10`. | "Pediste mucha evidencia en poco tiempo. Espera un momento." |
+| `429` | `unavailable` | Más de 400 comandos nuevos del mismo usuario en el día UTC (`FETCHES_PER_DAY`). `Retry-After` hasta el día siguiente. Escribe `edge_evidence_fetch_daily_limit`. | "Llegaste al máximo diario de evidencia pedida al borde. Intenta mañana o usa la evidencia ya disponible." |
 
 Reglas:
 
@@ -793,6 +819,9 @@ Reglas:
 - El visor (`Ola1EvidenceViewer`) consulta `status`, muestra "Evidencia en camino…" y vuelve a consultar según `retryAfterSeconds` (máximo 30 veces). Con `ready`, muestra la imagen y los recuadros. Con otro estado, muestra el motivo y el botón "Reintentar".
 - `FindingDetail.evidence.image` y `.clip` dicen `stored` u `on_demand`. `clipUrl` siempre tiene la URL.
 - El borde no publica un manifiesto `evt/evidence` para un archivo pedido: la subida se valida con la respuesta del comando.
+- El borde simulado empieza la subida después de publicar la respuesta del comando (confirmación del broker, o 2 s como máximo). Así el primer `PUT` encuentra el archivo esperado y no recibe `404`. El reintento de la subida sigue para los casos raros.
+- Los recuadros y la duración del clip de la respuesta se guardan en el registro del hallazgo del almacén, también para un hallazgo ya revisado.
+- La aplicación lee el almacén en cada paso del pedido. Si la semilla se recarga, el pedido usa el almacén nuevo y la aplicación olvida los pedidos del almacén anterior.
 - La imagen puede venir de otra cámara que `finding.cameraId` cuando el sujeto no se veía desde ella. No es un error.
 - Un mensaje en vivo del punto (no un Will) prueba el enlace: cierra el corte abierto del punto a la hora de recepción.
 

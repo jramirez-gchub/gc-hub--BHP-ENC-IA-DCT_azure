@@ -22,6 +22,7 @@ export const testRuntimeConfig = {
       cmdSigningKeyFile: '',
       evidenceDir: '',
       evidenceQuotaBytes: 10_000_000_000,
+      evidenceFetchedBytes: 2_000_000_000,
       uploadToken: '',
       heartbeatSeconds: 30,
       relayWhepUrl: '',

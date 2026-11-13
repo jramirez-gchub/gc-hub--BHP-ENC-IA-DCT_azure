@@ -46,5 +46,6 @@ node apps/simulator/src/cli.ts history --out fixtures/seed --now 2026-11-10T15:0
 | `health.ndjson` | Cambios de salud de los últimos 7 días. |
 | `incidents.ndjson`, `maintenance.ndjson` | Incidencias y ventanas de mantención. |
 | `audit.ndjson` | Auditoría de las acciones de los usuarios de prueba del IdP de desarrollo. |
+| `scopes.ndjson` | Alcance inicial de desarrollo: `u-analyst-03` (Especialista HSS 01) ve solo P-01 y P-02. La aplicación nunca lee un alcance desde `audit.ndjson`. |
 
 No hay identificadores de trabajadores. Los revisores y actores son los usuarios de prueba del IdP de desarrollo (`infra/idp/login.html`).

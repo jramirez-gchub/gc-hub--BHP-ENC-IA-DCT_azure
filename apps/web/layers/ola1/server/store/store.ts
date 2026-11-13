@@ -10,7 +10,8 @@
 // Rules of this interface:
 // - Views read the fields. Only the methods change them. A database implementation keeps the same methods.
 // - Every collection has a bound (`STORE_LIMITS`). Over the bound a write is refused and counted (`refused`), never
-//   grown without limit.
+//   grown without limit. A collection that the edges feed has a bound PER POINT, and the global bound is the number of
+//   points times that bound: a bad edge of one point can fill only the share of its own point.
 // - Times are real (ms since the epoch). The clock is injectable (`setOla1Clock`): the tests use the `now` of the
 //   frozen seed bundle.
 import type { EdgeState, Health, Inventory, Observations, Telemetry } from '@gchub/edge-contract'
@@ -30,15 +31,21 @@ import { EVENT_TYPE_CATALOG } from '../../shared/ola1-catalog'
 /**
  * Bounds of every collection (documented in docs/dashboards/ola1/04_contrato_api.md §8). They cover 60 days of
  * 10 points with a wide margin. Over a bound the write is refused and counted in `refused`.
+ * The collections that the edges feed (findings, buckets, outages, zones) have a bound per point. The global bound is
+ * `points` times the bound per point, so one point never takes the share of another one.
  */
 export const STORE_LIMITS = {
   /** Points with an inventory. The fleet has at most 10 (ALC-03); the margin covers relocations. */
   points: 20,
+  /** Findings of one point. 60 days of the busiest simulated point need about 3 300. */
+  findingsPerPoint: 10_000,
   findings: 200_000,
-  /** Hour buckets of observations (zone x hour). 60 days x 24 h x 10 points x 20 zones = 288 000; 4 active points need far less. */
+  /** Hour buckets of observations (zone x hour) of one point. 60 days x 24 h x 5 PPE zones = 7 200. */
+  bucketsPerPoint: 7_500,
   buckets: 150_000,
   /** Periods merged into one hour bucket (12 periods of 5 min; the margin covers shorter periods). */
   partsPerBucket: 60,
+  outagesPerPoint: 500,
   outages: 10_000,
   /** Health transitions kept per point (newest kept). */
   healthPerPoint: 2_000,
@@ -51,9 +58,16 @@ export const STORE_LIMITS = {
   users: 1_000,
   /** State messages that wait for the inventory of their point. */
   pendingStates: 20,
-  /** Zones known by id (current and older ones). 20 points x 20 zones, with room for many versions. */
+  /**
+   * Zones known by id of one point: the current zones (at most 20 in an inventory) and older zones that a finding or
+   * an observation still uses. An older zone that nothing uses leaves the store when a new inventory arrives.
+   */
+  zonesPerPoint: 100,
   zones: 2_000,
 } as const
+
+/** A live observation period may replace the same period only this long after its start (a retry or a correction). */
+export const LIVE_REPLACE_WINDOW_MS = 2 * 3_600_000
 
 export type DataSource = 'seed' | 'live'
 
@@ -78,14 +92,17 @@ export interface StoredOutage extends DatasetOutage {
 
 export interface StoredBucket extends DatasetBucket {
   /** Periods merged into this hour, by start (ms). The same period twice replaces itself: no double count. */
-  parts: Map<number, { endMs: number, observations: number, compliant: number, noHelmet: number, noVest: number, dataGap: boolean, condition: DatasetBucket['condition'] }>
+  parts: Map<number, { endMs: number, observations: number, compliant: number, noHelmet: number, noVest: number, dataGap: boolean, condition: DatasetBucket['condition'], source: DataSource }>
 }
+
+export type MergeOutcome = 'merged' | 'replaced' | 'overlap' | 'full' | 'stale'
 
 export interface StoredHealth extends Health { pointId: string, source: DataSource }
 
 /** Stored fields of an incident. The views compute the point name, the label and the SLA state. */
 export type StoredIncident = Omit<Incident, 'pointName' | 'componentLabel' | 'slaBreached' | 'slaAtRisk'>
 
+/** A line of the seed audit. `source: 'seed'`: simulated history, shown with that mark (P9 and export). */
 export interface StoredAudit {
   id: string
   at: string
@@ -95,9 +112,11 @@ export interface StoredAudit {
   target: { kind: string, id: string, code?: string, version?: number } | null
   reason: string | null
   result: 'ok' | 'denied'
+  source: 'seed'
 }
 
-export interface KnownUser extends UserRef { roles: string[], lastSeenAt: string | null }
+/** `seed`: an actor of the history. It is never evicted when the list is full. */
+export interface KnownUser extends UserRef { roles: string[], lastSeenAt: string | null, seed: boolean }
 
 /** Presence of the edge of a point. The status of the point comes from it (server/utils/ola1-points.ts). */
 export interface PointPresence {
@@ -173,6 +192,14 @@ export class Ola1Store {
   // ---------------------------------------------------------------- observations, outages, health, telemetry
   readonly #buckets = new Map<string, StoredBucket>()
   #bucketList: StoredBucket[] | null = null
+  /** Count per point of the collections that the edges feed (bounds per point). */
+  readonly #perPoint = { findings: new Map<string, number>(), buckets: new Map<string, number>(), outages: new Map<string, number>() }
+  /** Zones that a finding or a bucket uses: they stay known when a new inventory drops them. */
+  readonly #usedZones = new Set<string>()
+  /** Live observation periods that replaced an earlier one (counted, logged in aggregate by the ingestion). */
+  replacedPeriods = 0
+  /** Users that left the full list of known users (least recently seen first). */
+  evictedUsers = 0
   outages: StoredOutage[] = []
   readonly healthLog = new Map<string, StoredHealth[]>()
   readonly samples = new Map<string, TelemetrySample[]>()
@@ -183,7 +210,11 @@ export class Ola1Store {
   readonly maintenance: Maintenance[] = []
   /** Seed audit, newest first. The live audit is user state (`Ola1State.audit`). */
   readonly seedAudit: StoredAudit[] = []
-  /** Point scope per user after the scope changes of the seed audit. */
+  /**
+   * Initial development scope per user, from `scopes.ndjson` of the seed (never from the text of an audit line). The
+   * points were checked against the inventory. `pointScope()` applies it only inside the default scope policy, and a
+   * scope that an administrator sets in P9 wins.
+   */
   readonly seedScopes = new Map<string, 'all' | string[]>()
   readonly knownUsers = new Map<string, KnownUser>()
 
@@ -220,6 +251,18 @@ export class Ola1Store {
     return false
   }
 
+  /** Count of one per-point collection. */
+  countOf(collection: 'findings' | 'buckets' | 'outages', pointId: string): number {
+    return this.#perPoint[collection].get(pointId) ?? 0
+  }
+
+  #takeSlot(collection: 'findings' | 'buckets' | 'outages', pointId: string, perPoint: number, global: number, size: number): boolean {
+    const n = this.#perPoint[collection].get(pointId) ?? 0
+    if (n >= perPoint || size >= global) return false
+    this.#perPoint[collection].set(pointId, n + 1)
+    return true
+  }
+
   // ---------------------------------------------------------------- inventory
   /**
    * Sets the inventory of a point. A live inventory always replaces the seed; a seed inventory never replaces a
@@ -230,10 +273,21 @@ export class Ola1Store {
     if (!known && this.inventory.size >= STORE_LIMITS.points) return this.refuse('points_full')
     if (known && known.source === 'live' && source === 'seed') return true
     this.inventory.set(data.pointId, { data, source, at: atMs })
+    // Older zones of this point that the new inventory dropped and that no finding or bucket uses leave the store.
+    const current = new Set(data.zones.map(z => z.zoneId))
+    let zonesOfPoint = 0
+    for (const [id, zone] of this.zonesById) {
+      if (zone.pointId !== data.pointId) continue
+      if (!current.has(id) && !this.#usedZones.has(id)) this.zonesById.delete(id)
+      else zonesOfPoint++
+    }
     for (const zone of data.zones) {
-      if (!this.zonesById.has(zone.zoneId) && this.zonesById.size >= STORE_LIMITS.zones) {
-        this.refuse('zones_full')
-        continue
+      if (!this.zonesById.has(zone.zoneId)) {
+        if (zonesOfPoint >= STORE_LIMITS.zonesPerPoint || this.zonesById.size >= STORE_LIMITS.zones) {
+          this.refuse('zones_full')
+          continue
+        }
+        zonesOfPoint++
       }
       this.zonesById.set(zone.zoneId, {
         id: zone.zoneId,
@@ -312,7 +366,8 @@ export class Ola1Store {
 
   addFinding(finding: StoredFinding): boolean {
     if (this.findingsById.has(finding.id)) return this.refuse('finding_duplicate')
-    if (this.findingsById.size >= STORE_LIMITS.findings) return this.refuse('findings_full')
+    if (!this.#takeSlot('findings', finding.pointId, STORE_LIMITS.findingsPerPoint, STORE_LIMITS.findings, this.findingsById.size)) return this.refuse('findings_full')
+    this.#usedZones.add(finding.zoneId)
     this.findings.push(finding)
     this.findingsById.set(finding.id, finding)
     const n = Number(CODE.exec(finding.code)?.[1] ?? 0)
@@ -334,23 +389,34 @@ export class Ola1Store {
    * Merges a period of observations into its hour bucket (zone + hour of `periodStart`). Idempotent: the same zone
    * and `periodStart` again replaces the first one. A period that overlaps another period of the bucket with another
    * start is refused (`observations_overlap`): it would count the same people twice.
+   * A live period (`source: 'live'`) may replace only a live period that started less than `LIVE_REPLACE_WINDOW_MS`
+   * before `nowMs` (a retry or a correction). It never replaces a period of the seed. Else: `stale`, refused.
    */
-  mergeObservations(o: Observations): 'merged' | 'replaced' | 'overlap' | 'full' {
+  mergeObservations(o: Observations, options: { source?: DataSource, nowMs?: number } = {}): MergeOutcome {
+    const source = options.source ?? 'seed'
     const startMs = Date.parse(o.periodStart)
     const endMs = Date.parse(o.periodEnd)
     const hourMs = Math.floor(startMs / HOUR) * HOUR
     const key = `${o.zoneId}|${hourMs}`
-    let bucket = this.#buckets.get(key)
+    const existing = this.#buckets.get(key)
+    const previous = existing?.parts.get(startMs)
+    if (previous && source === 'live' && (previous.source === 'seed' || startMs < (options.nowMs ?? this.now) - LIVE_REPLACE_WINDOW_MS)) {
+      this.refuse(previous.source === 'seed' ? 'observations_seed_period' : 'observations_stale')
+      return 'stale'
+    }
+    let bucket = existing
     if (!bucket) {
-      if (this.#buckets.size >= STORE_LIMITS.buckets) {
+      if (!this.#takeSlot('buckets', o.pointId, STORE_LIMITS.bucketsPerPoint, STORE_LIMITS.buckets, this.#buckets.size)) {
         this.refuse('buckets_full')
         return 'full'
       }
       bucket = { pointId: o.pointId, zoneId: o.zoneId, hourStart: iso(hourMs), shift: shiftOf(hourMs), condition: o.condition, observations: 0, compliant: 0, noHelmet: 0, noVest: 0, dataGap: false, parts: new Map() }
       this.#buckets.set(key, bucket)
+      this.#usedZones.add(o.zoneId)
       this.#bucketList = null
     }
-    const replaced = bucket.parts.has(startMs)
+    const replaced = previous !== undefined
+    if (replaced && source === 'live') this.replacedPeriods++
     if (!replaced) {
       for (const [s, part] of bucket.parts) {
         if (startMs < part.endMs && s < endMs) {
@@ -363,7 +429,7 @@ export class Ola1Store {
         return 'full'
       }
     }
-    bucket.parts.set(startMs, { endMs, observations: o.observations, compliant: o.compliant, noHelmet: o.noHelmet, noVest: o.noVest, dataGap: o.dataGap, condition: o.condition })
+    bucket.parts.set(startMs, { endMs, observations: o.observations, compliant: o.compliant, noHelmet: o.noHelmet, noVest: o.noVest, dataGap: o.dataGap, condition: o.condition, source })
     let observations = 0
     let compliant = 0
     let noHelmet = 0
@@ -394,7 +460,7 @@ export class Ola1Store {
 
   // ---------------------------------------------------------------- outages, health, telemetry
   addOutage(outage: StoredOutage): boolean {
-    if (this.outages.length >= STORE_LIMITS.outages) return this.refuse('outages_full')
+    if (!this.#takeSlot('outages', outage.pointId, STORE_LIMITS.outagesPerPoint, STORE_LIMITS.outages, this.outages.length)) return this.refuse('outages_full')
     this.outages.push(outage)
     return true
   }
@@ -436,10 +502,15 @@ export class Ola1Store {
     return true
   }
 
-  /** Records a user of the app (seed actor or session). Roles of a session replace the roles of the seed. */
-  noteUser(user: UserRef, roles: string[] | null, seenAt: string | null): void {
+  /**
+   * Records a user of the app (seed actor or session). Roles of a session replace the roles of the seed.
+   * When the list is full, a new user takes the place of the user seen least recently that is not an actor of the seed,
+   * has no initial scope of the seed and is not `pinned` (a user with a scope set in P9). Refused only when every user
+   * is kept.
+   */
+  noteUser(user: UserRef, roles: string[] | null, seenAt: string | null, options: { seed?: boolean, pinned?: (sub: string) => boolean } = {}): void {
     const known = this.knownUsers.get(user.sub)
-    if (!known && this.knownUsers.size >= STORE_LIMITS.users) {
+    if (!known && this.knownUsers.size >= STORE_LIMITS.users && !this.#evictUser(options.pinned)) {
       this.refuse('users_full')
       return
     }
@@ -449,7 +520,20 @@ export class Ola1Store {
       initials: user.initials,
       roles: roles ?? known?.roles ?? [],
       lastSeenAt: seenAt ?? known?.lastSeenAt ?? null,
+      seed: (known?.seed ?? false) || options.seed === true,
     })
+  }
+
+  #evictUser(pinned?: (sub: string) => boolean): boolean {
+    let oldest: KnownUser | null = null
+    for (const u of this.knownUsers.values()) {
+      if (u.seed || this.seedScopes.has(u.sub) || pinned?.(u.sub)) continue
+      if (!oldest || (u.lastSeenAt ?? '') < (oldest.lastSeenAt ?? '')) oldest = u
+    }
+    if (!oldest) return false
+    this.knownUsers.delete(oldest.sub)
+    this.evictedUsers++
+    return true
   }
 }
 
@@ -464,4 +548,28 @@ export function ola1Store(): Ola1Store {
 /** Tests: a new empty store. Only the tests folder calls it. */
 export function replaceOla1Store(store: Ola1Store | null): void {
   current = store
+}
+
+const swapListeners = new Set<() => void>()
+
+/** Runs after a seed reload swapped the store (bounded: one listener per module that keeps per-store state). */
+export function onOla1StoreSwapped(listener: () => void): void {
+  swapListeners.add(listener)
+}
+
+/**
+ * A seed reload: the new store replaces the current one, then every listener runs. The open SSE streams close (they
+ * reconnect and check the scope again) and the evidence fetches of the old store are forgotten. Nothing else keeps a
+ * reference to the old store, so the garbage collector frees it.
+ */
+export function swapOla1Store(next: Ola1Store): void {
+  current = next
+  for (const listener of swapListeners) {
+    try {
+      listener()
+    }
+    catch {
+      // A listener never stops the swap.
+    }
+  }
 }

@@ -1,8 +1,7 @@
 // The store of the layer (ADR 0020): bounds, idempotent merge of observations, precedence of the inventory.
 import type { Inventory } from '@gchub/edge-contract'
 import { describe, expect, it } from 'vitest'
-import { scopeFromAuditReason } from './seed'
-import { Ola1Store, STORE_LIMITS } from './store'
+import { LIVE_REPLACE_WINDOW_MS, Ola1Store, STORE_LIMITS } from './store'
 import type { StoredFinding } from './store'
 
 const inventory = (pointId: string, name = `Punto ${pointId}`): Inventory => ({
@@ -80,11 +79,14 @@ describe('inventory: a point exists when an inventory says so', () => {
     expect(ds.zonesById.get('Z-P01-ACC')).toMatchObject({ pointId: 'P-01', kindLabel: 'Zona de monitoreo' })
   })
 
-  it('keeps the zones of an older inventory for the history, and lists only the current zones of the point', () => {
+  it('keeps an older zone that the history uses, drops an older zone without data, and lists only the current zones', () => {
     const ds = new Ola1Store()
-    ds.setInventory(inventory('P-01'), 'seed', 1)
+    const zone = (id: string) => ({ zoneId: id, kind: 'monitoring' as const, name: 'Z', polygon: [[0, 0], [1, 0], [1, 1]] as [number, number][], cameraIds: [], activeEventTypeIds: [] })
+    ds.setInventory({ ...inventory('P-01'), zones: [zone('Z-P01-ACC'), zone('Z-P01-OLD')] }, 'seed', 1)
+    ds.mergeObservations(obs('2026-11-12T13:00:00Z', 5, 1, 1))
     ds.setInventory({ ...inventory('P-01'), zones: [] }, 'live', 2)
     expect(ds.zonesById.has('Z-P01-ACC')).toBe(true)
+    expect(ds.zonesById.has('Z-P01-OLD')).toBe(false)
     expect(ds.currentZones('P-01')).toEqual([])
   })
 
@@ -135,13 +137,116 @@ describe('other bounds', () => {
   })
 })
 
-describe('scopeFromAuditReason', () => {
-  it('reads the scope after a scope change of the audit, and nothing else', () => {
-    expect(scopeFromAuditReason('all -> P-01, P-02')).toEqual(['P-01', 'P-02'])
-    expect(scopeFromAuditReason('P-01 -> todos')).toBe('all')
-    expect(scopeFromAuditReason('todos -> ninguno')).toEqual([])
-    expect(scopeFromAuditReason('Investigación de incidente')).toBeNull()
-    expect(scopeFromAuditReason('all -> P-01, <script>')).toBeNull()
-    expect(scopeFromAuditReason(null)).toBeNull()
+describe('bounds per point: a bad edge of one point never takes the share of another point', () => {
+  const L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const ids = [...L].flatMap(a => [...L].flatMap(b => [...L].map(c => `${a}${b}${c}`)))
+  const zone = (id: string) => ({ zoneId: id, kind: 'monitoring' as const, name: 'z', polygon: [[0, 0], [1, 0], [1, 1]] as [number, number][], cameraIds: [], activeEventTypeIds: [] })
+
+  it('zones: point A sends thousands of zone ids (the probe of the review) and point B still adds its new zone', () => {
+    const ds = new Ola1Store()
+    ds.setInventory({ ...inventory('P-02'), zones: [zone('Z-P02-AA')] }, 'live', 1)
+    // One inventory of 20 zones after another: every older zone without data leaves, so P-01 holds only 20.
+    for (let i = 0; i < STORE_LIMITS.zones + 100; i += 20) ds.setInventory({ ...inventory('P-01'), zones: ids.slice(i, i + 20).map(id => zone(`Z-P01-${id}`)) }, 'live', 2)
+    expect([...ds.zonesById.values()].filter(z => z.pointId === 'P-01')).toHaveLength(20)
+    ds.setInventory({ ...inventory('P-02'), zones: [zone('Z-P02-AA'), zone('Z-P02-BB')] }, 'live', 3)
+    expect(ds.currentZones('P-02').map(z => z.id)).toEqual(['Z-P02-AA', 'Z-P02-BB'])
+  })
+
+  it(`zones that the history uses stay, but one point keeps at most ${STORE_LIMITS.zonesPerPoint}`, () => {
+    const ds = new Ola1Store()
+    ds.setInventory({ ...inventory('P-02'), zones: [zone('Z-P02-AA')] }, 'live', 1)
+    for (let i = 0; i < 400; i += 20) {
+      const zones = ids.slice(i, i + 20).map(id => zone(`Z-P01-${id}`))
+      ds.setInventory({ ...inventory('P-01'), zones }, 'live', 2)
+      // Each zone gets data: it can never leave.
+      for (const z of zones) ds.mergeObservations({ ...obs('2026-11-12T13:00:00Z', 5, 1, 1), zoneId: z.zoneId })
+    }
+    expect([...ds.zonesById.values()].filter(z => z.pointId === 'P-01').length).toBe(STORE_LIMITS.zonesPerPoint)
+    expect(ds.refused.zones_full).toBeGreaterThan(0)
+    ds.setInventory({ ...inventory('P-02'), zones: [zone('Z-P02-AA'), zone('Z-P02-BB')] }, 'live', 3)
+    expect(ds.zonesById.has('Z-P02-BB')).toBe(true)
+  })
+
+  it(`buckets: point A fills its ${STORE_LIMITS.bucketsPerPoint} hour buckets and point B still merges`, () => {
+    const ds = new Ola1Store()
+    const hour = Date.parse('2026-01-01T00:00:00Z')
+    for (let i = 0; i < STORE_LIMITS.bucketsPerPoint + 10; i++) ds.mergeObservations(obs(new Date(hour + i * 3_600_000).toISOString(), 5, 1, 1))
+    expect(ds.countOf('buckets', 'P-01')).toBe(STORE_LIMITS.bucketsPerPoint)
+    expect(ds.refused.buckets_full).toBe(10)
+    expect(ds.mergeObservations({ ...obs('2026-11-12T13:00:00Z', 5, 1, 1), pointId: 'P-02', zoneId: 'Z-P02-ACC' })).toBe('merged')
+    expect(STORE_LIMITS.bucketsPerPoint * STORE_LIMITS.points).toBe(STORE_LIMITS.buckets)
+  })
+
+  it(`findings and outages: point A fills its share and point B still adds`, () => {
+    const ds = new Ola1Store()
+    const finding = (i: number, pointId: string) => ({ id: `${pointId}-${i}`, code: `H-${i}`, pointId, zoneId: `Z-P${pointId.slice(2)}-ACC`, capturedAt: '2026-11-12T13:00:00Z' }) as StoredFinding
+    for (let i = 0; i < STORE_LIMITS.findingsPerPoint; i++) ds.addFinding(finding(i, 'P-01'))
+    expect(ds.addFinding(finding(-1, 'P-01'))).toBe(false)
+    expect(ds.addFinding(finding(0, 'P-02'))).toBe(true)
+    const outage = (pointId: string) => ({ pointId, start: '2026-11-12T13:00:00Z', end: null, cause: 'link' as const, note: '', source: 'derived' as const })
+    for (let i = 0; i < STORE_LIMITS.outagesPerPoint; i++) ds.addOutage(outage('P-01'))
+    expect(ds.addOutage(outage('P-01'))).toBe(false)
+    expect(ds.addOutage(outage('P-02'))).toBe(true)
+    expect(STORE_LIMITS.findingsPerPoint * STORE_LIMITS.points).toBe(STORE_LIMITS.findings)
+    expect(STORE_LIMITS.outagesPerPoint * STORE_LIMITS.points).toBe(STORE_LIMITS.outages)
+    expect(STORE_LIMITS.zonesPerPoint * STORE_LIMITS.points).toBe(STORE_LIMITS.zones)
+  })
+})
+
+describe('replacement of an observation period by a live edge', () => {
+  const now = Date.parse('2026-11-12T15:00:00Z')
+
+  it('never replaces a period of the seed', () => {
+    const ds = new Ola1Store()
+    ds.mergeObservations(obs('2026-11-12T14:30:00Z', 5, 10, 9), { source: 'seed' })
+    expect(ds.mergeObservations(obs('2026-11-12T14:30:00Z', 5, 1, 0), { source: 'live', nowMs: now })).toBe('stale')
+    expect(ds.buckets[0]).toMatchObject({ observations: 10, compliant: 9 })
+    expect(ds.refused.observations_seed_period).toBe(1)
+  })
+
+  it('replaces a recent live period (a retry or a correction) and counts it, and refuses an older one as stale', () => {
+    const ds = new Ola1Store()
+    const recent = new Date(now - LIVE_REPLACE_WINDOW_MS + 60_000).toISOString()
+    const old = new Date(now - LIVE_REPLACE_WINDOW_MS - 3_600_000).toISOString()
+    ds.mergeObservations(obs(recent, 5, 10, 9), { source: 'live', nowMs: now - 3_600_000 })
+    ds.mergeObservations(obs(old, 5, 10, 9), { source: 'live', nowMs: now - 3 * 3_600_000 })
+    expect(ds.mergeObservations(obs(recent, 5, 12, 10), { source: 'live', nowMs: now })).toBe('replaced')
+    expect(ds.replacedPeriods).toBe(1)
+    expect(ds.mergeObservations(obs(old, 5, 1, 0), { source: 'live', nowMs: now })).toBe('stale')
+    expect(ds.refused.observations_stale).toBe(1)
+    expect(ds.buckets.map(b => b.observations).sort()).toEqual([10, 12])
+    // A new (not yet known) older period is still accepted: an edge sends its queue after an outage.
+    expect(ds.mergeObservations(obs(new Date(now - 30 * 3_600_000).toISOString(), 5, 1, 1), { source: 'live', nowMs: now })).toBe('merged')
+  })
+})
+
+describe('known users', () => {
+  const user = (i: number) => ({ sub: `u-${i}`, name: `Usuario ${i}`, initials: 'U' })
+
+  it(`when ${STORE_LIMITS.users} users are known, a new session user replaces the least recently seen user that is not kept`, () => {
+    const ds = new Ola1Store()
+    ds.noteUser({ sub: 'seed-actor', name: 'Actor', initials: 'A' }, ['analyst'], null, { seed: true })
+    ds.seedScopes.set('u-1', ['P-01'])
+    for (let i = 1; i < STORE_LIMITS.users; i++) ds.noteUser(user(i), ['viewer'], new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString())
+    expect(ds.knownUsers.size).toBe(STORE_LIMITS.users)
+    const pinned = new Set(['u-2'])
+    ds.noteUser({ sub: 'new', name: 'Nuevo', initials: 'N' }, ['viewer'], '2026-11-12T00:00:00Z', { pinned: sub => pinned.has(sub) })
+    expect(ds.knownUsers.has('new')).toBe(true)
+    // Kept: the actor of the seed, the user with a seed scope (u-1) and the user with a scope of P9 (u-2). Evicted: u-3.
+    expect(ds.knownUsers.has('seed-actor')).toBe(true)
+    expect(ds.knownUsers.has('u-1')).toBe(true)
+    expect(ds.knownUsers.has('u-2')).toBe(true)
+    expect(ds.knownUsers.has('u-3')).toBe(false)
+    expect(ds.knownUsers.size).toBe(STORE_LIMITS.users)
+    expect(ds.evictedUsers).toBe(1)
+    expect(ds.refused.users_full).toBeUndefined()
+  })
+
+  it('refuses a new user only when every known user is kept', () => {
+    const ds = new Ola1Store()
+    for (let i = 0; i < STORE_LIMITS.users; i++) ds.noteUser(user(i), null, null, { seed: true })
+    ds.noteUser(user(-1), ['viewer'], '2026-11-12T00:00:00Z')
+    expect(ds.knownUsers.has('u--1')).toBe(false)
+    expect(ds.refused.users_full).toBe(1)
   })
 })

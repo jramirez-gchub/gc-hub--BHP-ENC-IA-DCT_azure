@@ -15,7 +15,9 @@ import {
   seedMaintenanceSchema,
   seedManifestSchema,
   seedOutageSchema,
+  seedScopeSchema,
   seedTelemetrySchema,
+  SEED_MAX_SCOPES,
 } from './index.ts'
 
 const user = { sub: 'dev-analyst', name: 'Analista de Desarrollo', initials: 'AD' }
@@ -70,15 +72,17 @@ const samples: Record<string, unknown> = {
     result: 'ok',
   },
   health: { pointId: 'P-01', ...s.healthSample },
+  scopes: { sub: 'u-analyst-03', pointScope: ['P-01', 'P-02'] },
 }
 
 describe('seedFiles', () => {
-  it('lists the 9 files and only health is optional', () => {
+  it('lists the 10 files and only health and scopes are optional', () => {
     expect(seedFiles.map(f => f.name)).toEqual([
       'inventory.ndjson', 'findings.ndjson', 'observations.ndjson', 'outages.ndjson', 'telemetry.ndjson',
-      'incidents.ndjson', 'maintenance.ndjson', 'audit.ndjson', 'health.ndjson',
+      'incidents.ndjson', 'maintenance.ndjson', 'audit.ndjson', 'health.ndjson', 'scopes.ndjson',
     ])
-    expect(seedFiles.filter(f => f.optional).map(f => f.key)).toEqual(['health'])
+    expect(seedFiles.filter(f => f.optional).map(f => f.key)).toEqual(['health', 'scopes'])
+    expect(seedFiles.find(f => f.key === 'scopes')).toMatchObject({ maxLines: SEED_MAX_SCOPES, maxLineBytes: 1024, maxBytes: 64 * 1024 })
     for (const file of seedFiles) {
       expect(file.maxBytes).toBeGreaterThan(0)
       expect(file.maxLineBytes).toBeLessThanOrEqual(64 * 1024)
@@ -158,6 +162,26 @@ describe('out-of-range values', () => {
   })
 })
 
+describe('scopes', () => {
+  const ok = (value: unknown) => seedScopeSchema.safeParse(value).success
+  it('accepts all or a list of 1 to 10 distinct points', () => {
+    expect(ok({ sub: 'admin', pointScope: 'all' })).toBe(true)
+    expect(ok({ sub: 'u-analyst-03', pointScope: ['P-01'] })).toBe(true)
+    expect(ok({ sub: 'u', pointScope: Array.from({ length: 10 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`) })).toBe(true)
+  })
+  it('rejects an empty, long, duplicate or malformed scope, an empty sub and unknown fields', () => {
+    expect(ok({ sub: 'u', pointScope: [] })).toBe(false)
+    expect(ok({ sub: 'u', pointScope: Array.from({ length: 11 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`) })).toBe(false)
+    expect(ok({ sub: 'u', pointScope: ['P-01', 'P-01'] })).toBe(false)
+    expect(ok({ sub: 'u', pointScope: ['P-1'] })).toBe(false)
+    expect(ok({ sub: 'u', pointScope: 'todos' })).toBe(false)
+    expect(ok({ sub: 'u', pointScope: 'none' })).toBe(false)
+    expect(ok({ sub: '', pointScope: 'all' })).toBe(false)
+    expect(ok({ sub: 'x'.repeat(129), pointScope: 'all' })).toBe(false)
+    expect(ok({ sub: 'u', pointScope: 'all', role: 'admin' })).toBe(false)
+  })
+})
+
 describe('parseSeedLine', () => {
   it('never throws and returns ok: false on invalid input', () => {
     const schema = seedOutageSchema
@@ -216,7 +240,7 @@ describe('manifest', () => {
     for (const patch of [
       { seedVersion: 2 }, { windowDays: 0 }, { windowDays: 61 }, { timeZone: 'UTC' }, { points: [] },
       { points: ['P-01', 'P-01'] }, { seed: 1.5 }, { counts: { ...manifest.counts, audit: -1 } }, { extra: 1 },
-      { counts: { ...manifest.counts, extra: 1 } },
+      { counts: { ...manifest.counts, extra: 1 } }, { counts: { ...manifest.counts, scopes: SEED_MAX_SCOPES + 1 } },
     ]) {
       expect(seedManifestSchema.safeParse({ ...manifest, ...patch }).success).toBe(false)
     }

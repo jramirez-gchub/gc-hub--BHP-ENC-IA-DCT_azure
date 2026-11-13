@@ -10,8 +10,9 @@ import { findPersonFields } from '../../shared/ola1-compute'
 import type { FindingDetail, FindingsPage, PointDetail, PointsResponse, StreamEvent, SummaryResponse, TelemetryResponse } from '../../shared/ola1'
 import type { ComplianceResponse } from '../../shared/ola1-compliance'
 import type { SpatialResponse } from '../../shared/ola1-spatial'
-import { ingestStats, refreshPresence } from '../edge/live'
+import { applyManifest, ingestStats, refreshPresence } from '../edge/live'
 import type { EdgeIngestion } from '../edge/runtime'
+import { STORE_LIMITS } from '../store/store'
 import type { Ola1Store } from '../store/store'
 import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
@@ -313,6 +314,59 @@ describe('inventory and observations (contract v0.2)', () => {
     // A period far in the future (wrong edge clock) never creates a bucket.
     await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ startMs: Date.now() + 86_400_000 })))
     expect(ingestStats().rejected.observations_out_of_window).toBe(1)
+  })
+  it('takes observations only for the current zones of the point, never for a zone of an older inventory', async () => {
+    await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', inventoryData('P-11'), { pointId: 'P-11' }), 'P-11')
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ pointId: 'P-11', zoneId: 'Z-P11-MON' }), { pointId: 'P-11' }), 'P-11')
+    expect(ds.buckets.some(b => b.zoneId === 'Z-P11-MON')).toBe(true)
+    const renamed = { ...inventoryData('P-11'), zonesVersion: 2, zones: [{ ...inventoryData('P-11').zones[0]!, zoneId: 'Z-P11-NEW' }] }
+    await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', renamed, { pointId: 'P-11' }), 'P-11')
+    // The old zone stays known (its bucket uses it) but takes no new period.
+    expect(ds.zonesById.has('Z-P11-MON')).toBe(true)
+    const old = observationsData({ pointId: 'P-11', zoneId: 'Z-P11-MON', startMs: Math.floor((Date.now() - 1_200_000) / 300_000) * 300_000 })
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', old, { pointId: 'P-11' }), 'P-11')
+    expect(ingestStats().rejected.observations_unknown_zone).toBe(1)
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', { ...old, zoneId: 'Z-P11-NEW' }, { pointId: 'P-11' }), 'P-11')
+    expect(ds.buckets.some(b => b.zoneId === 'Z-P11-NEW')).toBe(true)
+  })
+
+  it('counts and logs in aggregate a replaced period, and refuses as stale a seed period or a live period older than 2 h', async () => {
+    const log = vi.mocked(console.info)
+    log.mockClear()
+    const recent = observationsData({ observations: 7, compliant: 7 })
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', recent))
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', { ...recent, observations: 8, compliant: 8 }))
+    expect(ds.replacedPeriods).toBe(1)
+    // A period of the history (seed) of P-01, sent again by the live edge: refused, the seed value stays.
+    const seedHour = ds.buckets.find(b => b.pointId === 'P-01' && b.zoneId === 'Z-P01-ACC' && [...b.parts.values()].some(p => p.source === 'seed'))!
+    const start = Date.parse(seedHour.hourStart)
+    const seedValue = seedHour.observations
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', { ...observationsData({ startMs: start, observations: seedValue + 50, compliant: 0 }), periodEnd: iso(start + 3_600_000) }))
+    expect(seedHour.observations).toBe(seedValue)
+    expect(ingestStats().rejected.observations_stale).toBe(1)
+    // A live period of 3 h ago: the first copy is new (an edge sends its queue after an outage), a second one is stale.
+    const late = observationsData({ startMs: Math.floor((Date.now() - 3 * 3_600_000) / 300_000) * 300_000, observations: 5, compliant: 5 })
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', late))
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', { ...late, observations: 1, compliant: 1 }))
+    expect(ingestStats().rejected.observations_stale).toBe(2)
+    expect(ds.replacedPeriods).toBe(1)
+    const lines = log.mock.calls.map(c => JSON.parse(String(c[0])) as { action: string, count?: number })
+    // At most one line per minute and point (an earlier test of this file may have written the replaced line already).
+    expect(lines.filter(l => l.action === 'edge_observations_replaced').length).toBeLessThanOrEqual(1)
+    expect(lines.filter(l => l.action === 'edge_observations_stale')).toHaveLength(1)
+    // No line per refused message: the stale periods are not in the per-message rejection log.
+    expect(lines.some(l => l.action === 'edge_message_rejected' && JSON.stringify(l).includes('observations_stale'))).toBe(false)
+  })
+})
+
+describe('manifests that wait for their finding', () => {
+  it('keeps at most a share per point: one point never fills the wait list of another point', () => {
+    const manifest = (pointId: string) => ({ data: { findingId: crypto.randomUUID(), pointId, cameraId: `${pointId}-PTZ-1`, files: [] } }) as unknown as Parameters<typeof applyManifest>[1]
+    const share = 1000 / STORE_LIMITS.points
+    const outcomes = Array.from({ length: share + 5 }, () => applyManifest(ds, manifest('P-01'), Date.now()))
+    expect(outcomes.filter(o => o === 'pending')).toHaveLength(share)
+    expect(outcomes.filter(o => o === 'full')).toHaveLength(5)
+    expect(applyManifest(ds, manifest('P-02'), Date.now())).toBe('pending')
   })
 })
 

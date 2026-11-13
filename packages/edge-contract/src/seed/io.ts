@@ -10,8 +10,10 @@ import {
   seedManifestSchema,
   seedObservationsSchema,
   seedOutageSchema,
+  seedScopeSchema,
   seedTelemetrySchema,
 } from './schemas.ts'
+import { SEED_MAX_SCOPES } from './schemas.ts'
 import type { SeedManifest } from './schemas.ts'
 
 const KiB = 1024
@@ -25,7 +27,7 @@ export const SEED_MANIFEST_FILE = 'manifest.json'
 
 export interface SeedFileSpec {
   /** Key in `manifest.counts`. */
-  key: 'inventory' | 'findings' | 'observations' | 'outages' | 'telemetry' | 'incidents' | 'maintenance' | 'audit' | 'health'
+  key: 'inventory' | 'findings' | 'observations' | 'outages' | 'telemetry' | 'incidents' | 'maintenance' | 'audit' | 'health' | 'scopes'
   name: string
   schema: z.ZodType
   /** The writer may skip an optional file. */
@@ -34,6 +36,8 @@ export interface SeedFileSpec {
   maxLineBytes: number
   /** Limit of the whole file. The reader refuses a bigger file before it reads it. */
   maxBytes: number
+  /** Limit of the lines of the file, when it has one. The reader stops at this count and refuses the rest. */
+  maxLines?: number
 }
 
 const spec = (key: SeedFileSpec['key'], schema: z.ZodType, maxBytes: number, optional = false, maxLineBytes = SEED_MAX_LINE_BYTES): SeedFileSpec =>
@@ -53,6 +57,8 @@ export const seedFiles: readonly SeedFileSpec[] = [
   spec('maintenance', seedMaintenanceSchema, 1 * MiB),
   spec('audit', seedAuditSchema, 16 * MiB),
   spec('health', seedHealthSchema, 16 * MiB, true),
+  // Initial point scopes of the development users: at most `SEED_MAX_SCOPES` short lines.
+  { ...spec('scopes', seedScopeSchema, 64 * KiB, true, 1 * KiB), maxLines: SEED_MAX_SCOPES },
 ]
 
 export type SeedParseResult<T> =

@@ -93,6 +93,7 @@ export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() 
       cmdSigningKeyFile: options.signingKeyPem ? 'cmd-signing.key' : '',
       evidenceDir: testRuntimeConfig.ola1.edge.evidenceDir,
       evidenceQuotaBytes: testRuntimeConfig.ola1.edge.evidenceQuotaBytes,
+      evidenceFetchedBytes: testRuntimeConfig.ola1.edge.evidenceFetchedBytes,
       uploadToken: TEST_UPLOAD_TOKEN,
       heartbeatSeconds: 30,
       relayWhepUrl: testRuntimeConfig.ola1.edge.relayWhepUrl,

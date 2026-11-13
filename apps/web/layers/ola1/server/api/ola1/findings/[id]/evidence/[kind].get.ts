@@ -2,7 +2,6 @@ import { requirePermission } from '~~/server/utils/authz'
 import type { EvidenceStatus } from '../../../../../../shared/ola1'
 import { evidenceParamsSchema } from '../../../../../../shared/ola1'
 import { ensureEvidence } from '../../../../../edge/evidence-fetch'
-import { storedEvidenceFile } from '../../../../../edge/live'
 import { audit, findingInScope, userRef } from '../../../../../utils/ola1-data'
 import { sendImage, sendVideo } from '../../../../../utils/ola1-files'
 
@@ -15,14 +14,14 @@ import { sendImage, sendVideo } from '../../../../../utils/ola1-files'
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1:read')
   const { id, kind } = await getValidatedRouterParams(event, evidenceParamsSchema.parse)
-  const { ds, finding } = await findingInScope(id, auth)
-  const result = await ensureEvidence(ds, finding, kind, userRef(auth))
+  const { finding } = await findingInScope(id, auth)
+  const result = await ensureEvidence(finding, kind, userRef(auth))
   if (result.requested) audit(event, auth, 'evidence_request', { kind: 'finding', id, code: finding.code }, kind)
-  const file = storedEvidenceFile(ds, id, kind)
+  const file = result.file
   if (result.state !== 'ready' || !file) {
     setResponseStatus(event, result.status === 200 ? 202 : result.status)
     if (result.retryAfterSeconds !== null) setResponseHeader(event, 'Retry-After', result.retryAfterSeconds)
-    const body: EvidenceStatus = { findingId: id, kind, state: result.state === 'rate_limited' ? 'unavailable' : result.state, reason: result.reason, url: null, retryAfterSeconds: result.retryAfterSeconds, boxes: finding.evidence.boxes }
+    const body: EvidenceStatus = { findingId: id, kind, state: result.state === 'rate_limited' ? 'unavailable' : result.state, reason: result.reason, url: null, retryAfterSeconds: result.retryAfterSeconds, boxes: (result.finding ?? finding).evidence.boxes }
     return body
   }
   audit(event, auth, `evidence_view_${kind}`, { kind: 'finding', id, code: finding.code })

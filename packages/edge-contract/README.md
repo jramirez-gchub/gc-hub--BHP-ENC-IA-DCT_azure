@@ -148,8 +148,11 @@ Una semilla es una carpeta que un simulador escribe y la aplicación lee una vez
 | `maintenance.ndjson` | `seedMaintenanceSchema` | Mantenciones |
 | `audit.ndjson` | `seedAuditSchema` | Auditoría |
 | `health.ndjson` (opcional) | `seedHealthSchema` | `pointId` más datos de `health` |
+| `scopes.ndjson` (opcional) | `seedScopeSchema` | Alcance inicial de desarrollo de un usuario: `sub` y `pointScope` (`'all'` o de 1 a 10 puntos distintos) |
 
-- Límites: una línea tiene 16 KiB como máximo (64 KiB en `inventory`). Cada archivo tiene un máximo (`seedFiles[].maxBytes`): `inventory` 1 MiB, `findings` 32 MiB, `observations` 64 MiB, `telemetry`, `audit` y `health` 16 MiB, `incidents` 4 MiB, `outages` 2 MiB, `maintenance` 1 MiB. `manifest.json` tiene 8 KiB.
+- Límites: una línea tiene 16 KiB como máximo (64 KiB en `inventory`, 1 KiB en `scopes`). Cada archivo tiene un máximo (`seedFiles[].maxBytes`): `inventory` 1 MiB, `findings` 32 MiB, `observations` 64 MiB, `telemetry`, `audit` y `health` 16 MiB, `incidents` 4 MiB, `outages` 2 MiB, `maintenance` 1 MiB, `scopes` 64 KiB. `scopes.ndjson` tiene además un máximo de 100 líneas (`seedFiles[].maxLines`, `SEED_MAX_SCOPES`). `manifest.json` tiene 8 KiB.
+- `scopes.ndjson` es la única fuente de un alcance en la semilla. La aplicación nunca lee un alcance desde el texto de `audit.ndjson`. Aplica la línea solo como alcance inicial de desarrollo: cada punto debe existir en el inventario, la línea no amplía el alcance por defecto de la aplicación y un alcance que fija un administrador gana.
+- `manifest.counts.scopes` es opcional, como `counts.health`.
 - `seed.parseSeedLine(schema, line, maxBytes?)` no lanza errores. Devuelve `{ ok: true, value }` o `{ ok: false, reason, issues }`. Los `issues` llevan rutas y mensajes, nunca valores.
 - `seed.seedLine(schema, record, maxBytes?)` valida y serializa una línea (sin salto de línea). Lanza `RangeError` si el registro es inválido.
 - `seed.parseSeedManifest(text)` valida el manifiesto.

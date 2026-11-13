@@ -149,6 +149,7 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     })
     : undefined
   const evidence = deps.evidence
+  // Runs as the `afterResponse` of `evidence.fetch`: only after the response that tells the cloud the hash and size.
   const upload = uploader === null
     ? null
     : (job: { findingId: string, kind: 'thumbnail' | 'clip', path: string, sha256: string, bytes: number }): void => {
