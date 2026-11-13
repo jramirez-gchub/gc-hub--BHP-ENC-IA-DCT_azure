@@ -54,7 +54,7 @@ sim-env:
 		$(NODE_IMAGE) node scripts/generate-dev-env.mjs --add-missing
 
 sim: sim-env
-	$(SIM_COMPOSE) up --build
+	$(SIM_COMPOSE) up --build --watch
 
 sim-up: sim-env
 	$(SIM_COMPOSE) up --build --detach --wait

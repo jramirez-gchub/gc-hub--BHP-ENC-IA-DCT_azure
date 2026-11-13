@@ -133,6 +133,12 @@ services:
 
   simulator:
     <<: *simulator-image
+    # With `make sim` or `make sim-app` (compose watch): a change in the simulator or in the contract rebuilds
+    # and restarts this service. The root filesystem is read-only, so files are not synced in place.
+    develop:
+      watch:
+        - { action: rebuild, path: ../apps/simulator, ignore: [node_modules/] }
+        - { action: rebuild, path: ../packages/edge-contract, ignore: [node_modules/] }
     environment:
       SIM_EDGE: 'on'
       SIM_EDGE_POINT: P-01

@@ -160,7 +160,8 @@ El CI ejecuta lint, typecheck y tests de los dos paquetes.
 | Síntoma | Causa y solución |
 | --- | --- |
 | `make sim` falla con "port is already allocated" | Otro proceso usa el puerto 8700, 8554, 8889 u 8189/udp. Detén ese proceso o ejecuta `make sim-down`. |
-| El simulador no refleja un cambio de código | La imagen se construye con `--build` en cada `make sim` y `make sim-up`. Ejecuta el comando otra vez. |
+| El simulador no refleja un cambio de código | `make sim` y `make sim-app` reconstruyen y reinician el simulador solos cuando cambia `apps/simulator` o `packages/edge-contract`. Espera cerca de 30 s. Con `make sim-up` o `make sim-app-up`, ejecuta el comando otra vez. |
+| Después de un reinicio del simulador, la consola pide el token otra vez | Las sesiones de la consola están en memoria. Ingresa el token de nuevo. |
 | La consola rechaza el token | Usa el valor actual de `SIM_CONTROL_TOKEN` en `.env`. |
 | El lector RTSP pide credenciales | Usa el usuario `viewer` y el valor de `SIM_RTSP_READ_PASS` de `.env`. |
 | Un volumen `sim-pki` antiguo (anterior a la Fase 7) no tiene los certificados de prueba | Ejecuta `make sim-reset` y levanta el stack otra vez. |
