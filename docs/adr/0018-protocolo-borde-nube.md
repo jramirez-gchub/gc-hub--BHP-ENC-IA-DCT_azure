@@ -245,6 +245,20 @@ Riesgos residuales aceptados:
 - Un cliente que envía un cuerpo `chunked` puede no recibir el `411`: la aplicación cierra la conexión sin leer el cuerpo y el sistema operativo puede enviar un reset.
 - El límite del cuerpo supone HTTP/1.1 detrás de un proxy que envía `Content-Length` (§8.6 del contrato).
 
+## Cambios de la versión 0.2
+
+Fecha: 2026-11-13. Fase 10 del simulador (ADR 0020). Los cambios son agregados. `CONTRACT_VERSION` sigue en 1 y el prefijo de tema sigue en `gchub/v1`. Se agrega `CONTRACT_REVISION = '0.2'`.
+
+- Mensaje `inventory` (retenido, QoS 1): tema `gchub/v1/{pointId}/inventory`. Describe el punto, sus cámaras, sus zonas aplicadas y un plano opcional. Cabe en 64 KiB.
+- Mensaje `observations` (QoS 1, no retenido): tema `gchub/v1/{pointId}/obs`. Conteos EPP agregados de una zona en un período de 1 a 60 min. Sin identificadores.
+- Comando `evidence.fetch`: la nube pide la foto o el clip de un hallazgo. El borde responde y sube el archivo por la subida de evidencia. Códigos de error nuevos: `not_found` y `gone`.
+- `finding`: campos opcionales `location`, `groupSize`, `modelVersion` y `rulesVersion`.
+- `telemetry`: campos opcionales `linkTxKb`, `storageUsedPct` y `uptimeSec`.
+- `health`: sin cambios. Los motivos actuales ya sirven para `link`, `energy` y `edge`.
+- La ACL de `infra/sim/mosquitto.acl` permite al borde publicar en `…/inventory` y `…/obs`.
+- Compatibilidad: `COMMAND_NAMES` y `CommandName` mantienen los 5 comandos de la versión 0.1. `ALL_COMMAND_NAMES` incluye `evidence.fetch`.
+- El paquete también define el esquema de la semilla de desarrollo (`seed`). No es parte del protocolo (ADR 0020).
+
 ## Alternativas descartadas
 
 Fuente: `docs/simulador/01_bap.md` §4.5.

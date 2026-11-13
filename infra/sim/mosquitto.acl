@@ -10,6 +10,8 @@ topic write gchub/v1/+/cfg/rules
 
 # Edge client (CN = point id, for example P-01): %u is the CN. Only its own point.
 pattern write gchub/v1/%u/state
+pattern write gchub/v1/%u/inventory
+pattern write gchub/v1/%u/obs
 pattern write gchub/v1/%u/evt/finding
 pattern write gchub/v1/%u/evt/evidence
 pattern write gchub/v1/%u/evt/health

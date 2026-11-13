@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import * as m from './messages.ts'
+import * as inv from './inventory.ts'
 import * as s from './testing/samples.ts'
 
 interface Case {
@@ -28,6 +29,11 @@ const cases: Case[] = [
   { name: 'liveStopResponse', schema: m.liveStopResponseSchema, sample: s.liveStopResponseSample },
   { name: 'snapshotResponse', schema: m.snapshotResponseSchema, sample: s.snapshotResponseSample },
   { name: 'configApplyResponse', schema: m.configApplyResponseSchema, sample: s.configApplyResponseSample },
+  { name: 'findingV2', schema: m.findingSchema, sample: s.findingV2Sample as Record<string, unknown>, optionalKeys: ['location', 'groupSize', 'modelVersion', 'rulesVersion'] },
+  { name: 'inventory', schema: inv.inventorySchema, sample: s.inventorySample as Record<string, unknown>, optionalKeys: ['plan'] },
+  { name: 'observations', schema: inv.observationsSchema, sample: s.observationsSample as Record<string, unknown> },
+  { name: 'evidenceFetchRequest', schema: m.evidenceFetchRequestSchema, sample: s.evidenceFetchSample },
+  { name: 'evidenceFetchResponse', schema: m.evidenceFetchResponseSchema, sample: s.evidenceFetchResponseSample },
   { name: 'zonesConfig', schema: m.zonesConfigSchema, sample: s.zonesSample },
   { name: 'rulesConfig', schema: m.rulesConfigSchema, sample: s.rulesSample },
   { name: 'cfgAck', schema: m.cfgAckSchema, sample: s.cfgAckSample },
@@ -218,11 +224,13 @@ describe('evidence manifest', () => {
 
 describe('eventSchemaForTopic', () => {
   it('returns a schema for every kind and command', () => {
-    for (const kind of ['state', 'finding', 'evidence', 'health', 'tel', 'cfg_zones', 'cfg_rules', 'cfg_ack'] as const) {
+    for (const kind of ['state', 'inventory', 'obs', 'finding', 'evidence', 'health', 'tel', 'cfg_zones', 'cfg_rules', 'cfg_ack'] as const) {
       expect(m.eventSchemaForTopic(kind)).not.toBeNull()
     }
     expect(m.eventSchemaForTopic('cmd_req', 'ptz')).not.toBeNull()
     expect(m.eventSchemaForTopic('cmd_res', 'config.apply')).not.toBeNull()
+    expect(m.eventSchemaForTopic('cmd_req', 'evidence.fetch')).not.toBeNull()
+    expect(m.eventSchemaForTopic('cmd_res', 'evidence.fetch')).not.toBeNull()
     expect(m.eventSchemaForTopic('cmd_req')).toBeNull()
   })
 
@@ -231,5 +239,60 @@ describe('eventSchemaForTopic', () => {
     expect(m.findingEventSchema.safeParse(event).success).toBe(true)
     expect(m.findingEventSchema.safeParse({ ...event, type: s.MESSAGE_TYPES.health }).success).toBe(false)
     expect(m.stateEventSchema.safeParse(m.makeWillEvent('P-01')).success).toBe(true)
+  })
+})
+
+describe('finding v0.2 additions', () => {
+  it('stays valid without the new fields and bounds the new ones', () => {
+    expect(m.findingSchema.safeParse(s.findingSample).success).toBe(true)
+    expect(bad(m.findingSchema, s.findingSample, { groupSize: 0 })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { groupSize: 21 })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { groupSize: 1.5 })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { location: { x: 20_000, y: 0 } })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { location: { x: 1, y: 2, z: 3 } })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { modelVersion: 'm'.repeat(41) })).toBe(false)
+  })
+})
+
+describe('health and telemetry v0.2 additions', () => {
+  it('lets link, energy and edge carry their reasons', () => {
+    expect(bad(m.healthSchema, s.healthSample, { component: 'link', cameraId: null, status: 'degraded', reason: 'link_degraded' })).toBe(true)
+    expect(bad(m.healthSchema, s.healthSample, { component: 'energy', cameraId: null, status: 'degraded', reason: 'battery_low' })).toBe(true)
+    expect(bad(m.healthSchema, s.healthSample, { component: 'edge', cameraId: null, status: 'degraded', reason: 'edge_overheat' })).toBe(true)
+    expect(bad(m.healthSchema, s.healthSample, { component: 'edge', cameraId: null, status: 'down', reason: 'edge_restart' })).toBe(true)
+  })
+
+  it('accepts the new telemetry fields, as optional or null, and bounds them', () => {
+    expect(bad(m.telemetrySchema, s.telemetrySample, { linkTxKb: 120, storageUsedPct: 41.5, uptimeSec: 3600 })).toBe(true)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { linkTxKb: null, storageUsedPct: null, uptimeSec: null })).toBe(true)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { linkTxKb: -1 })).toBe(false)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { storageUsedPct: 101 })).toBe(false)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { uptimeSec: 1.5 })).toBe(false)
+  })
+})
+
+describe('evidence.fetch', () => {
+  it('rejects a bad kind and a bad finding id', () => {
+    expect(bad(m.evidenceFetchRequestSchema, s.evidenceFetchSample, { kind: 'clip' })).toBe(true)
+    expect(bad(m.evidenceFetchRequestSchema, s.evidenceFetchSample, { kind: 'video' })).toBe(false)
+    expect(bad(m.evidenceFetchRequestSchema, s.evidenceFetchSample, { findingId: 'x' })).toBe(false)
+  })
+
+  it('needs durationMs for a clip only', () => {
+    const ok = s.evidenceFetchResponseSample
+    const result = ok.result
+    const clip = { ...result, kind: 'clip', bytes: 4_000_000, durationMs: 8000 }
+    expect(m.evidenceFetchResponseSchema.safeParse({ ...ok, result: clip }).success).toBe(true)
+    expect(m.evidenceFetchResponseSchema.safeParse({ ...ok, result: { ...clip, durationMs: undefined } }).success).toBe(false)
+    expect(m.evidenceFetchResponseSchema.safeParse({ ...ok, result: { ...result, durationMs: 8000 } }).success).toBe(false)
+    expect(m.evidenceFetchResponseSchema.safeParse({ ...ok, result: { ...result, bytes: 2_000_000 } }).success).toBe(false)
+    expect(m.evidenceFetchResponseSchema.safeParse({ ...ok, result: { ...result, sha256: 'x' } }).success).toBe(false)
+  })
+
+  it('accepts the new error codes', () => {
+    for (const errorCode of ['not_found', 'gone']) {
+      const rejected = { ...s.evidenceFetchResponseSample, status: 'rejected', errorCode, result: null }
+      expect(m.evidenceFetchResponseSchema.safeParse(rejected).success).toBe(true)
+    }
   })
 })

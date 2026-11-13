@@ -24,6 +24,8 @@ export const MESSAGE_TYPES = {
   evidence: 'cl.gchub.edge.evidence.v1',
   health: 'cl.gchub.edge.health.v1',
   telemetry: 'cl.gchub.edge.telemetry.v1',
+  inventory: 'cl.gchub.edge.inventory.v1',
+  observations: 'cl.gchub.edge.observations.v1',
   cfgZones: 'cl.gchub.cloud.cfg.zones.v1',
   cfgRules: 'cl.gchub.cloud.cfg.rules.v1',
   cfgAck: 'cl.gchub.edge.cfg.ack.v1',
@@ -37,6 +39,8 @@ export const MESSAGE_TYPES = {
   snapshotRes: 'cl.gchub.edge.cmd.snapshot.res.v1',
   configApplyReq: 'cl.gchub.cloud.cmd.config.apply.req.v1',
   configApplyRes: 'cl.gchub.edge.cmd.config.apply.res.v1',
+  evidenceFetchReq: 'cl.gchub.cloud.cmd.evidence.fetch.req.v1',
+  evidenceFetchRes: 'cl.gchub.edge.cmd.evidence.fetch.res.v1',
 } as const
 
 /** Strict CloudEvents 1.0 envelope with the extensions `seq` and `sentat`. */

@@ -15,7 +15,8 @@ import {
 } from './ids.ts'
 import { eventSchema, isoTimeSchema, MESSAGE_TYPES, makeEvent, edgeSource } from './envelope.ts'
 import type { CloudEvent } from './envelope.ts'
-import type { CommandName, TopicKind } from './topics.ts'
+import { inventoryEventSchema, observationsEventSchema } from './inventory.ts'
+import type { AnyCommandName, TopicKind } from './topics.ts'
 
 const uuid = z.uuid()
 const versionText = z.string().min(1).max(40)
@@ -84,6 +85,13 @@ export const findingSchema = z.strictObject({
   evidence: evidenceDescriptorSchema,
   status: z.enum(['open', 'closed']),
   closedAt: isoTimeSchema.nullable(),
+  // Contract v0.2. Optional, so senders of v0.1 still validate.
+  /** Position of the finding in the local frame of the point, in meters. */
+  location: z.strictObject({ x: z.number().min(-10_000).max(10_000), y: z.number().min(-10_000).max(10_000) }).optional(),
+  /** Anonymous number of people in the finding (not a list of people). */
+  groupSize: z.number().int().min(1).max(20).optional(),
+  modelVersion: versionText.optional(),
+  rulesVersion: versionText.optional(),
 }).superRefine((value, ctx) => {
   if (pointIdOfCamera(value.cameraId) !== value.pointId) {
     ctx.addIssue({ code: 'custom', message: 'cameraId is not in pointId', path: ['cameraId'] })
@@ -179,6 +187,11 @@ export const telemetrySchema = z.strictObject({
   /** Edge clock minus a reference clock, in ms. */
   clockOffsetMs: z.number().int().min(-86_400_000).max(86_400_000).nullable(),
   observedAt: isoTimeSchema,
+  // Contract v0.2. Optional, so senders of v0.1 still validate.
+  /** Kilobytes sent over the link since the previous sample. */
+  linkTxKb: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  storageUsedPct: z.number().min(0).max(100).nullable().optional(),
+  uptimeSec: nonNegInt(315_360_000).nullable().optional(),
 })
 export type Telemetry = z.infer<typeof telemetrySchema>
 
@@ -192,6 +205,10 @@ export const COMMAND_ERROR_CODES = [
   'busy',
   'unsupported',
   'internal',
+  // Contract v0.2
+  'not_found',
+  /** The evidence existed but its retention expired. */
+  'gone',
 ] as const
 export type CommandErrorCode = (typeof COMMAND_ERROR_CODES)[number]
 
@@ -261,6 +278,19 @@ export const configApplyRequestSchema = z.strictObject({
 })
 export type ConfigApplyRequest = z.infer<typeof configApplyRequestSchema>
 
+export const EVIDENCE_KINDS = ['thumbnail', 'clip'] as const
+
+/**
+ * Evidence on demand (contract v0.2): the cloud asks the edge for the photo or the clip of a finding.
+ * The edge answers, then uploads the file through the evidence upload (HTTPS) that a finding already uses.
+ */
+export const evidenceFetchRequestSchema = z.strictObject({
+  ...requestBase,
+  findingId: uuid,
+  kind: z.enum(EVIDENCE_KINDS),
+})
+export type EvidenceFetchRequest = z.infer<typeof evidenceFetchRequestSchema>
+
 function responseSchema<TResult extends z.ZodType>(result: TResult) {
   return z.strictObject({
     /** `id` of the request event. */
@@ -300,6 +330,22 @@ export const configApplyResponseSchema = responseSchema(z.strictObject({
   kind: z.enum(CONFIG_KINDS),
   version: z.number().int().min(1).max(1_000_000_000),
 }))
+export const evidenceFetchResponseSchema = responseSchema(z.strictObject({
+  kind: z.enum(EVIDENCE_KINDS),
+  sha256,
+  bytes: z.number().int().min(1).max(500_000_000),
+  /** Only for a clip. */
+  durationMs: z.number().int().min(1).max(120_000).optional(),
+  frame: z.strictObject({ width: z.number().int().min(1).max(16384), height: z.number().int().min(1).max(16384) }),
+}).superRefine((value, ctx) => {
+  if ((value.kind === 'clip') !== (value.durationMs !== undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'durationMs is set only for a clip', path: ['durationMs'] })
+  }
+  if (value.kind === 'thumbnail' && value.bytes > 1_048_576) {
+    ctx.addIssue({ code: 'custom', message: 'a thumbnail is at most 1 MiB', path: ['bytes'] })
+  }
+}))
+export type EvidenceFetchResponse = z.infer<typeof evidenceFetchResponseSchema>
 export type PtzResponse = z.infer<typeof ptzResponseSchema>
 export type LiveStartResponse = z.infer<typeof liveStartResponseSchema>
 export type LiveStopResponse = z.infer<typeof liveStopResponseSchema>
@@ -377,16 +423,22 @@ export const snapshotResponseEventSchema = eventSchema(MESSAGE_TYPES.snapshotRes
 export const configApplyRequestEventSchema = eventSchema(MESSAGE_TYPES.configApplyReq, configApplyRequestSchema)
 export const configApplyResponseEventSchema = eventSchema(MESSAGE_TYPES.configApplyRes, configApplyResponseSchema)
 
+export const evidenceFetchRequestEventSchema = eventSchema(MESSAGE_TYPES.evidenceFetchReq, evidenceFetchRequestSchema)
+export const evidenceFetchResponseEventSchema = eventSchema(MESSAGE_TYPES.evidenceFetchRes, evidenceFetchResponseSchema)
+
 const COMMAND_SCHEMAS = {
   'ptz': { req: ptzRequestEventSchema, res: ptzResponseEventSchema },
   'live.start': { req: liveStartRequestEventSchema, res: liveStartResponseEventSchema },
   'live.stop': { req: liveStopRequestEventSchema, res: liveStopResponseEventSchema },
   'snapshot': { req: snapshotRequestEventSchema, res: snapshotResponseEventSchema },
   'config.apply': { req: configApplyRequestEventSchema, res: configApplyResponseEventSchema },
-} as const satisfies Record<CommandName, { req: z.ZodType, res: z.ZodType }>
+  'evidence.fetch': { req: evidenceFetchRequestEventSchema, res: evidenceFetchResponseEventSchema },
+} as const satisfies Record<AnyCommandName, { req: z.ZodType, res: z.ZodType }>
 
 const KIND_SCHEMAS = {
   state: stateEventSchema,
+  inventory: inventoryEventSchema,
+  obs: observationsEventSchema,
   finding: findingEventSchema,
   evidence: evidenceEventSchema,
   health: healthEventSchema,
@@ -397,7 +449,7 @@ const KIND_SCHEMAS = {
 } as const
 
 /** Envelope schema for a parsed topic, so ingestion can pick the schema from the topic. */
-export function eventSchemaForTopic(kind: TopicKind, name?: CommandName): z.ZodType | null {
+export function eventSchemaForTopic(kind: TopicKind, name?: AnyCommandName): z.ZodType | null {
   if (kind === 'cmd_req') return name === undefined ? null : COMMAND_SCHEMAS[name].req
   if (kind === 'cmd_res') return name === undefined ? null : COMMAND_SCHEMAS[name].res
   return KIND_SCHEMAS[kind]

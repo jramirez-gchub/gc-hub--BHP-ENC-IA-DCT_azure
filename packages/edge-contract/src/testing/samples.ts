@@ -3,6 +3,7 @@ import type { z } from 'zod'
 import { makeEvent, MESSAGE_TYPES, edgeSource, CLOUD_SOURCE } from '../envelope.ts'
 import type { CloudEvent } from '../envelope.ts'
 import type { findingSchema, healthSchema, telemetrySchema } from '../messages.ts'
+import type { inventorySchema, observationsSchema } from '../inventory.ts'
 
 export const UUID_A = '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c'
 export const UUID_B = '9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d'
@@ -41,6 +42,84 @@ export const findingSample: z.input<typeof findingSchema> = {
   evidence: { thumbnail: { sha256: SHA, bytes: 20_000 }, clip: null },
   status: 'open',
   closedAt: null,
+}
+
+/** A finding with every optional field of contract v0.2. */
+export const findingV2Sample: z.input<typeof findingSchema> = {
+  ...findingSample,
+  location: { x: 12.5, y: -3.2 },
+  groupSize: 2,
+  modelVersion: 'ppe-2026.11',
+  rulesVersion: 'r-7',
+}
+
+export const inventorySample: z.input<typeof inventorySchema> = {
+  pointId: 'P-01',
+  name: 'Acceso Norte',
+  front: 'Carguío',
+  activation: 'operating',
+  activatedAt: '2026-10-01T08:00:00-03:00',
+  location: { lat: -24.2, lon: -69.1 },
+  softwareVersion: '0.2.0',
+  modelVersion: 'ppe-2026.11',
+  rulesVersion: 'r-7',
+  cameras: [
+    {
+      cameraId: 'P-01-PTZ-1',
+      code: 'PTZ-1',
+      kind: 'ptz_ai',
+      label: 'PTZ IA 1',
+      position: { x: 0, y: 0, heightM: 6 },
+      panDeg: 45,
+      tiltDeg: -10,
+      hfovDeg: 60,
+      rangeM: 80,
+    },
+    {
+      cameraId: 'P-01-TOP',
+      code: 'TOP',
+      kind: 'top_ptz',
+      label: 'Cámara superior',
+      position: { x: 5, y: 5, heightM: 12 },
+      panDeg: 0,
+      tiltDeg: -30,
+      hfovDeg: 90,
+      rangeM: 150,
+      ptz: {
+        panRange: { min: -180, max: 180 },
+        tiltRange: { min: -90, max: 20 },
+        zoomRange: { min: 1, max: 20 },
+        presets: [{ id: 1, name: 'Acceso' }],
+        homePreset: 1,
+      },
+    },
+  ],
+  zonesVersion: 3,
+  zones: [{
+    zoneId: 'Z-P01-ACC',
+    kind: 'restricted',
+    name: 'Acceso',
+    polygon: [[0, 0], [10, 0], [10, 10]],
+    cameraIds: ['P-01-PTZ-1'],
+    activeEventTypeIds: ['no_helmet', 'no_vest'],
+  }],
+  plan: {
+    extent: { minX: -50, minY: -50, maxX: 50, maxY: 50 },
+    features: [{ kind: 'road', label: 'Camino', shape: 'polyline', points: [[-50, 0], [50, 0]] }],
+  },
+}
+
+export const observationsSample: z.input<typeof observationsSchema> = {
+  pointId: 'P-01',
+  zoneId: 'Z-P01-ACC',
+  periodStart: '2026-11-12T09:00:00-03:00',
+  periodEnd: '2026-11-12T10:00:00-03:00',
+  condition: 'normal',
+  observations: 40,
+  compliant: 35,
+  noHelmet: 3,
+  noVest: 2,
+  dataGap: false,
 }
 
 export const evidenceSample = {
@@ -97,6 +176,12 @@ export const liveStartResponseSample = { ...responseBase, result: { sessionId: U
 export const liveStopResponseSample = { ...responseBase, result: { sessionId: UUID_C } }
 export const snapshotResponseSample = { ...responseBase, result: { thumbnail: { sha256: SHA, bytes: 1000 }, capturedAt: T0, anonymized: true } }
 export const configApplyResponseSample = { ...responseBase, result: { kind: 'zones', version: 4 } }
+
+export const evidenceFetchSample = { ...requestBase, findingId: UUID_A, kind: 'thumbnail' }
+export const evidenceFetchResponseSample = {
+  ...responseBase,
+  result: { kind: 'thumbnail', sha256: SHA, bytes: 20_000, frame: { width: 1920, height: 1080 } },
+}
 
 export const zonesSample = {
   version: 4,

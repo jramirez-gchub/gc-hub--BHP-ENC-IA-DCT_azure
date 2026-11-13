@@ -7,7 +7,7 @@ describe('topics', () => {
       const name = kind === 'cmd_req' || kind === 'cmd_res' ? 'live.start' : undefined
       const topic = t.buildTopic('P-07', kind, name)
       const parsed = t.parseTopic(topic)
-      expect(parsed).toEqual(name === undefined ? { pointId: 'P-07', kind } : { pointId: 'P-07', kind, name })
+      expect(parsed).toEqual(name === undefined ? { pointId: 'P-07', kind } : { pointId: 'P-07', kind, name, command: name })
     }
   })
 
@@ -16,6 +16,22 @@ describe('topics', () => {
     expect(t.buildTopic('P-01', 'finding')).toBe('gchub/v1/P-01/evt/finding')
     expect(t.buildTopic('P-01', 'cmd_req', 'ptz')).toBe('gchub/v1/P-01/cmd/ptz/req')
     expect(t.buildTopic('P-01', 'cfg_ack')).toBe('gchub/v1/P-01/cfg/ack')
+  })
+
+  it('builds and parses the v0.2 topics', () => {
+    expect(t.buildTopic('P-01', 'inventory')).toBe('gchub/v1/P-01/inventory')
+    expect(t.buildTopic('P-01', 'obs')).toBe('gchub/v1/P-01/obs')
+    expect(t.parseTopic('gchub/v1/P-01/inventory')).toEqual({ pointId: 'P-01', kind: 'inventory' })
+    expect(t.parseTopic('gchub/v1/P-01/obs')).toEqual({ pointId: 'P-01', kind: 'obs' })
+    expect(t.TOPIC_SPECS.inventory).toMatchObject({ qos: 1, retain: true, direction: 'edge_to_cloud' })
+    expect(t.TOPIC_SPECS.obs).toMatchObject({ qos: 1, retain: false, direction: 'edge_to_cloud' })
+  })
+
+  it('handles evidence.fetch without changing the v0.1 command type', () => {
+    expect(t.COMMAND_NAMES).not.toContain('evidence.fetch')
+    expect(t.ALL_COMMAND_NAMES).toContain('evidence.fetch')
+    expect(t.buildTopic('P-01', 'cmd_req', 'evidence.fetch')).toBe('gchub/v1/P-01/cmd/evidence.fetch/req')
+    expect(t.parseTopic('gchub/v1/P-01/cmd/evidence.fetch/res')).toEqual({ pointId: 'P-01', kind: 'cmd_res', command: 'evidence.fetch' })
   })
 
   it('returns null for invalid topics and wildcards', () => {
@@ -46,6 +62,10 @@ describe('topics', () => {
   it('lists subscription filters', () => {
     expect(t.cloudSubscriptionFilters()).toContain('gchub/v1/+/cmd/+/res')
     expect(t.cloudSubscriptionFilters()).not.toContain('gchub/v1/+/cmd/+/req')
+    expect(t.cloudSubscriptionFilters()).toContain('gchub/v1/+/inventory')
+    expect(t.cloudSubscriptionFilters()).toContain('gchub/v1/+/obs')
+    expect(t.edgePublishFilters('P-02')).toContain('gchub/v1/P-02/inventory')
+    expect(t.edgePublishFilters('P-02')).toContain('gchub/v1/P-02/obs')
     expect(t.edgeSubscriptionFilters('P-02')).toEqual([
       'gchub/v1/P-02/cmd/+/req',
       'gchub/v1/P-02/cfg/zones',
@@ -55,6 +75,11 @@ describe('topics', () => {
 
   it('applies the edge ACL: own point only, right direction', () => {
     expect(t.edgeMayPublish('P-01', 'gchub/v1/P-01/evt/finding')).toBe(true)
+    expect(t.edgeMayPublish('P-01', 'gchub/v1/P-01/inventory')).toBe(true)
+    expect(t.edgeMayPublish('P-01', 'gchub/v1/P-01/obs')).toBe(true)
+    expect(t.edgeMayPublish('P-01', 'gchub/v1/P-02/inventory')).toBe(false)
+    expect(t.edgeMayPublish('P-01', 'gchub/v1/P-01/cmd/evidence.fetch/req')).toBe(false)
+    expect(t.edgeMayPublish('P-01', 'gchub/v1/P-01/cmd/evidence.fetch/res')).toBe(true)
     expect(t.edgeMayPublish('P-01', 'gchub/v1/P-02/evt/finding')).toBe(false)
     expect(t.edgeMayPublish('P-01', 'gchub/v1/P-01/cmd/ptz/req')).toBe(false)
     expect(t.edgeMayPublish('P-01', 'gchub/v1/P-01/cfg/zones')).toBe(false)
