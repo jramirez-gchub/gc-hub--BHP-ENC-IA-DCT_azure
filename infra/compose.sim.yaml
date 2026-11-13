@@ -105,7 +105,7 @@ services:
 
   # The link between the site and the cloud (Toxiproxy 2.13.0). One TCP proxy per cloud endpoint the edge uses:
   # the broker (8883, TLS goes through untouched), the app HTTP port (3100) and the relay RTSP port (8554).
-  # compose.sim-web.yaml adds the `web` and `media-relay` names; without the app, only the broker proxy is used.
+  # compose.dev.yaml adds the `web` and `media-relay` names; without the app, only the broker proxy is used.
   link:
     image: ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa
     user: '65534:65534'
@@ -113,7 +113,7 @@ services:
     command: ['-host=10.231.77.2', '-port=8474', '-config=/config/toxiproxy.json']
     environment:
       # Every request to the API needs `Authorization: Bearer <token>`.
-      TOXIPROXY_AUTH_TOKEN: ${SIM_LINK_TOKEN:?run make sim to create the SIM_* variables}
+      TOXIPROXY_AUTH_TOKEN: ${SIM_LINK_TOKEN:?run make sim-env to create the SIM_* variables}
     volumes:
       - ./sim/toxiproxy.json:/config/toxiproxy.json:ro
     networks:
@@ -138,7 +138,7 @@ services:
 
   simulator:
     <<: *simulator-image
-    # With `make sim` or `make sim-app` (compose watch): a change in the simulator or in the contract rebuilds
+    # With `make sim` or `make dev` (compose watch): a change in the simulator or in the contract rebuilds
     # and restarts this service. The root filesystem is read-only, so files are not synced in place.
     develop:
       watch:
@@ -156,38 +156,38 @@ services:
       SIM_SEED_MAX_AGE_MIN: ${SIM_SEED_MAX_AGE_MIN:-0}
       # Length of an `observations` period. 300 s; shorter only for tests (60 s or more).
       SIM_OBSERVATION_PERIOD_SEC: ${SIM_OBSERVATION_PERIOD_SEC:-300}
-      # Empty: the edge does not upload evidence. The cloud stack (compose.sim-web.yaml) sets the URL.
+      # Empty: the edge does not upload evidence. The app stack (compose.dev.yaml) sets the URL.
       SIM_EDGE_CLOUD_URL: ${SIM_EDGE_CLOUD_URL:-}
-      SIM_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
       # Link controller (Toxiproxy API on the site network) and test identities of the identity faults.
       SIM_LINK_URL: http://link:8474
-      SIM_LINK_TOKEN: ${SIM_LINK_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_LINK_TOKEN: ${SIM_LINK_TOKEN:?run make sim-env to create the SIM_* variables}
       SIM_EDGE_TEST_PKI_DIR: /pki/test
       SIM_DATA_DIR: /data
       SIM_CONTROL_HOST: 0.0.0.0
       SIM_CONTROL_PORT: '8700'
-      SIM_CONTROL_TOKEN: ${SIM_CONTROL_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_CONTROL_TOKEN: ${SIM_CONTROL_TOKEN:?run make sim-env to create the SIM_* variables}
       # Local use: the console opens without token (user decision of 2026-11-13, ADR 0016). The port is published
       # on 127.0.0.1 only, and the Host and cross-site checks stay active. Set SIM_CONTROL_AUTH=token in .env to
       # ask for the token again, for example on a shared machine.
       SIM_CONTROL_AUTH: ${SIM_CONTROL_AUTH:-off}
       SIM_RAW_HOST: 0.0.0.0
       SIM_RAW_PORT: '8710'
-      SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim-env to create the SIM_* variables}
       SIM_VIDEO: 'on'
       # ONVIF devices of the cameras. No WS-Discovery on a bridge network: the edge uses a static registry
       # (SIM_EDGE_CAMERAS, default derived from the scenario). GetStreamUri points to the media server.
       SIM_ONVIF: 'on'
       SIM_ONVIF_HOST: 0.0.0.0
       SIM_ONVIF_PORT: '8720'
-      SIM_ONVIF_USER: ${SIM_ONVIF_USER:?run make sim to create the SIM_* variables}
-      SIM_ONVIF_PASS: ${SIM_ONVIF_PASS:?run make sim to create the SIM_* variables}
+      SIM_ONVIF_USER: ${SIM_ONVIF_USER:?run make sim-env to create the SIM_* variables}
+      SIM_ONVIF_PASS: ${SIM_ONVIF_PASS:?run make sim-env to create the SIM_* variables}
       SIM_ONVIF_RTSP_BASE: rtsp://mediamtx:8554
       SIM_EDGE_CAMERA_MODE: onvif
       # Read credential of the camera streams: the edge reads them for live video and snapshots (Fase 6).
       SIM_EDGE_RTSP_USER: ${SIM_RTSP_READ_USER:-viewer}
-      SIM_EDGE_RTSP_PASS: ${SIM_RTSP_READ_PASS:?run make sim to create the SIM_* variables}
-      # Cloud media relay of compose.sim-web.yaml. Empty here: live.start answers unsupported.
+      SIM_EDGE_RTSP_PASS: ${SIM_RTSP_READ_PASS:?run make sim-env to create the SIM_* variables}
+      # Cloud media relay of compose.dev.yaml. Empty here: live.start answers unsupported.
       SIM_EDGE_RELAY_URL: ${SIM_EDGE_RELAY_URL:-}
     networks: [site]
     ports:
@@ -240,9 +240,9 @@ services:
     user: '65534:65534'
     entrypoint: ['/mediamtx', '/config/mediamtx.yml']
     environment:
-      SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim to create the SIM_* variables}
+      SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim-env to create the SIM_* variables}
       MTX_AUTHINTERNALUSERS_1_USER: ${SIM_RTSP_READ_USER:-viewer}
-      MTX_AUTHINTERNALUSERS_1_PASS: ${SIM_RTSP_READ_PASS:?run make sim to create the SIM_* variables}
+      MTX_AUTHINTERNALUSERS_1_PASS: ${SIM_RTSP_READ_PASS:?run make sim-env to create the SIM_* variables}
     volumes:
       - ./sim/mediamtx.yml:/config/mediamtx.yml:ro
     networks: [site]

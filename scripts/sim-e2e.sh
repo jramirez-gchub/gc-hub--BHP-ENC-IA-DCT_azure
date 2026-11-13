@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# End-to-end fault test of the simulator against the app (development only).
-# Needs the stack up: make sim-app-up. It takes about 12 min: the faults run in real time.
-# Requires: bash, curl and python3.
+# End-to-end test of the simulated world against the app (development only): faults (a-g), evidence boxes (h) and
+# origin of the data (i). Needs the stack up with a short observation period: `make up OBSERVATION_PERIOD=60`.
+# It takes about 15 min: the faults run in real time. Requires: bash, curl, python3 and sha256sum.
 #
 # Usage: scripts/sim-e2e.sh [env-file]
 #   SIM_CONTROL_TOKEN comes from the environment, or from the line SIM_CONTROL_TOKEN= of the env file
 #   (default: none; `make sim-e2e` passes .env). The value is never printed and never goes in a process argument.
 #   APP (default http://localhost:3100) and SIM (default http://127.0.0.1:8700) change the addresses.
 #
-# It loads the guided demo scenario (3 findings at 20 s, 45 s and 75 s), injects faults through the control API of
-# the simulator and checks the reaction of the app through its own API, logged in as the admin test user.
+# Groups a-g act on point P-01: they load the guided demo scenario (3 findings at 20 s, 45 s and 75 s), inject faults
+# through the control API of the simulator and check the reaction of the app through its own API, logged in as the
+# admin test user. The ids of P-01 are filtered by point: the other 3 operating points keep their own life.
+#   h. boxes: the image and the first box that the app serves equal the ground truth of the simulator.
+#   i. origin: a worker of P-02 takes the helmet off and the data of P-02 changes in P1, P2, P3, P5 and P6; the data of
+#      P-01 does not change. OBS_WAIT_SEC (default 150) is how long it waits for the next observation period.
 set -euo pipefail
 umask 077
 
@@ -82,7 +86,7 @@ app, jar, out = sys.argv[1:4]
 ids, page = [], 1
 while page <= 20:
     raw = subprocess.run(['curl', '-s', '-b', jar, '-H', 'Origin: ' + app,
-                          f'{app}/api/ola1/findings?period=30d&pageSize=100&page={page}&sort=captured_desc'],
+                          f'{app}/api/ola1/findings?period=30d&pageSize=100&page={page}&sort=captured_desc&pointIds=P-01'],
                          capture_output=True, text=True, check=True).stdout
     data = json.loads(raw)
     ids += [i['id'] for i in data['items']]
@@ -113,6 +117,7 @@ c_point_status() { [[ "$(point_val "d['status']")" == "$1" ]]; }
 c_camera_online() { [[ "$(point_val "[c['online'] for c in d['cameras'] if c['id'] == '$1'][0]")" == "$2" ]]; }
 c_delivered_all() { [[ "$(recon_val "d['totals']['pending']")" == 0 && "$(recon_val "d['totals']['generated']")" -ge "$1" ]]; }
 c_generated() { [[ "$(recon_val "d['totals']['generated']")" -ge "$1" ]]; }
+c_clock_ok() { [[ "$(point_val "d['status']")" == operating && "$(edge_val "['clockOffsetSec']")" == 0 ]]; }
 c_identity() { [[ "$(edge_val "['identity']")" == "$1" ]]; }
 c_evidence_done() { [[ "$(recon_val "d['totals']['evidenceUploaded'] + d['totals']['evidenceRejected'] == 2 * d['totals']['generated']")" == True ]]; }
 c_new_ids() { [[ "$(new_ids "$1" | grep -c .)" -ge "$2" ]]; }
@@ -131,6 +136,8 @@ check "Catálogo de fallas completo (24)" 24 "$(json "len(d['catalog'])" < "$WOR
 check "Controlador del enlace alcanzable" True "$(json "d['link']['reachable']" < "$WORK/sim.json")"
 check "Login del usuario de prueba en la app" 302 "$(app_login)"
 check "La app responde (200)" 200 "$(app GET /api/ola1/points/P-01)"
+check "La app lista los 10 puntos de la faena y 4 activados" "10 4" "$(app GET /api/ola1/points >/dev/null; json "str(len(d['items'])) + ' ' + str(len([p for p in d['items'] if p['status'] != 'not_activated']))" < "$WORK/app.json")"
+check "El simulador aloja 4 mundos con vida y 10 puntos" "4 10" "$(sim GET /api/points >/dev/null; json "str(len([p for p in d['points'] if p['world']])) + ' ' + str(len(d['points']))" < "$WORK/sim.json")"
 check "P-01 en línea antes de empezar" operating "$(point_val "d['status']")"
 
 # ------------------------------------------------------------------ (a)
@@ -151,16 +158,17 @@ note "copias enviadas: $(recon_val "d['totals']['duplicatesSentOnPurpose']")"
 sim POST /api/faults/stop-all >/dev/null
 
 # ------------------------------------------------------------------ (b)
-echo "b. Solo el broker caído 75 s: punto sin enlace, luego operativo; hallazgos con entrega consistente"
+echo "b. Solo el broker caído 120 s: punto sin enlace, luego operativo; hallazgos con entrega consistente"
 begin_run p01-demo-guiado "$WORK/before-b.txt"
 sleep 3
-check "Falla mqtt_only_down inicia (200)" 200 "$(sim POST /api/faults/mqtt_only_down/start '{"durationSec":75}')"
-check "P-01 pasa a offline en menos de 30 s" 0 "$(until_ok 30 c_point_status offline; echo $?)"
+check "Falla mqtt_only_down inicia (200)" 200 "$(sim POST /api/faults/mqtt_only_down/start '{"durationSec":120}')"
+# The Will of the broker or 2 heartbeat periods of 30 s without a message set the point offline: up to about 65 s.
+check "P-01 pasa a offline en menos de 75 s" 0 "$(until_ok 75 c_point_status offline; echo $?)"
 sim GET /api/faults >/dev/null
 check "Solo el proxy del broker está cortado" "mqtt:False web:True relay:True" "$(json "' '.join(n + ':' + str(e) for n, e in [(n, [p['enabled'] for p in d['link']['proxies'] if p['name'] == n][0]) for n in ('mqtt', 'web', 'relay')])" < "$WORK/sim.json")"
 until_ok 60 c_generated 1 || true
 check "Durante el corte hay hallazgos pendientes de entrega" True "$(recon_val "d['totals']['pending'] >= 1")"
-check "P-01 vuelve a operating después del corte" 0 "$(until_ok 120 c_point_status operating; echo $?)"
+check "P-01 vuelve a operating después del corte" 0 "$(until_ok 150 c_point_status operating; echo $?)"
 until_ok 170 c_delivered_all 3 || true
 until_ok 90 c_evidence_done || true
 recon
@@ -205,12 +213,12 @@ recon
 check "El simulador registra 1 clip rechazado" 1 "$(json "d['totals']['evidenceRejected']" < "$WORK/sim.json")"
 rejected=$(json "[f['findingId'] for f in d['findings'] if f['evidence']['clip'] == 'rejected'][0]" < "$WORK/sim.json")
 check "La app tiene el hallazgo (200)" 200 "$(app GET "/api/ola1/findings/$rejected")"
-check "El hallazgo no tiene clip (clipUrl vacío)" None "$(json "d['evidence']['clipUrl']" < "$WORK/app.json")"
+check "La nube no guardó el clip alterado (queda en el borde, a pedido)" "on_demand stored" "$(json "d['evidence']['clip'] + ' ' + d['evidence']['image']" < "$WORK/app.json")"
 check "El hallazgo conserva su miniatura" 200 "$(app GET "/api/ola1/findings/$rejected/evidence/image")"
-check "El archivo de clip no existe en la app (404)" 404 "$(app GET "/api/ola1/findings/$rejected/evidence/clip")"
+check "La app no sirve el clip alterado (la petición no devuelve 200)" True "$(c=$(app GET "/api/ola1/findings/$rejected/evidence/clip"); [[ "$c" != 200 ]] && echo True || echo False)"
 other=$(recon_val "[f['findingId'] for f in d['findings'] if f['evidence']['clip'] == 'uploaded'][0]")
 app GET "/api/ola1/findings/$other" >/dev/null
-check "Un hallazgo sin alterar sí tiene clip" True "$(json "d['evidence']['clipUrl'] is not None" < "$WORK/app.json")"
+check "Un hallazgo sin alterar sí tiene su clip guardado" stored "$(json "d['evidence']['clip']" < "$WORK/app.json")"
 
 # ------------------------------------------------------------------ (e)
 echo "e. Certificado de otro punto: la app no acepta datos de P-01 mientras la falla está activa"
@@ -254,10 +262,197 @@ sim_ids "$WORK/sim-g.txt"
 check "El hallazgo llegó a la app" True "$(json "any(i['id'] in set(open('$WORK/sim-g.txt').read().split()) for i in d['items'])" < "$WORK/app.json")"
 check "Los hallazgos del desfase no tienen latencia ni puntualidad" True "$(json "all(i['latencySeconds'] is None and i['publishedOnTime'] is None for i in d['items'] if i['id'] in set(open('$WORK/sim-g.txt').read().split()))" < "$WORK/app.json")"
 
+
+# ------------------------------------------------------------------ (h)
+echo "h. Recuadros: la imagen y el primer recuadro que sirve la app coinciden con la verdad-terreno del simulador"
+# The fault of group g can still be running: a skewed edge clock makes the edge refuse the signed command that asks for
+# the evidence. Stop every fault and wait for P-01 and its clock before asking for evidence.
+sim POST /api/faults/stop-all >/dev/null
+check "P-01 vuelve a operating y su reloj sin desfase" 0 "$(until_ok 120 c_clock_ok; echo $?)"
+# 8 historical findings (4 points, every type that the history has) and 4 live ones produced in this run (groups a and e).
+pick_historical() { # prints 8 ids: every type once, spread over the points, then the points without a pair
+  python3 - "$APP" "$JAR" <<'PY'
+import json, subprocess, sys
+app, jar = sys.argv[1:3]
+def get(path):
+    return json.loads(subprocess.run(['curl', '-s', '-b', jar, '-H', 'Origin: ' + app, app + path], capture_output=True, text=True, check=True).stdout)
+points = ['P-01', 'P-02', 'P-03', 'P-04']
+TYPES = ['no_helmet', 'no_vest', 'restricted_zone_entry', 'phone_use', 'person_vehicle_proximity', 'phone_in_prohibited_zone']
+index = {}  # (point, type) -> ids of reviewed findings: historical for sure (live ones are pending)
+for pt in points:
+    for t in TYPES:
+        for item in get(f'/api/ola1/findings?pointIds={pt}&typeIds={t}&period=30d&review=confirmed,dismissed&pageSize=3&sort=captured_desc')['items']:
+            index.setdefault((pt, t), []).append(item['id'])
+types = sorted({t for (_, t) in index})
+chosen, used = [], set()
+for i, t in enumerate(types):
+    for k in range(len(points)):
+        pt = points[(i + k) % len(points)]
+        ids = [x for x in index.get((pt, t), []) if x not in used]
+        if ids:
+            chosen.append((pt, ids[0])); used.add(ids[0]); break
+per_point = {pt: sum(1 for c, _ in chosen if c == pt) for pt in points}
+while len(chosen) < 8:
+    pt = min(points, key=lambda q: per_point[q])
+    pool = [x for (c, _t), v in index.items() if c == pt for x in v if x not in used]
+    if not pool:
+        break
+    chosen.append((pt, pool[0])); used.add(pool[0]); per_point[pt] += 1
+for _, fid in chosen[:8]:
+    print(fid)
+PY
+}
+
+# Polls the status endpoint until the file is ready (at most 40 s). The last answer stays in $WORK/app.json.
+wait_ready() { # finding id
+  local i state=""
+  for i in $(seq 1 40); do
+    app GET "/api/ola1/findings/$1/evidence/image/status" >/dev/null
+    state=$(json "d['state']" < "$WORK/app.json")
+    [[ "$state" == ready ]] && break
+    sleep 1
+  done
+  echo "$state"
+}
+
+# Ground truth of a finding from the simulator into $WORK/truth.json (retries while it is busy).
+sim_truth() { # finding id
+  local i code=""
+  for i in $(seq 1 15); do
+    code=$(curl -s -o "$WORK/truth.json" -w '%{http_code}' -X GET -H "@$WORK/sim.hdr" "$SIM/api/truth/evidence/$1")
+    [[ "$code" != 503 ]] && break
+    sleep 2
+  done
+  echo "$code"
+}
+
+box_case() { # label finding-id
+  local label=$2 id=$3 hash
+  note "$1: $label ($id)"
+  check "  $label: la imagen llega a la app (ready)" ready "$(wait_ready "$id")"
+  cp "$WORK/app.json" "$WORK/status-h.json"
+  check "  $label: la app sirve la imagen (200)" 200 "$(curl -s -o "$WORK/img-h.jpg" -w '%{http_code}' -b "$JAR" "$APP/api/ola1/findings/$id/evidence/image")"
+  hash=$(sha256sum "$WORK/img-h.jpg" | cut -d' ' -f1)
+  check "  $label: la verdad-terreno existe en el simulador (200)" 200 "$(sim_truth "$id")"
+  check "  $label: SHA-256 de la imagen = miniatura del simulador" "$(json "d['thumbnailSha256']" < "$WORK/truth.json")" "$hash"
+  check "  $label: el primer recuadro de persona = recuadro del sujeto (±1 px)" True "$(python3 - "$WORK/status-h.json" "$WORK/truth.json" <<'PY'
+import json, sys
+status = json.load(open(sys.argv[1])); truth = json.load(open(sys.argv[2]))
+w, h = truth['frame']['width'], truth['frame']['height']
+subject = truth.get('subject')
+people = [b for b in status['boxes'] if b['kind'] == 'person']
+if subject is None or not people:
+    print(False); sys.exit()
+x, y, bw, bh = people[0]['bbox']
+app_box = [x * w, y * h, bw * w, bh * h]
+print(all(abs(a - t) <= 1.0 for a, t in zip(app_box, subject['bbox'])))
+PY
+)"
+  check "  $label: los recuadros de la app son los del simulador (cantidad y tipo)" True "$(python3 - "$WORK/status-h.json" "$WORK/truth.json" <<'PY'
+import json, sys
+status = json.load(open(sys.argv[1])); truth = json.load(open(sys.argv[2]))
+print([b['kind'] for b in status['boxes']] == [b['kind'] for b in truth['boxes']])
+PY
+)"
+}
+
+: > "$WORK/hist-ids.txt"
+pick_historical > "$WORK/hist-ids.txt" || true
+check "Muestra: 8 hallazgos históricos (4 puntos, todos los tipos)" 8 "$(grep -c . "$WORK/hist-ids.txt" || true)"
+n=0
+while read -r id; do
+  [[ -z "$id" ]] && continue
+  n=$((n + 1))
+  app GET "/api/ola1/findings/$id" >/dev/null
+  box_case h "histórico $n $(json "d['pointId'] + ' ' + d['typeId']" < "$WORK/app.json")" "$id"
+done < "$WORK/hist-ids.txt"
+{ head -3 "$WORK/sim-a.txt"; head -1 "$WORK/sim-e.txt"; } > "$WORK/live-ids.txt"
+check "Muestra: 4 hallazgos en vivo de esta prueba" 4 "$(grep -c . "$WORK/live-ids.txt" || true)"
+n=0
+while read -r id; do
+  [[ -z "$id" ]] && continue
+  n=$((n + 1))
+  app GET "/api/ola1/findings/$id" >/dev/null
+  box_case h "en vivo $n $(json "d['pointId'] + ' ' + d['typeId']" < "$WORK/app.json")" "$id"
+done < "$WORK/live-ids.txt"
+
+# ------------------------------------------------------------------ (i)
+echo "i. Origen del dato: un trabajador de P-02 se quita el casco y solo cambian los datos de P-02"
+# snap <point> <file>: the values of P1, P2, P3, P5 and P6 for one point, as JSON.
+snap() {
+  python3 - "$APP" "$JAR" "$1" "$2" <<'PY'
+import json, subprocess, sys
+app, jar, pt, out = sys.argv[1:5]
+def get(path):
+    return json.loads(subprocess.run(['curl', '-s', '-b', jar, '-H', 'Origin: ' + app, app + path], capture_output=True, text=True, check=True).stdout)
+kpi = lambda d, k: next(x['value'] for x in d['kpis'] if x['id'] == k)
+p1 = get(f'/api/ola1/summary?period=today&pointIds={pt}')
+p1_all = get('/api/ola1/summary?period=today')
+p2 = get(f'/api/ola1/findings?pointIds={pt}&period=today&pageSize=1')
+p3 = get(f'/api/ola1/spatial?pointId={pt}&period=today')
+p5 = get(f'/api/ola1/points/{pt}')
+p6 = get(f'/api/ola1/analytics/compliance?period=today&pointIds={pt}')
+json.dump({
+    'p1Critical': kpi(p1, 'IND-01'), 'p1Pending': kpi(p1, 'IND-10'), 'p1CriticalSite': kpi(p1_all, 'IND-01'),
+    'p2First': p2['items'][0]['id'] if p2['items'] else None, 'p2Total': p2['total'],
+    'p3Events': [e['id'] for e in p3['events']], 'p3Zones': {z['id']: z['polygon'] for z in p3['zones']}, 'p3EventPos': {e['id']: [e['x'], e['y'], e['zoneId']] for e in p3['events']},
+    'p5First': p5['recentFindings'][0]['id'] if p5['recentFindings'] else None,
+    'p6NoHelmetFindings': next((t['count'] for t in p6['byType'] if t['typeId'] == 'no_helmet'), 0),
+    'p6Observations': kpi(p6, 'IND-09'), 'p6NonCompliance': kpi(p6, 'IND-04'),
+}, open(out, 'w'))
+PY
+}
+jval() { json "$2" < "$1"; }
+
+begin_run p01-turno-normal "$WORK/before-i.txt"
+sleep 3
+snap P-01 "$WORK/i-p01-before.json"
+snap P-02 "$WORK/i-p02-before.json"
+check "Hay un trabajador de P-02 con casco" True "$(sim GET '/api/state?point=P-02' >/dev/null; json "any(p['helmet'] and not p['walking'] for p in d['world']['persons'])" < "$WORK/sim.json")"
+worker=$(json "[p['id'] for p in d['world']['persons'] if p['helmet'] and not p['walking']][0]" < "$WORK/sim.json")
+t0=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+check "El trabajador $worker de P-02 se quita el casco (200)" 200 "$(sim POST '/api/persons/'"$worker"'/flag?point=P-02' '{"flag":"helmet","value":false}')"
+c_p02_new_finding() { app GET '/api/ola1/findings?pointIds=P-02&period=today&pageSize=5' >/dev/null; json "any(i['typeId'] == 'no_helmet' and i['capturedAt'] >= '$t0' for i in d['items'])" < "$WORK/app.json" | grep -q True; }
+check "P2: aparece un hallazgo no_helmet nuevo de P-02 (≤ 90 s)" 0 "$(until_ok 90 c_p02_new_finding; echo $?)"
+app GET '/api/ola1/findings?pointIds=P-02&period=today&pageSize=5' >/dev/null
+nf=$(json "[i['id'] for i in d['items'] if i['typeId'] == 'no_helmet' and i['capturedAt'] >= '$t0'][0]" < "$WORK/app.json")
+check "P2: es el primero de la lista de P-02" "$nf" "$(json "d['items'][0]['id']" < "$WORK/app.json")"
+check "P2: el hallazgo es de P-02 y crítico" "P-02 critical" "$(app GET "/api/ola1/findings/$nf" >/dev/null; json "d['pointId'] + ' ' + d['severity']" < "$WORK/app.json")"
+sleep 2
+snap P-02 "$WORK/i-p02-mid.json"
+check "P1: los críticos de P-02 suben (+1 o más)" True "$(python3 -c "import json; a=json.load(open('$WORK/i-p02-before.json')); b=json.load(open('$WORK/i-p02-mid.json')); print(b['p1Critical'] >= a['p1Critical'] + 1)")"
+check "P1: los críticos de la faena suben (+1 o más)" True "$(python3 -c "import json; a=json.load(open('$WORK/i-p02-before.json')); b=json.load(open('$WORK/i-p02-mid.json')); print(b['p1CriticalSite'] >= a['p1CriticalSite'] + 1)")"
+check "P1: los pendientes de P-02 suben" True "$(python3 -c "import json; a=json.load(open('$WORK/i-p02-before.json')); b=json.load(open('$WORK/i-p02-mid.json')); print(b['p1Pending'] >= a['p1Pending'] + 1)")"
+check "P3: los eventos de P-02 contienen el hallazgo" True "$(jval "$WORK/i-p02-mid.json" "'$nf' in d['p3Events']")"
+check "P3: su posición cae dentro de su zona" True "$(python3 - "$WORK/i-p02-mid.json" "$nf" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); x, y, zone = d['p3EventPos'][sys.argv[2]]
+poly = d['p3Zones'][zone]
+inside = False
+for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+    if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+        inside = not inside
+print(inside)
+PY
+)"
+check "P5: el hallazgo es el más reciente del detalle de P-02" "$nf" "$(jval "$WORK/i-p02-mid.json" "d['p5First']")"
+check "P6: los hallazgos sin casco de P-02 suben (+1 o más)" True "$(python3 -c "import json; a=json.load(open('$WORK/i-p02-before.json')); b=json.load(open('$WORK/i-p02-mid.json')); print(b['p6NoHelmetFindings'] >= a['p6NoHelmetFindings'] + 1)")"
+c_p02_obs() { snap P-02 "$WORK/i-p02-after.json"; python3 -c "import json; a=json.load(open('$WORK/i-p02-before.json')); b=json.load(open('$WORK/i-p02-after.json')); raise SystemExit(0 if b['p6Observations'] > a['p6Observations'] and b['p6NonCompliance'] >= a['p6NonCompliance'] + 1 else 1)"; }
+check "P6: el siguiente período de observación suma observaciones e incumplimientos de P-02 (≤ ${OBS_WAIT_SEC:-150} s)" 0 "$(until_ok "${OBS_WAIT_SEC:-150}" c_p02_obs; echo $?)"
+note "P-02 antes: observaciones $(jval "$WORK/i-p02-before.json" "d['p6Observations']"), incumplimientos $(jval "$WORK/i-p02-before.json" "d['p6NonCompliance']")"
+[[ -f "$WORK/i-p02-after.json" ]] && note "P-02 después: observaciones $(jval "$WORK/i-p02-after.json" "d['p6Observations']"), incumplimientos $(jval "$WORK/i-p02-after.json" "d['p6NonCompliance']")"
+sim POST '/api/persons/'"$worker"'/flag?point=P-02' '{"flag":"helmet","value":true}' >/dev/null
+snap P-01 "$WORK/i-p01-after.json"
+for key in p1Critical p1Pending p2First p2Total p3Events p5First p6NoHelmetFindings p6NonCompliance; do
+  check "P-01 no cambia por el evento de P-02: $key" "$(jval "$WORK/i-p01-before.json" "d['$key']")" "$(jval "$WORK/i-p01-after.json" "d['$key']")"
+done
+check "P-01 no recibió hallazgos nuevos" 0 "$(new_ids "$WORK/before-i.txt" | grep -c . || true)"
+
 # ------------------------------------------------------------------ cleanup
 echo "Limpieza"
 sim POST /api/faults/stop-all >/dev/null
-sim POST /api/scenario '{"id":"p01-turno-normal"}' >/dev/null
+# P-01 goes back to the world of the faena (faena/faena.json). The scenarios of groups a-i replaced it.
+sim POST /api/scenario '{"id":"p01-frente-carguio"}' >/dev/null
 sim POST /api/sim/start >/dev/null
 check "Sin fallas activas" 0 "$(sim GET /api/faults >/dev/null; json "len(d['active'])" < "$WORK/sim.json")"
 

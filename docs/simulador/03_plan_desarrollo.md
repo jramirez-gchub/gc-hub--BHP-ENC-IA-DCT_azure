@@ -2,7 +2,7 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **las 10 fases (0 a 9) están hechas** (2026-11-13). Las decisiones base están en la sección 7. La evidencia previa está en `01_bap.md`. El protocolo está en `02_propuesta_protocolo_seguridad.md` y en el [ADR 0018](../adr/0018-protocolo-borde-nube.md). Lo que no se hizo y las decisiones abiertas están en la sección 8.
+Estado: **las 11 fases (0 a 10) están hechas** (2026-11-13). Las decisiones base están en la sección 7. La evidencia previa está en `01_bap.md`. El protocolo está en `02_propuesta_protocolo_seguridad.md` y en el [ADR 0018](../adr/0018-protocolo-borde-nube.md). Lo que no se hizo y las decisiones abiertas están en la sección 8.
 
 Estado de las fases (2026-11-13). Las pruebas se ejecutaron en el equipo de desarrollo, con Docker.
 
@@ -18,8 +18,9 @@ Estado de las fases (2026-11-13). Las pruebas se ejecutaron en el equipo de desa
 | 7. Fallas y escenarios | Hecha, salvo `netem` | 24 fallas, 5 guiones, conciliación y la prueba `make sim-e2e`. | `scripts/sim-e2e.sh`: 52 aserciones pasadas, 0 fallidas. |
 | 8. Seguridad y cierre | Hecha | 2 revisiones independientes y documentación. | Sin hallazgos críticos ni altos. 2 hallazgos medios en la aplicación, corregidos con tests de socket crudo. Los bajos están corregidos o en los ADR 0016 y 0018. |
 | 9. Realismo del mundo | Hecha | Equipos, cuadrillas, relieve, textura y horizonte (`06_investigacion_faena.md`). | Mediana de 5,4 a 8,6 ms por cuadro a 1280 × 720 (Node 24), dentro del presupuesto de 9 ms. |
+| 10. El mundo simulado como única fuente de datos | Hecha | Contrato v0.2. Faena de 10 puntos (4 con vida, 6 sin activar). Historial de 1 mes y evidencia bajo demanda con `evidence.fetch`. Almacén único en la aplicación y pantallas P1 a P9 calculadas desde él. Se eliminaron `fixtures/ola1`, el generador de ejemplo y el paquete de medios. `make dev` levanta todo. Ver `07_plan_fase10_fuente_unica.md`, `08_faena_e_historial.md` y `09_dato_a_origen.md`. | Arranque de los 10 bordes con la semilla en 0,9 s. 0,06 núcleos y 183 MiB en reposo con 4 mundos. `scripts/smoke-test.sh` contra el mundo simulado. `scripts/sim-e2e.sh` con los grupos nuevos h (recuadros contra la verdad-terreno) e i (origen del dato). |
 
-Totales de tests: contrato 210, aplicación 667, simulador 439. Lint y typecheck pasan en los 3 paquetes.
+Totales de tests (Fase 10): contrato 332, aplicación 726, simulador 571. Lint y typecheck pasan en los 3 paquetes. Los totales de las fases anteriores eran: contrato 210, aplicación 667, simulador 439.
 
 ## 1. Qué es el simulador
 
@@ -115,19 +116,18 @@ infra/sim/                 Configuración de MediaMTX y del broker; script de la
 docs/simulador/            Este plan, el BAP y el protocolo
 ```
 
-- `make dev` no cambia: sigue con 3 contenedores y modo mock.
-- `make sim` levanta la aplicación en modo "sim" y los servicios del simulador.
+- Desde la Fase 10, `make dev` levanta la aplicación junto con el mundo simulado. `make sim` levanta solo el simulador (ADR 0020).
 - El simulador no entra en la imagen de producción.
 
 ### 2.3 Modos de datos de la aplicación
 
 | Modo | Fuente | Uso |
 | --- | --- | --- |
-| `mock` (actual) | `fixtures/ola1` en memoria | Desarrollo de pantallas y tests de handlers |
-| `sim` (nuevo) | Mensajes del borde simulado, en memoria | Integración, fallas y presentaciones |
+| `mock` (retirado en la Fase 10, ADR 0020) | `fixtures/ola1` en memoria | Ya no existe |
+| Mundo simulado (único modo desde la Fase 10) | Semilla de historial del simulador y mensajes del borde simulado, en un almacén en memoria | Desarrollo, integración, fallas y presentaciones. Los tests de la aplicación usan `fixtures/seed` |
 | Real (futuro) | Borde real y base de datos | Un ADR nuevo lo define (ADR 0013) |
 
-El modo `sim` usa el mismo camino de ingesta que usará el borde real. Solo cambia quién está al otro lado.
+El mundo simulado usa el mismo camino de ingesta que usará el borde real. Solo cambia quién está al otro lado.
 
 ## 3. Capacidades
 
@@ -339,7 +339,7 @@ Abiertas:
 | ID | Decisión | Recomendación |
 | --- | --- | --- |
 | SIM-U5 | Broker local | Mosquitto 2.1.2 pasó la prueba S5 y es el que se usa. Falta que el usuario lo confirme. |
-| SIM-U8 | Destino de los videos pregrabados de `infra/ola1-media` | No fusionar su pull request. El modo `mock` usa después clips generados por el mundo (`04_mundo_3d.md`, sección 9). |
+| SIM-U8 | Destino de los videos pregrabados de `infra/ola1-media` | Resuelta en la Fase 10: se eliminó el paquete de medios. Toda imagen sale del borde (ADR 0020). |
 
 Las decisiones que dependen de BHP están en la sección 9 de `02_propuesta_protocolo_seguridad.md`.
 
@@ -380,7 +380,7 @@ Las decisiones que dependen de BHP están en la sección 9 de `02_propuesta_prot
 | ID | Decisión | Quién decide |
 | --- | --- | --- |
 | SIM-U5 | Confirmar Mosquitto como broker local. | Usuario |
-| SIM-U8 | Destino de los videos pregrabados de `infra/ola1-media` (sección 7). El simulador no los necesita. | Usuario |
+| SIM-U8 | Resuelta (Fase 10): el paquete de medios de `infra/ola1-media` se eliminó. | — |
 | SIM-D1 | Tráfico de salida de la red de BHP (solo TCP 443, UDP, proxy con inspección TLS). | BHP Technology |
 | SIM-D2 | Broker MQTT de producción: administrado o propio (TBD-12). | GC-HUB y BHP |
 | SIM-D3 | Quién opera la CA y si el borde tiene TPM. | GC-HUB y BHP |

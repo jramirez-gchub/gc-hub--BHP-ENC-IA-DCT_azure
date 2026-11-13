@@ -65,6 +65,30 @@ describe('EdgeSupervisor', () => {
     expect(started).toHaveLength(2)
   })
 
+  it('does not wait forever for an agent that cannot stop (a pending acknowledgement of the broker)', async () => {
+    const started: StartEdgeDeps[] = []
+    let closeCalls = 0
+    const ctx = { simulation: makeSimulation(), log: silentLogger(), config: { edge: { point: 'P-01' } } } as unknown as SimContext
+    const supervisor = new EdgeSupervisor({
+      ctx,
+      delivery: new DeliveryTracker(),
+      chaos: new EdgeChaos(),
+      closeTimeoutMs: 20,
+      testIdentityDir: tempDir(),
+      start: (_ctx, deps) => {
+        started.push(deps)
+        return { agent: { bootId: 'x' } as unknown as EdgeHandle['agent'], close: () => { closeCalls++; return new Promise<void>(() => {}) } }
+      },
+    })
+    supervisor.begin()
+    await supervisor.stop({ crash: false })
+    expect(closeCalls).toBe(1)
+    expect(supervisor.running).toBe(false)
+    await supervisor.start()
+    expect(supervisor.running).toBe(true)
+    expect(started).toHaveLength(2)
+  })
+
   it('useIdentity restarts with the test folder and null restores the point identity', async () => {
     const { supervisor, started, testDir, closed } = setup()
     supervisor.begin()

@@ -2,6 +2,8 @@
 
 > Nota (ADR 0013): PostgreSQL y el servicio de IA ya no existen. `make dev` levanta `web`, `idp` y `valkey`.
 
+> Nota (ADR 0020): `make dev` también levanta el mundo simulado (`apps/simulator`), que es la única fuente de datos de la aplicación. Usa 3 archivos de Compose: `compose.yaml`, `compose.sim.yaml` y `compose.dev.yaml`. `pnpm dev` en el equipo no tiene datos sin el simulador.
+
 - Estado: Aceptada
 - Fecha: 2026-11-11
 

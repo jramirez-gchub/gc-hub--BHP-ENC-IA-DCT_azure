@@ -43,6 +43,8 @@ export interface SupervisorOptions {
   testIdentityDir?: string
   /** Replaces `startEdge` (tests). */
   start?: (ctx: SimContext, deps: StartEdgeDeps) => EdgeHandle
+  /** A stop that takes longer is left behind (a graceful MQTT end waits for acknowledgements that may never come). Default 10 s. */
+  closeTimeoutMs?: number
   deps?: StartEdgeDeps
 }
 
@@ -108,8 +110,20 @@ export class EdgeSupervisor implements EdgeControl {
       const handle = this.#handle
       if (handle === null) return
       this.#handle = null
-      await handle.close({ crash: options.crash })
+      await this.#closeBounded(handle, { crash: options.crash })
     })
+  }
+
+  /**
+   * Waits for the old agent to stop, but not forever: a graceful MQTT end waits for the acknowledgement of every
+   * message in flight. After a link cut that acknowledgement may never come, and a fault start would hang with it.
+   */
+  async #closeBounded(handle: EdgeHandle, options?: { crash?: boolean }): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const gaveUp = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), this.#o.closeTimeoutMs ?? 10_000) })
+    const result = await Promise.race([handle.close(options).then(() => 'closed' as const, () => 'closed' as const), gaveUp])
+    clearTimeout(timer)
+    if (result === 'timeout') this.#o.ctx.log.warn('edge stop timed out: the old agent is left behind', { point: this.#o.ctx.config.edge?.point })
   }
 
   start(): Promise<void> {
@@ -130,7 +144,7 @@ export class EdgeSupervisor implements EdgeControl {
       const handle = this.#handle
       this.#handle = null
       // A clean stop: the old agent says goodbye with its own identity.
-      if (handle !== null) await handle.close()
+      if (handle !== null) await this.#closeBounded(handle)
       this.#identity = wanted
       this.#handle = this.#launch(true)
       this.#restarts++

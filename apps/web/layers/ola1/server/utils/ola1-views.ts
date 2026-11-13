@@ -167,6 +167,35 @@ function availabilityKpi(ds: Ola1Store, scope: PointScope, label: string): KpiTi
   return { id: 'KPI-11', label, value, unit: 'percent', target: 97, secondary: 'mes · meta agregada ≥ 97 %', trend, status: value === null ? 'no_data' : statusAgainst(value, 97, 95), ...(value === null ? { noDataReason: 'Sin puntos activados en el mes.' } : {}), link: '/app/ola1/performance' }
 }
 
+/** Snapshots expected per camera of the points in the list: one every `periodMs`, from the later of the start of the local day and the start of the scheduler. */
+export function snapshotCounts(ds: Ola1Store, pointIds: readonly string[], nowMs: number): { received: number, expected: number } | null {
+  const schedule = ds.snapshotSchedule
+  if (!schedule) return null
+  const from = Math.max(localDayStart(nowMs), schedule.sinceMs)
+  const perCamera = Math.floor((nowMs - from) / schedule.periodMs)
+  let received = 0
+  let expected = 0
+  for (const id of pointIds) {
+    if (!ds.presence.get(id)?.live) continue
+    for (const camera of ds.inventory.get(id)?.data.cameras ?? []) {
+      expected += Math.max(0, perCamera)
+      received += (ds.snapshotReceipts.get(camera.cameraId) ?? []).filter(t => t >= from && t <= nowMs).length
+    }
+  }
+  return { received, expected }
+}
+
+/** IND-24: snapshots received today against the expected ones (cadence of the scheduler). */
+function imagesReceivedKpi(ds: Ola1Store, pointIds: readonly string[]): PointsResponse['kpis'][number] {
+  const counts = snapshotCounts(ds, pointIds, ds.now)
+  const base = { id: 'IND-24', label: 'Imágenes recibidas', unit: 'percent' as const }
+  if (!counts || counts.expected === 0) {
+    return { ...base, value: null, secondary: 'de las esperadas · hoy', status: 'no_data', noDataReason: counts ? 'Aún no se cumple el primer período de snapshots.' : 'No hay snapshots programados: el punto no tiene enlace en vivo.' }
+  }
+  const pct = Math.min(100, Math.round((counts.received / counts.expected) * 100))
+  return { ...base, value: pct, secondary: `${counts.received} de ${counts.expected} esperadas · hoy`, target: 95, targetLabel: '≥ 95 %', status: pct >= 95 ? 'ok' : 'warning' }
+}
+
 export function pointsList(ds: Ola1Store, scope: PointScope): PointsResponse {
   const rows = pointRows(ds, scope)
   const active = rows.filter(r => r.status !== 'not_activated')
@@ -182,7 +211,7 @@ export function pointsList(ds: Ola1Store, scope: PointScope): PointsResponse {
       { id: 'KPI-04', label: 'Puntos operando', value: operating, of: active.length, unit: 'count', secondary: `${active.length} activados · tope 10`, status: operating === active.length ? 'ok' : 'warning' },
       availabilityKpi(ds, scope, 'Disponibilidad agregada'),
       { id: 'IND-20', label: 'Cámaras en línea', value: camsOnline, of: camsTotal, unit: 'count', secondary: 'cámaras del inventario', status: camsOnline === camsTotal ? 'ok' : 'warning' },
-      { id: 'IND-24', label: 'Imágenes recibidas', value: null, unit: 'percent', secondary: 'de las esperadas · hoy', status: 'no_data', noDataReason: 'Sin fuente: la plataforma aún no registra los snapshots esperados por cámara. Llega con el registro de snapshots (DAT-07).' },
+      imagesReceivedKpi(ds, active.map(r => r.id)),
       { id: 'IND-31', label: 'Incidentes abiertos', value: incidents.length, unit: 'count', secondary: `${incidents.filter(i => i.slaAtRisk).length} en riesgo de SLA`, status: incidents.some(i => i.slaAtRisk || i.slaBreached) ? 'warning' : 'ok' },
       storageMax === null
         ? { id: 'IND-25', label: 'Almacenamiento', value: null, unit: 'percent', status: 'no_data', noDataReason: 'Sin telemetría de almacenamiento del borde.' }

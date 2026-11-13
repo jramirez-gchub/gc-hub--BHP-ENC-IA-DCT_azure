@@ -21,7 +21,7 @@ Condiciones:
 
 ### 1. Relé de medios
 
-Un segundo MediaMTX, `media-relay`, en `infra/compose.sim-web.yaml`. Usa la misma imagen y el mismo digest que el servidor de medios del sitio (`bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f17…`). Configuración: `infra/sim/media-relay.yml`.
+Un segundo MediaMTX, `media-relay`, en `infra/compose.dev.yaml` (antes `infra/compose.sim-web.yaml`, que se fusionó en la Fase 10). Usa la misma imagen y el mismo digest que el servidor de medios del sitio (`bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f17…`). Configuración: `infra/sim/media-relay.yml`.
 
 | Puerto | Uso | Publicado en el equipo |
 | --- | --- | --- |

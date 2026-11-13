@@ -64,7 +64,7 @@ export default defineNuxtConfig({
     // the API answers 503. The server refuses to start with seedDir, edge.enabled or mock in production
     // (layers/ola1/server/plugins/ola1-guard.ts).
     ola1: {
-      // Folder of the development seed (manifest.json + NDJSON). `make sim-app` mounts the simulator volume at /seed.
+      // Folder of the development seed (manifest.json + NDJSON). `make dev` mounts the simulator volume at /seed.
       seedDir: '',
       // At startup the app waits this long for a complete manifest, then starts empty and retries in the background.
       seedWaitSeconds: 60,

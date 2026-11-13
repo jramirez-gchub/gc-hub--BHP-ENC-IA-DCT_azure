@@ -35,7 +35,7 @@ interface Page<T> extends Envelope { items: T[]; total: number; page: number; pa
 
 ### 1.2 Errores
 
-Usa `createError({ statusCode, statusMessage })`. Ejemplos en `fixtures/ola1/api/errors.json`.
+Usa `createError({ statusCode, statusMessage })`. Los tests de handlers (`server/tests/`) tienen ejemplos.
 
 | Código | Caso |
 | --- | --- |
@@ -89,7 +89,7 @@ Etiquetas en español para la interfaz:
 
 ## 3. Endpoints
 
-| Método | Ruta | Permiso | Pantalla | Respuesta (antes: ejemplo en `fixtures/ola1/`) |
+| Método | Ruta | Permiso | Pantalla | Respuesta (antes: archivo de ejemplo, que se eliminó con el ADR 0020; ahora se calcula desde el almacén) |
 | --- | --- | --- | --- | --- |
 | GET | `/api/ola1/summary` | `ola1:read` | P1 | `api/summary.json` |
 | GET | `/api/ola1/stream` (SSE) | `ola1:read` | P1, P2 | `api/stream.sample.ndjson` |
@@ -398,7 +398,7 @@ Reglas:
 
 | Variable | Contenido |
 | --- | --- |
-| `NUXT_OLA1_SEED_DIR` | Carpeta de la semilla (`manifest.json` y archivos NDJSON). `make sim-app` monta el volumen `sim-seed` del simulador en `/seed`, de solo lectura. `make dev` usa `fixtures/seed`. |
+| `NUXT_OLA1_SEED_DIR` | Carpeta de la semilla (`manifest.json` y archivos NDJSON). `make dev` monta el volumen `sim-seed` del simulador en `/seed`, de solo lectura. Los tests de la aplicación usan `fixtures/seed`. |
 | `NUXT_OLA1_SEED_WAIT_SECONDS` | Espera inicial del manifiesto completo. Por defecto 60 s. |
 | `NUXT_OLA1_DEFAULT_SCOPE` | Alcance de un usuario sin alcance guardado: `all` o vacío (ningún punto). El nombre anterior `NUXT_OLA1_MOCK_DEFAULT_SCOPE` sigue funcionando. El servidor no inicia con `all` en producción. |
 | `NUXT_OLA1_EDGE_*` | Ingesta en vivo (§8.1). |

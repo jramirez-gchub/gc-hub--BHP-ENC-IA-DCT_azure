@@ -8,7 +8,8 @@ import { findPersonFields, pct, resolveWindow } from '../../shared/ola1-compute'
 import type { Ola1Store } from '../store/store'
 import { resetOla1State, resetOla1Store } from '../tests/state'
 import { SEED_DIR, SEED_MANIFEST, SEED_NOW, seedFindings } from '../tests/seed-data'
-import { findingDetail, findingsPage, pointDetail, pointsList, summary } from './ola1-views'
+import { findingDetail, findingsPage, pointDetail, pointsList, snapshotCounts, summary } from './ola1-views'
+import { recordSnapshotReceipt } from '../edge/live'
 
 let ds: Ola1Store
 beforeAll(async () => {
@@ -86,7 +87,30 @@ describe('points (P4, P5) from the inventory, presence and telemetry', () => {
       expect(p.cameras, p.id).toBeUndefined()
       expect(p.link, p.id).toBeUndefined()
     }
-    expect(kpis.find(k => k.id === 'IND-24')).toMatchObject({ status: 'no_data', value: null, noDataReason: expect.stringContaining('Sin fuente') })
+    expect(kpis.find(k => k.id === 'IND-24')).toMatchObject({ status: 'no_data', value: null, noDataReason: expect.stringContaining('No hay snapshots programados') })
+  })
+
+
+  it('computes IND-24 from the snapshots received today against the expected ones (cadence of the scheduler)', () => {
+    const live = ['P-01', 'P-02']
+    for (const id of live) ds.presenceOf(id).live = true
+    const cameras = live.flatMap(id => ds.inventory.get(id)!.data.cameras.map(c => c.cameraId))
+    const nowMs = ds.now
+    // 10 periods of 30 s since the scheduler started, inside the current local day.
+    ds.snapshotSchedule = { sinceMs: nowMs - 300_000, periodMs: 30_000 }
+    expect(snapshotCounts(ds, live, nowMs)).toEqual({ received: 0, expected: 10 * cameras.length })
+    expect(pointsList(ds, 'all').kpis.find(k => k.id === 'IND-24')).toMatchObject({ value: 0, status: 'warning' })
+    // Every camera received 9 of the 10 snapshots.
+    for (const id of cameras) for (let i = 1; i <= 9; i++) recordSnapshotReceipt(ds, id, nowMs - i * 30_000)
+    expect(snapshotCounts(ds, live, nowMs)).toEqual({ received: 9 * cameras.length, expected: 10 * cameras.length })
+    // Only the points with a live link count: P-03 and P-04 have none.
+    expect(snapshotCounts(ds, ['P-03', 'P-04'], nowMs)).toEqual({ received: 0, expected: 0 })
+    // Before the first period there is nothing to compare.
+    ds.snapshotSchedule = { sinceMs: nowMs - 5_000, periodMs: 30_000 }
+    expect(snapshotCounts(ds, live, nowMs)?.expected).toBe(0)
+    for (const id of live) ds.presenceOf(id).live = false
+    ds.snapshotSchedule = null
+    ds.snapshotReceipts.clear()
   })
 
   it('shows the end state of the history: P-04 offline by its open link outage, P-03 with low battery', () => {

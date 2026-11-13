@@ -27,7 +27,7 @@ Decisiones del usuario del 2026-11-12 (`docs/simulador/04_mundo_3d.md`, sección
 1. El simulador vive en el monorepositorio como `apps/simulator`. Es un paquete del workspace de pnpm.
 2. El contrato de mensajes vive en `packages/edge-contract` (`@gchub/edge-contract`). El simulador lo usa como borde simulado.
 3. El simulador es solo para desarrollo y demostración. Nunca entra en una imagen de producción. El `Dockerfile` de `apps/web` no lo copia.
-4. El simulador tiene su propio archivo de Compose: `infra/compose.sim.yaml`. Se levanta con `make sim`. No forma parte de `make dev`.
+4. El simulador tiene su propio archivo de Compose: `infra/compose.sim.yaml`. Se levanta con `make sim` (solo el simulador). Desde el ADR 0020, `make dev` también lo levanta junto con la aplicación.
 5. El simulador tiene un `Dockerfile` propio (`apps/simulator/Dockerfile`). Ese `Dockerfile` solo sirve a `compose.sim.yaml`.
 6. El CI ejecuta lint, typecheck y tests de los dos paquetes nuevos. El CI no construye ni escanea la imagen del simulador. Esa imagen es solo de desarrollo.
 7. El renderizador es código propio (ADR 0017).
@@ -44,7 +44,7 @@ Decisiones del usuario del 2026-11-12 (`docs/simulador/04_mundo_3d.md`, sección
 - Los secretos salen de `.env`. `make sim` agrega solo las variables `SIM_*` que faltan y no imprime valores.
 - Los contenedores corren con `read_only`, `cap_drop: [ALL]` y `no-new-privileges`.
 - Los contenedores `mediamtx` y `media-relay` corren con el usuario `65534:65534`. La imagen del simulador corre como `node` y su etapa `runtime` no tiene `corepack`, `pnpm`, `npm` ni `yarn` (`AGENTS.md` raíz, sección 7). Solo el servicio `pki` corre como root, sin red, para asignar los dueños de las llaves.
-- Cada servicio de `compose.sim.yaml` y `compose.sim-web.yaml` tiene `mem_limit` y `pids_limit`. Los valores son generosos para 4 cámaras en vivo. No se probaron bajo carga. Sube un valor si Docker mata un servicio por memoria.
+- Cada servicio de `compose.sim.yaml` y `compose.dev.yaml` (antes `compose.sim-web.yaml`) tiene `mem_limit` y `pids_limit`. Los valores son generosos para 4 cámaras en vivo. No se probaron bajo carga. Sube un valor si Docker mata un servicio por memoria.
 - La cookie de sesión de la consola es un identificador aleatorio de 256 bits. El servidor lo guarda en memoria (máximo 64, 12 h de vida) y lo borra en el logout.
 - Los previews de la consola usan un conjunto fijo de anchos (160, 320, 480, 640, 960). El servidor sube el ancho pedido al siguiente valor del conjunto.
 - Los clientes HTTP del borde (evidencia y snapshots) usan `redirect: 'error'`: el token no sigue una redirección.

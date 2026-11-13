@@ -144,6 +144,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   if (options.timers !== false && config.snapshotSeconds > 0 && privateKey) {
     snapshotTimer = setInterval(() => void snapshots.tick().catch(() => undefined), config.snapshotSeconds * 1000)
     snapshotTimer.unref?.()
+    void options.dataset().then((ds) => { ds.snapshotSchedule = { sinceMs: Date.now(), periodMs: config.snapshotSeconds * 1000 } }).catch(() => undefined)
   }
   edgeLog('edge_ingestion_started', { heartbeatSeconds: config.heartbeatSeconds, commands: privateKey !== null, snapshotSeconds: config.snapshotSeconds })
 

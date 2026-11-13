@@ -18,7 +18,6 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/detector/` | Detector simulado: lee la verdad-terreno y crea los hallazgos. Reglas por punto (`cfg/rules`). Observador EPP (`observer.ts`): conteos anónimos por zona y período. |
 | `src/ledger/` | Libro de verdad-terreno (NDJSON). |
 | `src/evidence/` | Miniatura y clip de cada hallazgo (`spawner.ts` lanza ffmpeg). |
-| `src/media-pack/` | Medios de ejemplo de la Ola 1: clip, miniatura y anotaciones de cada escena de `media-pack/` (`make media`). |
 | `src/runtime/` | Simulación en tiempo real y publicadores de video (`CameraFeeds`). |
 | `src/control/` | API de control, consola estática y vistas previas. Con token (`SIM_CONTROL_AUTH=token`) o sin token en uso local (`off`). No quites la lista de `Host` ni el rechazo de otros sitios. |
 | `src/edge/` | Borde simulado: MQTT con TLS mutuo, outbox, comandos firmados, subida de evidencia, video en vivo al relé (`live.ts`), snapshots dibujados (`snapshots.ts`), configuración deseada aplicada al mundo (`desired-config.ts`) y evidencia bajo demanda (`evidence-fetch.ts`). Procesos con `spawn` y un arreglo de argumentos (`process.ts`). |
@@ -34,7 +33,6 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | `src/episodes/` | Evidencia bajo demanda de los hallazgos del historial (Fase 10.3): puesta en escena de la receta (`stage.ts`), dibujo de la miniatura y del clip (`render.ts`), codificadores de ffmpeg (`encode.ts`) y caché en disco (`cache.ts`). |
 | `src/index.ts` | API pública. Los otros pasos (video, consola, detector) importan solo desde aquí. |
 | `console/` | Consola web: Mapa del frente, Cámaras, Vista libre 3D, Hallazgos, Fallas, Guiones y Conciliación. |
-| `media-pack/` | Escenas JSON de los medios de ejemplo, una por archivo `V01_...` a `V10_...` (escenario, cámara, semilla y duración). |
 | `scenarios/` | Escenarios JSON: `p01-turno-normal`, `p01-demo-guiado`, `p01-frente-carguio`, `p01-noche-polvo`, `p02-camino-acarreo`, `p03-acopio-sur` y `p04-plataforma-3`. |
 | `faena/` | `faena.json`: los 10 puntos de la faena simulada (4 operando y 6 sin activar), el escenario de cada punto operando y su perfil estadístico. Detalle en `docs/simulador/08_faena_e_historial.md`. |
 | `guiones/` | Guiones de fallas en JSON para las presentaciones (5 archivos). |
@@ -133,8 +131,8 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check y tests | `pnpm --filter simulator lint`, `typecheck`, `test` |
 | Escribir un cuadro PNG | `pnpm --filter simulator frame -- --camera p01-ptz1 --t 9 --out /tmp/cuadro.png` |
 | Medir el tiempo por cuadro | `pnpm --filter simulator bench` |
-| Generar los medios de ejemplo de la Ola 1 | `make media` (en Docker). Sin Docker: `pnpm --filter simulator exec node src/cli.ts media-pack --out <carpeta>` |
-| Iniciar el servicio | `pnpm --filter simulator start` (en Docker: `make sim`) |
+| Prueba de extremo a extremo (fallas, recuadros contra la verdad-terreno, origen del dato) | `make up OBSERVATION_PERIOD=60` y después `make sim-e2e` (unos 15 min) |
+| Iniciar el servicio | `pnpm --filter simulator start` (en Docker, solo el simulador: `make sim`; con la aplicación: `make dev`) |
 | Dibujar la evidencia de hallazgos del historial (revisión visual) | `node apps/simulator/src/cli.ts episode --sample 24 --seed 1 --out <carpeta>` o `episode --recipes <archivo> --finding <id> [--kind thumbnail\|clip] --out <carpeta>` |
 | Generar 1 mes de historial (semilla de desarrollo) | `node apps/simulator/src/cli.ts history --out <carpeta> [--now <ISO>] [--days 30] [--seed 1] [--recipes <archivo>]` |
 
@@ -143,7 +141,6 @@ Los comandos `bench-all`, `realtime` y `faces` no tienen script en `package.json
 - `bench-all`: mide cada escenario y cada ambiente.
 - `realtime --seconds 60 --ffmpeg`: simula en tiempo real 4 cámaras y cuenta los ticks perdidos y la CPU.
 - `faces`: cuenta las caras de cada modelo.
-- `media-pack --out <carpeta>`: genera `<base>.mp4`, `<base>_miniatura.jpg` y `<base>.json` de cada escena de `media-pack/`. Opciones: `--only V02,V05` (por prefijo), `--force` (reemplaza) y `--scenes <carpeta>`. Omite una escena con los 3 archivos. Las anotaciones usan el formato de `apps/web/layers/ola1/server/utils/ola1-synthetic-evidence.ts`: cambia el formato solo junto con esa aplicación.
 
 Opciones de `history`: `--now` (por defecto, la hora actual), `--days` (1 a 60), `--seed`, `--faena <archivo>` y `--recipes <archivo>`. El archivo de recetas debe quedar fuera de `--out`. El comando escribe `manifest.json` al final, con `complete: true`.
 

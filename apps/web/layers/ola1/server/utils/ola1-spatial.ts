@@ -15,24 +15,46 @@ import { currentFinding, envelope } from './ola1-data'
 
 /** Size of a heat map cell, in meters. */
 export const HEAT_CELL_M = 10
-/** Half size of the plan when the inventory has no plan. */
+/** Half size of the plan when the point has no zone and no camera. */
 const DEFAULT_HALF_EXTENT_M = 60
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 /** Compass bearing of the inventory (0 = north, clockwise) -> math angle of the plan (0 = east, counterclockwise). */
 export const bearingToPlanAngle = (bearing: number) => round1((((90 - bearing) % 360) + 360) % 360)
 
-export function planExtent(inv: Inventory): PlanExtent {
-  if (inv.plan) return { xMin: inv.plan.extent.minX, xMax: inv.plan.extent.maxX, yMin: inv.plan.extent.minY, yMax: inv.plan.extent.maxY }
-  const xs = [...inv.cameras.map(c => c.position.x), ...inv.zones.flatMap(z => z.polygon.map(p => p[0]))]
-  const ys = [...inv.cameras.map(c => c.position.y), ...inv.zones.flatMap(z => z.polygon.map(p => p[1]))]
-  const half = Math.max(DEFAULT_HALF_EXTENT_M, ...xs.map(Math.abs), ...ys.map(Math.abs)) + 10
-  return { xMin: -half, xMax: half, yMin: -half, yMax: half }
+/** Margin around the zones and the cameras, in meters. */
+export const PLAN_MARGIN_M = 20
+/** Smallest side of the plan, in meters: a point with a few small zones still shows a readable plan. */
+export const PLAN_MIN_SIDE_M = 80
+
+/**
+ * Extent of the plan in meters: the box of the zones (those of the inventory and the published ones of P9, which can
+ * differ) and the camera positions of the point, with a margin. It does
+ * not use `inventory.plan.extent` (the whole terrain of the simulated world, which is much larger than the part that
+ * the point watches): the view would show a small drawing in a large empty canvas. Site plan features and camera
+ * coverage that leave the box are cut by the view. The extent depends only on the inventory, so it does not move
+ * when the period changes.
+ */
+export function planExtent(inv: Inventory, published: readonly { polygon: readonly (readonly number[])[] }[] = []): PlanExtent {
+  const polygons = [...inv.zones.map(z => z.polygon), ...published.map(z => z.polygon)]
+  const xs = [...inv.cameras.map(c => c.position.x), ...polygons.flatMap(polygon => polygon.map(p => p[0] ?? 0))]
+  const ys = [...inv.cameras.map(c => c.position.y), ...polygons.flatMap(polygon => polygon.map(p => p[1] ?? 0))]
+  if (xs.length === 0 || ys.length === 0) return { xMin: -DEFAULT_HALF_EXTENT_M, xMax: DEFAULT_HALF_EXTENT_M, yMin: -DEFAULT_HALF_EXTENT_M, yMax: DEFAULT_HALF_EXTENT_M }
+  const fit = (values: number[]): [number, number] => {
+    const lo = Math.floor(Math.min(...values) - PLAN_MARGIN_M)
+    const hi = Math.ceil(Math.max(...values) + PLAN_MARGIN_M)
+    const grow = Math.max(0, PLAN_MIN_SIDE_M - (hi - lo)) / 2
+    return [Math.floor(lo - grow), Math.ceil(hi + grow)]
+  }
+  const [xMin, xMax] = fit(xs)
+  const [yMin, yMax] = fit(ys)
+  return { xMin, xMax, yMin, yMax }
 }
 
 /** Static part of the plan of a point, from its inventory and its published zones. */
 export function spatialBase(ds: Ola1Store, inv: Inventory): Omit<SpatialBase, 'heatmap'> {
-  const extent = planExtent(inv)
+  const zones = publishedZones(ds, inv.pointId)
+  const extent = planExtent(inv, zones)
   const anchor = inv.cameras.find(c => c.code === 'TOP') ?? inv.cameras[0]
   return {
     pointId: inv.pointId,
@@ -46,7 +68,7 @@ export function spatialBase(ds: Ola1Store, inv: Inventory): Omit<SpatialBase, 'h
     },
     point: anchor ? { x: anchor.position.x, y: anchor.position.y } : { x: 0, y: 0 },
     // Published zones of P9. A draft is not visible here until it is published.
-    zones: publishedZones(ds, inv.pointId).map(z => ({ id: z.id, name: z.name, kind: z.kind, polygon: z.polygon })),
+    zones: zones.map(z => ({ id: z.id, name: z.name, kind: z.kind, polygon: z.polygon })),
     coverage: inv.cameras.map(c => ({ cameraId: c.cameraId, x: c.position.x, y: c.position.y, panDeg: bearingToPlanAngle(c.panDeg), fovDeg: c.hfovDeg, rangeM: c.rangeM })),
   }
 }

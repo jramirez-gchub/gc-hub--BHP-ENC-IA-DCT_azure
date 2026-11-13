@@ -60,8 +60,6 @@ const lines = [
   'NUXT_PUBLIC_APP_ORIGIN=http://localhost:3100',
   'NUXT_SESSION_COOKIE_SECURE=false',
   'NUXT_SESSION_NAME=gchub-session',
-  'NUXT_OLA1_MOCK=true',
-  'NUXT_OLA1_MOCK_DEFAULT_SCOPE=all',
   ...Object.entries(simVariables()).map(([k, v]) => `${k}=${v}`),
 ]
 writeFileSync(target, `${lines.join('\n')}\n`, { mode: 0o600 })

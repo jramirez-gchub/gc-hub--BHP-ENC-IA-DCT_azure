@@ -2,7 +2,7 @@
 
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 
-Estado: **aprobado por el usuario el 2026-11-13**. En ejecución.
+Estado: **ejecutado** (2026-11-13). Aprobado por el usuario el 2026-11-13. El resultado está al final de este archivo.
 
 ## Contexto
 
@@ -161,3 +161,22 @@ Se reutiliza: `shared/ola1-compute.ts` y `ola1-compliance.ts` (ya calculan desde
 - El historial es estadístico (no simula 30 días tick a tick). Los episodios muestran la situación del hallazgo, no una grabación del momento exacto.
 - Un solo enlace para los 4 puntos: un corte de enlace afecta a todos. El corte por punto se hace desde el borde de ese punto.
 - Para conectar el mundo real faltan: un borde real que cumpla el contrato, la base de datos, el IdP corporativo y retirar la semilla de desarrollo.
+
+## Resultado
+
+Las etapas 10.1 a 10.6 están hechas. La validación completa (10.7) corrió en una pila Docker limpia el 2026-11-13.
+
+| Etapa | Resultado |
+| --- | --- |
+| 10.1 Contrato v0.2 | `inventory`, `observations`, campos nuevos del hallazgo y de la telemetría, comando `evidence.fetch` y esquema de la semilla. 332 tests. |
+| 10.2 Simulador | 4 puntos con mundo y "vida", 6 sin activar, consola con selector de punto. 0,06 núcleos y 183 MiB en reposo. Arranque de los 10 bordes en 0,9 s. |
+| 10.3 Historial y evidencia | Historial de 1 mes con semilla fija (0,4 s). Episodios con foto, clip y recuadros del mismo dibujo. |
+| 10.4 y 10.5 Aplicación | Almacén único en memoria. Hora real. P1 a P9 calculadas desde el almacén. P7 calcula 5 KPI y el resto responde "Sin datos" con el motivo. |
+| 10.6 Limpieza y arranque | Se eliminaron `fixtures/ola1`, `scripts/ola1-fixtures`, el paquete de medios, `make media` y las variables `NUXT_OLA1_*` de datos de ejemplo. `make dev` levanta la aplicación con el simulador (3 archivos de Compose). Se corrigieron 3 defectos: la extensión del plano de P3, el estilo de los recuadros de equipo y el IND-24. El smoke test y la prueba de extremo a extremo usan el mundo simulado. |
+
+Lo que no cambió respecto del plan:
+
+- Se mantiene `fixtures/seed` (paquete congelado de los tests de la aplicación) y el test del simulador que lo compara con el generador.
+- `NUXT_OLA1_MOCK` ya no tiene efecto. El servidor sigue rechazándola en producción.
+
+Detalle de los datos por pantalla: [09_dato_a_origen.md](09_dato_a_origen.md). Guía de uso: [05_guia_de_uso.md](05_guia_de_uso.md).

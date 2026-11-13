@@ -9,9 +9,9 @@ ADVERTENCIA: el simulador no es evidencia de aceptación del servicio. No mide l
 ## 1. Requisitos
 
 - Docker con Docker Compose 2.23 o superior y GNU Make.
-- No necesitas Node en el equipo para `make sim`.
+- No necesitas Node en el equipo para `make dev`, `make up` ni `make sim`.
 - Acceso a internet en la primera ejecución, para descargar las imágenes base.
-- Puertos 8700, 8554, 8889, 8189/udp y 8883 libres en `127.0.0.1`. Con `make sim-app`, también 3100 y 8190/udp.
+- Puertos 8700, 8554, 8889, 8189/udp y 8883 libres en `127.0.0.1`. Con `make dev` o `make up`, también 3100, 8090, 56379 y 8190/udp.
 - VLC o ffplay, si quieres ver una cámara fuera de la consola.
 
 ## 2. Cómo iniciar
@@ -20,25 +20,25 @@ Ejecuta los comandos desde la raíz del repositorio.
 
 | Comando | Acción |
 | --- | --- |
-| `make sim` | Levanta el simulador con logs en la terminal. Ctrl+C lo detiene. |
-| `make sim-up` | Levanta el simulador en segundo plano y espera que esté sano. |
-| `make sim-down` | Detiene los contenedores del simulador. Conserva los volúmenes. |
-| `make sim-reset` | Detiene el simulador y borra sus volúmenes (`sim-data`, `sim-pki`, `mqtt-data`, `sim-seed`). |
-| `make sim-logs` | Muestra los logs del simulador. |
-| `make sim-app` | Levanta el simulador y la aplicación en modo `sim` (puerto 3100), con `--watch`. |
-| `make sim-app-up` | Lo mismo, en segundo plano y esperando que todo esté sano. |
-| `make sim-app-down` | Detiene el simulador y la aplicación. |
-| `make sim-app-logs` | Muestra los logs del simulador y la aplicación. |
-| `make media` | Genera los videos, las miniaturas y las anotaciones de ejemplo de la Ola 1 en `infra/ola1-media` (`MEDIA_ARGS=--force` reemplaza los existentes). Los otros comandos con la app lo ejecutan solos una vez. |
-| `make sim-e2e` | Prueba de fallas de extremo a extremo. Necesita `make sim-app-up`. Dura unos 12 min. |
+| `make dev` | Levanta la aplicación y el mundo simulado (puerto 3100), con `--watch`. Ctrl+C lo detiene. |
+| `make up` | Lo mismo, en segundo plano y esperando que todo esté sano. |
+| `make down` | Detiene los contenedores. Conserva los volúmenes. |
+| `make reset` | Detiene todo y borra los volúmenes (`sim-data`, `sim-pki`, `mqtt-data`, `sim-seed` y los de Valkey). |
+| `make logs` | Muestra los logs de todos los servicios. |
+| `make ps` | Muestra el estado de los servicios. |
+| `make sim` | Levanta solo el simulador, sin la aplicación, con `--watch`. Sirve para trabajar en el simulador. |
+| `make smoke` | Smoke test de seguridad y de datos de la aplicación (sección 9.6). Necesita `make up`. |
+| `make sim-e2e` | Prueba de extremo a extremo: fallas, recuadros y origen del dato (sección 9.5). Necesita `make up OBSERVATION_PERIOD=60`. Dura unos 15 min. |
 
-`make sim` y `make sim-up` hacen estos pasos:
+La variable `OBSERVATION_PERIOD=<segundos>` fija el período de observación EPP del simulador (`SIM_OBSERVATION_PERIOD_SEC`: 60 o más, por defecto 300). Funciona con `make dev`, `make up` y `make sim`. Ejemplo: `make up OBSERVATION_PERIOD=60`.
+
+`make dev` y `make up` hacen estos pasos:
 
 1. Crean `.env` si no existe, o agregan solo las variables `SIM_*` que faltan. No imprimen valores.
-2. Construyen la imagen del simulador (`--build`).
-3. Levantan los servicios de `infra/compose.sim.yaml`: `pki`, `mqtt`, `link`, `simulator` y `mediamtx`.
+2. Construyen las imágenes del simulador y de la aplicación (`--build`).
+3. Levantan los servicios de `infra/compose.yaml` (`valkey`, `idp`), de `infra/compose.sim.yaml` (`pki`, `mqtt`, `link`, `simulator` y `mediamtx`) y de `infra/compose.dev.yaml` (`web` y `media-relay`).
 
-`make sim` no levanta Nuxt, Valkey ni el IdP. El simulador y `make dev` son stacks separados.
+`make sim` hace los pasos 1 y 2 y levanta solo los servicios de `compose.sim.yaml`. No levanta Nuxt, Valkey ni el IdP. La aplicación no tiene otra fuente de datos: sin el simulador, no muestra datos.
 
 Al arrancar, el simulador hace estos pasos (Fase 10):
 
@@ -65,7 +65,7 @@ Medidas en Docker (2026-11-13, 4 mundos, 6 bordes livianos, snapshots de las 16 
 | WebRTC (MediaMTX) | 8889 | Señalización de WebRTC |
 | WebRTC (MediaMTX) | 8189/udp | Medios de WebRTC |
 | Broker MQTT | 8883 | MQTT 5 con TLS 1.3. Exige certificado de cliente |
-| Relé de medios (`make sim-app`) | 8190/udp | Medios WebRTC del video en vivo de la aplicación (ADR 0019) |
+| Relé de medios (`make dev`, `make up`) | 8190/udp | Medios WebRTC del video en vivo de la aplicación (ADR 0019) |
 
 Los puertos 8710 (video sin comprimir) y 8720 (ONVIF) son internos. El puerto 8720 no se publica. `infra/compose.sim-onvif-debug.yaml` lo publica para una revisión manual.
 
@@ -135,6 +135,33 @@ API de control de la faena (mismo token y mismas reglas que el resto):
 | Toda ruta de un mundo con `?point=P-02` | Actúa sobre el mundo de ese punto. Sin `point`, sobre el primer punto operando. Un punto sin mundo responde 404. |
 | `GET /api/truth/evidence/<findingId>` | Verdad-terreno de la miniatura de un hallazgo (en vivo o del historial): tamaño del cuadro, caja del sujeto desde el búfer de identificadores, píxeles visibles y SHA-256 del archivo. Sirve para comprobar que la aplicación muestra esa imagen y que su recuadro cubre al sujeto. Un id desconocido responde 404. |
 
+## 4.2 Los 4 mundos, el selector de punto, el historial y la evidencia bajo demanda
+
+Los 4 mundos operando:
+
+| Punto | Frente | Escenario |
+| --- | --- | --- |
+| P-01 | Plataforma 1 | Carguío con excavadora |
+| P-02 | Camino de acarreo | Camino con bermas y cruce peatonal |
+| P-03 | Acopio Sur | Acopios, cargador frontal y botadero |
+| P-04 | Plataforma 3 | Movimiento de tierra con bulldozer y motoniveladora |
+
+P-05 a P-10 no están activados: solo publican `inventory` y `state`.
+
+Selector de punto de la consola:
+
+1. Abre <http://127.0.0.1:8700>.
+2. Elige un punto en el selector del encabezado. Los puntos sin mundo aparecen desactivados.
+3. El mapa, las cámaras, las fallas, los guiones y la conciliación actúan sobre el punto elegido. La API usa `?point=P-NN`.
+
+Historial y evidencia:
+
+1. Al arrancar, el simulador escribe 30 días de historial en el volumen `sim-seed` (con la hora actual como "ahora") y Nuxt los carga. El historial es el mismo en cada arranque: misma semilla, fechas relativas a "ahora".
+2. Un hallazgo del historial no tiene foto. Cuando una persona lo abre, la aplicación envía el comando `evidence.fetch`. El borde dibuja el episodio del hallazgo, sube la foto o el clip y la aplicación lo guarda en caché.
+3. La aplicación muestra "Evidencia en camino" mientras espera (la foto tarda décimas de segundo; el clip, 1 a 2 s).
+4. Los recuadros salen del mismo dibujo que la foto. `make sim-e2e` lo comprueba (grupo h).
+5. `SIM_ACTIVITY` cambia la "vida" de los 4 mundos: `1` (por defecto, tasas del historial), `0` (calma) y hasta `20` (demostración). Ejemplo: `SIM_ACTIVITY=10 make dev`.
+
 ## 5. Cómo ver una cámara por RTSP
 
 1. Busca el valor de `SIM_RTSP_READ_PASS` en `.env`. El usuario es `viewer`, salvo que `SIM_RTSP_READ_USER` diga otro.
@@ -160,9 +187,9 @@ Los snapshots del borde no abren el flujo RTSP: el borde dibuja un cuadro de 640
 
 ## 5.1 Cómo ver el video en vivo en la aplicación
 
-Requisito: el stack completo con `make sim-app` (simulador, relé de medios y aplicación en modo `sim`).
+Requisito: el stack completo con `make dev` o `make up` (simulador, relé de medios y aplicación).
 
-1. Ejecuta `make sim-app`. Si falta `SIM_RELAY_HOOK_SECRET` en `.env`, `make sim-env` lo agrega.
+1. Ejecuta `make dev`. Si falta `SIM_RELAY_HOOK_SECRET` en `.env`, `make sim-env` lo agrega.
 2. Abre `http://localhost:3100` e inicia sesión con un usuario de prueba, por ejemplo "Ana Admin".
 3. Abre P5 de un punto operando (`P-01` a `P-04`): menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
 4. Espera unos 30 s. Las 4 cámaras muestran snapshots reales del mundo simulado.
@@ -170,15 +197,15 @@ Requisito: el stack completo con `make sim-app` (simulador, relé de medios y ap
 6. Para mover la cámara superior, haz clic en "Tomar control" y usa las flechas y el zoom. La imagen en vivo se mueve. La posición que muestra P5 es la que leyó el borde.
 7. Haz clic en "Volver a snapshot" para cerrar la sesión. "Liberar control" lleva la cámara a la posición de vigilancia.
 
-- Una sesión dura 300 s. Para una prueba más corta, define `SIM_LIVE_SESSION_SECONDS=30` (mínimo 20) antes de `make sim-app`.
+- Una sesión dura 300 s. Para una prueba más corta, define `SIM_LIVE_SESSION_SECONDS=30` (mínimo 20) antes de `make dev`.
 - El período de los snapshots es `SIM_SNAPSHOT_SECONDS` (por defecto 30 s).
 - El navegador necesita UDP hacia `127.0.0.1:8190`. Un navegador en otro equipo no recibe video: el relé anuncia solo `127.0.0.1`.
 - Si el punto no tiene enlace o la cámara no tiene video, la aplicación muestra el motivo y no abre la sesión.
 - Los presets de P5 no existen en las cámaras simuladas. Un preset muestra "El borde no tiene esta acción disponible".
 
-- En el modo `sim`, `P-01` también alimenta P1, P2 y P4 con los hallazgos, la salud y la latencia del borde simulado.
+- Los 4 puntos operando (`P-01` a `P-04`) alimentan P1 a P9 con sus hallazgos, su salud y su latencia.
 
-PRECAUCIÓN: no ejecutes `make sim-app` junto con `make dev`. Los 2 usan el puerto 3100.
+PRECAUCIÓN: `make dev` y `make up` usan el puerto 3100. No los ejecutes a la vez.
 
 ## 6. Escenarios
 
@@ -216,13 +243,13 @@ El CI ejecuta lint, typecheck y tests de los dos paquetes.
 
 | Síntoma | Causa y solución |
 | --- | --- |
-| `make sim` falla con "port is already allocated" | Otro proceso usa el puerto 8700, 8554, 8889 u 8189/udp. Detén ese proceso o ejecuta `make sim-down`. |
-| El simulador no refleja un cambio de código | `make sim` y `make sim-app` reconstruyen y reinician el simulador solos cuando cambia `apps/simulator` o `packages/edge-contract`. Espera cerca de 30 s. Con `make sim-up` o `make sim-app-up`, ejecuta el comando otra vez. |
+| `make sim` falla con "port is already allocated" | Otro proceso usa el puerto 8700, 8554, 8889 u 8189/udp. Detén ese proceso o ejecuta `make down`. |
+| El simulador no refleja un cambio de código | `make dev` y `make sim` reconstruyen y reinician el simulador solos cuando cambia `apps/simulator` o `packages/edge-contract`. Espera cerca de 30 s. Con `make up`, ejecuta el comando otra vez. |
 | Después de un reinicio del simulador, la consola pide el token otra vez | Solo ocurre con `SIM_CONTROL_AUTH=token`: las sesiones de la consola están en memoria. Ingresa el token de nuevo. |
 | La consola rechaza el token | Solo ocurre con `SIM_CONTROL_AUTH=token`. Usa el valor actual de `SIM_CONTROL_TOKEN` en `.env`. |
 | El lector RTSP pide credenciales | Usa el usuario `viewer` y el valor de `SIM_RTSP_READ_PASS` de `.env`. |
-| Un volumen `sim-pki` antiguo (anterior a la Fase 7) no tiene los certificados de prueba | Ejecuta `make sim-reset` y levanta el stack otra vez. |
-| El ledger y los clips desaparecen | Se guardan en el volumen `sim-data` de Docker. `make sim-down` conserva el volumen. |
+| Un volumen `sim-pki` antiguo (anterior a la Fase 7) no tiene los certificados de prueba | Ejecuta `make reset` y levanta el stack otra vez. |
+| El ledger y los clips desaparecen | Se guardan en el volumen `sim-data` de Docker. `make down` conserva el volumen. |
 
 ## 9. Fallas, guiones y conciliación (Fase 7)
 
@@ -333,27 +360,47 @@ La pestaña compara lo que el simulador generó con lo que la nube confirmó. La
 
 ### 9.5 Prueba de extremo a extremo
 
-`make sim-e2e` ejecuta `scripts/sim-e2e.sh`. Necesita `make sim-app-up`. Dura unos 12 min porque las fallas corren en tiempo real.
+`make sim-e2e` ejecuta `scripts/sim-e2e.sh`. Necesita `make up OBSERVATION_PERIOD=60`. Dura unos 15 min porque las fallas corren en tiempo real.
 
 1. Lee `SIM_CONTROL_TOKEN` del archivo `.env` y no lo imprime. También acepta la variable de entorno.
 2. Inicia sesión en la aplicación como el usuario de prueba `admin` del IdP de desarrollo.
-3. Carga la demo guiada, inyecta fallas y comprueba la reacción con la API de la aplicación.
+3. Carga la demo guiada, inyecta fallas y comprueba la reacción con la API de la aplicación (grupos a a g, solo sobre P-01).
+4. Compara las imágenes y los recuadros con la verdad-terreno del simulador (grupo h).
+5. Quita el casco a un trabajador de P-02 y comprueba qué datos cambian (grupo i).
 
 | Caso | Falla | Qué comprueba |
 | --- | --- | --- |
 | a | `duplicate_events` | La app tiene exactamente los ids de la conciliación, sin duplicados. |
-| b | `mqtt_only_down` 75 s | P-01 pasa a `offline` y vuelve a `operating`. La latencia y `publishedOnTime` coinciden con la demora medida. |
+| b | `mqtt_only_down` 120 s | P-01 pasa a `offline` y vuelve a `operating`. La latencia y `publishedOnTime` coinciden con la demora medida. |
 | c | `camera_down` | La cámara aparece fuera de línea en el detalle del punto y vuelve. |
 | d | `evidence_tamper` | El hallazgo queda sin clip. El simulador registra el rechazo. |
 | e | `cert_wrong_point` | La app no acepta datos de P-01 mientras la falla está activa. |
 | f | `malformed_message` | La app sigue en marcha y no aparece ningún hallazgo nuevo. |
 | g | `clock_skew` 300 s | El hallazgo queda sin latencia ni puntualidad. |
+| h | Recuadros | Para 12 hallazgos (8 del historial en los 4 puntos y todos los tipos, 4 en vivo de la misma ejecución): la suma SHA-256 de la imagen que sirve la app es la de la miniatura del simulador (`GET /api/truth/evidence/<id>`), el primer recuadro de persona coincide con el recuadro del sujeto (±1 px) y los tipos de recuadro coinciden. |
+| i | Origen del dato | Un trabajador de P-02 se quita el casco (`POST /api/persons/<id>/flag?point=P-02`). Aparece un hallazgo `no_helmet` de P-02, primero en P2. Suben los críticos de P1, el hallazgo está en P3 dentro de su zona y primero en P5, y P6 suma el hallazgo. Tras el siguiente período de observación, P6 suma observaciones e incumplimientos de P-02. Ningún valor de P-01 cambia. |
+
+La espera del siguiente período de observación es `OBS_WAIT_SEC` (por defecto 150 s). Con el período por defecto de 300 s, define `OBS_WAIT_SEC=330`.
 
 PRECAUCIÓN: la prueba cambia el escenario y las fallas del simulador. No la ejecutes durante una presentación.
 
+Al terminar, la prueba deja P-01 con el escenario de la faena (`p01-frente-carguio`). Sus zonas pueden diferir de las del historial: para repetir el smoke test sobre una pila limpia, ejecuta `make down` y `make up OBSERVATION_PERIOD=60`.
+
+### 9.6 Smoke test de la aplicación
+
+`make smoke` ejecuta `scripts/smoke-test.sh` contra `http://localhost:3100`. Necesita `make up`. Dura cerca de 2 min.
+
+- Busca los ids en la API (primer hallazgo pendiente de un punto, primera zona, primer reporte). No depende de ids fijos del mundo.
+- Comprueba las cabeceras, el acceso anónimo, los roles, el alcance por punto (IDOR), CSRF, la revocación de sesión y el rate limit.
+- Comprueba que existen 10 puntos y que 4 están activados.
+- Pide la imagen de un hallazgo del historial, espera el estado `ready` y comprueba que llega con recuadros. La evidencia de un punto fuera de alcance responde 404.
+- Se puede repetir: restaura el alcance que cambia y varía la zona que publica.
+
+PRECAUCIÓN: el último paso activa el rate limit. El login queda bloqueado cerca de 1 min.
+
 ## 10. Variables de entorno
 
-`make sim` agrega al archivo `.env` las variables `SIM_*` que faltan, con valores aleatorios. No imprime valores. Usa `.env.example` como referencia.
+`make dev`, `make up` y `make sim` agregan al archivo `.env` las variables `SIM_*` que faltan, con valores aleatorios. No imprime valores. Usa `.env.example` como referencia.
 
 | Variable | Uso |
 | --- | --- |
@@ -377,7 +424,7 @@ ADVERTENCIA: son secretos de desarrollo. No los copies a un chat, a un commit ni
 
 ## 11. Guion sugerido para una presentación
 
-Duración: los 5 guiones suman 880 s (unos 15 min), más el tiempo de las explicaciones. Prepara el stack antes, con `make sim-app-up`.
+Duración: los 5 guiones suman 880 s (unos 15 min), más el tiempo de las explicaciones. Prepara el stack antes, con `make up`.
 
 1. Prepara 2 ventanas: la consola en `http://127.0.0.1:8700` y la aplicación en `http://localhost:3100/app/ola1`.
 2. Muestra la tabla de la sección 12. Di que los datos son simulados y que la marca "Datos simulados" está visible.

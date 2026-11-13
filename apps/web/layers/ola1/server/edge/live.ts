@@ -450,6 +450,17 @@ export function setLivePtzPosition(ds: Ola1Store, cameraId: string, position: { 
 }
 export function setLiveSnapshot(ds: Ola1Store, cameraId: string, file: string, capturedMs: number): void {
   ds.snapshots.set(cameraId, { file, at: iso(Math.min(capturedMs, ola1Now())) })
+  recordSnapshotReceipt(ds, cameraId, ola1Now())
+}
+
+const RECEIPT_KEEP_MS = 2 * 24 * 3_600_000
+const RECEIPT_MAX = 6000
+/** Counts a received snapshot (P4, IND-24). It keeps the last 2 days, at most 6000 per camera. */
+export function recordSnapshotReceipt(ds: Ola1Store, cameraId: string, nowMs: number): void {
+  const list = ds.snapshotReceipts.get(cameraId) ?? []
+  list.push(nowMs)
+  while (list.length > RECEIPT_MAX || (list[0] !== undefined && list[0] < nowMs - RECEIPT_KEEP_MS)) list.shift()
+  ds.snapshotReceipts.set(cameraId, list)
 }
 /** Absolute paths of the files that the store uses: stored evidence and the last snapshot of each camera. */
 export function liveFilesInUse(ds: Ola1Store): Set<string> {

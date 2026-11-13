@@ -141,6 +141,10 @@ Reglas:
 - Las vistas leen los campos del almacén y lo cambian solo con sus métodos. Cada colección tiene un límite (`STORE_LIMITS`). Una colección nueva necesita un límite.
 - Usa la hora real. Lee "ahora" con `ds.now` (reloj inyectable del almacén). Los tests fijan el reloj en el "ahora" de la semilla congelada.
 - Un indicador sin fuente en el mundo simulado devuelve `status: 'no_data'`, `value: null` y `noDataReason` en español. No inventes números.
+- En desarrollo, `make dev` monta el volumen `sim-seed` del simulador en `/seed` (`NUXT_OLA1_SEED_DIR`). No existe un arranque de la aplicación sin el mundo simulado. Los tests usan `fixtures/seed` sin levantar el simulador.
+- P3: la extensión del plano sale de las zonas y las cámaras del `inventory`, con margen (`planExtent`). No uses `inventory.plan.extent`: es el terreno completo. Un test comprueba que cada zona, cámara y hallazgo del `fixtures/seed` queda dentro del plano.
+- Un recuadro de evidencia tiene `kind`: `person` (rojo, parte del hallazgo) o `vehicle` ("Equipo móvil", discontinuo). No hay recuadro "con EPP".
+- P4, IND-24: se calcula con los snapshots recibidos (`ds.snapshotReceipts`) y el período del programador (`ds.snapshotSchedule`).
 - La evidencia viene del borde. Si la nube no tiene el archivo, `server/edge/evidence-fetch.ts` lo pide con `evidence.fetch` (§8.7 del contrato).
 - `server/edge/` y `server/store/` no son carpetas de auto-imports de Nitro. Importa sus funciones de forma explícita. La lógica de mapeo es pura (`map.ts`) y tiene tests.
 - Nunca agregues campos por persona (`personId`, `faceId`, nombre de trabajador). Los tests de privacidad fallan si aparecen.

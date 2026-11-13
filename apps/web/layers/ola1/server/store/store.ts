@@ -189,6 +189,10 @@ export class Ola1Store {
 
   // ---------------------------------------------------------------- media of the edge
   readonly snapshots = new Map<string, { file: string, at: string }>()
+  /** Receive time (ms) of each snapshot per camera, newest last. It keeps 2 days and 6000 entries per camera. */
+  readonly snapshotReceipts = new Map<string, number[]>()
+  /** Set when the snapshot scheduler starts: from `sinceMs` the app expects one snapshot per camera every `periodMs`. */
+  snapshotSchedule: { sinceMs: number, periodMs: number } | null = null
   readonly ptzPositions = new Map<string, { panDeg: number, tiltDeg: number, zoom: number }>()
 
   // ---------------------------------------------------------------- meta

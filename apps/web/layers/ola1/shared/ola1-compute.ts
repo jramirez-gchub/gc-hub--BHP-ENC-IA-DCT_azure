@@ -52,7 +52,7 @@ export interface DatasetFinding {
     clipSeconds: number
     complete: boolean
     /** Boxes as fractions of the frame (0 to 1). Normalized once, on the server. */
-    boxes: { label: string, ok: boolean, bbox: [number, number, number, number] }[]
+    boxes: { label: string, kind: 'person' | 'vehicle', bbox: [number, number, number, number] }[]
   }
   review: FindingReview
   preserved: boolean

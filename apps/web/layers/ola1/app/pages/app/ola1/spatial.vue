@@ -147,7 +147,7 @@ const highlightZones = computed(() => zoneIds.value?.split(',') ?? [])
               Plano de {{ data?.pointId ?? pointId }}
             </CardTitle>
             <p v-if="data" class="text-sm text-muted-foreground">
-              {{ data.pointName }} · {{ data.plan.referenceAreaM }} m × {{ data.plan.referenceAreaM }} m · {{ data.period.label }}
+              {{ data.pointName }} · {{ data.plan.extent.xMax - data.plan.extent.xMin }} m × {{ data.plan.extent.yMax - data.plan.extent.yMin }} m · {{ data.period.label }}
             </p>
           </div>
           <ToggleGroup v-model="activeLayers" type="multiple" variant="outline" size="sm" aria-label="Capas del plano" class="flex-wrap">

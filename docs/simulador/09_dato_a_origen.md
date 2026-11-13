@@ -3,7 +3,7 @@
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 > Todos los valores son SIMULADOS. No representan datos reales del proyecto ENC.
 
-Estado: etapas 10.4 y 10.5 implementadas en `apps/web/layers/ola1`. Decisión: [ADR 0020](../adr/0020-fuente-unica-de-datos-y-almacen.md). Contrato de la API: [04_contrato_api.md](../dashboards/ola1/04_contrato_api.md) §5 y §8.
+Estado: etapas 10.4 y 10.5 implementadas en `apps/web/layers/ola1`. La etapa 10.6 corrigió la extensión del plano de P3, el estilo de los recuadros y el IND-24. Decisión: [ADR 0020](../adr/0020-fuente-unica-de-datos-y-almacen.md). Contrato de la API: [04_contrato_api.md](../dashboards/ola1/04_contrato_api.md) §5 y §8.
 
 Este documento dice de dónde sale cada dato de las pantallas P1 a P9. La aplicación tiene 3 clases de dato:
 
@@ -50,13 +50,15 @@ Un **cálculo** combina las 3 clases. Ningún dato sale de un archivo de ejemplo
 | Latencia, cola local | Cálculo (ver P1). `queuedLocally` de la semilla o del envío tardío. |
 | Revisión, nota, preservación, exportación | `findings.ndjson` (historial) y estado de usuario. |
 | Foto, clip y recuadros | Evidencia bajo demanda: respuesta de `evidence.fetch` (tamaño, suma, `frame`, `boxes`) y subida HTTPS. Hallazgo en vivo: descriptor y `evidence` (manifiesto). |
+| Estilo de cada recuadro | `boxes[].kind`. `person` (el sujeto y las demás personas del grupo): rojo, con la etiqueta del hallazgo. `vehicle`: línea discontinua, con la etiqueta "Equipo móvil" y su propia entrada en la leyenda. No hay recuadro "con EPP". |
 | Trazabilidad | `findings.ndjson` (captura, detección, cola, publicación, cierre, decisión, preservación), mensajes en vivo y estado de usuario. |
 
 ## 4. P3 · Vista espacial
 
 | Dato de pantalla | Origen |
 | --- | --- |
-| Plano (extensión, caminos, bermas, bancos, acopios, estructuras) | `inventory.plan`. Sin plano: extensión calculada desde cámaras y zonas. |
+| Plano (caminos, bermas, bancos, acopios, estructuras) | `inventory.plan.features`. Las que salen de la extensión quedan cortadas por la vista. |
+| Extensión del plano | Cálculo: caja de las zonas y las posiciones de las cámaras, con 20 m de margen y 80 m de lado como mínimo. No usa `inventory.plan.extent`: es el terreno completo del mundo (por ejemplo, 300 m × 240 m en P-01) y dejaba el dibujo pequeño en un lienzo vacío. |
 | Cobertura de cámaras | `inventory.cameras` (posición, `panDeg`, `hfovDeg`, `rangeM`). El rumbo (0 = norte, horario) se convierte al ángulo del plano. |
 | Zonas | Versión publicada de P9 (estado de usuario), que empieza con las zonas del `inventory`. |
 | Eventos | `finding.location` y `findings.ndjson`. |
@@ -77,7 +79,7 @@ Un **cálculo** combina las 3 clases. Ningún dato sale de un archivo de ejemplo
 | Última señal, cola local | Presencia; `tel.queueLength` o `state.queuedEvents`. |
 | Disponibilidad del mes (KPI-11) | Cálculo sobre los cortes. |
 | IND-20 Cámaras en línea | Cálculo. |
-| IND-24 Imágenes recibidas | **Sin datos.** La plataforma aún no registra los snapshots esperados por cámara (DAT-07). |
+| IND-24 Imágenes recibidas | Cálculo: snapshots recibidos hoy contra los esperados. Se espera 1 por cámara de los puntos con enlace cada `NUXT_OLA1_EDGE_SNAPSHOT_SECONDS` (30 s), desde el inicio del día local o desde el arranque del programador, el más tardío. Antes del primer período: "Sin datos". El conteo queda en memoria (2 días, hasta 6000 por cámara). |
 | IND-25 Almacenamiento | `tel.storageUsedPct` (máximo de los puntos). |
 | IND-31 Incidentes abiertos | `incidents.ndjson`, incidentes de `health` en vivo y de usuarios. |
 | Mantenciones | `maintenance.ndjson`. |
@@ -142,5 +144,4 @@ Un indicador "Sin datos" devuelve `value: null`, `status: 'no_data'` y `noDataRe
 
 - Posiciones de equipos móviles (capa de equipos de P3).
 - Capacidad de la batería para la autonomía en días (TBD-05).
-- Registro de snapshots esperados por cámara (IND-24).
 - Convención del rumbo de `inventory.cameras[].panDeg`: la aplicación supone la del simulador (0 = norte, sentido horario). El contrato debe declararla.

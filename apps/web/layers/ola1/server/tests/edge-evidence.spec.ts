@@ -120,8 +120,8 @@ describe('evidence on demand', () => {
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ state: 'ready', url: `/api/ola1/findings/${f.id}/evidence/image`, reason: null })
     // Boxes in pixels of the frame of the response, normalized once: 640 / 1280, 360 / 720, 128 / 1280, 144 / 720.
-    expect(res.body.boxes[0]).toMatchObject({ ok: false, bbox: [0.5, 0.5, 0.1, 0.2] })
-    expect(res.body.boxes[1]).toMatchObject({ ok: true, label: 'Equipo móvil' })
+    expect(res.body.boxes[0]).toMatchObject({ kind: 'person', bbox: [0.5, 0.5, 0.1, 0.2] })
+    expect(res.body.boxes[1]).toMatchObject({ kind: 'vehicle', label: 'Equipo móvil' })
     const sent = fetches()
     expect(sent).toHaveLength(1)
     expect(JSON.parse(sent[0]!.payload).data).toMatchObject({ findingId: f.id, kind: 'thumbnail', issuedBy: { sub: USERS.viewer.sub, name: USERS.viewer.name } })

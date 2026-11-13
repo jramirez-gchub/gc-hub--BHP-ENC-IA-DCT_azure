@@ -3,7 +3,7 @@
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 > Todos los valores son SIMULADOS. No representan datos reales del proyecto ENC.
 
-Estado: etapa 10.3, primer paso (manifiesto de la faena y generador del historial). Plan: [07_plan_fase10_fuente_unica.md](07_plan_fase10_fuente_unica.md). Decisión: [ADR 0020](../adr/0020-fuente-unica-de-datos-y-almacen.md).
+Estado: Fase 10 ejecutada (etapas 10.1 a 10.6). Plan: [07_plan_fase10_fuente_unica.md](07_plan_fase10_fuente_unica.md). Decisión: [ADR 0020](../adr/0020-fuente-unica-de-datos-y-almacen.md).
 
 Este documento describe 2 piezas del simulador:
 
@@ -26,7 +26,7 @@ Este documento describe 2 piezas del simulador:
 | P-10 | Acceso principal | Acceso | Sin activar | — | — |
 
 - La activación es a las 09:00, hora local, `activatedDaysAgo` días de calendario antes de "ahora". Las fechas siguen a "ahora".
-- Los nombres, frentes y coordenadas de P-01 a P-04 son los de los archivos de ejemplo anteriores (`scripts/ola1-fixtures/generate.mjs`). Los de P-05 a P-10 son nuevos.
+- Los nombres, frentes y coordenadas de P-01 a P-04 son los de los archivos de ejemplo anteriores (el script `scripts/ola1-fixtures/generate.mjs` se eliminó en la etapa 10.6). Los de P-05 a P-10 son nuevos.
 - Un punto sin activar publica solo su `inventory`: sin cámaras, sin zonas y con `activatedAt: null`.
 - Cada punto operando tiene 4 cámaras: `pNN-ptz1`, `pNN-ptz2`, `pNN-ptz3` y `pNN-top` (en el contrato: `P-NN-PTZ-1` a `P-NN-TOP`).
 - Los 3 mundos nuevos tienen de 9 a 10 personas con EPP completo y no tienen línea de tiempo. En 5 min simulados producen 0 hallazgos (`scenarios.spec.ts`).
@@ -65,7 +65,7 @@ Cambios de id respecto de los archivos de ejemplo anteriores:
 
 ## 3. Modelo estadístico
 
-El generador no avanza el mundo. Usa el modelo del script anterior (`scripts/ola1-fixtures/generate.mjs`) con los factores de `faena.json`. Las constantes están en `src/history/model.ts`.
+El generador no avanza el mundo. Usa el modelo del script anterior (eliminado en la etapa 10.6) con los factores de `faena.json`. Las constantes están en `src/history/model.ts`.
 
 | Dato | Valor | Fuente |
 | --- | --- | --- |

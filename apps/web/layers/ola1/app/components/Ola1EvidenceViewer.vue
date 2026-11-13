@@ -95,6 +95,9 @@ function step(direction: 1 | -1) {
   video.value.pause()
   video.value.currentTime = Math.max(0, video.value.currentTime + direction * FRAME)
 }
+/** A person box belongs to the finding (red). A vehicle box is context (dashed, series color). */
+const BOX_CLASS: Record<'person' | 'vehicle', string> = { person: 'border-status-critical', vehicle: 'border-dashed border-series-1' }
+const BOX_LABEL_CLASS: Record<'person' | 'vehicle', string> = { person: 'bg-status-critical', vehicle: 'bg-series-1' }
 const boxStyle = (b: FindingDetail['evidence']['boxes'][number]) => ({
   left: `${b.bbox[0] * 100}%`,
   top: `${b.bbox[1] * 100}%`,
@@ -125,15 +128,14 @@ const boxStyle = (b: FindingDetail['evidence']['boxes'][number]) => ({
             v-for="(b, i) in boxes"
             :key="i"
             class="absolute border-2"
-            :class="b.ok ? 'border-status-ok' : 'border-status-critical'"
+            :class="BOX_CLASS[b.kind]"
             :style="boxStyle(b)"
             :title="b.label"
           >
-            <!-- Only the finding boxes have a label. Green labels overlap on crowded frames. -->
+            <!-- Persons (the subject and the rest of the group) are part of the finding: red, with the label of the finding. A vehicle is context: its own style and label. -->
             <span
-              v-if="!b.ok"
-              class="absolute -top-5 rounded-sm bg-status-critical px-1 text-[10px] font-medium whitespace-nowrap text-white"
-              :class="b.bbox[0] > 0.75 ? 'right-0' : 'left-0'"
+              class="absolute rounded-sm px-1 text-[10px] font-medium whitespace-nowrap text-white"
+              :class="[b.bbox[0] > 0.75 ? 'right-0' : 'left-0', b.bbox[1] < 0.1 ? 'top-0' : '-top-5', BOX_LABEL_CLASS[b.kind]]"
             >{{ b.label }}</span>
           </div>
         </template>
@@ -167,7 +169,7 @@ const boxStyle = (b: FindingDetail['evidence']['boxes'][number]) => ({
       </label>
       <span v-if="mode === 'image' && showBoxes && imageView.state === 'ready'" class="inline-flex items-center gap-3 text-xs text-muted-foreground">
         <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-xs border-2 border-status-critical" /> Hallazgo</span>
-        <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-xs border-2 border-status-ok" /> Persona con EPP</span>
+        <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-xs border-2 border-dashed border-series-1" /> Equipo móvil</span>
       </span>
       <span v-if="mode === 'image'" class="inline-flex items-center gap-2 text-sm text-muted-foreground" title="Las zonas sobre la imagen llegan con el editor de P9 (Fase 2).">
         <Switch :model-value="false" disabled /> Zonas
@@ -184,7 +186,7 @@ const boxStyle = (b: FindingDetail['evidence']['boxes'][number]) => ({
         <div class="relative overflow-hidden rounded-md">
           <img :src="imageUrl" :alt="`Evidencia anonimizada de ${props.finding.code}`" class="w-full">
           <template v-if="showBoxes">
-            <div v-for="(b, i) in boxes" :key="i" class="absolute border-2" :class="b.ok ? 'border-status-ok' : 'border-status-critical'" :style="boxStyle(b)" />
+            <div v-for="(b, i) in boxes" :key="i" class="absolute border-2" :class="BOX_CLASS[b.kind]" :style="boxStyle(b)" />
           </template>
         </div>
       </DialogContent>

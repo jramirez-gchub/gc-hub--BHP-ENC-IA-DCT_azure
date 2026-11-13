@@ -53,8 +53,8 @@ describe('codes and zones', () => {
   it('turns boxes in pixels into fractions of the frame', () => {
     const boxes = normalizeBoxes({ frame: { width: 1000, height: 500 }, boxes: [{ kind: 'person', bbox: [100, 50, 200, 250] }, { kind: 'vehicle', bbox: [0, 0, 500, 500] }] }, 'Sin casco')
     expect(boxes).toEqual([
-      { label: 'Sin casco', ok: false, bbox: [0.1, 0.1, 0.2, 0.5] },
-      { label: 'Equipo móvil', ok: true, bbox: [0, 0, 0.5, 1] },
+      { label: 'Sin casco', kind: 'person', bbox: [0.1, 0.1, 0.2, 0.5] },
+      { label: 'Equipo móvil', kind: 'vehicle', bbox: [0, 0, 0.5, 1] },
     ])
   })
 })

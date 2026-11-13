@@ -197,7 +197,8 @@ const scaleBar = computed(() => {
     <svg
       ref="svg"
       :viewBox="`${view.x} ${view.y} ${view.w} ${view.h}`"
-      class="block aspect-square w-full touch-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      :style="{ aspectRatio: `${size.width} / ${size.height}` }"
+      class="block w-full touch-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       :class="panning ? 'cursor-grabbing' : 'cursor-grab'"
       role="group"
       tabindex="0"

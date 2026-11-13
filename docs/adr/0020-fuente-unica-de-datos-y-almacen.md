@@ -1,6 +1,6 @@
 # 0020. El mundo simulado como única fuente de datos de la aplicación, con almacén y semilla de desarrollo
 
-- Estado: Aceptada (en implementación)
+- Estado: Aceptada (implementada el 2026-11-13)
 - Fecha: 2026-11-13
 - Alcance: `packages/edge-contract` (contrato v0.2), borde simulado (`apps/simulator`), aplicación (`apps/web/layers/ola1`). Fase 10 del simulador. Plan: `docs/simulador/07_plan_fase10_fuente_unica.md`.
 
@@ -68,7 +68,7 @@ Positivas:
 
 Negativas:
 
-- La aplicación depende del simulador para arrancar con datos. `make dev` levanta ambos.
+- La aplicación depende del simulador para arrancar con datos. `make dev` levanta ambos (3 archivos de Compose: `compose.yaml`, `compose.sim.yaml` y `compose.dev.yaml`). No hay modo de desarrollo sin el mundo, salvo los tests.
 - Un indicador sin fuente en el mundo muestra "Sin datos" con el motivo.
 - Se migran entre 45 y 60 tests de la aplicación que dependen de los archivos actuales.
 
@@ -91,6 +91,6 @@ Privacidad:
 
 ## Relación con otros ADR
 
-- ADR 0011 (modo mock con archivos de ejemplo): queda reemplazado cuando termine la etapa 10.6. Ese ADR cambia su estado en ese momento.
+- ADR 0011 (modo mock con archivos de ejemplo): quedó reemplazado al terminar la etapa 10.6. El ADR 0011 tiene el estado "Reemplazado".
 - ADR 0013 (sin base de datos): sigue vigente. El almacén en memoria es la costura para la base de datos futura.
 - ADR 0018 (protocolo borde-nube): se actualiza con la sección "Cambios de la versión 0.2".

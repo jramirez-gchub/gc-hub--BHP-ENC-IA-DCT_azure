@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { findPersonFields } from '../../shared/ola1-compute'
-import { spatialQuerySchema } from '../../shared/ola1-spatial'
+import { planSize, sectorPath, spatialQuerySchema, toPlan } from '../../shared/ola1-spatial'
 import type { Ola1Store, StoredFinding } from '../store/store'
 import { resetOla1State, resetOla1Store } from '../tests/state'
 import { SEED_DIR } from '../tests/seed-data'
-import { bearingToPlanAngle, heatmapOf, spatial } from './ola1-spatial'
+import { bearingToPlanAngle, heatmapOf, planExtent, PLAN_MARGIN_M, PLAN_MIN_SIDE_M, spatial } from './ola1-spatial'
 
 let ds: Ola1Store
 beforeEach(async () => {
@@ -21,13 +21,74 @@ describe('spatial (P3)', () => {
   it('builds the plan and the coverage from the inventory, and has no equipment layer', () => {
     const raw = readFileSync(join(SEED_DIR, 'inventory.ndjson'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).find((p: { pointId: string }) => p.pointId === 'P-01')
     const res = view({ pointId: 'P-01', period: '7d' })
-    expect(res.plan.extent).toEqual({ xMin: raw.plan.extent.minX, xMax: raw.plan.extent.maxX, yMin: raw.plan.extent.minY, yMax: raw.plan.extent.maxY })
+    expect(res.plan.extent).toEqual(planExtent(inventoryOf('P-01')))
     expect(res.plan.features).toHaveLength(raw.plan.features.length)
     expect(res.coverage.map(c => c.cameraId)).toEqual(raw.cameras.map((c: { cameraId: string }) => c.cameraId))
     const first = raw.cameras[0]
     expect(res.coverage[0]).toMatchObject({ x: first.position.x, y: first.position.y, fovDeg: first.hfovDeg, rangeM: first.rangeM, panDeg: bearingToPlanAngle(first.panDeg) })
     expect(res.zones.map(z => z.id).sort()).toEqual(raw.zones.map((z: { zoneId: string }) => z.zoneId).sort())
     expect(res).not.toHaveProperty('equipment')
+  })
+
+  it('fits the extent to the zones and the cameras of every operating point, with a margin (not to the whole terrain)', () => {
+    const operating = [...ds.inventory.values()].map(i => i.data).filter(i => i.plan)
+    expect(operating.length).toBeGreaterThanOrEqual(4)
+    for (const inv of operating) {
+      const extent = planExtent(inv)
+      const { width, height } = planSize(extent)
+      // Scale: the plan is hundreds of meters, never thousands, and the drawing fills it.
+      expect(extent.xMax - extent.xMin).toBeGreaterThanOrEqual(PLAN_MIN_SIDE_M)
+      expect(extent.xMax - extent.xMin).toBeLessThan(400)
+      expect(extent.yMax - extent.yMin).toBeLessThan(400)
+      expect(width).toBeGreaterThan(0)
+      expect(height).toBeGreaterThan(0)
+      const xs = inv.zones.flatMap(z => z.polygon.map(p => p[0]))
+      const ys = inv.zones.flatMap(z => z.polygon.map(p => p[1]))
+      expect(extent.xMin).toBeLessThanOrEqual(Math.min(...xs) - PLAN_MARGIN_M + 1)
+      expect(extent.xMax).toBeGreaterThanOrEqual(Math.max(...xs) + PLAN_MARGIN_M - 1)
+      expect(extent.yMin).toBeLessThanOrEqual(Math.min(...ys) - PLAN_MARGIN_M + 1)
+      expect(extent.yMax).toBeGreaterThanOrEqual(Math.max(...ys) + PLAN_MARGIN_M - 1)
+    }
+  })
+
+  it('includes the published zones in the extent: the zones of P9 can leave the box of the inventory', () => {
+    const inv = inventoryOf('P-01')
+    const base = planExtent(inv)
+    const far = { polygon: [[base.xMax + 60, 0], [base.xMax + 90, 10], [base.xMax + 70, 30]] as [number, number][] }
+    const wider = planExtent(inv, [far])
+    expect(wider.xMax).toBeGreaterThanOrEqual(base.xMax + 90 + PLAN_MARGIN_M - 1)
+    expect(wider.xMin).toBe(base.xMin)
+    // The response of P3 uses the published zones of the point.
+    const res = view({ pointId: 'P-01', period: '7d' })
+    for (const z of res.zones) for (const [x] of z.polygon) expect(x).toBeLessThanOrEqual(res.plan.extent.xMax)
+  })
+
+  it('puts every zone, camera and finding of a point inside the plan extent, and every wedge at its camera', () => {
+    const inside = (e: { xMin: number, xMax: number, yMin: number, yMax: number }, x: number, y: number) => x >= e.xMin && x <= e.xMax && y >= e.yMin && y <= e.yMax
+    for (const inv of [...ds.inventory.values()].map(i => i.data).filter(i => i.plan)) {
+      const res = view({ pointId: inv.pointId, period: '30d' })
+      const { extent } = res.plan
+      for (const z of res.zones) for (const [x, y] of z.polygon) expect(inside(extent, x, y), `${inv.pointId} ${z.id} vertex`).toBe(true)
+      const events = res.events
+      expect(events.length, inv.pointId).toBeGreaterThan(0)
+      for (const e of events) expect(inside(extent, e.x, e.y), `${inv.pointId} ${e.code}`).toBe(true)
+      // The heat map counts every event: none is left outside the extent.
+      expect(res.heatmap.cells.reduce((n, c) => n + c.count, 0)).toBeGreaterThan(0)
+      for (const c of res.coverage) {
+        const camera = inv.cameras.find(k => k.cameraId === c.cameraId)!
+        expect(inside(extent, c.x, c.y)).toBe(true)
+        expect({ x: c.x, y: c.y }).toEqual({ x: camera.position.x, y: camera.position.y })
+        // The wedge starts at the camera.
+        const [px, py] = toPlan(extent, c.x, c.y)
+        expect(sectorPath(extent, { x: c.x, y: c.y }, c)).toMatch(new RegExp(`^M${Number(px.toFixed(1))} ${Number(py.toFixed(1))}L`))
+        // The wedge looks towards the zones of the point: its axis points at the middle of the zones, within 90 degrees.
+        const zx = res.zones.flatMap(z => z.polygon.map(p => p[0]))
+        const zy = res.zones.flatMap(z => z.polygon.map(p => p[1]))
+        const toZones = (Math.atan2((Math.min(...zy) + Math.max(...zy)) / 2 - c.y, (Math.min(...zx) + Math.max(...zx)) / 2 - c.x) * 180) / Math.PI
+        const diff = Math.abs((((c.panDeg - toZones) % 360) + 540) % 360 - 180)
+        expect(diff, `${c.cameraId} looks away from the zones`).toBeLessThan(90)
+      }
+    }
   })
 
   it('converts a compass bearing (0 = north, clockwise) to the angle of the plan (0 = east, counterclockwise)', () => {

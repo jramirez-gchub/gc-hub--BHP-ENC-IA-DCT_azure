@@ -6,6 +6,7 @@
 Esta carpeta tiene 1 mes de historial de la faena simulada. El simulador la genera (`apps/simulator/src/history`). Los tests de la aplicación la usan sin levantar el simulador.
 
 - Solo para desarrollo. Se retira cuando exista la base de datos real (ADR 0020).
+- Solo la usan los tests de la aplicación (`pnpm test`, `docker exec gchub-web-1 pnpm test`). `make dev` no la monta: la aplicación carga la semilla viva que el simulador escribe en el volumen `sim-seed`. Ya no existe un arranque de la aplicación con esta carpeta.
 - El formato y los esquemas están en `packages/edge-contract/src/seed/`.
 - El modelo estadístico está en `docs/simulador/08_faena_e_historial.md`.
 

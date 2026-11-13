@@ -333,7 +333,7 @@ export interface FindingDetail extends FindingListItem, Envelope {
     /** KPI-17: the edge reported complete evidence. */
     complete: boolean
     /** Boxes as fractions of the frame. Empty until the edge sends them (with the finding or with the evidence). */
-    boxes: { label: string, ok: boolean, bbox: [number, number, number, number] }[]
+    boxes: { label: string, kind: 'person' | 'vehicle', bbox: [number, number, number, number] }[]
     /** Where each file is: stored in the cloud, or on the edge (the app asks for it when a user opens it). */
     image: EvidenceAvailability
     clip: EvidenceAvailability

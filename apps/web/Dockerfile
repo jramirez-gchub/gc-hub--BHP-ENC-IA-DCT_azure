@@ -15,7 +15,7 @@ COPY --chown=node:node packages/edge-contract/package.json packages/edge-contrac
 RUN pnpm install --frozen-lockfile --filter web... --ignore-scripts
 COPY --chown=node:node packages/edge-contract packages/edge-contract
 COPY --chown=node:node apps/web apps/web
-# Frozen development seed of the Ola 1 (ADR 0020): `make dev` without the simulator loads it. Only the dev stage has it.
+# Frozen development seed of the Ola 1 (ADR 0020): the tests read it (`docker exec gchub-web-1 pnpm test`). The app does not load it. Only the dev stage has it.
 COPY --chown=node:node fixtures/seed fixtures/seed
 RUN pnpm --filter web exec nuxt prepare
 WORKDIR /repo/apps/web

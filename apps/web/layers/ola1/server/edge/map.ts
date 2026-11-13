@@ -83,7 +83,7 @@ export function normalizeBoxes(f: Pick<Finding, 'boxes' | 'frame'>, typeLabel: s
   const { width, height } = f.frame
   return f.boxes.map(box => ({
     label: box.kind === 'vehicle' ? 'Equipo móvil' : typeLabel,
-    ok: box.kind === 'vehicle',
+    kind: box.kind,
     bbox: [round3(box.bbox[0] / width), round3(box.bbox[1] / height), round3(box.bbox[2] / width), round3(box.bbox[3] / height)],
   }))
 }
