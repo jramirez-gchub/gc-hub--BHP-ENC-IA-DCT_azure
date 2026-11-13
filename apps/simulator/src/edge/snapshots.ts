@@ -139,6 +139,8 @@ export class Snapshots {
               'X-Point-Id': this.#o.pointId,
             },
             body: readFileSync(file),
+            // The token must never follow a redirect.
+            redirect: 'error',
             signal: AbortSignal.timeout(10_000),
           })
           status = response.status

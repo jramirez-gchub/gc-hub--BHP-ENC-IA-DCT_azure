@@ -6,8 +6,16 @@
  * text values that the library writes into XML without escaping (preset names) are validated first.
  */
 import { Agent } from 'node:http'
+import type { ClientRequestArgs } from 'node:http'
+import { createConnection } from 'node:net'
+import type { NetConnectOpts, Socket } from 'node:net'
 import { Cam } from 'onvif'
 import { z } from 'zod'
+
+/** Most bytes that one connection to a camera may deliver (headers and body). */
+export const MAX_RESPONSE_BYTES = 64 * 1024
+/** Longest life of one connection to a camera, ms. A long poll of PullMessages needs more than a normal call. */
+export const MAX_RESPONSE_MS = 90_000
 
 export interface OnvifClientOptions {
   /** Device service URL, for example http://127.0.0.1:8720/onvif/p01-ptz1/device_service */
@@ -16,6 +24,12 @@ export interface OnvifClientOptions {
   password: string
   /** Socket timeout of each request, ms. */
   timeoutMs: number
+  /** Response size cap of one connection, bytes. Default 64 KiB. */
+  maxResponseBytes?: number
+  /** Total life cap of one connection, ms. Default 90 s. */
+  maxResponseMs?: number
+  /** Accept a Digest challenge that offers MD5 only. Default false: only SHA-256 is accepted. */
+  allowMd5?: boolean
 }
 
 export interface DeviceInfo {
@@ -94,14 +108,68 @@ function wrapError(error: Error): OnvifClientError {
   return new OnvifClientError(error.message.slice(0, 200), fault)
 }
 
+/**
+ * HTTP agent that limits what a camera can make this process do. The `onvif` library buffers a whole response with
+ * no limit and then runs a regular expression over it that is quadratic in the number of `xmlns` attributes (1 MB
+ * of them blocked the event loop for 37 s). The agent counts the bytes of each connection and destroys it above the
+ * cap, so the library never gets the body. A timer limits the total life of the connection (slow-drip answers).
+ * It never reuses a connection (`keepAlive: false`), so one connection is one request.
+ */
+class BoundedAgent extends Agent {
+  readonly #maxBytes: number
+  readonly #maxMs: number
+  readonly #onViolation: (error: Error) => void
+
+  constructor(maxBytes: number, maxMs: number, onViolation: (error: Error) => void) {
+    super({ keepAlive: false, maxSockets: 4 })
+    this.#maxBytes = maxBytes
+    this.#maxMs = maxMs
+    this.#onViolation = onViolation
+  }
+
+  // Same as the default of `http.Agent`: `net.createConnection` with the request options. The agent takes the returned socket.
+  override createConnection(options: ClientRequestArgs): Socket {
+    const socket = createConnection(options as NetConnectOpts)
+    let received = 0
+    const violate = (message: string): void => {
+      // The library never calls back when a response is cut in the middle: tell the client first.
+      this.#onViolation(new Error(message))
+      socket.destroy()
+    }
+    socket.on('data', (chunk: Buffer) => {
+      received += chunk.length
+      if (received > this.#maxBytes) violate('camera response too large')
+    })
+    const timer = setTimeout(() => violate('camera response too slow'), this.#maxMs)
+    timer.unref()
+    socket.once('close', () => clearTimeout(timer))
+    return socket
+  }
+}
+
+/** Digest algorithms that the client accepts: SHA-256 (and MD5 only when `allowMd5` is set). */
+function acceptedChallenges(challenges: readonly string[], allowMd5: boolean): string[] {
+  return challenges.filter((challenge) => {
+    const algorithm = /(?:^|[\s,])algorithm=(?:"([^"]{1,32})"|([A-Za-z0-9-]{1,32}))/i.exec(challenge)
+    // No `algorithm` means MD5 (RFC 7616).
+    const name = (algorithm?.[1] ?? algorithm?.[2] ?? 'MD5').toUpperCase()
+    return name === 'SHA-256' || (allowMd5 && name === 'MD5')
+  })
+}
+
 export class OnvifClient {
   readonly #cam: Cam
   readonly #agent: Agent
+  readonly #pending = new Set<(error: OnvifClientError) => void>()
 
   constructor(options: OnvifClientOptions) {
     const url = new URL(options.url)
     if (url.protocol !== 'http:' || url.username !== '' || url.password !== '') throw new RangeError('device URL must be http without credentials')
-    this.#agent = new Agent({ keepAlive: false, maxSockets: 4 })
+    this.#agent = new BoundedAgent(
+      options.maxResponseBytes ?? MAX_RESPONSE_BYTES,
+      options.maxResponseMs ?? MAX_RESPONSE_MS,
+      error => this.#abortPending(error),
+    )
     this.#cam = new Cam({
       hostname: url.hostname,
       port: url.port === '' ? 80 : Number(url.port),
@@ -114,17 +182,38 @@ export class OnvifClient {
       timeout: options.timeoutMs,
       agent: this.#agent,
     })
+    // The library builds the Digest answer here and lets the camera choose the hash. Refuse a weak challenge.
+    const digestAuth = this.#cam.digestAuth.bind(this.#cam)
+    const allowMd5 = options.allowMd5 === true
+    this.#cam.digestAuth = (challenges, request) => {
+      const accepted = acceptedChallenges(challenges, allowMd5)
+      if (accepted.length === 0) throw new Error('digest algorithm below the minimum')
+      return digestAuth(accepted, request)
+    }
+  }
+
+  /** A camera broke a transport limit: fail every call that waits for an answer. */
+  #abortPending(error: Error): void {
+    const wrapped = wrapError(error)
+    for (const reject of [...this.#pending]) reject(wrapped)
   }
 
   #call(run: (cb: Callback) => void): Promise<unknown> {
     return new Promise((resolve, reject) => {
+      const abort = (error: OnvifClientError): void => {
+        this.#pending.delete(abort)
+        reject(error)
+      }
+      this.#pending.add(abort)
       try {
         run((err, data) => {
+          this.#pending.delete(abort)
           if (err !== null && err !== undefined) reject(wrapError(err))
           else resolve(data)
         })
       }
       catch (error) {
+        this.#pending.delete(abort)
         reject(error instanceof Error ? wrapError(error) : new OnvifClientError('client error', false))
       }
     })

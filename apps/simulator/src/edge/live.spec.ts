@@ -85,7 +85,7 @@ interface Rig {
   clock: ReturnType<typeof fakeClock>
   cloud: { privateKey: KeyObject, publicKey: KeyObject }
   dir: string
-  uploads: { url: string, headers: Record<string, string>, bytes: number }[]
+  uploads: { url: string, headers: Record<string, string>, bytes: number, redirect: RequestInit['redirect'] }[]
   log: ReturnType<typeof silentLogger>
 }
 
@@ -121,7 +121,7 @@ function rig(options: { clock?: ReturnType<typeof fakeClock>, uploadStatus?: num
     log,
     uploadDelayMs: 1,
     fetch: async (url, init) => {
-      uploads.push({ url, headers: init.headers as Record<string, string>, bytes: (init.body as Buffer).length })
+      uploads.push({ url, headers: init.headers as Record<string, string>, bytes: (init.body as Buffer).length, redirect: init.redirect })
       return { status: statuses.shift() ?? 201 }
     },
   })
@@ -313,6 +313,7 @@ describe('snapshots', () => {
     expect(r.uploads[0]).toMatchObject({
       url: `http://web:3100/api/edge/v1/snapshots/${event.id}`,
       bytes: 9,
+      redirect: 'error',
       headers: { 'Authorization': `Bearer ${UPLOAD_TOKEN}`, 'Content-Type': 'image/jpeg', 'X-Content-SHA256': result.thumbnail.sha256, 'X-Point-Id': 'P-01' },
     })
     expectAllValid(r.link)

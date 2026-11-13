@@ -1,4 +1,7 @@
-/** On-demand raw previews of the world. They bypass `CameraFeeds`: one cached 16:9 target per width. */
+/**
+ * On-demand raw previews of the world. They bypass `CameraFeeds`: one cached 16:9 target per width.
+ * The requested width snaps up to one of a few fixed widths, so the cache is bounded (5 targets, about 4 MiB).
+ */
 import { cameraView } from '../render/camera.ts'
 import type { CameraPose } from '../render/camera.ts'
 import { renderCamera, renderPose } from '../render/raster.ts'
@@ -13,10 +16,18 @@ export interface RawFrame {
   rgba: Buffer
 }
 
+/** Widths that a preview can have. A request snaps to the smallest one that is not below it. */
+export const PREVIEW_WIDTHS = [160, 320, 480, 640, 960] as const
+
+export function snapPreviewWidth(width: number): number {
+  return PREVIEW_WIDTHS.find(w => w >= width) ?? PREVIEW_WIDTHS[PREVIEW_WIDTHS.length - 1] as number
+}
+
 export class PreviewRenderer {
   readonly #targets = new Map<number, RenderTarget>()
 
-  #target(width: number): RenderTarget {
+  #target(requested: number): RenderTarget {
+    const width = snapPreviewWidth(requested)
     let target = this.#targets.get(width)
     if (!target) {
       target = createRenderTarget(width, Math.round((width * 9) / 16))

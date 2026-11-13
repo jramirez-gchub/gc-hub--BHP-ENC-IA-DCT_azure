@@ -15,6 +15,8 @@
 # do not change. Its upstreams are the cloud-side aliases `cloud-*`. The Toxiproxy API listens on the `site`
 # address only (10.231.77.2:8474) and needs SIM_LINK_TOKEN. Nothing of `link` is published on the host.
 # The `site` subnet is fixed: the proxy listen addresses in infra/sim/toxiproxy.json carry it.
+# Resource limits (mem_limit, pids_limit) are generous guesses for 4 live cameras. They are NOT tested under load.
+# Earlier runs used about 60-150 MiB (simulator) and 15-60 MiB (MediaMTX). Raise a value if a service is killed (OOM).
 name: gchub-sim
 
 x-simulator-image: &simulator-image
@@ -52,6 +54,8 @@ services:
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
     security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    pids_limit: 64
     restart: 'no'
 
   mqtt:
@@ -82,6 +86,8 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    mem_limit: 256m
+    pids_limit: 128
     restart: unless-stopped
     healthcheck:
       # The port answers only after the broker loaded its certificate. A TCP connect is enough.
@@ -115,6 +121,8 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    mem_limit: 256m
+    pids_limit: 256
     restart: unless-stopped
     healthcheck:
       test: ['CMD', '/toxiproxy-cli', '--host', 'http://10.231.77.2:8474', 'list']
@@ -191,6 +199,8 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    mem_limit: 768m
+    pids_limit: 512
     restart: unless-stopped
     healthcheck:
       # No HTTP route is needed: the raw port answers 401 without a token, so a TCP connect proves it is up.
@@ -203,11 +213,11 @@ services:
   mediamtx:
     # MediaMTX 1.21.3 with ffmpeg (libx264). Tag and digest are pinned.
     image: bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f1740a09a5ee63b6308e77ce0d54fce0456462f640e6bd9acfc62ebb5a2
+    # Unprivileged: ports above 1024, /tmp is a tmpfs, the config is world-readable (checked with the image).
+    user: '65534:65534'
     entrypoint: ['/mediamtx', '/config/mediamtx.yml']
     environment:
       SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim to create the SIM_* variables}
-      SIM_RTSP_PUBLISH_PASS: ${SIM_RTSP_PUBLISH_PASS:?run make sim to create the SIM_* variables}
-      MTX_AUTHINTERNALUSERS_0_PASS: ${SIM_RTSP_PUBLISH_PASS}
       MTX_AUTHINTERNALUSERS_1_USER: ${SIM_RTSP_READ_USER:-viewer}
       MTX_AUTHINTERNALUSERS_1_PASS: ${SIM_RTSP_READ_PASS:?run make sim to create the SIM_* variables}
     volumes:
@@ -225,6 +235,8 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    mem_limit: 768m
+    pids_limit: 512
     restart: unless-stopped
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9997/v3/paths/list']

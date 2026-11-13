@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Finding, SimContext } from '../runtime/context.ts'
-import { checkCredentials, clearedCookie, FailureLimiter, safeEqual, sessionCookie } from './auth.ts'
+import { checkCredentials, clearedCookie, FailureLimiter, safeEqual, SessionStore, sessionCookie, sessionIdOf } from './auth.ts'
 import { HttpError, parseWith, readJsonBody, sendError, sendJson } from './http.ts'
 import { buildRoutes, stateOf, toHttpError } from './routes.ts'
 import type { Route } from './routes.ts'
@@ -41,6 +41,7 @@ export async function startControlServer(ctx: SimContext): Promise<ControlServer
   const routes = buildRoutes()
   const loginLimiter = new FailureLimiter(LOGIN_MAX_FAILURES, FAILURE_WINDOW_MS)
   const bearerLimiter = new FailureLimiter(AUTH_MAX_FAILURES, FAILURE_WINDOW_MS)
+  const sessions = new SessionStore()
   const sseClients = new Set<ServerResponse>()
   const sockets = new Set<Socket>()
   let allowedHosts = new Set<string>()
@@ -112,7 +113,7 @@ export async function startControlServer(ctx: SimContext): Promise<ControlServer
   function authenticate(req: IncomingMessage): void {
     const retry = bearerLimiter.retryAfterSec()
     if (retry > 0) throw new HttpError(429, 'too_many_attempts', 'too many failed attempts', { 'Retry-After': String(retry) })
-    const result = checkCredentials(token, req.headers.authorization, req.headers.cookie)
+    const result = checkCredentials(token, req.headers.authorization, req.headers.cookie, sessions)
     if (result === 'ok') return
     if (result === 'bad') {
       bearerLimiter.recordFailure()
@@ -132,7 +133,7 @@ export async function startControlServer(ctx: SimContext): Promise<ControlServer
       throw new HttpError(401, 'invalid_credentials', 'invalid token')
     }
     ctx.log.info('control login ok')
-    sendJson(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(token) })
+    sendJson(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(sessions.create()) })
   }
 
   function requireJson(req: IncomingMessage): void {
@@ -152,6 +153,8 @@ export async function startControlServer(ctx: SimContext): Promise<ControlServer
     }
     if (url.pathname === '/api/logout') {
       if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'method not allowed', { Allow: 'POST' })
+      const sessionId = sessionIdOf(req.headers.cookie)
+      if (sessionId !== null) sessions.revoke(sessionId)
       sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearedCookie() })
       return
     }

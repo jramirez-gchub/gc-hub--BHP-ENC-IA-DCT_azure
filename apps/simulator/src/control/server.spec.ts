@@ -138,8 +138,15 @@ describe('authentication', () => {
     const pair = cookie.split(';')[0] as string
     expect((await call('GET', '/api/state', { headers: { Cookie: pair } })).status).toBe(200)
     expect((await call('GET', '/api/state', { headers: { Cookie: 'sim_session=abc' } })).status).toBe(401)
-    const out = await call('POST', '/api/logout', { body: {}, headers: JSON_TYPE })
+    const out = await call('POST', '/api/logout', { body: {}, headers: { ...JSON_TYPE, Cookie: pair } })
     expect(String(out.headers['set-cookie']?.[0])).toMatch(/Max-Age=0/)
+    // Logout revokes the session on the server: the old cookie does not work any more.
+    expect((await call('GET', '/api/state', { headers: { Cookie: pair } })).status).toBe(401)
+    // A new login gives a different session id.
+    const again = await call('POST', '/api/login', { body: { token: TOKEN }, headers: JSON_TYPE })
+    const pair2 = String(again.headers['set-cookie']?.[0]).split(';')[0] as string
+    expect(pair2).not.toBe(pair)
+    expect((await call('GET', '/api/state', { headers: { Cookie: pair2 } })).status).toBe(200)
   })
 
   it('rejects a wrong login token and limits the attempts', async () => {
@@ -291,8 +298,10 @@ describe('simulation and cameras', () => {
     const q = 'x=0&y=-10&height=30&pan=0&tilt=35&hfov=70&w=200'
     const r = await call('GET', `/api/view.rgba?${q}`, { headers: bearer })
     expect(r.status).toBe(200)
-    expect(r.body.length).toBe(200 * 113 * 4)
-    expect(r.headers['x-frame-height']).toBe('113')
+    // The width snaps up to a fixed set (320 here), so the cache of render targets stays bounded.
+    expect(r.headers['x-frame-width']).toBe('320')
+    expect(r.body.length).toBe(320 * 180 * 4)
+    expect(r.headers['x-frame-height']).toBe('180')
     expect((await call('GET', '/api/view.rgba?x=0&y=0&height=30&pan=0&tilt=35&hfov=70&w=200&z=1', { headers: bearer })).status).toBe(400)
     expect((await call('GET', '/api/view.rgba?x=0&y=0', { headers: bearer })).status).toBe(400)
   })

@@ -44,6 +44,10 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 6. No hay WS-Discovery: el multicast no cruza la red bridge de Docker. El borde usa el registro estático `SIM_EDGE_CAMERAS`.
 7. La API de estado de dispositivo es `ctx.onvif` (`setCameraCondition`, `setDeviceOptions`). La inyección de fallas la usa.
 
+8. La biblioteca `onvif@0.8.3` guarda la respuesta de la cámara sin límite y la procesa con una expresión regular cuadrática. 1 MB de atributos `xmlns` bloqueó el event loop 37 s. Además, la cámara elige el algoritmo del Digest.
+9. `OnvifClient` reduce el riesgo sin cambiar `node_modules`: un agente HTTP destruye la conexión sobre 64 KiB (`MAX_RESPONSE_BYTES`) o sobre 90 s (`MAX_RESPONSE_MS`). El cliente rechaza un desafío Digest que no sea SHA-256, salvo `allowMd5`. `client.spec.ts` prueba cada caso con cámaras hostiles en el mismo proceso.
+10. Riesgo residual: una respuesta de menos de 64 KiB aún puede ocupar el event loop unos 0,15 s. ADVERTENCIA: reemplaza o aísla la biblioteca (por ejemplo, en un proceso aparte con límite de memoria) antes de que un borde real la use.
+
 ## 3.2 Fallas
 
 1. Cada falla está en `src/faults/catalog.ts`, con un esquema de parámetros estricto y límites. El controlador (`controller.ts`) valida antes de iniciar.
@@ -52,7 +56,8 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 4. Las fallas del borde actúan sobre `EdgeChaos` (`src/edge/chaos.ts`). `EdgeSupervisor` es el dueño del agente: detiene, arranca y cambia su identidad.
 5. Un guion es un JSON estricto (`src/faults/scripts.ts`). No cambia el esquema de los escenarios. El cliente envía el id del guion, nunca una ruta.
 6. La conciliación (`src/faults/reconciliation.ts`) no lleva identificadores de personas.
-7. El borde llega a la nube solo por el contenedor `link`. No agregues una ruta directa entre las redes `site` y `cloud`.
+7. La falla `clock_skew` mueve el reloj del borde: el desfase afecta las horas de los eventos y la comprobación de vigencia de un comando. La memoria de `jti` usa `UnskewedReplayGuard` (`src/edge/replay.ts`) con el reloj del equipo: el desfase no borra un `jti` vigente.
+8. El borde llega a la nube solo por el contenedor `link`. No agregues una ruta directa entre las redes `site` y `cloud`.
 
 ## 4. Determinismo
 

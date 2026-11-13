@@ -47,6 +47,7 @@ describe('EvidenceUploader', () => {
     expect(url).toBe(`http://web:3100/api/edge/v1/evidence/${t.job.findingId}/thumbnail`)
     expect(init.method).toBe('PUT')
     expect(init.duplex).toBe('half')
+    expect(init.redirect).toBe('error')
     expect(init.headers).toEqual({
       'Authorization': `Bearer ${TOKEN}`,
       'Content-Type': 'image/jpeg',

@@ -1,12 +1,15 @@
 /**
- * Authentication of the control API. A bearer token or a stateless session cookie.
- * The cookie value is an HMAC-SHA256 keyed with the token: no server state, and the token never leaves the server.
+ * Authentication of the control API. A bearer token or a session cookie.
+ * The cookie holds a random session id (256 bits). The server keeps the ids in memory with an expiry, so a
+ * logout revokes the session and an old cookie stops working. The cookie never carries or derives from the token.
  */
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export const COOKIE_NAME = 'sim_session'
-const COOKIE_MAX_AGE_SEC = 8 * 3600
-const COOKIE_MESSAGE = 'gchub-sim-console-session-v1'
+/** Server-side lifetime of a session, and the cookie `Max-Age`. */
+export const SESSION_LIFETIME_MS = 12 * 3600 * 1000
+/** Open sessions at the same time. When full, the oldest one is dropped. */
+export const MAX_SESSIONS = 64
 
 function digest(value: string): Buffer {
   return createHash('sha256').update(value).digest()
@@ -17,16 +20,68 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(digest(a), digest(b))
 }
 
-export function sessionValue(token: string): string {
-  return createHmac('sha256', token).update(COOKIE_MESSAGE).digest('hex')
+/** Sessions of the console, in memory. A restart of the simulator ends all of them. */
+export class SessionStore {
+  readonly #expiry = new Map<string, number>()
+  readonly #now: () => number
+  readonly #lifetimeMs: number
+  readonly #max: number
+
+  constructor(now: () => number = () => Date.now(), lifetimeMs = SESSION_LIFETIME_MS, max = MAX_SESSIONS) {
+    this.#now = now
+    this.#lifetimeMs = lifetimeMs
+    this.#max = max
+  }
+
+  get size(): number { return this.#expiry.size }
+
+  /** Opens a session and returns its id. */
+  create(): string {
+    this.#prune()
+    // Map keeps the insertion order, and every session has the same lifetime: the first key is the oldest.
+    while (this.#expiry.size >= this.#max) {
+      const oldest = this.#expiry.keys().next().value
+      if (oldest === undefined) break
+      this.#expiry.delete(oldest)
+    }
+    const id = randomBytes(32).toString('base64url')
+    this.#expiry.set(id, this.#now() + this.#lifetimeMs)
+    return id
+  }
+
+  valid(id: string): boolean {
+    const until = this.#expiry.get(id)
+    if (until === undefined) return false
+    if (until <= this.#now()) {
+      this.#expiry.delete(id)
+      return false
+    }
+    return true
+  }
+
+  revoke(id: string): void {
+    this.#expiry.delete(id)
+  }
+
+  #prune(): void {
+    const now = this.#now()
+    for (const [id, until] of this.#expiry) {
+      if (until <= now) this.#expiry.delete(id)
+    }
+  }
 }
 
-export function sessionCookie(token: string): string {
-  return `${COOKIE_NAME}=${sessionValue(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}`
+export function sessionCookie(id: string): string {
+  return `${COOKIE_NAME}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_LIFETIME_MS / 1000}`
 }
 
 export function clearedCookie(): string {
   return `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`
+}
+
+/** The session id of the request cookie, or null. */
+export function sessionIdOf(header: string | undefined): string | null {
+  return readCookie(header, COOKIE_NAME)
 }
 
 function readCookie(header: string | undefined, name: string): string | null {
@@ -42,14 +97,14 @@ function readCookie(header: string | undefined, name: string): string | null {
 export type AuthResult = 'ok' | 'none' | 'bad'
 
 /** `none`: no credentials sent. `bad`: credentials sent and wrong. */
-export function checkCredentials(token: string, authorization: string | undefined, cookieHeader: string | undefined): AuthResult {
+export function checkCredentials(token: string, authorization: string | undefined, cookieHeader: string | undefined, sessions: SessionStore): AuthResult {
   if (authorization !== undefined) {
     const match = /^Bearer (\S{1,512})$/.exec(authorization)
     return match?.[1] !== undefined && safeEqual(match[1], token) ? 'ok' : 'bad'
   }
   const cookie = readCookie(cookieHeader, COOKIE_NAME)
   if (cookie === null) return 'none'
-  return safeEqual(cookie, sessionValue(token)) ? 'ok' : 'bad'
+  return sessions.valid(cookie) ? 'ok' : 'bad'
 }
 
 /** Sliding-window limiter. Records failures; `blocked` is true when the window holds `max` of them. */

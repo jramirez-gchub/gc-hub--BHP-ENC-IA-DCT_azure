@@ -1,10 +1,12 @@
 /**
  * Development entry point of the console: Simulation + CameraFeeds + control server. No video, no detector.
  * Run: `node src/control/dev.ts`. Without SIM_CONTROL_TOKEN it creates a throwaway token and writes it to a
- * 0600 file (the path is printed, the token is not).
+ * 0600 file in a private (0700) directory made with `mkdtemp`
+ * (the path is printed, the token is not).
  */
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadConfig } from '../config.ts'
 import { createLogger } from '../runtime/context.ts'
@@ -16,12 +18,11 @@ import { startControlServer } from './server.ts'
 const env: Record<string, string | undefined> = { ...process.env }
 const log = createLogger()
 
-const dataDir = env.SIM_DATA_DIR ?? join(process.env.TMPDIR ?? '/tmp', 'gchub-sim-dev')
 if (!env.SIM_CONTROL_TOKEN) {
   env.SIM_CONTROL_TOKEN = randomBytes(24).toString('hex')
-  mkdirSync(dataDir, { recursive: true })
-  const file = join(dataDir, 'dev-token')
-  writeFileSync(file, env.SIM_CONTROL_TOKEN, { mode: 0o600 })
+  // Unpredictable directory (mode 0700) and exclusive create: no other user can pre-create or read the file.
+  const file = join(mkdtempSync(join(tmpdir(), 'gchub-sim-')), 'dev-token')
+  writeFileSync(file, env.SIM_CONTROL_TOKEN, { mode: 0o600, flag: 'wx' })
   log.info('throwaway console token written', { file })
 }
 env.SIM_RAW_TOKEN ??= randomBytes(24).toString('hex')

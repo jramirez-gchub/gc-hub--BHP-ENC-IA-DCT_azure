@@ -4,6 +4,8 @@
 #   docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml \
 #     -f infra/compose.sim.yaml -f infra/compose.sim-web.yaml up --watch
 # Use `make sim-app`.
+# Resource limits (mem_limit, pids_limit) are generous guesses for 4 live cameras. They are NOT tested under load.
+# Earlier runs used about 60-150 MiB (simulator) and 15-60 MiB (MediaMTX). Raise a value if a service is killed (OOM).
 # Network topology (Fase 7): `web` joins the `cloud` network, `media-relay` lives there. The `link` container
 # answers on the `site` network to the names `web` and `media-relay`. See infra/compose.sim.yaml.
 services:
@@ -22,6 +24,7 @@ services:
   # Only the WebRTC UDP port is published, on 127.0.0.1. RTSP (edge) and HTTP (WHEP, app) stay on the Compose network.
   media-relay:
     image: bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f1740a09a5ee63b6308e77ce0d54fce0456462f640e6bd9acfc62ebb5a2
+    user: '65534:65534'
     entrypoint: ['/mediamtx', '/config/mediamtx.yml']
     environment:
       # External HTTP authentication: the relay asks the app for every publish and read. The Basic credential of
@@ -39,6 +42,8 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    mem_limit: 768m
+    pids_limit: 512
     restart: unless-stopped
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9997/v3/paths/list']
@@ -83,6 +88,9 @@ services:
         read_only: true
         volume:
           subpath: cloud
+    # Nuxt dev server with hot reload. Generous limits, not tested under load.
+    mem_limit: 2g
+    pids_limit: 1024
     # Evidence of live findings: in memory, lost on restart like the rest of the sim state (ADR 0013).
     tmpfs:
       - /evidence:uid=1000,gid=1000,mode=0700,size=512m

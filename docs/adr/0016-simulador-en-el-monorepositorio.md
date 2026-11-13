@@ -41,6 +41,17 @@ Decisiones del usuario del 2026-11-12 (`docs/simulador/04_mundo_3d.md`, sección
 - Las rutas RTSP exigen usuario y contraseña. El usuario de lectura solo lee. El usuario que publica solo entra desde `127.0.0.1` del contenedor.
 - Los secretos salen de `.env`. `make sim` agrega solo las variables `SIM_*` que faltan y no imprime valores.
 - Los contenedores corren con `read_only`, `cap_drop: [ALL]` y `no-new-privileges`.
+- Los contenedores `mediamtx` y `media-relay` corren con el usuario `65534:65534`. La imagen del simulador corre como `node` y su etapa `runtime` no tiene `corepack`, `pnpm`, `npm` ni `yarn` (`AGENTS.md` raíz, sección 7). Solo el servicio `pki` corre como root, sin red, para asignar los dueños de las llaves.
+- Cada servicio de `compose.sim.yaml` y `compose.sim-web.yaml` tiene `mem_limit` y `pids_limit`. Los valores son generosos para 4 cámaras en vivo. No se probaron bajo carga. Sube un valor si Docker mata un servicio por memoria.
+- La cookie de sesión de la consola es un identificador aleatorio de 256 bits. El servidor lo guarda en memoria (máximo 64, 12 h de vida) y lo borra en el logout.
+- Los previews de la consola usan un conjunto fijo de anchos (160, 320, 480, 640, 960). El servidor sube el ancho pedido al siguiente valor del conjunto.
+- Los clientes HTTP del borde (evidencia y snapshots) usan `redirect: 'error'`: el token no sigue una redirección.
+
+### Riesgo residual: secretos en los argumentos de `ffmpeg`
+
+- El publicador de `mediamtx` publica en `127.0.0.1` sin contraseña. La regla `ips` del usuario `any` limita ese permiso al contenedor.
+- Siguen visibles en `argv` de `ffmpeg`, dentro de su contenedor: el token de video sin comprimir (`SIM_RAW_TOKEN`, cabecera `-headers`), la contraseña de lectura RTSP y el token de publicación al relé (URL de `ffmpeg` en `live.ts` y `snapshots.ts`). `ffmpeg` no lee estas credenciales de otro origen en esas entradas y salidas.
+- La exposición es baja: solo procesos del mismo contenedor leen `/proc/<pid>/cmdline`, y la pila escucha solo en `127.0.0.1`. No uses este patrón en un borde real.
 - Las imágenes tienen tag y digest fijos (ADR 0004): `node:24-alpine` y `bluenviron/mediamtx:1.21.3-ffmpeg`.
 - El simulador no usa video ni imágenes reales de la faena. El mundo genera todas las imágenes.
 - Las personas son cajas sin rasgos. No tienen nombre ni identificador estable entre escenarios.

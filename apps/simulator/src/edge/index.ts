@@ -1,5 +1,5 @@
 /** Starts the simulated edge device: reads the TLS material, opens the MQTT link and the evidence uploader. */
-import { ReplayGuard, edgeSource, buildTopic, makeWillEvent, publicKeyFromPem } from '@gchub/edge-contract'
+import { edgeSource, buildTopic, makeWillEvent, publicKeyFromPem } from '@gchub/edge-contract'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeliveryTracker } from '../faults/reconciliation.ts'
@@ -15,6 +15,7 @@ import type { CameraGateway } from './onvif/gateway.ts'
 import { defaultCameraRegistry } from './onvif/registry.ts'
 import { spawnChild } from './process.ts'
 import type { ProcessSpawner } from './process.ts'
+import { UnskewedReplayGuard } from './replay.ts'
 import { Snapshots } from './snapshots.ts'
 import { EvidenceUploader } from './uploader.ts'
 
@@ -118,7 +119,8 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     findings: ctx.findings,
     dataDir: ctx.config.dataDir,
     publicKey,
-    replayGuard: new ReplayGuard(),
+    // Not the skewed clock: a clock_skew fault must not purge the memory of used command ids.
+    replayGuard: new UnskewedReplayGuard(),
     clock,
     uploader,
     log: ctx.log,

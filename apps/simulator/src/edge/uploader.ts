@@ -164,6 +164,8 @@ export class EvidenceUploader {
         },
         body: Readable.toWeb(createReadStream(job.path)) as unknown as ReadableStream,
         duplex: 'half',
+        // The token must never follow a redirect.
+        redirect: 'error',
         signal: AbortSignal.timeout(this.#o.timeoutMs),
       })
       const status = response.status

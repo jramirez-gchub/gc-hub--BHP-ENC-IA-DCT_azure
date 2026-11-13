@@ -3,7 +3,7 @@
 # and publishes H.264 to this same server. With no reader, nothing runs and nothing is rendered.
 # Secrets come from environment variables (compose passes them). They are never written here:
 #   MTX_AUTHINTERNALUSERS_<n>_USER / _PASS override the users below (index = position in the list).
-#   SIM_RAW_TOKEN and SIM_RTSP_PUBLISH_PASS are read by the ffmpeg command.
+#   SIM_RAW_TOKEN is read by the ffmpeg command. The encoder publishes to localhost with no password.
 
 logLevel: info
 
@@ -30,8 +30,9 @@ apiAddress: 127.0.0.1:9997
 
 authMethod: internal
 authInternalUsers:
-  # 0: the encoder (ffmpeg in this container). Publishes from localhost only.
-  - user: publisher
+  # 0: the encoder (ffmpeg in this container). Publishes from localhost only, with no credential, so no
+  # password appears in the ffmpeg arguments. `user: any` is safe here: the `ips` list limits it to the container.
+  - user: any
     pass: ''
     ips: ['127.0.0.1', '::1']
     permissions:
@@ -64,7 +65,7 @@ paths:
       -c:v libx264 -preset ultrafast -tune zerolatency -profile:v baseline -bf 0 -g 15 -keyint_min 15
       -x264-params scenecut=0
       -b:v 1100k -maxrate 1200k -bufsize 1200k -pix_fmt yuv420p
-      -f rtsp -rtsp_transport tcp "rtsp://publisher:$SIM_RTSP_PUBLISH_PASS@127.0.0.1:8554/$MTX_PATH"'
+      -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:8554/$MTX_PATH"'
     runOnDemandRestart: yes
     runOnDemandStartTimeout: 10s
     runOnDemandCloseAfter: 10s
