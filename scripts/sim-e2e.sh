@@ -443,10 +443,28 @@ note "P-02 antes: observaciones $(jval "$WORK/i-p02-before.json" "d['p6Observati
 [[ -f "$WORK/i-p02-after.json" ]] && note "P-02 después: observaciones $(jval "$WORK/i-p02-after.json" "d['p6Observations']"), incumplimientos $(jval "$WORK/i-p02-after.json" "d['p6NonCompliance']")"
 sim POST '/api/persons/'"$worker"'/flag?point=P-02' '{"flag":"helmet","value":true}' >/dev/null
 snap P-01 "$WORK/i-p01-after.json"
-for key in p1Critical p1Pending p2First p2Total p3Events p5First p6NoHelmetFindings p6NonCompliance; do
-  check "P-01 no cambia por el evento de P-02: $key" "$(jval "$WORK/i-p01-before.json" "d['$key']")" "$(jval "$WORK/i-p01-after.json" "d['$key']")"
-done
-check "P-01 no recibió hallazgos nuevos" 0 "$(new_ids "$WORK/before-i.txt" | grep -c . || true)"
+# The world of P-01 is alive: it can produce its own findings during this test. P-01 must change ONLY by its own
+# events: the finding of P-02 never appears in P-01, every new finding of P-01 belongs to P-01, and the totals of
+# P-01 grow exactly by its own new findings.
+new_ids "$WORK/before-i.txt" > "$WORK/i-p01-new.txt" || true
+own=$(grep -c . "$WORK/i-p01-new.txt" || true)
+note "P-01 produjo $own hallazgo(s) propio(s) durante la prueba"
+check "El hallazgo de P-02 no aparece en P-01" 0 "$(grep -c -F "$nf" "$WORK/i-p01-new.txt" || true)"
+foreign=0; own_helmet=0
+while read -r id; do
+  [[ -z "$id" ]] && continue
+  app GET "/api/ola1/findings/$id" >/dev/null
+  [[ "$(json "d['pointId']" < "$WORK/app.json")" == "P-01" ]] || foreign=$((foreign + 1))
+  [[ "$(json "d['typeId']" < "$WORK/app.json")" == "no_helmet" ]] && own_helmet=$((own_helmet + 1))
+done < "$WORK/i-p01-new.txt"
+check "Todo hallazgo nuevo de P-01 es de P-01" 0 "$foreign"
+check "P2: el total de P-01 sube solo por sus hallazgos propios" "$own" "$(python3 -c "import json; a=json.load(open('$WORK/i-p01-before.json')); b=json.load(open('$WORK/i-p01-after.json')); print(b['p2Total'] - a['p2Total'])")"
+check "P6: los hallazgos sin casco de P-01 suben solo por los propios" "$own_helmet" "$(python3 -c "import json; a=json.load(open('$WORK/i-p01-before.json')); b=json.load(open('$WORK/i-p01-after.json')); print(b['p6NoHelmetFindings'] - a['p6NoHelmetFindings'])")"
+if [[ "$own" == "0" ]]; then
+  for key in p1Critical p1Pending p2First p3Events p5First p6NonCompliance; do
+    check "P-01 no cambia por el evento de P-02: $key" "$(jval "$WORK/i-p01-before.json" "d['$key']")" "$(jval "$WORK/i-p01-after.json" "d['$key']")"
+  done
+fi
 
 # ------------------------------------------------------------------ cleanup
 echo "Limpieza"
