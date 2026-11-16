@@ -3,6 +3,11 @@
  * `<findingId>.<jpg|mp4>.json` with the result. Bounded size with least-recently-used eviction, files written under
  * a temporary name and renamed, one render at a time per id (single flight).
  * File names come only from validated point ids and UUIDs: no input ever reaches a path unchecked.
+ *
+ * Every entry carries the render key of what it drew (digest of the recipe, the frame size and the site). The finding
+ * ids of the history are stable across seeds (`deterministicUuid(seed, point, index)`), but a new seed gives the same
+ * id another episode, and the cache folder outlives the seed. A key that differs is a miss: the file is drawn again,
+ * never served for another episode. A sidecar without a key (older cache) is a miss too.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -17,7 +22,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EXTENSION: Readonly<Record<EvidenceKind, string>> = { thumbnail: 'jpg', clip: 'mp4' }
 
 const box = z.tuple([z.number().int().min(0).max(8192), z.number().int().min(0).max(8192), z.number().int().min(0).max(8192), z.number().int().min(0).max(8192)])
+const RENDER_KEY = /^[0-9a-f]{64}$/
 const sidecarSchema = z.strictObject({
+  key: z.string().regex(RENDER_KEY),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   bytes: z.number().int().min(0),
   durationMs: z.number().int().min(0).optional(),
@@ -38,6 +45,14 @@ interface Entry {
   used: number
 }
 
+/** The result of a sidecar: the render key stays in the cache. */
+function resultOf(path: string, side: Sidecar): EvidenceResult {
+  return {
+    path, sha256: side.sha256, bytes: side.bytes, ...(side.durationMs === undefined ? {} : { durationMs: side.durationMs }),
+    frame: side.frame, boxes: side.boxes,
+  }
+}
+
 /** What a producer returns: the rendered file is already written at the temporary path. */
 export interface Produced {
   durationMs?: number
@@ -49,7 +64,7 @@ export class EpisodeCache {
   readonly dir: string
   maxBytes: number
   readonly #entries = new Map<string, Entry>()
-  readonly #inflight = new Map<string, Promise<EvidenceResult>>()
+  readonly #inflight = new Map<string, { key: string, job: Promise<EvidenceResult> }>()
   #total = 0
   #clock = 0
   #seq = 0
@@ -67,43 +82,54 @@ export class EpisodeCache {
     return { file, sidecar: `${file}.json` }
   }
 
-  /** The cached result, or null (also when the file is gone or its size changed). Marks the entry as used. */
-  lookup(pointId: string, findingId: string, kind: EvidenceKind): EvidenceResult | null {
+  /**
+   * The cached result of the render `key`, or null: no file, its size changed, or it was drawn for another key (another
+   * episode with the same finding id). Marks the entry as used.
+   */
+  lookup(pointId: string, findingId: string, kind: EvidenceKind, key: string): EvidenceResult | null {
     this.#scan()
     const { file, sidecar } = this.files(pointId, findingId, kind)
     try {
       const parsed = sidecarSchema.safeParse(JSON.parse(readFileSync(sidecar, 'utf8')))
-      if (!parsed.success || !existsSync(file) || statSync(file).size !== parsed.data.bytes) return null
+      if (!parsed.success || parsed.data.key !== key || !existsSync(file) || statSync(file).size !== parsed.data.bytes) return null
       const entry = this.#entries.get(file)
       if (entry === undefined) this.#add(file, sidecar, parsed.data.bytes + statSync(sidecar).size)
       else entry.used = ++this.#clock
-      return { path: file, ...parsed.data }
+      return resultOf(file, parsed.data)
     } catch {
       return null
     }
   }
 
   /**
-   * Returns the cached result or runs `produce` once, even for concurrent calls with the same id.
-   * `produce` writes the file at the path it receives. The cache hashes it, renames it and writes the sidecar.
+   * Returns the cached result of the render `key` or runs `produce` once, even for concurrent calls with the same id
+   * and key. `produce` writes the file at the path it receives. The cache hashes it, renames it and writes the
+   * sidecar with the key. A call with another key for the same file waits for the running render, then draws its own.
    */
-  getOrCreate(pointId: string, findingId: string, kind: EvidenceKind, produce: (tmpPath: string) => Promise<Produced>): Promise<EvidenceResult> {
+  getOrCreate(pointId: string, findingId: string, kind: EvidenceKind, key: string, produce: (tmpPath: string) => Promise<Produced>): Promise<EvidenceResult> {
     let file: string
     try {
       file = this.files(pointId, findingId, kind).file
+      if (!RENDER_KEY.test(key)) throw new EpisodeError('invalid render key')
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new EpisodeError('invalid evidence id'))
     }
-    const hit = this.lookup(pointId, findingId, kind)
-    if (hit !== null) return Promise.resolve(hit)
     const running = this.#inflight.get(file)
-    if (running !== undefined) return running
-    const job = this.#create(pointId, findingId, kind, produce).finally(() => { this.#inflight.delete(file) })
-    this.#inflight.set(file, job)
+    if (running !== undefined) {
+      if (running.key === key) return running.job
+      // Never two renders of one file at once: the file and its sidecar would mix two episodes.
+      return running.job.then(() => undefined, () => undefined).then(() => this.getOrCreate(pointId, findingId, kind, key, produce))
+    }
+    const hit = this.lookup(pointId, findingId, kind, key)
+    if (hit !== null) return Promise.resolve(hit)
+    const job = this.#create(pointId, findingId, kind, key, produce).finally(() => {
+      if (this.#inflight.get(file)?.job === job) this.#inflight.delete(file)
+    })
+    this.#inflight.set(file, { key, job })
     return job
   }
 
-  async #create(pointId: string, findingId: string, kind: EvidenceKind, produce: (tmpPath: string) => Promise<Produced>): Promise<EvidenceResult> {
+  async #create(pointId: string, findingId: string, kind: EvidenceKind, key: string, produce: (tmpPath: string) => Promise<Produced>): Promise<EvidenceResult> {
     const { file, sidecar } = this.files(pointId, findingId, kind)
     mkdirSync(join(this.dir, pointId), { recursive: true })
     const tmp = `${file}.${process.pid}-${++this.#seq}.tmp`
@@ -112,7 +138,7 @@ export class EpisodeCache {
       const data = readFileSync(tmp)
       const sha256 = createHash('sha256').update(data).digest('hex')
       const side: Sidecar = {
-        sha256, bytes: data.length, ...(produced.durationMs === undefined ? {} : { durationMs: produced.durationMs }),
+        key, sha256, bytes: data.length, ...(produced.durationMs === undefined ? {} : { durationMs: produced.durationMs }),
         frame: produced.frame, boxes: produced.boxes,
       }
       renameSync(tmp, file)
@@ -122,7 +148,7 @@ export class EpisodeCache {
       this.#scan()
       this.#add(file, sidecar, data.length + statSync(sidecar).size)
       this.#evict(file)
-      return { path: file, ...side }
+      return resultOf(file, side)
     } catch (error) {
       rmSync(tmp, { force: true })
       throw error

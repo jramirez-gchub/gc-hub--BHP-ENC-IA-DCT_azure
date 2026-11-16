@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { FindingRecipe } from '../history/types.ts'
 import { clipArgs, jpegArgs } from './encode.ts'
-import { episodeTruth, renderEvidence } from './render.ts'
+import { episodeTruth, renderEvidence, renderKey } from './render.ts'
 import { CLIP_FRAMES } from './stage.ts'
 import { fakeSpawner, fixture, silentLog, tempDir } from './test-support.ts'
 import type { Fixture } from './test-support.ts'
@@ -91,6 +91,37 @@ describe('renderEvidence (fake ffmpeg)', () => {
     const second = await renderEvidence(recipe, 'thumbnail', d)
     expect(fake.runs).toHaveLength(1)
     expect(second).toEqual(first)
+  })
+
+  it('renders again when the same finding id comes with another recipe (a new seed), with the boxes of the new episode', async () => {
+    const fake = fakeSpawner()
+    const d = deps(fake.spawn)
+    const old = pick('no_vest', 'normal')
+    const other = fx.recipes.find(r => r.pointId === old.pointId && r.eventTypeId !== old.eventTypeId && r.cameraId !== old.cameraId) as FindingRecipe
+    // The history keeps the finding ids of a point across seeds (`deterministicUuid(seed, point, index)`).
+    const current: FindingRecipe = { ...other, findingId: old.findingId }
+    const first = await renderEvidence(old, 'thumbnail', d)
+    const second = await renderEvidence(current, 'thumbnail', d)
+    expect(fake.runs).toHaveLength(2)
+    expect(second.path).toBe(first.path)
+    expect(second.boxes).toEqual(episodeTruth(current, { faena: fx.faena }).boxes)
+    expect(second.boxes).not.toEqual(first.boxes)
+    // The same recipe again is a hit; the old recipe again is a miss (the file now belongs to the new one).
+    await renderEvidence(current, 'thumbnail', d)
+    expect(fake.runs).toHaveLength(2)
+    await renderEvidence(old, 'thumbnail', d)
+    expect(fake.runs).toHaveLength(3)
+  })
+
+  it('renders again for another frame size or another site', async () => {
+    const fake = fakeSpawner()
+    const d = deps(fake.spawn)
+    const recipe = pick('no_helmet', 'normal')
+    await renderEvidence(recipe, 'thumbnail', d)
+    await renderEvidence(recipe, 'thumbnail', { ...d, width: 640, height: 360 })
+    expect(fake.runs).toHaveLength(2)
+    expect(renderKey(recipe, { width: 1280, height: 720 }, fx.faena)).not.toBe(renderKey(recipe, { width: 1280, height: 720 }, { ...fx.faena, points: fx.faena.points.slice(1) }))
+    expect(renderKey(recipe, { width: 1280, height: 720 }, fx.faena)).toBe(renderKey({ ...recipe }, { width: 1280, height: 720 }, fx.faena))
   })
 
   it('renders once for concurrent calls of the same finding', async () => {

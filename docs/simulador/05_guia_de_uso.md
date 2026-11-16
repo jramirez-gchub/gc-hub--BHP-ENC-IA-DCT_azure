@@ -373,7 +373,7 @@ La pestaña compara lo que el simulador generó con lo que la nube confirmó. La
 | a | `duplicate_events` | La app tiene exactamente los ids de la conciliación, sin duplicados. |
 | b | `mqtt_only_down` 120 s | P-01 pasa a `offline` y vuelve a `operating`. La latencia y `publishedOnTime` coinciden con la demora medida. |
 | c | `camera_down` | La cámara aparece fuera de línea en el detalle del punto y vuelve. |
-| d | `evidence_tamper` | El hallazgo queda sin clip. El simulador registra el rechazo. |
+| d | `evidence_tamper` | La nube no guarda el clip alterado. El simulador registra el rechazo. Si una persona pide el clip, la aplicación lo pide de nuevo al borde y lo sirve solo si pasa la verificación. |
 | e | `cert_wrong_point` | La app no acepta datos de P-01 mientras la falla está activa. |
 | f | `malformed_message` | La app sigue en marcha y no aparece ningún hallazgo nuevo. |
 | g | `clock_skew` 300 s | El hallazgo queda sin latencia ni puntualidad. |

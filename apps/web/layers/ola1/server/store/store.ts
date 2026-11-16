@@ -141,7 +141,18 @@ export interface PointPresence {
   openOutage: StoredOutage | null
 }
 
-export interface EvidenceExpectation { sha256: string, bytes: number, source: 'manifest' | 'fetch', durationMs?: number }
+/**
+ * The file that an upload must match. `render` exists only for an `evidence.fetch` response: the boxes (fractions of
+ * the frame) and the frame of that render. They belong to that file: they reach the finding only when the upload that
+ * matches this expectation is stored (`markStored`), never before and never for another file.
+ */
+export interface EvidenceExpectation {
+  sha256: string
+  bytes: number
+  source: 'manifest' | 'fetch'
+  durationMs?: number
+  render?: { boxes: DatasetFinding['evidence']['boxes'], frame: { width: number, height: number } }
+}
 export interface EvidenceRecord {
   /** Kinds that the finding announced in its descriptor. */
   announced: Set<'thumbnail' | 'clip'>

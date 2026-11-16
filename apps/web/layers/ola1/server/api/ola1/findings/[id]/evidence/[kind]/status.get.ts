@@ -13,7 +13,9 @@ import { audit, findingInScope, userRef } from '../../../../../../utils/ola1-dat
  * - 409 `unavailable`: the point has no link, or the edge failed. 503: the cloud has no link to the edges.
  * - 404 `not_found` and 410 `gone`: the edge does not have the file, or its retention expired.
  * - 429: too many new requests of this user (30 per minute, 400 per UTC day).
- * `boxes` are the boxes of the image as fractions of the frame (known once the edge answered).
+ * `boxes` are the boxes of the stored file as fractions of the frame. While the file is on its way (`pending`) they are
+ * the boxes of the file the cloud already has (none for a finding of the history): the boxes of a render reach the
+ * finding only with its verified file.
  */
 export default defineEventHandler(async (event): Promise<EvidenceStatus> => {
   const auth = requirePermission(event, 'ola1:read')

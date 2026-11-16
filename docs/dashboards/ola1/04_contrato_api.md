@@ -813,11 +813,12 @@ Flujo:
 1. El handler comprueba el permiso `ola1:read` y el alcance por punto (`404` fuera del alcance, antes de cualquier comando).
 2. Si la nube tiene el archivo, responde `ready`.
 3. Si no, envía el comando firmado `evidence.fetch` (`findingId`, `kind`) al borde del punto, con el usuario (`issuedBy`), la expiración de 30 s y el `jti` de todo comando. Escribe la auditoría `evidence_request`.
-4. La respuesta del borde trae `sha256`, `bytes`, `frame`, `boxes` y `durationMs` (clip). La aplicación registra el archivo esperado (hace el papel del manifiesto de `PUT /api/edge/v1/evidence/:findingId/:kind`) y guarda los recuadros en el hallazgo.
-5. Los recuadros vienen en píxeles del `frame` de la respuesta. El servidor los normaliza una sola vez (fracciones de 0 a 1). Los recuadros de la miniatura ganan a los del primer cuadro del clip.
+4. La respuesta del borde trae `sha256`, `bytes`, `frame`, `boxes` y `durationMs` (clip). La aplicación registra el archivo esperado con sus recuadros (hace el papel del manifiesto de `PUT /api/edge/v1/evidence/:findingId/:kind`).
+5. Los recuadros vienen en píxeles del `frame` de la respuesta. El servidor los normaliza una sola vez (fracciones de 0 a 1). Los recuadros de la miniatura ganan a los del cuadro de la miniatura dentro del clip.
 6. El borde sube el archivo. La subida se acepta solo con el tamaño y la suma de la respuesta. Cada petición que espera ese archivo responde en ese momento.
-7. La petición espera como máximo 3 s. Después responde `pending` con `Retry-After: 2`.
-8. El GET del archivo (`200`) escribe la auditoría `evidence_view_<kind>`. Las respuestas sin archivo no escriben una vista.
+7. Los recuadros, el `frame` y la duración del clip llegan al hallazgo solo cuando la nube guarda el archivo verificado de esa respuesta (`markStored`), en el mismo paso. Mientras el archivo está en camino (`pending`) o después de una subida rechazada, `boxes` son los recuadros del archivo que la nube ya tiene (ninguno para un hallazgo del historial). Una respuesta para un archivo ya guardado no cambia nada.
+8. La petición espera como máximo 3 s. Después responde `pending` con `Retry-After: 2`.
+9. El GET del archivo (`200`) escribe la auditoría `evidence_view_<kind>`. Las respuestas sin archivo no escriben una vista.
 
 | HTTP | `state` | Caso | `reason` (texto de la interfaz) |
 | --- | --- | --- | --- |
@@ -846,7 +847,7 @@ Reglas:
 - `FindingDetail.evidence.image` y `.clip` dicen `stored` u `on_demand`. `clipUrl` siempre tiene la URL.
 - El borde no publica un manifiesto `evt/evidence` para un archivo pedido: la subida se valida con la respuesta del comando.
 - El borde simulado empieza la subida después de publicar la respuesta del comando (confirmación del broker, o 2 s como máximo). Así el primer `PUT` encuentra el archivo esperado y no recibe `404`. El reintento de la subida sigue para los casos raros.
-- Los recuadros y la duración del clip de la respuesta se guardan en el registro del hallazgo del almacén, también para un hallazgo ya revisado.
+- Los recuadros y la duración del clip del archivo guardado quedan en el registro del hallazgo del almacén, también para un hallazgo ya revisado.
 - La aplicación lee el almacén en cada paso del pedido. Si la semilla se recarga, el pedido usa el almacén nuevo y la aplicación olvida los pedidos del almacén anterior.
 - La imagen puede venir de otra cámara que `finding.cameraId` cuando el sujeto no se veía desde ella. No es un error.
 - Un mensaje en vivo del punto (no un Will) prueba el enlace: cierra el corte abierto del punto a la hora de recepción.

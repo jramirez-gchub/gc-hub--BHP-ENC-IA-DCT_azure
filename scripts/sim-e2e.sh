@@ -204,7 +204,7 @@ check "P-01-PTZ-1 vuelve a línea al terminar la falla" 0 "$(until_ok 120 c_came
 check "P-01 vuelve a operating" 0 "$(until_ok 60 c_point_status operating; echo $?)"
 
 # ------------------------------------------------------------------ (d)
-echo "d. Evidencia alterada: la nube rechaza el clip y el hallazgo queda sin clip"
+echo "d. Evidencia alterada: la nube rechaza el clip alterado y solo sirve un clip verificado"
 begin_run p01-demo-guiado "$WORK/before-d.txt"
 check "Falla evidence_tamper inicia (200)" 200 "$(sim POST /api/faults/evidence_tamper/start '{"kind":"clip","count":1,"durationSec":300}')"
 until_ok 170 c_delivered_all 3 || true
@@ -215,7 +215,11 @@ rejected=$(json "[f['findingId'] for f in d['findings'] if f['evidence']['clip']
 check "La app tiene el hallazgo (200)" 200 "$(app GET "/api/ola1/findings/$rejected")"
 check "La nube no guardó el clip alterado (queda en el borde, a pedido)" "on_demand stored" "$(json "d['evidence']['clip'] + ' ' + d['evidence']['image']" < "$WORK/app.json")"
 check "El hallazgo conserva su miniatura" 200 "$(app GET "/api/ola1/findings/$rejected/evidence/image")"
-check "La app no sirve el clip alterado (la petición no devuelve 200)" True "$(c=$(app GET "/api/ola1/findings/$rejected/evidence/clip"); [[ "$c" != 200 ]] && echo True || echo False)"
+# The cloud did not keep the altered clip. A request of that clip makes the app ask the edge for it again (evidence.fetch):
+# the fault alters only the upload of a live finding, so the new file passes the hash check and the app serves it.
+c_clip_served() { [[ "$(app GET "/api/ola1/findings/$rejected/evidence/clip")" == 200 ]]; }
+check "Al pedir el clip, la app lo obtiene del borde y lo sirve verificado (≤ 120 s)" 0 "$(until_ok 120 c_clip_served; echo $?)"
+check "El simulador sigue con 1 clip rechazado" 1 "$(recon_val "d['totals']['evidenceRejected']")"
 other=$(recon_val "[f['findingId'] for f in d['findings'] if f['evidence']['clip'] == 'uploaded'][0]")
 app GET "/api/ola1/findings/$other" >/dev/null
 check "Un hallazgo sin alterar sí tiene su clip guardado" stored "$(json "d['evidence']['clip']" < "$WORK/app.json")"

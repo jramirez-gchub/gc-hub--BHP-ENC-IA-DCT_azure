@@ -247,20 +247,22 @@ export function applyManifest(ds: Ola1Store, event: CloudEvent<EvidenceManifest>
 
 /**
  * Registers the file that an edge will upload after an `evidence.fetch` response (it plays the role of the manifest).
- * The boxes of the response (pixels of its frame) replace the boxes of the finding: they come from the same render.
- * They go to the record of the store (`findingsById`), never to a copy: `currentFinding()` returns a copy for a
- * finding with a review or a preservation, and a change to that copy would be lost.
+ * The boxes and the frame of the response (pixels of its frame) go into the expectation, with the hash and the size:
+ * they are the boxes of that render, and `markStored` puts them on the finding when that file is stored. Until then the
+ * finding keeps the boxes of the file it already has (none for a finding of the history). A response for a kind that
+ * is already stored changes nothing: a stored file is final, and so are its boxes.
  */
 export function registerFetchedEvidence(ds: Ola1Store, given: StoredFinding, kind: EvidenceKind, file: ExpectedFile & { durationMs?: number }, boxes: Finding['boxes'] | undefined, frame: { width: number, height: number }): void {
   const finding = ds.findingsById.get(given.id)
   if (!finding) return
   const evidence = ds.evidenceOf(finding.id)
-  if (!evidence.stored[kind]) evidence.expected[kind] = { sha256: file.sha256, bytes: file.bytes, source: 'fetch', ...(file.durationMs ? { durationMs: file.durationMs } : {}) }
-  if (kind === 'clip' && file.durationMs) finding.evidence.clipSeconds = Math.round(file.durationMs / 1000)
-  // The image boxes win: a clip gives the boxes of its first frame, used only while the image has none.
-  if (boxes && (kind === 'thumbnail' || finding.evidence.boxes.length === 0)) {
-    finding.evidence.boxes = normalizeBoxes({ boxes, frame }, ds.eventTypes.get(finding.typeId)?.label ?? finding.typeId)
-    finding.frame = frame
+  if (evidence.stored[kind]) return
+  evidence.expected[kind] = {
+    sha256: file.sha256,
+    bytes: file.bytes,
+    source: 'fetch',
+    ...(file.durationMs ? { durationMs: file.durationMs } : {}),
+    ...(boxes ? { render: { boxes: normalizeBoxes({ boxes, frame }, ds.eventTypes.get(finding.typeId)?.label ?? finding.typeId), frame } } : {}),
   }
 }
 
@@ -272,10 +274,27 @@ export function uploadTarget(ds: Ola1Store, findingId: string, pointId: string, 
   return { finding, expected }
 }
 
-/** Marks a verified upload. A live finding is complete when every announced file is stored (KPI-17). */
-export function markStored(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKind, file: string): void {
+/**
+ * Marks a verified upload. `expected` is the expectation that the file matched (hash and size). A file of
+ * `evidence.fetch` brings the boxes, the frame and the clip length of its own render, in the same step: the boxes on the
+ * finding are always those of a stored file. The image boxes win: a clip gives the boxes of its thumbnail frame, used
+ * only while the finding has none. A live finding is complete when every announced file is stored (KPI-17).
+ * `finding` must be the record of the store (`findingsById`, as `uploadTarget` returns it), never a copy.
+ */
+export function markStored(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKind, file: string, expected: EvidenceExpectation): void {
   const evidence = ds.evidenceOf(finding.id)
   evidence.stored[kind] = { file, at: iso(ola1Now()) }
+  // The expectation of a stored kind is the one its file matched (a later response may have replaced it meanwhile):
+  // an idempotent repeat of the stored file is checked against its own hash.
+  evidence.expected[kind] = expected
+  if (expected.source === 'fetch') {
+    if (kind === 'clip' && expected.durationMs) finding.evidence.clipSeconds = Math.round(expected.durationMs / 1000)
+    const render = expected.render
+    if (render && (kind === 'thumbnail' || finding.evidence.boxes.length === 0)) {
+      finding.evidence.boxes = render.boxes
+      finding.frame = render.frame
+    }
+  }
   if (finding.source === 'live') finding.evidence.complete = [...evidence.announced].every(k => evidence.stored[k] !== undefined)
 }
 

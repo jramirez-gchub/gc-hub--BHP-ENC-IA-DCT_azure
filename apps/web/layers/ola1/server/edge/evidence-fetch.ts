@@ -2,6 +2,7 @@
 // when a user opens its image or clip, the app sends the signed command `evidence.fetch` to the edge of the point.
 // The response carries the size, the SHA-256, the frame and the boxes of the file; it plays the role of the manifest
 // of the upload endpoint (PUT /api/edge/v1/evidence/:findingId/:kind), which stores the file only when it matches.
+// The boxes reach the finding with the verified file (`markStored`), never with the response alone.
 //
 // HTTP behaviour for the browser (04_contrato_api.md §8.6):
 // Expiry and wait times use the wall clock (Date.now), not the clock of the data.
@@ -99,7 +100,7 @@ export interface EnsureResult {
   requested: boolean
   /** Verified file when `ready`, else null. Read from the store of now (after a reload too). */
   file: string | null
-  /** The finding in the store of now (its boxes may come from the response). Null after a reload without it. */
+  /** The finding in the store of now (its boxes are those of its stored file). Null after a reload without it. */
   finding: StoredFinding | null
 }
 
