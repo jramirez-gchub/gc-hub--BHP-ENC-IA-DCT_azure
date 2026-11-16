@@ -10,7 +10,15 @@
 
 ## Verificación
 
-<!-- Comandos que ejecutaste y su resultado real. -->
+<!-- Bloque de evidencia de AGENTS.md sección 11. En Claude Code, usa el skill prove-it-validation. -->
+
+```text
+Afirmación:
+Prueba:
+Resultado:
+Captura:
+Veredicto:
+```
 
 - [ ] `pnpm lint`
 - [ ] `pnpm typecheck`
