@@ -219,7 +219,7 @@ check "El hallazgo conserva su miniatura" 200 "$(app GET "/api/ola1/findings/$re
 # the fault alters only the upload of a live finding, so the new file passes the hash check and the app serves it.
 c_clip_served() { [[ "$(app GET "/api/ola1/findings/$rejected/evidence/clip")" == 200 ]]; }
 check "Al pedir el clip, la app lo obtiene del borde y lo sirve verificado (≤ 120 s)" 0 "$(until_ok 120 c_clip_served; echo $?)"
-check "El simulador sigue con 1 clip rechazado" 1 "$(recon_val "d['totals']['evidenceRejected']")"
+check "El simulador registra ese clip como entregado después del pedido" uploaded "$(recon_val "[f['evidence']['clip'] for f in d['findings'] if f['findingId'] == '$rejected'][0]")"
 other=$(recon_val "[f['findingId'] for f in d['findings'] if f['evidence']['clip'] == 'uploaded'][0]")
 app GET "/api/ola1/findings/$other" >/dev/null
 check "Un hallazgo sin alterar sí tiene su clip guardado" stored "$(json "d['evidence']['clip']" < "$WORK/app.json")"
