@@ -1,13 +1,16 @@
 import { requirePermission } from '~~/server/utils/authz'
-import { DELIVERY_LABELS, reportDownloadQuerySchema, reportIdParamsSchema } from '../../../../../shared/ola1-reports'
-import { toCsv } from '../../../../utils/ola1-csv'
-import { audit, ola1Data, pointScope } from '../../../../utils/ola1-data'
-import { simplePdf } from '../../../../utils/ola1-pdf'
-import { allReports, hasFullAccess, reportDetail } from '../../../../utils/ola1-reports'
+import { reportDownloadQuerySchema, reportIdParamsSchema } from '../../../../../shared/ola1-reports'
+import { audit, logScopeDenied, ola1Data, pointScope } from '../../../../utils/ola1-data'
+import { reportContent } from '../../../../utils/ola1-report-content'
+import { reportPdf } from '../../../../utils/ola1-report-pdf'
+import { reportXlsx } from '../../../../utils/ola1-report-xlsx'
+import { allReports, DOWNLOAD_LIMIT_REASON, DOWNLOADS_PER_MINUTE, hasFullAccess, takeReportDownload } from '../../../../utils/ola1-reports'
 
 /**
- * Download of one report (P8-2). Every download writes an audit entry (DAT-11).
- * Mock mode: the PDF is a one-page summary and the XLSX format is sent as CSV (no spreadsheet library).
+ * Download of one report (P8-2): a branded PDF or a real XLSX, both from the same content model as the preview
+ * (ADR 0022). A report covers every point, so a user without every point gets 404. Every download writes an audit
+ * entry (DAT-11), a refused one too. The server builds the file on each download: at most `DOWNLOADS_PER_MINUTE` per
+ * user and minute, then 429 with `Retry-After` and a reason in Spanish (no audit entry: no file was built).
  */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-reports:read')
@@ -17,42 +20,27 @@ export default defineEventHandler(async (event) => {
   const full = hasFullAccess(pointScope(ds, auth))
   const report = full ? allReports(ds).find(r => r.id === id) : undefined
   // A download refused by the point scope leaves an audit entry too.
-  if (!full) audit(event, auth, 'report_download', { kind: 'report', id }, format, 'denied')
+  if (!full) {
+    audit(event, auth, 'report_download', { kind: 'report', id }, format, 'denied')
+    logScopeDenied(event, auth, 'full_scope')
+  }
   if (!report || !report.generatedAt || !report.formats.includes(format) || format === 'mp4') {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
-  const detail = reportDetail(ds, report)
-  audit(event, auth, 'report_download', { kind: 'report', id: report.id }, format)
-  const summary = report.summary
-  if (format === 'pdf') {
-    setResponseHeaders(event, {
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${report.id}.pdf"`,
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    })
-    return simplePdf([
-      report.label,
-      'DATOS SIMULADOS. No representan datos reales.',
-      `Entrega: ${DELIVERY_LABELS[report.delivery]}. Generado: ${report.generatedAt}`,
-      ...(report.periodFrom ? [`Periodo: ${report.periodFrom} a ${report.periodTo}`] : []),
-      ...(summary ? [`Criticos: ${summary.critical}. No criticos: ${summary.nonCritical}. Cumplimiento EPP: ${summary.complianceRate} %`] : []),
-      '',
-      ...detail.sections.map((s, i) => `${i + 1}. ${s.title}: ${s.text}`),
-      '',
-      'Imagenes anonimizadas en el origen. Uso preventivo. No disciplinario.',
-    ])
+  const retryAfter = takeReportDownload(auth.user.sub, ds.now)
+  if (retryAfter !== null) {
+    setResponseHeader(event, 'Retry-After', retryAfter)
+    throw createError({ statusCode: 429, statusMessage: 'Too many downloads', data: { reason: DOWNLOAD_LIMIT_REASON, limitPerMinute: DOWNLOADS_PER_MINUTE } })
   }
+  const content = reportContent(ds, report)
+  const file = format === 'pdf' ? reportPdf(content) : reportXlsx(content)
+  audit(event, auth, 'report_download', { kind: 'report', id: report.id }, format)
   setResponseHeaders(event, {
-    'Content-Type': 'text/csv; charset=utf-8',
-    'Content-Disposition': `attachment; filename="${report.id}.csv"`,
+    'Content-Type': format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    // The id matches REPORT_ID ([A-Z0-9-]): safe in the header.
+    'Content-Disposition': `attachment; filename="${report.id}.${format}"`,
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
   })
-  return toCsv([
-    ['reporte', 'tipo', 'periodo_desde', 'periodo_hasta', 'generado', 'entrega', 'criticos', 'no_criticos', 'cumplimiento_pct'],
-    [report.id, report.type, report.periodFrom, report.periodTo, report.generatedAt, DELIVERY_LABELS[report.delivery], summary?.critical, summary?.nonCritical, summary?.complianceRate],
-    [],
-    ['seccion', 'contenido'],
-    ...detail.sections.map(s => [s.title, s.text]),
-  ])
+  return file
 })

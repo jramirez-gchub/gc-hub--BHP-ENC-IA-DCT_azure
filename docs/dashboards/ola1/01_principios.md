@@ -15,6 +15,8 @@ Estas reglas son obligatorias en todas las pantallas. Si una tarea entra en conf
 | PR-5 | Pide un motivo antes de exportar o preservar evidencia. | DAT-05, DAT-06, DAT-11 |
 | PR-6 | No agregues búsqueda por persona, reconocimiento facial ni ranking de trabajadores. Estas funciones no existen en la plataforma. | ALC-22, PRI-04 |
 
+Nota sobre PR-4 y PR-5 (ADR 0021): la evidencia exportada lleva una marca de agua con el código de exportación (`EXP-<año>-<secuencia>`) y una franja con el hallazgo, el rol de quien exporta y el texto "Uso preventivo. No disciplinario.". El navegador la aplica a una imagen que la persona ya está autorizada a ver. Es una marca de trazabilidad, no un control de copia (DRM): el código une el archivo con la entrada `evidence_export` de la auditoría, que tiene el usuario y el motivo. El archivo nunca lleva el nombre de una persona.
+
 ## 2. Revisión humana
 
 | N.º | Regla | Requerimientos |

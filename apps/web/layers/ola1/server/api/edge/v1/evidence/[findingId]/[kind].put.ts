@@ -1,7 +1,8 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requireEdgeUploader } from '../../../../../edge/auth'
 import { edgeConfig } from '../../../../../edge/config'
 import { bodyChunks, EVIDENCE_CONTENT_TYPES, edgeEvidenceParamsSchema, edgeUploadHeadersSchema, storeEvidence, UploadError } from '../../../../../edge/evidence'
-import { notifyEvidenceStored } from '../../../../../edge/evidence-fetch'
+import { notifyEvidenceRejected, notifyEvidenceStored } from '../../../../../edge/evidence-fetch'
 import { edgeLog, markStored, uploadTarget } from '../../../../../edge/live'
 import { logSecurity } from '~~/server/utils/security-log'
 import { ola1Store } from '../../../../../store/store'
@@ -10,10 +11,12 @@ import { ola1Store } from '../../../../../store/store'
  * Evidence upload of the edge (04_contrato_api.md §8). Machine endpoint: a bearer token, not a user session.
  * The expected size and SHA-256 come from the evidence manifest of a live finding, or from the response of an
  * `evidence.fetch` command (evidence on demand). 404 for an unknown finding, another point or no expectation yet:
- * the edge retries later.
+ * the edge retries later. A refused file (size, hash, quota) ends the wait of the viewers: the evidence status answers
+ * 409 with the reason instead of `pending` (notifyEvidenceRejected).
  */
 export default defineEventHandler(async (event) => {
   requireEdgeUploader(event)
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { findingId, kind } = await getValidatedRouterParams(event, edgeEvidenceParamsSchema.parse)
   if (getRequestHeader(event, 'content-length') === undefined) throw createError({ statusCode: 411, statusMessage: 'Length required' })
   const headers = edgeUploadHeadersSchema.safeParse({
@@ -39,9 +42,13 @@ export default defineEventHandler(async (event) => {
     return { findingId, kind, status: 'complete' }
   }
   if (evidence.uploading.has(kind)) throw createError({ statusCode: 409, statusMessage: 'Conflict' })
-  if (contentLength > expected.bytes) throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+  if (contentLength > expected.bytes) {
+    notifyEvidenceRejected(findingId, kind, 'integrity')
+    throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+  }
   if (sha256 !== expected.sha256 || contentLength !== expected.bytes) {
     logSecurity(event, 'edge_evidence_rejected', { ...where, reason: sha256 !== expected.sha256 ? 'hash_differs_from_manifest' : 'size_differs_from_manifest' })
+    notifyEvidenceRejected(findingId, kind, 'integrity')
     throw createError({ statusCode: 422, statusMessage: 'Unprocessable content' })
   }
 
@@ -49,17 +56,23 @@ export default defineEventHandler(async (event) => {
   try {
     // A file of `evidence.fetch` can be rendered again: it uses its own budget and may leave the folder later.
     const file = await storeEvidence(bodyChunks(event), { dir: edgeConfig().evidenceDir, findingId, kind, expected, fetched: expected.source === 'fetch' })
-    markStored(ds, finding, kind, file)
+    // The boxes of the render go with the expectation this file matched, in the same step as the file.
+    markStored(ds, finding, kind, file, expected)
   }
   catch (error) {
     if (!(error instanceof UploadError)) throw error
-    if (error.reason === 'too_large') throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+    if (error.reason === 'too_large') {
+      notifyEvidenceRejected(findingId, kind, 'integrity')
+      throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+    }
     if (error.reason === 'quota_exceeded') {
       logSecurity(event, 'edge_storage_quota_exceeded', where)
+      notifyEvidenceRejected(findingId, kind, 'no_space')
       throw createError({ statusCode: 507, statusMessage: 'Insufficient storage' })
     }
     // Evidence altered on the way or on the edge: a security event (02_propuesta §6).
     logSecurity(event, 'edge_evidence_rejected', { ...where, reason: error.reason })
+    notifyEvidenceRejected(findingId, kind, 'integrity')
     throw createError({ statusCode: 422, statusMessage: 'Unprocessable content' })
   }
   finally {

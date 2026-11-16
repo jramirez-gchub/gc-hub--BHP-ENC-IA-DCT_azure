@@ -2,6 +2,7 @@
 // when a user opens its image or clip, the app sends the signed command `evidence.fetch` to the edge of the point.
 // The response carries the size, the SHA-256, the frame and the boxes of the file; it plays the role of the manifest
 // of the upload endpoint (PUT /api/edge/v1/evidence/:findingId/:kind), which stores the file only when it matches.
+// The boxes reach the finding with the verified file (`markStored`), never with the response alone.
 //
 // HTTP behaviour for the browser (04_contrato_api.md §8.6):
 // Expiry and wait times use the wall clock (Date.now), not the clock of the data.
@@ -10,13 +11,18 @@
 // - No link to the point: `unavailable` (409, with a reason for the UI). No link of the cloud to the broker or no
 //   signing key: `unavailable` (503).
 // - The edge answers `not_found` (404) or `gone` (410): remembered 10 min, no new command meanwhile.
+// - The upload of the file is refused (hash or size differs from the manifest, too large, no space): `unavailable`
+//   (409, with a reason) for `REJECTED_MS`. The upload of a live finding counts too: the app stops waiting for it.
+//   The next request after that time sends a new command (retry path).
+// - An `ok` response without an upload within `UPLOAD_WAIT_MS`: `unavailable` (409) for `FAILED_MS`, then a new
+//   command. A file is never `pending` for longer than one of these waits.
 // - At most `FETCHES_PER_MINUTE` new commands per user and minute, and `FETCHES_PER_DAY` per user and UTC day
 //   (429, Retry-After).
 // - The store is resolved at every step (`ola1Store()`): after a seed reload, a command in flight never writes into the
 //   old store, and the swap forgets every flight of the old store.
 import { evidenceFetchResponseSchema } from '@gchub/edge-contract'
 import type { EvidenceFetchResponse } from '@gchub/edge-contract'
-import type { EvidenceState, EvidenceViewKind } from '../../shared/ola1'
+import type { EvidenceReasonCode, EvidenceState, EvidenceViewKind } from '../../shared/ola1'
 import { pointStatus } from '../store/status'
 import type { StoredFinding } from '../store/store'
 import { ola1Store, onOla1StoreSwapped } from '../store/store'
@@ -38,6 +44,8 @@ export const UPLOAD_WAIT_MS = 120_000
 const NEGATIVE_MS = 10 * 60_000
 /** A failed command (timeout, refused) blocks a new one for this long. */
 const FAILED_MS = 5000
+/** A refused upload (the file did not pass the check of the cloud) blocks a new command for this long. */
+export const REJECTED_MS = 30_000
 /** The edge renders at most 2 files at once (8 waiting) and answers `busy` over that: ask again soon. */
 const BUSY_MS = 2000
 export const FETCHES_PER_MINUTE = 30
@@ -53,11 +61,33 @@ export const EVIDENCE_REASONS = {
   pointOffline: 'El punto no tiene enlace: la evidencia no está disponible ahora.',
   noCloudLink: 'Sin conexión con el borde: la evidencia no está disponible ahora.',
   failed: 'El borde no entregó la evidencia. Intenta de nuevo en unos segundos.',
+  rejected: 'El archivo de evidencia no pasó la verificación de integridad y se descartó. Intenta de nuevo en un momento.',
+  noSpace: 'La plataforma no tiene espacio para guardar la evidencia ahora. Intenta más tarde.',
   notFound: 'El borde no tiene la evidencia de este hallazgo.',
   gone: 'La retención de la evidencia venció en el borde.',
   rateLimited: 'Pediste mucha evidencia en poco tiempo. Espera un momento.',
   dailyLimit: 'Llegaste al máximo diario de evidencia pedida al borde. Intenta mañana o usa la evidencia ya disponible.',
 } as const
+
+/** Stable code of each reason, for the UI (the texts above may change). */
+const REASON_CODES: Record<keyof typeof EVIDENCE_REASONS, EvidenceReasonCode> = {
+  pending: 'pending',
+  pointOffline: 'point_offline',
+  noCloudLink: 'no_cloud_link',
+  failed: 'edge_failed',
+  rejected: 'rejected',
+  noSpace: 'no_space',
+  notFound: 'not_found',
+  gone: 'gone',
+  rateLimited: 'rate_limited',
+  dailyLimit: 'daily_limit',
+}
+
+/** Code of a reason of `EVIDENCE_REASONS`, or null for no reason. */
+export function evidenceReasonCode(reason: string | null): EvidenceReasonCode | null {
+  const key = (Object.keys(EVIDENCE_REASONS) as (keyof typeof EVIDENCE_REASONS)[]).find(k => EVIDENCE_REASONS[k] === reason)
+  return key ? REASON_CODES[key] : null
+}
 
 export type EnsureState = EvidenceState | 'rate_limited'
 export interface EnsureResult {
@@ -70,7 +100,7 @@ export interface EnsureResult {
   requested: boolean
   /** Verified file when `ready`, else null. Read from the store of now (after a reload too). */
   file: string | null
-  /** The finding in the store of now (its boxes may come from the response). Null after a reload without it. */
+  /** The finding in the store of now (its boxes are those of its stored file). Null after a reload without it. */
   finding: StoredFinding | null
 }
 
@@ -80,6 +110,8 @@ type Flight
     | { state: 'not_found' | 'gone' | 'failed' | 'busy', untilMs: number, reason: string }
 
 const flights = new Map<string, Flight>()
+/** Live findings whose own upload was refused: the app does not wait for that upload again. */
+const ownUploadRefused = new Set<string>()
 const waiters = new Map<string, Set<() => void>>()
 const rate = new Map<string, number[]>()
 /** New commands per user in the current UTC day. */
@@ -91,6 +123,7 @@ export const edgeKindOf = (kind: EvidenceViewKind): EvidenceKind => (kind === 'c
 /** Forgets every fetch and wakes every waiter. The rate counters stay (a reload does not reset a user budget). */
 function forgetFlights(): void {
   flights.clear()
+  ownUploadRefused.clear()
   for (const set of [...waiters.values()]) for (const wake of [...set]) wake()
   waiters.clear()
 }
@@ -127,13 +160,32 @@ export function evidenceFlightCount(): number {
   return flights.size
 }
 
+function wakeWaiters(key: string): void {
+  const set = waiters.get(key)
+  waiters.delete(key)
+  for (const wake of set ?? []) wake()
+}
+
 /** The upload endpoint calls it after a verified file: every request that waits for it answers now. */
 export function notifyEvidenceStored(findingId: string, kind: EvidenceKind): void {
   const key = keyOf(findingId, kind)
   flights.delete(key)
-  const set = waiters.get(key)
-  waiters.delete(key)
-  for (const wake of set ?? []) wake()
+  ownUploadRefused.delete(key)
+  wakeWaiters(key)
+}
+
+/**
+ * The upload endpoint calls it when it refuses a file of an expected upload: `integrity` (hash or size differs from
+ * the manifest, or the file is too large) or `no_space` (quota of the evidence folder). The file is not `pending`
+ * anymore: every waiting request answers `unavailable` (409) with the reason, and a new command can go after
+ * `REJECTED_MS`. A refused upload of a live finding ends the wait for its own upload.
+ */
+export function notifyEvidenceRejected(findingId: string, kind: EvidenceKind, cause: 'integrity' | 'no_space'): void {
+  const key = keyOf(findingId, kind)
+  if (flights.size >= MAX_FLIGHTS) prune(Date.now())
+  flights.set(key, { state: 'failed', untilMs: Date.now() + REJECTED_MS, reason: cause === 'no_space' ? EVIDENCE_REASONS.noSpace : EVIDENCE_REASONS.rejected })
+  if (ownUploadRefused.size < MAX_FLIGHTS) ownUploadRefused.add(key)
+  wakeWaiters(key)
 }
 
 function waitStored(key: string, ms: number): Promise<void> {
@@ -271,13 +323,20 @@ async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: 
   const now = Date.now()
   prune(now)
   const flight = flights.get(key)
-  if (flight && flight.state !== 'fetching' && flight.untilMs <= now) flights.delete(key)
+  if (flight && flight.state !== 'fetching' && flight.untilMs <= now) {
+    // An `ok` response whose upload never came: answer once that the edge did not deliver, then retry.
+    if (flight.state === 'awaiting_upload') {
+      flights.set(key, { state: 'failed', untilMs: now + FAILED_MS, reason: EVIDENCE_REASONS.failed })
+      edgeLog('edge_evidence_upload_missing', { pointId: finding.pointId, findingId: finding.id, kind })
+    }
+    else flights.delete(key)
+  }
   const current = flights.get(key)
 
-  // A live finding uploads the files it announced by itself: wait for that upload first.
+  // A live finding uploads the files it announced by itself: wait for that upload first (not after a refused upload).
   const ds = ola1Store()
   const evidence = ds.evidence.get(finding.id)
-  const ownUpload = finding.live && evidence?.announced.has(kind) && now - finding.live.receivedMs < OWN_UPLOAD_GRACE_MS
+  const ownUpload = finding.live && evidence?.announced.has(kind) && now - finding.live.receivedMs < OWN_UPLOAD_GRACE_MS && !ownUploadRefused.has(key)
   if (current?.state === 'fetching' || current?.state === 'awaiting_upload' || (ownUpload && !current)) {
     if (current?.state === 'fetching') await Promise.race([current.promise, waitStored(key, waitMs)])
     const left = Math.max(0, waitMs - (Date.now() - now))

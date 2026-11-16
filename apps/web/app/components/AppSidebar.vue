@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { useDark } from '@vueuse/core'
-import { Cctv, ChartLine, ChevronsUpDown, FileText, Gauge, HardHat, LogOut, Map as MapIcon, Moon, RadioTower, Settings, ShieldCheck, Sun, TriangleAlert } from '@lucide/vue'
+import { Cctv, ChartLine, ChevronsUpDown, FileText, Gauge, HardHat, LogOut, Map as MapIcon, Moon, RadioTower, Settings, Sun, TriangleAlert } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import type { Permission } from '#shared/auth/permissions'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -54,7 +53,7 @@ const isActive = (to: string) => {
   return route.path.startsWith(to)
 }
 // Theme preference stays in this browser (class "dark" on <html>).
-const dark = useDark()
+const dark = useTheme()
 
 async function logout() {
   try {
@@ -75,12 +74,13 @@ async function logout() {
         <SidebarMenuItem>
           <SidebarMenuButton size="lg" as-child>
             <NuxtLink to="/app/ola1">
-              <div class="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <ShieldCheck class="size-4" />
-              </div>
-              <div class="grid flex-1 text-left text-sm leading-tight">
-                <span class="truncate font-semibold">GC-HUB</span>
-                <span class="truncate text-xs text-muted-foreground">Torre de Control HSS</span>
+              <!-- The wrapper keeps the menu button from forcing its 1rem icon size on the logo. -->
+              <span class="flex shrink-0 items-center">
+                <AppLogo variant="mark" class="h-8 group-data-[collapsible=icon]:h-5" />
+              </span>
+              <div class="grid flex-1 gap-0.5 text-left leading-tight group-data-[collapsible=icon]:hidden">
+                <span class="truncate text-sm font-semibold">Torre de Control HSS</span>
+                <span class="truncate text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">GC-HUB · Ola 1</span>
               </div>
             </NuxtLink>
           </SidebarMenuButton>

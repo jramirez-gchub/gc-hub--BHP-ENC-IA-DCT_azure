@@ -33,6 +33,9 @@ const simMode = (on: boolean) => Object.assign(testRuntimeConfig.ola1.edge, on ?
 
 vi.mock('../utils/session-store', () => ({ getServerSession: vi.fn() }))
 vi.mock('../utils/session-refresh', () => ({ ensureFreshSession: vi.fn() }))
+// Every request of this spec carries a session cookie: the session middleware reads the (simulated) session.
+// session-cookie.spec.ts tests a request without the cookie.
+vi.mock('../utils/session-cookie', () => ({ hasSessionCookie: () => true }))
 
 const ORIGIN = testRuntimeConfig.public.appOrigin
 const UUID = '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c'

@@ -33,12 +33,12 @@ function open(p: MapPoint) {
       <rect width="620" height="330" fill="url(#ola1-grid)" />
       <path d="M -10 300 C 150 250, 330 150, 640 60" fill="none" class="stroke-muted-foreground/25" stroke-width="16" stroke-linecap="round" />
       <ellipse cx="110" cy="80" rx="60" ry="38" fill="none" class="stroke-muted-foreground/40" stroke-dasharray="3 3" />
-      <text x="110" y="132" text-anchor="middle" class="fill-muted-foreground text-[9px]">Rajo (referencia)</text>
+      <text x="110" y="132" text-anchor="middle" class="fill-muted-foreground text-[10px]">Rajo (referencia)</text>
       <g
         v-for="p in props.points"
         :key="p.id"
         :transform="`translate(${p.mapPosition.x} ${p.mapPosition.y})`"
-        :class="p.status === 'not_activated' ? 'cursor-default' : 'cursor-pointer'"
+        :class="[p.status === 'not_activated' ? 'cursor-default' : 'cursor-pointer', 'outline-none [&:focus-visible>rect]:stroke-ring [&:focus-visible>rect]:stroke-[3]']"
         :tabindex="p.status === 'not_activated' ? -1 : 0"
         role="button"
         :aria-label="`${p.id} · ${POINT_STATUS_LABELS[p.status]}`"

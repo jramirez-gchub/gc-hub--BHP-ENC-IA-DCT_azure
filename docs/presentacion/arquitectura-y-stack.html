@@ -1,0 +1,1089 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GC-HUB · Arquitectura y stack</title>
+<!-- Presentación de un solo archivo. No carga recursos externos. Fuente: AGENTS.md y docs/adr. -->
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --fg: #101828; --muted: #5b6474; --line: #d9dee7;
+  --accent: #0f6fde; --accent-soft: #e4effd; --ok: #0a7d4f; --ok-soft: #e1f4ea;
+  --warn: #a15c00; --warn-soft: #fdf0d9; --rule: #6941c6; --rule-soft: #efeafc; --crit: #b42318; --crit-soft: #fde7e4; --code: #eef1f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c1118; --card: #151c26; --fg: #edf1f7; --muted: #9aa5b5; --line: #2a3443;
+    --accent: #6cb0ff; --accent-soft: #15304f; --ok: #5fd39f; --ok-soft: #123526;
+    --warn: #f2b860; --warn-soft: #3a2b10; --rule: #bca8ff; --rule-soft: #2a2148; --crit: #ff8f85; --crit-soft: #40191a; --code: #1d2633;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-snap-type: y mandatory; scroll-behavior: smooth; font-size: clamp(15px, 1.05vw, 21px); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.slide { min-height: 100vh; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 48px clamp(20px, 6vw, 96px) 64px; max-width: 1560px; margin: 0 auto; }
+h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.1; margin: 0; letter-spacing: -0.02em; }
+h2 { font-size: clamp(26px, 3.2vw, 38px); line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+h3 { font-size: 1rem; margin: 0 0 6px; }
+p { margin: 0; }
+.kicker { color: var(--accent); font-weight: 600; font-size: 0.875rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.lead { font-size: clamp(17px, 1.6vw, 20px); color: var(--muted); max-width: 70ch; }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; }
+ul, ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+code { background: var(--code); padding: 1px 6px; border-radius: 5px; font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+pre { margin: 0; background: var(--code); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 0.875rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.grid { display: grid; gap: 14px; }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 860px) { .g2, .g3 { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.card.accent { border-color: var(--accent); background: var(--accent-soft); }
+.card.ok { border-color: var(--ok); background: var(--ok-soft); }
+.card.warn { border-color: var(--warn); background: var(--warn-soft); }
+.tag { display: inline-block; white-space: nowrap; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin-right: 4px; }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.crit { background: var(--crit-soft); color: var(--crit); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.94rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.8rem; color: var(--muted); font-weight: 600; background: var(--code); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+.flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.step { flex: 1 1 130px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; position: relative; }
+.step b { display: block; font-size: 0.94rem; }
+.step span { font-size: 0.82rem; color: var(--muted); display: block; }
+.step .n { position: absolute; top: -9px; left: 10px; background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
+.step .code { margin-top: 6px; }
+svg { width: 100%; height: auto; display: block; }
+svg text { font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--fg); }
+svg .t-muted { fill: var(--muted); font-size: 12.5px; }
+svg .t-title { font-weight: 700; font-size: 15px; }
+svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+svg .box-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-ok { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.5; }
+svg .box-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+svg .arrow { stroke: var(--muted); stroke-width: 1.8; fill: none; marker-end: url(#arr); }
+svg .arrow-dash { stroke-dasharray: 5 4; }
+.tip { text-decoration: underline dotted; text-decoration-color: var(--accent); text-underline-offset: 3px; cursor: help; }
+.tip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+svg .tip { text-decoration: underline dotted; cursor: help; }
+#tip { position: fixed; z-index: 10; max-width: min(340px, calc(100vw - 24px)); background: var(--fg); color: var(--bg); border-radius: 8px; padding: 8px 11px; font-size: 0.82rem; line-height: 1.4; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); pointer-events: none; }
+#tip b { display: block; }
+#tip[hidden] { display: none; }
+.ref { display: inline-block; font-size: 0.72rem; font-weight: 600; line-height: 1.5; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--muted); white-space: nowrap; }
+.ref[data-ref] { cursor: help; }
+.ref.tip { text-decoration: none; }
+.ref.req { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.ref.std { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+.ref.adr { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+.ref.rule { border-color: var(--rule); color: var(--rule); background: var(--rule-soft); }
+.card { display: flex; flex-direction: column; }
+.card-origin { margin-top: auto; padding-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; }
+.card-origin::before { content: ""; flex: 0 0 100%; border-top: 1px dashed var(--line); margin-bottom: 5px; }
+.card > :nth-last-child(2) { margin-bottom: 10px; }
+.card-origin > span:first-child { font-size: 0.68rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 3px; }
+.step .src { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 7px; }
+.step .ref, .src-cell .ref, .card-origin .ref { font-size: 0.66rem; padding: 0 6px; }
+.src-cell { white-space: normal; }
+.src-cell .ref { margin: 1px 0; }
+.flow-origin { border-top: 0; padding-top: 0; }
+.ref:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.origin { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; font-size: 0.78rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+.origin b { margin-right: 4px; font-weight: 600; }
+table.compact { font-size: 0.82rem; }
+table.compact th, table.compact td { padding: 6px 10px; }
+table.compact td:first-child { white-space: normal; min-width: 9em; }
+.glossary { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 4px 18px; margin: 0; font-size: 0.7rem; line-height: 1.3; }
+#glosario { gap: 12px; padding-top: 28px; padding-bottom: 44px; }
+.glossary div { break-inside: avoid; }
+.glossary dt { font-weight: 700; display: inline; }
+.glossary dd { display: inline; margin: 0; color: var(--muted); }
+@media (max-width: 860px) { .glossary { grid-template-columns: minmax(0, 1fr); } }
+#nav { position: fixed; right: 16px; bottom: 14px; font-size: 0.8rem; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+@media print {
+  html { scroll-snap-type: none; }
+  .slide { min-height: auto; page-break-after: always; break-after: page; padding: 24px; }
+  #nav, #tip { display: none; }
+  .tip { text-decoration: none; }
+}
+</style>
+</head>
+<body>
+
+<section class="slide">
+  <p class="kicker">GC-HUB · Torre de Control HSS · Ola 1</p>
+  <h1>Arquitectura y stack tecnológico</h1>
+  <p class="lead">Qué es cada pieza, para qué sirve, cómo se conecta y cómo trabajamos: código, pruebas, contenedores, ramas y CI.</p>
+  <div class="card warn"><strong>PRECAUCIÓN:</strong> esta presentación describe el estado al 12-nov-2026. Después de esa fecha, el modo mock y <code>fixtures/ola1</code> se eliminaron: todo dato nace en el mundo simulado (ADR 0020). Para el estado vigente lee <code>AGENTS.md</code>, <code>docs/adr</code> y la presentación <code>conexion-app-borde.html</code>.</div>
+  <p class="small muted">Confidencial. Uso interno bajo el NDA con GC-HUB SpA. · Estado al 12-nov-2026 · Fuentes: <code>AGENTS.md</code> y <code>docs/adr</code> · Usa las flechas del teclado para avanzar. Pasa el cursor sobre una sigla subrayada para ver su significado.</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">1 · El proyecto</p>
+  <h2>Qué es GC-HUB hoy</h2>
+  <p class="lead">Un sistema web interno con un dominio: la Torre de Control HSS de la Ola 1. Muestra hallazgos de seguridad que detectan cámaras con IA en puntos de monitoreo.</p>
+  <div class="grid g3">
+    <div class="card"><h3>9 pantallas (P1 a P9)</h3><p class="small muted">Resumen, alertas, vista espacial, flota, punto y cámaras, cumplimiento EPP, desempeño, reportes y configuración.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="VIS-05">VIS-05</span> <span class="ref req" data-ref="VIS-08">VIS-08</span> <span class="ref req" data-ref="VIS-09">VIS-09</span> <span class="ref rule" data-ref="Plan · pantallas">Plan · pantallas</span></p></div>
+    <div class="card"><h3>Datos simulados</h3><p class="small muted">Modo mock: JSON de <code>fixtures/ola1</code> y videos sintéticos. No hay base de datos todavía (ADR 0011 y 0013).</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0011">ADR 0011</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p></div>
+    <div class="card"><h3>Privacidad primero</h3><p class="small muted">Sin datos por persona. La IA sugiere y una persona decide. Cada acción sensible queda en la auditoría.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="PRI-04">PRI-04</span> <span class="ref req" data-ref="PRI-05">PRI-05</span> <span class="ref req" data-ref="IA-13">IA-13</span> <span class="ref req" data-ref="SEG-04">SEG-04</span></p></div>
+  </div>
+  <div class="card warn small"><p><b>Por definir en un ADR nuevo:</b> motor de base de datos (probable SQL Server), ORM, IdP corporativo y fuente real de los datos (borde, VMS).</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-05">ARQ-05</span> <span class="ref req" data-ref="ARQ-09">ARQ-09</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">2 · Origen de las exigencias</p>
+  <h2>De dónde sale cada regla</h2>
+  <p class="lead">Cada tarjeta, cada paso y cada fila de tabla dice de dónde nace. Pasa el cursor sobre una etiqueta para leer el requerimiento, la norma o la regla, con su fuente exacta.</p>
+  <div class="grid g2">
+    <div class="card"><h3><span class="ref req">Contrato</span> Requerimientos del SoW y del KOM</h3><ul class="small">
+      <li>El SoW ("2.0 Alcance del Servicio – SoW rev.-03", de BHP) es el documento contractual.</li>
+      <li>El KOM es la propuesta de GC-HUB. Si los dos difieren, manda el SoW.</li>
+      <li><code>docs/requerimientos/ola1</code> tiene 341 requerimientos, cada uno con ID, página y sección.</li>
+    </ul></div>
+    <div class="card"><h3><span class="ref std">Norma</span> Normas que el proyecto adopta</h3><ul class="small">
+      <li>Seguridad: OWASP ASVS 5.0 (nivel 2, y nivel 3 en módulos sensibles) y OWASP Top 10 2025.</li>
+      <li>Redacción: ASD-STE100. Commits: Conventional Commits. Color: WCAG 1.4.1.</li>
+      <li>Están en <code>AGENTS.md</code> y son obligatorias para personas y agentes.</li>
+    </ul></div>
+    <div class="card"><h3><span class="ref spec">Especificación</span> Estándares de cada tecnología</h3><ul class="small">
+      <li>Login: OpenID Connect, OAuth 2.0 y PKCE (documentos RFC del IETF).</li>
+      <li>Navegador: cookies, CSP y HSTS (IETF y W3C).</li>
+      <li>Cadena de suministro: SLSA y CycloneDX.</li>
+    </ul></div>
+    <div class="card"><h3><span class="ref adr">ADR</span> <span class="ref rule">Regla</span> Decisiones y reglas propias</h3><ul class="small">
+      <li>ADR: cuando el contrato y las normas dejan una opción abierta, el equipo decide y lo escribe. Hoy hay 15, en <code>docs/adr</code>.</li>
+      <li>Regla: una sección de <code>AGENTS.md</code> o del plan de dashboards. Convierte los requerimientos y las normas en instrucciones concretas para el código.</li>
+    </ul></div>
+  </div>
+  <p class="small muted">PRECAUCIÓN: el stack es la propuesta de GC-HUB. El contrato pide acordar la selección del software con BHP y EPCM en la etapa H0 (ARQ-09).</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">3 · Arquitectura</p>
+  <h2>Un solo servidor: Nuxt habla con todo</h2>
+  <svg viewBox="0 0 980 400" role="img" aria-label="El navegador habla solo con Nuxt. Nuxt habla con el IdP por OIDC y con Valkey para las sesiones. Nuxt lee los datos simulados y los videos sintéticos.">
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color: var(--muted)"></path></marker></defs>
+    <rect class="box" x="10" y="130" width="170" height="110" rx="12"></rect>
+    <text class="t-title" x="30" y="165">Navegador</text>
+    <text class="t-muted" x="30" y="188">Vue 3 (SPA en /app)</text>
+    <text class="t-muted" x="30" y="208">Nunca ve un token</text>
+
+    <rect class="box-accent" x="290" y="40" width="330" height="290" rx="14"></rect>
+    <text class="t-title" x="310" y="70">Nuxt 4 · contenedor web · puerto 3100</text>
+    <rect class="box" x="310" y="88" width="290" height="62" rx="9"></rect>
+    <text x="324" y="113" font-weight="600">Interfaz</text>
+    <text class="t-muted" x="324" y="134">Páginas y componentes (shadcn + Tailwind)</text>
+    <rect class="box" x="310" y="162" width="290" height="62" rx="9"></rect>
+    <text x="324" y="187" font-weight="600">BFF</text>
+    <text class="t-muted" x="324" y="208">Login OIDC, sesión y tokens en el servidor</text>
+    <rect class="box" x="310" y="236" width="290" height="78" rx="9"></rect>
+    <text x="324" y="261" font-weight="600">API de datos · /api/ola1</text>
+    <text class="t-muted" x="324" y="282">50 handlers: permiso, validación,</text>
+    <text class="t-muted" x="324" y="300">alcance por punto y auditoría</text>
+
+    <rect class="box" x="760" y="40" width="210" height="84" rx="12"></rect>
+    <text class="t-title" x="778" y="70">IdP (OIDC)</text>
+    <text class="t-muted" x="778" y="92">Identidad y roles</text>
+    <text class="t-muted" x="778" y="110">Dev: mock-oauth2-server</text>
+
+    <rect class="box" x="760" y="146" width="210" height="84" rx="12"></rect>
+    <text class="t-title" x="778" y="176">Valkey 9.1</text>
+    <text class="t-muted" x="778" y="198">Sesiones, tokens OAuth</text>
+    <text class="t-muted" x="778" y="216">y límite de peticiones</text>
+
+    <rect class="box-ok" x="760" y="252" width="210" height="84" rx="12"></rect>
+    <text class="t-title" x="778" y="282">Datos simulados</text>
+    <text class="t-muted" x="778" y="304">fixtures/ola1 (JSON)</text>
+    <text class="t-muted" x="778" y="322">infra/ola1-media (videos)</text>
+
+    <path class="arrow" d="M180 185H288"></path>
+    <text class="t-muted" x="188" y="174">HTTPS</text>
+    <text class="t-muted" x="188" y="204">cookie HttpOnly</text>
+    <path class="arrow" d="M620 190C690 190 690 82 758 82"></path>
+    <text class="t-muted" x="640" y="74">código + PKCE</text>
+    <path class="arrow" d="M620 198H758"></path>
+    <text class="t-muted" x="650" y="216">sesión por ID</text>
+    <path class="arrow arrow-dash" d="M620 280H758"></path>
+    <text class="t-muted" x="640" y="272">solo lectura</text>
+
+    <text class="t-muted" x="10" y="376">Un solo origen: sin CORS. El servidor solo llama a URLs fijas de la configuración (hoy, el IdP).</text>
+    <text class="t-muted" x="10" y="394">Sin base de datos y sin servicio de IA por ahora (ADR 0013).</text>
+  </svg>
+  <p class="origin"><b>Origen</b> <span class="ref req" data-ref="ARQ-01">ARQ-01</span> <span class="ref req" data-ref="ARQ-16">ARQ-16</span> <span class="ref req" data-ref="ARQ-19">ARQ-19</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref adr" data-ref="ADR 0001">ADR 0001</span> <span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p>
+</section>
+
+<section class="slide">
+  <p class="kicker">4 · Stack</p>
+  <h2>Cada tecnología y para qué sirve</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Capa</th><th>Tecnología</th><th>Para qué sirve</th><th>Origen</th></tr></thead>
+    <tbody>
+      <tr><td>Aplicación</td><td>Nuxt 4.6 · Vue 3.5 · Nitro</td><td>Un solo proyecto para la interfaz, el BFF y la API. Nitro es el servidor.</td><td class="src-cell"><span class="ref req" data-ref="ARQ-09">ARQ-09</span> <span class="ref req" data-ref="ARQ-16">ARQ-16</span> <span class="ref adr" data-ref="ADR 0001">ADR 0001</span></td></tr>
+      <tr><td>Lenguaje</td><td>TypeScript 6 en modo estricto</td><td>Tipos en cliente y servidor. Los errores salen al compilar, no en producción.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §8">AGENTS §8</span></td></tr>
+      <tr><td>Interfaz</td><td>shadcn-nuxt (Reka UI) · Tailwind CSS 4</td><td>Componentes accesibles y estilos con tokens de tema (claro y oscuro).</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS web §6">AGENTS web §6</span> <span class="ref adr" data-ref="ADR 0001">ADR 0001</span></td></tr>
+      <tr><td>Validación</td><td>Zod 4</td><td>Un esquema por entrada. El mismo esquema da el tipo de TypeScript.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §5.3">AGENTS §5.3</span> <span class="ref std" data-ref="OWASP ASVS 5.0">OWASP ASVS 5.0</span></td></tr>
+      <tr><td>Identidad</td><td>OIDC con <code>openid-client</code> · <code>nuxt-auth-utils</code></td><td>Login con el IdP corporativo. Cookie de sesión cifrada.</td><td class="src-cell"><span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref spec" data-ref="OIDC Core 1.0">OIDC Core 1.0</span></td></tr>
+      <tr><td>Sesiones</td><td>Valkey 9.1 (<code>ioredis</code>)</td><td>Guarda sesiones y tokens en el servidor. Permite revocar una sesión al instante.</td><td class="src-cell"><span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref adr" data-ref="ADR 0008">ADR 0008</span></td></tr>
+      <tr><td>Cabeceras</td><td><code>nuxt-security</code></td><td>CSP con nonce, HSTS, <code>X-Frame-Options</code> y límite de tamaño de petición.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §5.7">AGENTS §5.7</span> <span class="ref spec" data-ref="CSP nivel 3">CSP nivel 3</span> <span class="ref spec" data-ref="RFC 6797">RFC 6797</span></td></tr>
+      <tr><td>Pruebas</td><td>Vitest 5 · ESLint 10 · smoke test</td><td>Tests de cada handler, reglas de código y prueba del stack completo.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §9">AGENTS §9</span> <span class="ref adr" data-ref="ADR 0014">ADR 0014</span></td></tr>
+      <tr><td>Entorno</td><td>Docker Compose · pnpm 11 · Node 24</td><td>Todo el stack local con un comando. Dependencias con cuarentena de 7 días.</td><td class="src-cell"><span class="ref adr" data-ref="ADR 0010">ADR 0010</span> <span class="ref adr" data-ref="ADR 0006">ADR 0006</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">5 · Código</p>
+  <h2>Cómo está ordenado el repositorio</h2>
+  <div class="grid g2">
+    <pre>apps/web/              Nuxt: la aplicación
+  app/                 Cliente común: layouts, login
+    components/ui/     Componentes de shadcn
+  layers/ola1/         Dominio Ola 1 completo
+    app/               Páginas y componentes
+    server/api/        50 handlers de la API
+    server/utils/      Fuente de datos (mock)
+    server/tests/      Tests de los handlers
+    shared/            Esquemas Zod y tipos
+  server/              Auth, sesión, middlewares
+  shared/              Permisos (cliente y servidor)
+fixtures/ola1/         Datos simulados (JSON)
+infra/                 Compose, IdP y videos
+docs/                  ADR, plan y requerimientos
+scripts/               .env, smoke test, generador
+.github/workflows/     6 workflows de CI</pre>
+    <div class="grid">
+      <div class="card accent"><h3>Un layer = un dominio de negocio</h3><p class="small">Cada dominio vive en <code>layers/&lt;dominio&gt;</code> con sus páginas, su API y sus esquemas. Un layer no importa código de otro layer. ESLint lo comprueba.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-01">ARQ-01</span> <span class="ref rule" data-ref="AGENTS web §2">AGENTS web §2</span></p></div>
+      <div class="card"><h3>Reglas de estructura</h3><ul class="small">
+        <li>Las páginas solo componen componentes.</li>
+        <li>La lógica va en composables y en <code>server/</code>.</li>
+        <li>Los handlers usan la fuente de datos de su dominio.</li>
+        <li>Los esquemas compartidos van en <code>shared/</code>.</li>
+      </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS web §2">AGENTS web §2</span> <span class="ref rule" data-ref="AGENTS §8">AGENTS §8</span></p></div>
+      <div class="card"><h3>Reglas para personas y agentes</h3><p class="small"><code>AGENTS.md</code> (raíz) y <code>apps/web/AGENTS.md</code> son obligatorios. Los leen Claude Code, Codex, Copilot y Cursor.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-14">ARQ-14</span> <span class="ref rule" data-ref="AGENTS §1">AGENTS §1</span></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="kicker">6 · Autenticación</p>
+  <h2>Login OIDC con BFF: el navegador nunca ve un token</h2>
+  <div class="flow">
+    <div class="step"><span class="n">1</span><b>/auth/login</b><span>Nuxt crea <code>state</code>, <code>nonce</code> y PKCE (S256). Los guarda en Valkey.</span><span class="src"><span class="ref spec" data-ref="RFC 6749">RFC 6749</span> <span class="ref spec" data-ref="RFC 7636">RFC 7636</span></span></div>
+    <div class="step"><span class="n">2</span><b>IdP</b><span>La persona inicia sesión en el IdP corporativo.</span><span class="src"><span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref spec" data-ref="OIDC Core 1.0">OIDC Core 1.0</span></span></div>
+    <div class="step"><span class="n">3</span><b>/auth/callback</b><span>Nuxt valida <code>state</code> y cambia el código por los tokens.</span><span class="src"><span class="ref spec" data-ref="OIDC Core 1.0">OIDC Core 1.0</span> <span class="ref spec" data-ref="RFC 9700">RFC 9700</span></span></div>
+    <div class="step"><span class="n">4</span><b>Valkey</b><span>Los tokens y los roles quedan en el servidor, bajo un ID de sesión.</span><span class="src"><span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref spec" data-ref="OAuth para apps de navegador">OAuth para apps de navegador</span></span></div>
+    <div class="step"><span class="n">5</span><b>Cookie</b><span>El navegador recibe solo una cookie cifrada con ese ID.</span><span class="src"><span class="ref spec" data-ref="RFC 6265bis">RFC 6265bis</span></span></div>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h3>Cookie de sesión</h3><p class="small muted"><code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code> y prefijo <code>__Host-</code> en producción.</p><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §5.1">AGENTS §5.1</span> <span class="ref spec" data-ref="RFC 6265bis">RFC 6265bis</span></p></div>
+    <div class="card"><h3>Vida de la sesión</h3><p class="small muted">30 min sin actividad o 8 h en total. El logout borra la sesión del servidor: una cookie robada deja de servir.</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref std" data-ref="OWASP ASVS 5.0">OWASP ASVS 5.0</span></p></div>
+    <div class="card"><h3>Roles</h3><p class="small muted">Vienen del IdP y se leen de la sesión del servidor, no de la cookie. Sin usuarios ni contraseñas locales.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref req" data-ref="SEG-02">SEG-02</span> <span class="ref rule" data-ref="AGENTS §5.1">AGENTS §5.1</span></p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="kicker">7 · Una petición a la API</p>
+  <h2>Denegar por defecto, en capas</h2>
+  <p class="lead">Cada petición a <code>/api</code> pasa por 3 middlewares globales y por 4 controles dentro del handler. Si un control falla, la petición termina ahí.</p>
+  <div class="flow">
+    <div class="step"><span class="n">1</span><b>Límite</b><span>300 por min a la API y 20 al login, por IP.</span><span class="code"><span class="tag crit">429</span></span><span class="src"><span class="ref adr" data-ref="ADR 0008">ADR 0008</span></span></div>
+    <div class="step"><span class="n">2</span><b>Sesión</b><span>Cookie válida y sesión viva en Valkey.</span><span class="code"><span class="tag crit">401</span></span><span class="src"><span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref rule" data-ref="AGENTS web §3">AGENTS web §3</span></span></div>
+    <div class="step"><span class="n">3</span><b>Origen</b><span>Los cambios vienen de nuestro origen (CSRF).</span><span class="code"><span class="tag crit">403</span></span><span class="src"><span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref spec" data-ref="Fetch Metadata">Fetch Metadata</span></span></div>
+    <div class="step"><span class="n">4</span><b>Permiso</b><span><code>requirePermission</code> es la primera línea.</span><span class="code"><span class="tag crit">403</span></span><span class="src"><span class="ref req" data-ref="SEG-02">SEG-02</span> <span class="ref rule" data-ref="AGENTS §5.2">AGENTS §5.2</span></span></div>
+    <div class="step"><span class="n">5</span><b>Entrada</b><span>Zod estricto: rechaza campos desconocidos.</span><span class="code"><span class="tag crit">400</span></span><span class="src"><span class="ref rule" data-ref="AGENTS §5.3">AGENTS §5.3</span> <span class="ref std" data-ref="OWASP ASVS 5.0">OWASP ASVS 5.0</span></span></div>
+    <div class="step"><span class="n">6</span><b>Alcance</b><span>El objeto es de un punto del usuario.</span><span class="code"><span class="tag crit">404</span></span><span class="src"><span class="ref rule" data-ref="AGENTS §5.2">AGENTS §5.2</span></span></div>
+    <div class="step"><span class="n">7</span><b>Respuesta</b><span>Datos, y auditoría si la acción es sensible.</span><span class="code"><span class="tag ok">200</span></span><span class="src"><span class="ref req" data-ref="SEG-04">SEG-04</span> <span class="ref req" data-ref="DAT-11">DAT-11</span></span></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Permisos</h3><p class="small muted">Formato <code>recurso:acción</code>. 12 permisos y 3 roles: <code>viewer</code>, <code>analyst</code> y <code>admin</code>. La matriz está en un solo archivo: <code>shared/auth/permissions.ts</code>. Un rol desconocido no da ningún permiso.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="SEG-02">SEG-02</span> <span class="ref req" data-ref="VIS-14">VIS-14</span> <span class="ref rule" data-ref="AGENTS §5.2">AGENTS §5.2</span></p></div>
+    <div class="card"><h3>Alcance por punto</h3><p class="small muted">Cada usuario ve solo sus puntos. Un objeto fuera del alcance responde 404, no 403: así no revela que existe. Los datos globales exigen alcance total.</p><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §5.2">AGENTS §5.2</span> <span class="ref rule" data-ref="Plan · roles §3">Plan · roles §3</span></p></div>
+  </div>
+  <p class="small muted">El middleware de rutas del navegador es solo experiencia de uso. El control real está siempre en el servidor.</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">8 · Datos y privacidad</p>
+  <h2>Modo mock hoy, con las reglas de producción</h2>
+  <div class="grid g2">
+    <div class="card"><h3>De dónde salen los datos</h3><ul class="small">
+      <li><code>fixtures/ola1</code>: JSON simulados y deterministas. Un script los genera.</li>
+      <li><code>infra/ola1-media</code>: 10 videos sintéticos, miniaturas y anotaciones (ADR 0015).</li>
+      <li>Las acciones del usuario quedan en memoria. Se pierden al reiniciar.</li>
+      <li>El servidor no arranca con modo mock y <code>NODE_ENV=production</code>.</li>
+      <li>Toda respuesta dice <code>simulated: true</code> y la interfaz lo muestra.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0011">ADR 0011</span> <span class="ref adr" data-ref="ADR 0015">ADR 0015</span> <span class="ref rule" data-ref="AGENTS web §9">AGENTS web §9</span></p></div>
+    <div class="card accent"><h3>Reglas de privacidad (obligatorias)</h3><ul class="small">
+      <li>No se muestra, cuenta ni ordena a personas.</li>
+      <li>Sin reconocimiento facial y sin búsqueda de personas.</li>
+      <li>Imágenes anonimizadas en el origen. Uso preventivo, no disciplinario.</li>
+      <li>Una persona decide sobre cada hallazgo.</li>
+      <li>Ver evidencia, exportar, PTZ y cambios de configuración quedan en la auditoría.</li>
+      <li>Exportar y preservar piden un motivo.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="PRI-01">PRI-01</span> <span class="ref req" data-ref="PRI-03">PRI-03</span> <span class="ref req" data-ref="PRI-04">PRI-04</span> <span class="ref req" data-ref="PRI-05">PRI-05</span> <span class="ref req" data-ref="PRI-07">PRI-07</span> <span class="ref req" data-ref="ALC-22">ALC-22</span> <span class="ref req" data-ref="IA-13">IA-13</span> <span class="ref req" data-ref="SEG-04">SEG-04</span> <span class="ref req" data-ref="DAT-05">DAT-05</span> <span class="ref req" data-ref="DAT-11">DAT-11</span> <span class="ref rule" data-ref="Plan · principios">Plan · principios</span></p></div>
+  </div>
+  <p class="small muted">Un test falla si una respuesta de la API trae un campo por persona. ADVERTENCIA: no se agregan videos ni imágenes reales de la faena al repositorio.</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">9 · Prácticas de programación</p>
+  <h2>Lo que el código cumple siempre</h2>
+  <div class="grid g3">
+    <div class="card"><h3>TypeScript estricto</h3><ul class="small">
+      <li><code>strict: true</code>. Sin <code>any</code>: usa <code>unknown</code> y valida.</li>
+      <li><code>&lt;script setup lang="ts"&gt;</code> y Composition API.</li>
+      <li>Código y comentarios en inglés. Interfaz y documentos en español.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §8">AGENTS §8</span> <span class="ref rule" data-ref="AGENTS §1">AGENTS §1</span></p></div>
+    <div class="card"><h3>Entradas y salidas</h3><ul class="small">
+      <li>Zod en body, query y params, con <code>z.strictObject</code>.</li>
+      <li>Límites: largo de textos y páginas de máximo 100.</li>
+      <li>Respuestas con campos explícitos.</li>
+      <li>Errores genéricos al cliente, sin trazas.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §5.3">AGENTS §5.3</span> <span class="ref rule" data-ref="AGENTS §5.6">AGENTS §5.6</span> <span class="ref std" data-ref="OWASP ASVS 5.0">OWASP ASVS 5.0</span> <span class="ref std" data-ref="OWASP Top 10 2025">OWASP Top 10 2025</span></p></div>
+    <div class="card"><h3>Prohibido</h3><ul class="small">
+      <li><code>eval</code>, <code>new Function</code>, <code>v-html</code>.</li>
+      <li>Secretos en código, logs, tests o commits.</li>
+      <li>Tokens en <code>localStorage</code>, Pinia o estado SSR.</li>
+      <li>CORS, <code>unsafe-inline</code> en scripts, caché compartida con datos de usuario.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §6">AGENTS §6</span> <span class="ref rule" data-ref="AGENTS §5.1">AGENTS §5.1</span> <span class="ref rule" data-ref="AGENTS §5.7">AGENTS §5.7</span> <span class="ref spec" data-ref="CSP nivel 3">CSP nivel 3</span></p></div>
+    <div class="card"><h3>Secretos y configuración</h3><ul class="small">
+      <li>Solo en variables de entorno <code>NUXT_*</code> y <code>runtimeConfig</code> privado.</li>
+      <li><code>.env</code> no entra en git. Nadie lo lee ni lo muestra.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-13">ARQ-13</span> <span class="ref rule" data-ref="AGENTS §5.5">AGENTS §5.5</span></p></div>
+    <div class="card"><h3>Decisiones escritas</h3><ul class="small">
+      <li>Cada decisión de arquitectura o seguridad tiene un ADR en <code>docs/adr</code> (hoy 15).</li>
+      <li>Una dependencia nueva se justifica en el pull request.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-14">ARQ-14</span> <span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref rule" data-ref="AGENTS §4">AGENTS §4</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
+    <div class="card"><h3>Revisión de seguridad</h3><ul class="small">
+      <li>Obligatoria si el cambio toca auth, permisos, validación, dependencias, CI o contenedores.</li>
+      <li>Lista de comprobación en <code>AGENTS.md</code> 5.10.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §5.10">AGENTS §5.10</span> <span class="ref std" data-ref="OWASP ASVS 5.0">OWASP ASVS 5.0</span> <span class="ref std" data-ref="OWASP Top 10 LLM 2025">OWASP Top 10 LLM 2025</span></p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="kicker">10 · Pruebas</p>
+  <h2>Tres niveles, del más rápido al más completo</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Nivel</th><th>Comando</th><th>Qué comprueba</th><th>Cuándo</th><th>Origen</th></tr></thead>
+    <tbody>
+      <tr><td>Estático</td><td><code>pnpm lint</code> · <code>pnpm typecheck</code></td><td>Reglas de ESLint, límites entre layers y tipos de todo el proyecto.</td><td>Siempre</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span> <span class="ref rule" data-ref="AGENTS §10">AGENTS §10</span></td></tr>
+      <tr><td>Vitest</td><td><code>pnpm test</code></td><td>Esquemas, cálculos y cada handler: 401, 403, 404, 400, caso correcto, privacidad y auditoría. Cerca de 500 tests en 1 s.</td><td>Siempre</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §9">AGENTS §9</span> <span class="ref adr" data-ref="ADR 0014">ADR 0014</span></td></tr>
+      <tr><td>Smoke</td><td><code>make smoke</code></td><td>El stack completo en marcha: login OIDC, cookies, cabeceras, permisos, revocación de sesión y rate limit.</td><td>Si el cambio toca auth, permisos o el stack</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span></td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid g2">
+    <div class="card accent"><h3>Un handler nuevo necesita su fila de tests</h3><p class="small">Los tests montan los handlers reales, sin Nuxt, Valkey ni IdP (ADR 0014). Una tabla tiene una fila por handler. Si falta la fila, o no coincide con el código, <code>pnpm test</code> falla.</p><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §9">AGENTS §9</span> <span class="ref adr" data-ref="ADR 0014">ADR 0014</span></p></div>
+    <div class="card"><h3>Sin Node en el equipo</h3><p class="small">Con <code>make dev</code> en marcha, las mismas pruebas corren dentro del contenedor:</p><pre>docker exec gchub-web-1 pnpm test</pre><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0010">ADR 0010</span></p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="kicker">11 · Docker en desarrollo</p>
+  <h2><code>make dev</code>: 3 contenedores y hot reload</h2>
+  <div class="grid g3">
+    <div class="card accent"><h3>web · puerto 3100</h3><p class="small">Nuxt en modo desarrollo. Sirve la interfaz, el BFF y la API. Cada cambio de código se copia al contenedor (<code>compose watch</code>). Monta los videos sintéticos en solo lectura.</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0010">ADR 0010</span> <span class="ref adr" data-ref="ADR 0015">ADR 0015</span></p></div>
+    <div class="card"><h3>idp · puerto 8090</h3><p class="small">Proveedor OIDC de prueba (<code>mock-oauth2-server</code>). Entrega 4 usuarios ficticios con roles distintos. Reemplaza al IdP corporativo solo en desarrollo.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref adr" data-ref="ADR 0010">ADR 0010</span> <span class="ref spec" data-ref="RFC 6761">RFC 6761</span></p></div>
+    <div class="card"><h3>valkey · puerto 56379</h3><p class="small">Guarda sesiones, tokens y contadores del límite de peticiones. Con contraseña y datos en un volumen.</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref adr" data-ref="ADR 0008">ADR 0008</span></p></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Qué hace <code>make dev</code></h3><ol class="small">
+      <li>Si <code>.env</code> no existe, lo crea con secretos aleatorios.</li>
+      <li>Construye la imagen de desarrollo.</li>
+      <li>Levanta <code>valkey</code>, <code>idp</code> y <code>web</code>.</li>
+      <li>Sincroniza el código en cada cambio.</li>
+    </ol><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0010">ADR 0010</span> <span class="ref rule" data-ref="AGENTS §5.5">AGENTS §5.5</span></p></div>
+    <div class="card"><h3>Endurecimiento</h3><ul class="small">
+      <li>Puertos solo en <code>127.0.0.1</code>.</li>
+      <li>Sin capabilities y con <code>no-new-privileges</code>.</li>
+      <li>Imágenes fijadas por tag y digest.</li>
+      <li>Requisitos: Docker Compose 2.23 o superior y GNU Make. No hace falta Node.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
+  </div>
+  <p class="small muted">ADVERTENCIA: el IdP de prueba acepta cualquier usuario. No se usa en otro entorno.</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">12 · Imagen de producción</p>
+  <h2>Un Dockerfile, 3 etapas</h2>
+  <div class="flow">
+    <div class="step"><span class="n">dev</span><b>Desarrollo</b><span>Nuxt con hot reload y los datos simulados. Solo para <code>make dev</code>.</span><span class="src"><span class="ref adr" data-ref="ADR 0010">ADR 0010</span></span></div>
+    <div class="step"><span class="n">build</span><b>Compilación</b><span>Instala con el lockfile congelado y ejecuta <code>nuxt build</code>.</span><span class="src"><span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></span></div>
+    <div class="step"><span class="n">runtime</span><b>Ejecución</b><span>Copia solo <code>.output</code>. Corre <code>node</code> con un usuario sin privilegios.</span><span class="src"><span class="ref adr" data-ref="ADR 0004">ADR 0004</span></span></div>
+  </div>
+  <div class="grid g2">
+    <div class="card ok"><h3>Qué tiene la imagen final</h3><ul class="small">
+      <li>Solo la aplicación compilada: 12,7 MB.</li>
+      <li>Sin <code>npm</code>, <code>corepack</code> ni <code>yarn</code>.</li>
+      <li>Sin datos simulados y sin videos.</li>
+      <li>Base <code>node:24-alpine</code> fijada por digest.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span> <span class="ref adr" data-ref="ADR 0011">ADR 0011</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
+    <div class="card"><h3>Qué comprueba el CI</h3><ul class="small">
+      <li>Construye la imagen en cada cambio de la app.</li>
+      <li>Falla con una vulnerabilidad alta o crítica que tiene corrección.</li>
+      <li>Genera el inventario de componentes (SBOM).</li>
+      <li>La publicación firmada está apagada hasta tener un entorno de despliegue.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span> <span class="ref spec" data-ref="SLSA">SLSA</span> <span class="ref spec" data-ref="CycloneDX">CycloneDX</span></p></div>
+  </div>
+  <p class="small muted">En producción la base pasa a Docker Hardened Images, con sistema de archivos de solo lectura (ADR 0004).</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">13 · Flujo de desarrollo</p>
+  <h2>De una rama a <code>main</code></h2>
+  <div class="flow">
+    <div class="step"><span class="n">1</span><b>Rama</b><span>Corta, desde <code>main</code> actualizado.</span><span class="code"><code>feat/ola1-p6-filtro</code></span></div>
+    <div class="step"><span class="n">2</span><b>Código y tests</b><span>En el mismo cambio. <code>lint</code>, <code>typecheck</code> y <code>test</code> en local.</span></div>
+    <div class="step"><span class="n">3</span><b>Commit</b><span>Conventional Commits, en español.</span><span class="code"><code>fix(ola1): corrige…</code></span></div>
+    <div class="step"><span class="n">4</span><b>Push</b><span>De la rama. Nunca directo a <code>main</code>.</span></div>
+    <div class="step"><span class="n">5</span><b>Pull request</b><span>Uno por cambio, con la plantilla.</span></div>
+    <div class="step"><span class="n">6</span><b>CI</b><span>Los workflows corren solos.</span></div>
+    <div class="step"><span class="n">7</span><b>Revisión</b><span>1 aprobación de otra persona.</span></div>
+    <div class="step"><span class="n">8</span><b>Fusión</b><span>Con squash. La rama se borra.</span></div>
+  </div>
+  <p class="origin flow-origin"><b>Origen del flujo</b> <span class="ref req" data-ref="ARQ-14">ARQ-14</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span> <span class="ref std" data-ref="Conventional Commits">Conventional Commits</span></p>
+  <div class="grid g3">
+    <div class="card"><h3>Nombres</h3><p class="small muted">Rama: <code>&lt;tipo&gt;/&lt;descripción-en-kebab-case&gt;</code>. Tipos: <code>feat</code>, <code>fix</code>, <code>docs</code>, <code>refactor</code>, <code>test</code>, <code>chore</code>, <code>security</code>. Scope opcional: <code>ola1</code>, <code>auth</code>, <code>infra</code>, <code>ci</code>, <code>docs</code>.</p><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span> <span class="ref std" data-ref="Conventional Commits">Conventional Commits</span></p></div>
+    <div class="card"><h3>El pull request dice</h3><p class="small muted">Qué cambia, por qué, verificación con resultados reales, dependencias nuevas, capturas si cambia la interfaz y documentación actualizada.</p><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span> <span class="ref req" data-ref="ARQ-14">ARQ-14</span></p></div>
+    <div class="card"><h3>Reglas</h3><p class="small muted">Sin force push. Para actualizar una rama, haz merge de <code>main</code>. Un agente no hace push sin una orden, y no aprueba ni fusiona.</p><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §4">AGENTS §4</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span></p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="kicker">14 · CI en GitHub Actions</p>
+  <h2>6 workflows: qué hace cada job</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Workflow</th><th>Job</th><th>Qué hace</th><th>Cuándo corre</th><th>Origen</th></tr></thead>
+    <tbody>
+      <tr><td>ci</td><td>web</td><td>Instala con el lockfile congelado. Ejecuta lint, typecheck, tests y build.</td><td>Pull request y <code>main</code></td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §10">AGENTS §10</span></td></tr>
+      <tr><td>sast</td><td>semgrep</td><td>Análisis estático de seguridad: OWASP Top 10, secretos, TypeScript y Dockerfile.</td><td>Pull request, <code>main</code> y cada semana</td><td class="src-cell"><span class="ref std" data-ref="OWASP Top 10 2025">OWASP Top 10 2025</span></td></tr>
+      <tr><td>secrets</td><td>trufflehog</td><td>Busca secretos en todo el historial de git.</td><td>Pull request y <code>main</code></td><td class="src-cell"><span class="ref req" data-ref="ARQ-13">ARQ-13</span> <span class="ref rule" data-ref="AGENTS §5.5">AGENTS §5.5</span></td></tr>
+      <tr><td rowspan="2">dependencies</td><td>osv-scanner</td><td>Compara el lockfile con la base de vulnerabilidades OSV. Las excepciones revisadas están en <code>osv-scanner.toml</code>.</td><td rowspan="2">Pull request, <code>main</code> y cada día</td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
+      <tr><td style="font-weight: 400; white-space: normal">pnpm-audit</td><td>Falla con una vulnerabilidad alta o crítica. Sin excepciones.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
+      <tr><td>containers</td><td>build-scan</td><td>Construye la imagen de producción, la escanea y genera el SBOM.</td><td>Si cambia la app o el lockfile, y <code>main</code></td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span></td></tr>
+      <tr><td>workflows-lint</td><td>zizmor · actionlint</td><td>Revisa la seguridad y la sintaxis de los propios workflows.</td><td>Si cambia <code>.github/</code></td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §6">AGENTS §6</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">En todos: actions fijadas por SHA, permisos mínimos por job y sin credenciales guardadas en el checkout. Un pull request se fusiona solo con el CI en verde.</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">15 · Dependencias</p>
+  <h2>Cadena de suministro: desconfiar por defecto</h2>
+  <div class="grid g2">
+    <div class="card"><h3>pnpm 11 (<code>pnpm-workspace.yaml</code>)</h3><ul class="small">
+      <li>Cuarentena: no instala versiones con menos de 7 días.</li>
+      <li>Los scripts de instalación están bloqueados, salvo los revisados.</li>
+      <li>Rechaza una versión con menor procedencia que la anterior.</li>
+      <li>El lockfile siempre entra en git. En CI: <code>--frozen-lockfile</code>.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0006">ADR 0006</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
+    <div class="card"><h3>Antes de agregar una dependencia</h3><ol class="small">
+      <li>Comprueba que el proyecto no tiene ya una solución.</li>
+      <li>Comprueba que tiene mantenimiento activo.</li>
+      <li>Comprueba que no tiene vulnerabilidades conocidas.</li>
+      <li>Justifícala en el pull request.</li>
+    </ol><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="SEG-07">SEG-07</span> <span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
+    <div class="card"><h3>Renovate</h3><ul class="small">
+      <li>Propone actualizaciones cada lunes, con 7 días de espera.</li>
+      <li>Mantiene los digest de imágenes y los SHA de las actions.</li>
+      <li>Fusiona solo los parches de dependencias de desarrollo. Las versiones mayores del framework piden revisión.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
+    <div class="card warn"><h3>Excepciones de vulnerabilidades</h3><ul class="small">
+      <li>Último recurso: primero se actualiza la dependencia.</li>
+      <li>Cada una tiene motivo y vence en 90 días o menos.</li>
+      <li>Ninguna para un aviso alto o crítico sin una orden explícita.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <p class="kicker">16 · Trazabilidad</p>
+  <h2>Del requerimiento al código: estado actual</h2>
+  <div class="scroll"><table class="compact">
+    <thead><tr><th>Requerimiento</th><th>Qué pide el contrato</th><th>Cómo responde el proyecto hoy</th><th>Estado</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ref req" data-ref="SEG-02">SEG-02</span></td><td>RBAC y mínimo privilegio. MFA.</td><td>Roles y permisos comprobados en el servidor. La MFA la aplica el IdP corporativo, que falta conectar.</td><td><span class="tag warn">Parcial</span></td></tr>
+      <tr><td><span class="ref req" data-ref="INT-03">INT-03</span></td><td>Identidad corporativa de BHP con SSO.</td><td>Login OIDC estándar. Hoy usa un IdP de prueba.</td><td><span class="tag warn">Por definir (TBD-12)</span></td></tr>
+      <tr><td><span class="ref req" data-ref="SEG-03">SEG-03</span></td><td>TLS 1.2 o superior y cifrado en reposo.</td><td>HSTS y cookie <code>Secure</code> en producción. Sin base de datos todavía.</td><td><span class="tag warn">Depende del entorno</span></td></tr>
+      <tr><td><span class="ref req" data-ref="SEG-04">SEG-04</span> <span class="ref req" data-ref="DAT-11">DAT-11</span></td><td>Registro auditable de accesos y usos.</td><td>Cada acción sensible escribe auditoría. Pantalla de auditoría en P9.</td><td><span class="tag ok">Hecho, en memoria (mock)</span></td></tr>
+      <tr><td><span class="ref req" data-ref="PRI-01">PRI-01</span> <span class="ref req" data-ref="PRI-03">PRI-03</span></td><td>Anonimización en el origen.</td><td>Ocurre en el borde, fuera de este repositorio. La interfaz no tiene control para quitarla.</td><td><span class="tag warn">Fuera de este repositorio</span></td></tr>
+      <tr><td><span class="ref req" data-ref="PRI-04">PRI-04</span> <span class="ref req" data-ref="PRI-05">PRI-05</span></td><td>No identificar personas. Uso preventivo.</td><td>Sin campos por persona, con un test que lo comprueba. Franja de privacidad en cada pantalla.</td><td><span class="tag ok">Hecho</span></td></tr>
+      <tr><td><span class="ref req" data-ref="IA-13">IA-13</span></td><td>La IA no decide: una persona decide.</td><td>Cada hallazgo tiene estado de revisión, usuario, hora y motivo.</td><td><span class="tag ok">Hecho</span></td></tr>
+      <tr><td><span class="ref req" data-ref="DAT-05">DAT-05</span></td><td>Preservar evidencia ante un incidente.</td><td>Acción "Preservar" con motivo obligatorio y auditoría.</td><td><span class="tag ok">Hecho (mock)</span></td></tr>
+      <tr><td><span class="ref req" data-ref="VIS-07">VIS-07</span></td><td>Datos con 30 min de antigüedad como máximo.</td><td>Cada respuesta trae <code>dataAsOf</code>. La interfaz avisa si el dato es viejo.</td><td><span class="tag ok">Hecho</span></td></tr>
+      <tr><td><span class="ref req" data-ref="VIS-06">VIS-06</span></td><td>Dashboards en Power BI.</td><td>Dashboards propios en Nuxt. El botón "Abrir en Power BI" está inactivo.</td><td><span class="tag warn">Decisión abierta</span></td></tr>
+      <tr><td><span class="ref req" data-ref="VIS-15">VIS-15</span></td><td>Español e inglés.</td><td>La interfaz está solo en español.</td><td><span class="tag warn">Por definir (TBD-15)</span></td></tr>
+      <tr><td><span class="ref req" data-ref="ARQ-10">ARQ-10</span></td><td>Ambientes separados.</td><td>Hoy existe solo el desarrollo local.</td><td><span class="tag warn">Pendiente</span></td></tr>
+      <tr><td><span class="ref req" data-ref="ARQ-13">ARQ-13</span> <span class="ref req" data-ref="ARQ-15">ARQ-15</span></td><td>Secretos seguros y dependencias declaradas.</td><td>Secretos solo en variables de entorno. Lockfile, SBOM y escaneos en el CI.</td><td><span class="tag ok">Hecho</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">"Hecho" significa: programado y probado con datos simulados. La matriz completa está en <code>docs/requerimientos/ola1/matriz_trazabilidad.csv</code>.</p>
+</section>
+
+<section class="slide">
+  <p class="kicker">17 · Para empezar</p>
+  <h2>Del clon a la app en marcha</h2>
+  <div class="grid g2">
+    <div class="grid">
+      <pre class="wrap">git clone git@github.com:GC-Hub-cl/gc-hub--BHP-ENC-IA-DCT.git
+cd gc-hub--BHP-ENC-IA-DCT
+make dev
+# Abre http://localhost:3100</pre>
+      <div class="scroll"><table>
+        <thead><tr><th>Usuario de prueba</th><th>Rol</th><th>Qué puede hacer</th></tr></thead>
+        <tbody>
+          <tr><td>Ana Admin</td><td><code>admin</code></td><td>Todo, con configuración y auditoría</td></tr>
+          <tr><td>Andrés Analista</td><td><code>analyst</code></td><td>Revisa hallazgos, video en vivo y PTZ</td></tr>
+          <tr><td>Laura Lectora</td><td><code>viewer</code></td><td>Solo lee</td></tr>
+          <tr><td>Especialista HSS 01</td><td><code>analyst</code></td><td>Ve solo los puntos P-01 y P-02</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>Dónde leer más</h3><ul class="small">
+        <li><code>README.md</code>: arranque, puertos y problemas comunes.</li>
+        <li><code>AGENTS.md</code> y <code>apps/web/AGENTS.md</code>: todas las reglas.</li>
+        <li><code>docs/adr/</code>: cada decisión y su motivo.</li>
+        <li><code>docs/dashboards/ola1/</code>: plan, pantallas y contrato de la API.</li>
+        <li><code>docs/requerimientos/ola1/</code>: requerimientos y trazabilidad.</li>
+      </ul></div>
+      <div class="card warn"><h3>Pendiente de definir</h3><ul class="small">
+        <li>Base de datos y ORM (probable SQL Server).</li>
+        <li>IdP corporativo y fuente del alcance por punto.</li>
+        <li>Fuente real de los datos: borde y VMS.</li>
+        <li>Entorno de despliegue e imágenes endurecidas.</li>
+        <li>Protección de la rama <code>main</code> en GitHub.</li>
+      </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-05">ARQ-05</span> <span class="ref req" data-ref="ARQ-09">ARQ-09</span> <span class="ref req" data-ref="ARQ-10">ARQ-10</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref req" data-ref="VIS-15">VIS-15</span></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="glosario">
+  <p class="kicker">18 · Siglas</p>
+  <h2>Qué significa cada sigla</h2>
+  <dl class="glossary" id="glossary-list"></dl>
+  <p class="small muted">Las mismas definiciones aparecen al pasar el cursor, o al enfocar con la tecla Tab, sobre cada sigla subrayada.</p>
+</section>
+
+<div id="tip" role="tooltip" hidden></div>
+<div id="nav" aria-live="polite">1 / 19</div>
+<script>
+// Glossary of the acronyms of this deck. One entry: [expansion, meaning in this project].
+var GLOSSARY = {
+  'AES-256': ['Advanced Encryption Standard, llave de 256 bits', 'Algoritmo de cifrado que el contrato pide para los datos guardados.'],
+  'ASVS': ['Application Security Verification Standard', 'Norma de OWASP con controles de seguridad verificables, por niveles.'],
+  'EPCM': ['Engineering, Procurement and Construction Management', 'Empresa que administra la ingeniería y la construcción del proyecto para BHP.'],
+  'H0': ['Etapa H0', 'Etapa de prediseño y pruebas fuera de la faena (octubre a diciembre de 2026).'],
+  'IETF': ['Internet Engineering Task Force', 'Organización que publica los estándares de internet (los documentos RFC).'],
+  'KOM': ['Kick-off Meeting', 'Aquí: la presentación de inicio con la propuesta de GC-HUB (31 láminas).'],
+  'MFA': ['Multi-Factor Authentication', 'Inicio de sesión con 2 o más pruebas de identidad. La aplica el IdP.'],
+  'OWASP': ['Open Worldwide Application Security Project', 'Fundación que publica normas y guías de seguridad de aplicaciones.'],
+  'RBAC': ['Role-Based Access Control', 'Control de acceso por roles: cada rol tiene un grupo de permisos.'],
+  'RFC': ['Request for Comments', 'Documento del IETF que define un estándar de internet.'],
+  'SLSA': ['Supply-chain Levels for Software Artifacts', 'Marco para probar cómo y dónde se construyó un software.'],
+  'SoW': ['Statement of Work', 'Alcance del Servicio: el documento contractual de BHP (rev. 03, 45 páginas).'],
+  'SSO': ['Single Sign-On', 'Un solo inicio de sesión para varios sistemas, con la cuenta corporativa.'],
+  'TBD': ['To Be Defined', 'Punto por definir. La lista está en docs/requerimientos/ola1.'],
+  'TLS': ['Transport Layer Security', 'Protocolo que cifra la comunicación. HTTPS usa TLS.'],
+  'W3C': ['World Wide Web Consortium', 'Organización que publica los estándares de la web.'],
+  'WCAG': ['Web Content Accessibility Guidelines', 'Pautas de accesibilidad del W3C.'],
+  'ADR': ['Architecture Decision Record', 'Documento corto que registra una decisión, su contexto y sus consecuencias. Están en docs/adr.'],
+  'API': ['Application Programming Interface', 'Interfaz por la que el navegador pide y envía datos al servidor. Aquí: las rutas /api.'],
+  'BFF': ['Backend for Frontend', 'Servidor que atiende solo a esta interfaz. Hace el login y guarda los tokens, y el navegador no los ve.'],
+  'CI': ['Continuous Integration', 'Integración continua: pruebas y controles automáticos que corren en cada pull request.'],
+  'CORS': ['Cross-Origin Resource Sharing', 'Permiso para que otro sitio web llame a la API. Aquí está desactivado: hay un solo origen.'],
+  'CSP': ['Content Security Policy', 'Cabecera que limita qué scripts y recursos puede cargar la página. Reduce el daño de una inyección de código.'],
+  'CSRF': ['Cross-Site Request Forgery', 'Ataque en que otro sitio envía peticiones con la sesión del usuario. La verificación de origen lo bloquea.'],
+  'CSS': ['Cascading Style Sheets', 'Lenguaje de estilos de las páginas web.'],
+  'EPP': ['Equipo de protección personal', 'Casco, chaleco reflectante y otros elementos que la persona debe usar en la faena.'],
+  'GNU Make': ['GNU Make', 'Herramienta que ejecuta los comandos del archivo Makefile, por ejemplo make dev.'],
+  'HSS': ['Health, Safety and Security', 'Salud y seguridad de las personas en la faena. Es el área que usa estos dashboards.'],
+  'HSTS': ['HTTP Strict Transport Security', 'Cabecera que obliga al navegador a usar siempre HTTPS con este sitio.'],
+  'HTTPS': ['HTTP Secure', 'Comunicación cifrada entre el navegador y el servidor.'],
+  'IA': ['Inteligencia artificial', 'Aquí: los modelos que detectan hallazgos en el video de las cámaras.'],
+  'ID': ['Identificador', 'Valor único que nombra un objeto, por ejemplo una sesión o un hallazgo.'],
+  'IdP': ['Identity Provider', 'Proveedor de identidad: el servicio donde la persona inicia sesión y que entrega sus roles.'],
+  'IP': ['Internet Protocol', 'Aquí: la dirección de red del equipo que hace la petición.'],
+  'JSON': ['JavaScript Object Notation', 'Formato de texto para guardar e intercambiar datos.'],
+  'NDA': ['Non-Disclosure Agreement', 'Acuerdo de confidencialidad.'],
+  'OAuth': ['Open Authorization', 'Estándar de autorización con tokens. OIDC funciona sobre OAuth 2.0.'],
+  'OIDC': ['OpenID Connect', 'Protocolo estándar de inicio de sesión. La aplicación delega el login en el IdP.'],
+  'ORM': ['Object-Relational Mapping', 'Librería que traduce objetos del código a tablas de una base de datos.'],
+  'OSV': ['Open Source Vulnerabilities', 'Base de datos pública de vulnerabilidades de paquetes de código abierto.'],
+  'OWASP Top 10': ['Open Worldwide Application Security Project', 'Lista de los 10 riesgos de seguridad más comunes en aplicaciones web.'],
+  'PKCE': ['Proof Key for Code Exchange', 'Protección del login: impide que otro use un código de autorización robado.'],
+  'PTZ': ['Pan, Tilt, Zoom', 'Cámara que gira, se inclina y hace zoom por control remoto.'],
+  'sast': ['Static Application Security Testing', 'Análisis de seguridad que lee el código sin ejecutarlo.'],
+  'SBOM': ['Software Bill of Materials', 'Inventario de todos los componentes de software de una imagen.'],
+  'SHA': ['Secure Hash Algorithm', 'Aquí: el identificador único e inmutable de un commit. Fija la versión exacta de una action.'],
+  'SpA': ['Sociedad por Acciones', 'Tipo de empresa en Chile.'],
+  'SPA': ['Single Page Application', 'La página carga una vez y después cambia de pantalla sin recargar.'],
+  'SQL Server': ['Microsoft SQL Server', 'Motor de base de datos relacional. Es el candidato probable, todavía sin decisión.'],
+  'SSR': ['Server-Side Rendering', 'El servidor genera el HTML de la página. La zona /app no lo usa.'],
+  'UI': ['User Interface', 'Interfaz de usuario.'],
+  'URL': ['Uniform Resource Locator', 'Dirección de un recurso en la web.'],
+  'URLs': ['Uniform Resource Locators', 'Direcciones de recursos en la web.'],
+  'VMS': ['Video Management System', 'Sistema que graba y administra el video de las cámaras.']
+};
+
+// Origin of each rule: contract requirements (traceability matrix), adopted standards,
+// technology specifications and project decisions. One entry: [source, text].
+var REFS = {
+ "VIS-05": [
+  "Contrato · SoW p.4, §6.2.1",
+  "La plataforma muestra eventos, evidencia y reportes de condiciones HSS."
+ ],
+ "VIS-08": [
+  "Contrato · SoW p.5, §6.2.3",
+  "La plataforma tiene visualizaciones analíticas: mapas de calor, tendencias y comparaciones por zona o caso de uso."
+ ],
+ "VIS-09": [
+  "Contrato · SoW p.4; p.16; p.36, §9.13",
+  "El sistema genera reportes automáticos diarios, semanales y mensuales. El reporte diario incluye las alertas y los eventos de seguridad y productividad."
+ ],
+ "PRI-05": [
+  "Contrato · SoW p.4, §5.2; p.7; p.27; p.33",
+  "La información se usa solo con fines preventivos, operacionales y de mejora continua. No se usa con fines disciplinarios ni para evaluar a una persona."
+ ],
+ "IA-13": [
+  "Contrato · SoW p.25, §8.3; p.30, §9.4",
+  "Los resultados de IA son insumos para decisiones humanas. No son decisiones automáticas ni vinculantes."
+ ],
+ "ADR 0011": [
+  "Decisión del proyecto · docs/adr · Propuesta",
+  "Datos simulados y modo mock para los dashboards de la Ola 1."
+ ],
+ "ADR 0013": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "Retiro de PostgreSQL y del servicio de IA."
+ ],
+ "ARQ-01": [
+  "Contrato · SoW p.28, §9.2",
+  "La arquitectura es modular. Puede agregar, cambiar o escalar componentes sin afectar al resto."
+ ],
+ "ARQ-16": [
+  "Contrato · SoW p.28, §9.2",
+  "Evite diseños cerrados o muy dependientes de componentes propietarios."
+ ],
+ "ARQ-19": [
+  "Contrato · SoW p.28, §9.2; p.36",
+  "La plataforma usa interfaces abiertas: MQTT, HTTPS, TLS 1.2+ y API REST."
+ ],
+ "INT-03": [
+  "Contrato · SoW p.28, §9.2; p.36",
+  "La autenticación usa la identidad corporativa de BHP cuando aplica: Active Directory / Azure AD, SSO, MFA y federación. Estado: Por definir (TBD-12)."
+ ],
+ "ADR 0001": [
+  "Decisión del proyecto · docs/adr · Modificada por 0013",
+  "Nuxt 4 para web, BFF y API de datos; servicio Python para IA."
+ ],
+ "ADR 0002": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "Autenticación con BFF OIDC y tokens en el servidor."
+ ],
+ "ARQ-09": [
+  "Contrato · SoW p.13, §7.5.1; p.28, §9.2.1",
+  "GC-HUB, BHP y EPCM revisan y acuerdan la selección del software en H0. Estado: Por definir (TBD-12)."
+ ],
+ "SEG-07": [
+  "Contrato · SoW p.28, §9.1; p.28, §9.2.1",
+  "Los componentes out-house se declaran y BHP los aprueba. Cumplen los controles de ciberseguridad, privacidad y uso responsable de IA."
+ ],
+ "ADR 0006": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "pnpm 11 y cuarentena de dependencias de 7 días."
+ ],
+ "ARQ-14": [
+  "Contrato · SoW p.28, §9.2",
+  "GC-HUB controla formalmente los cambios de arquitectura, versiones, modelos, reglas y conectores."
+ ],
+ "ASD-STE100": [
+  "Norma adoptada · AGENTS.md sección 1",
+  "Simplified Technical English. El proyecto aplica sus reglas al español en respuestas, documentos e interfaz: frases cortas, voz activa y un término por concepto."
+ ],
+ "SEG-02": [
+  "Contrato · SoW p.27, §9.1",
+  "El acceso usa MFA, control por roles (RBAC), segregación de perfiles y mínimo privilegio."
+ ],
+ "OIDC Core 1.0": [
+  "Especificación · OpenID Foundation",
+  "OpenID Connect Core 1.0: define el login, el ID token y los claims. El cliente openid-client la implementa."
+ ],
+ "RFC 6749": [
+  "Especificación · IETF",
+  "The OAuth 2.0 Authorization Framework: el flujo de código de autorización que usa el login."
+ ],
+ "RFC 7636": [
+  "Especificación · IETF",
+  "Proof Key for Code Exchange (PKCE): protege el código de autorización. El login usa el método S256."
+ ],
+ "RFC 9700": [
+  "Buena práctica · IETF",
+  "Best Current Practice for OAuth 2.0 Security: PKCE, validación de state y tokens fuera del navegador."
+ ],
+ "OAuth para apps de navegador": [
+  "Borrador IETF · citado en el ADR 0002",
+  "OAuth 2.0 for Browser-Based Applications: recomienda el patrón BFF para que el navegador no guarde tokens."
+ ],
+ "RFC 6265bis": [
+  "Borrador IETF · cookies",
+  "Define los atributos HttpOnly, Secure y SameSite, y el prefijo __Host- de la cookie de sesión."
+ ],
+ "VIS-14": [
+  "Contrato · SoW p.15–16, §7.5.2; p.29, §9.3",
+  "La plataforma tiene usuarios, perfiles y niveles de visualización configurados para la Ola 1."
+ ],
+ "OWASP ASVS 5.0": [
+  "Norma adoptada · AGENTS.md sección 5",
+  "Application Security Verification Standard: lista de controles de seguridad que se pueden verificar. El proyecto aplica el nivel 2, y el nivel 3 en los módulos sensibles."
+ ],
+ "OWASP Top 10 2025": [
+  "Norma adoptada · AGENTS.md sección 5",
+  "Lista de los 10 riesgos de seguridad más comunes en aplicaciones web. Las reglas de Semgrep del CI la usan."
+ ],
+ "Fetch Metadata": [
+  "Especificación · W3C",
+  "Fetch Metadata Request Headers: la cabecera Sec-Fetch-Site que usa la verificación de origen contra CSRF."
+ ],
+ "ADR 0008": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "Rate limiting propio con Valkey y proxies de confianza."
+ ],
+ "PRI-01": [
+  "Contrato · SoW p.4, §5.2",
+  "El sistema anonimiza las imágenes de forma irreversible en el origen. El sistema no identifica personas. Estado: Por definir (TBD-04)."
+ ],
+ "PRI-03": [
+  "Propuesta de GC-HUB · KOM L.15; L.26",
+  "La anonimización se aplica en el borde."
+ ],
+ "PRI-04": [
+  "Contrato · SoW p.7, §6.4.2",
+  "El sistema no identifica personas por nombre, salvo definición formal y aprobada de BHP."
+ ],
+ "PRI-07": [
+  "Contrato · SoW p.27, §9.1",
+  "El tratamiento de datos cumple el GDPR (Reglamento UE 2016/679) y la Ley chilena N° 21.719. GC-HUB acredita el cumplimiento en diseño, implementación y operación."
+ ],
+ "ALC-22": [
+  "Contrato · SoW SoW p.7, §6.4.2",
+  "La solución no identifica personas por nombre. La solución no se usa con fines disciplinarios. Estado: Exclusión."
+ ],
+ "SEG-04": [
+  "Contrato · SoW p.27, §9.1",
+  "El sistema tiene un registro auditable de accesos, consultas, descargas, modificaciones, eliminaciones, alertas y eventos."
+ ],
+ "DAT-05": [
+  "Contrato · SoW p.27, §9.1; p.33, §9.11",
+  "El sistema preserva la evidencia ante incidentes, investigaciones autorizadas, requerimientos legales o solicitudes de BHP. Esta evidencia no se elimina a los 60 días."
+ ],
+ "DAT-11": [
+  "Contrato · SoW p.27, §9.1; p.33, §9.11",
+  "El sistema registra el uso de la información: accesos, consultas, exportaciones, descargas y eliminaciones."
+ ],
+ "ADR 0015": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "Videos sintéticos en el repositorio (infra/ola1-media)."
+ ],
+ "ARQ-13": [
+  "Contrato · SoW p.28, §9.2",
+  "GC-HUB gestiona secretos, certificados, tokens y llaves de forma segura."
+ ],
+ "OWASP Top 10 LLM 2025": [
+  "Norma adoptada · AGENTS.md sección 5.9",
+  "Riesgos de las aplicaciones con modelos de lenguaje. Aplica cuando el proyecto agregue una función de IA."
+ ],
+ "CSP nivel 3": [
+  "Especificación · W3C",
+  "Content Security Policy Level 3: política con nonce y strict-dynamic que aplica nuxt-security."
+ ],
+ "RFC 6797": [
+  "Especificación · IETF",
+  "HTTP Strict Transport Security (HSTS): obliga al navegador a usar HTTPS. Activo en producción."
+ ],
+ "ADR 0014": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "Tests de handlers con Vitest y h3."
+ ],
+ "ARQ-10": [
+  "Contrato · SoW p.28, §9.2",
+  "La plataforma tiene ambientes separados de desarrollo, pruebas, piloto y producción."
+ ],
+ "ADR 0010": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "Entorno de desarrollo completo en Docker con hot reload (make dev)."
+ ],
+ "RFC 6761": [
+  "Especificación · IETF · citado en el ADR 0010",
+  "Nombres de dominio de uso especial: *.localhost apunta siempre al propio equipo. Por eso funciona idp.localhost."
+ ],
+ "ARQ-15": [
+  "Contrato · SoW p.28, §9.2; p.32, §9.8",
+  "GC-HUB declara las dependencias críticas: terceros, open source, librerías, modelos base, servicios cloud y conectividad."
+ ],
+ "ADR 0004": [
+  "Decisión del proyecto · docs/adr · Aceptada",
+  "Imágenes de contenedor fijadas por digest; DHI en producción."
+ ],
+ "SLSA": [
+  "Marco · citado en el ADR 0004",
+  "Supply-chain Levels for Software Artifacts: la atestación de procedencia dice cómo y dónde se construyó una imagen."
+ ],
+ "CycloneDX": [
+  "Estándar · ECMA-424",
+  "Formato del SBOM que genera el CI: el inventario de componentes de la imagen."
+ ],
+ "Conventional Commits": [
+  "Norma adoptada · AGENTS.md sección 4",
+  "Formato del título de cada commit y de cada pull request: tipo, scope opcional y descripción."
+ ],
+ "ARQ-05": [
+  "Contrato · SoW p.36, §9.13",
+  "La nube puede ser AWS o Azure. BHP valida la opción. Estado: Por definir (TBD-12)."
+ ],
+ "VIS-15": [
+  "Contrato · SoW p.37, §9.13",
+  "Los reportes, dashboards y el soporte están disponibles en español y en inglés cuando BHP lo pide. Estado: Por definir (TBD-15)."
+ ],
+ "SEG-03": [
+  "Contrato · SoW p.27, §9.1",
+  "Los datos se cifran en tránsito (TLS 1.2 o superior) y en reposo (AES-256)."
+ ],
+ "VIS-07": [
+  "Contrato y propuesta · SoW+KOM p.43, §13.2; KOM L.10",
+  "Los dashboards se actualizan cada 30 minutos como máximo."
+ ],
+ "VIS-06": [
+  "Contrato · SoW p.4, §5.2; p.5, §6.2.3",
+  "La plataforma tiene dashboards operacionales y ejecutivos en Power BI, con KPI HSS por frente de trabajo."
+ ],
+ "Plan · pantallas": [
+  "Plan de dashboards · docs/dashboards/ola1/03_pantallas.md",
+  "Define las 9 pantallas, cada componente con su función y los requerimientos que cubre."
+ ],
+ "AGENTS §8": [
+  "Regla del proyecto · AGENTS.md sección 8",
+  "Convenciones de código: strict true, sin any, script setup con TypeScript, nombres de componentes y composables, y esquemas Zod compartidos en shared."
+ ],
+ "AGENTS web §6": [
+  "Regla del proyecto · apps/web/AGENTS.md sección 6",
+  "Interfaz: componentes de shadcn-nuxt, Tailwind con los tokens del tema, textos en español y acciones sin permiso ocultas."
+ ],
+ "AGENTS §5.3": [
+  "Regla del proyecto · AGENTS.md sección 5.3",
+  "Validación: toda entrada se valida en el servidor con Zod y z.strictObject. Límites de largo y páginas de máximo 100. Esquemas de salida explícitos. Sin v-html."
+ ],
+ "AGENTS §5.7": [
+  "Regla del proyecto · AGENTS.md sección 5.7",
+  "Cabeceras HTTP: nuxt-security aplica CSP y HSTS. Sin unsafe-inline ni unsafe-eval en scripts. Sin CORS: un solo origen."
+ ],
+ "AGENTS §9": [
+  "Regla del proyecto · AGENTS.md sección 9",
+  "Tests: cada endpoint tiene tests de Vitest de 401, 403, 404 y caso correcto. Cada esquema prueba entradas inválidas. Sin servicios externos reales."
+ ],
+ "AGENTS web §2": [
+  "Regla del proyecto · apps/web/AGENTS.md sección 2",
+  "Estructura: un layer por dominio de negocio. Un layer no importa otro layer. Las páginas solo componen. Los handlers usan la fuente de datos de su dominio."
+ ],
+ "AGENTS §1": [
+  "Regla del proyecto · AGENTS.md sección 1",
+  "Idioma y estilo: respuestas, documentos e interfaz en español técnico simplificado. Código, identificadores y comentarios en inglés."
+ ],
+ "AGENTS §5.1": [
+  "Regla del proyecto · AGENTS.md sección 5.1",
+  "Autenticación y sesiones: login solo con OIDC, tokens en el servidor, nada en localStorage, Pinia ni estado SSR, y cookie HttpOnly, Secure y SameSite=Lax."
+ ],
+ "AGENTS §5.2": [
+  "Regla del proyecto · AGENTS.md sección 5.2",
+  "Autorización: denegar por defecto, permiso en cada handler, comprobar la propiedad del objeto (IDOR) y responder 404 para un objeto ajeno. El middleware del navegador es solo experiencia de uso."
+ ],
+ "Plan · roles §3": [
+  "Plan de dashboards · docs/dashboards/ola1/05_roles_permisos.md sección 3",
+  "Alcance por punto: un usuario ve todos los puntos o una lista. El servidor filtra en cada consulta. Un recurso fuera de alcance responde 404."
+ ],
+ "AGENTS web §3": [
+  "Regla del proyecto · apps/web/AGENTS.md sección 3",
+  "Rutas de servidor: toda ruta de /api exige sesión. requirePermission es la primera instrucción de cada handler. Agregar una ruta pública necesita un ADR."
+ ],
+ "AGENTS web §9": [
+  "Regla del proyecto · apps/web/AGENTS.md sección 9",
+  "Layer ola1: sin campos por persona, filtro por alcance en cada lectura y escritura, auditoría de las acciones sensibles y gráficos propios en SVG."
+ ],
+ "Plan · principios": [
+  "Plan de dashboards · docs/dashboards/ola1/01_principios.md",
+  "Reglas obligatorias de privacidad (PR-1 a PR-6), revisión humana (RH-1 a RH-4), frescura del dato y uso del color. Cada regla cita sus requerimientos."
+ ],
+ "AGENTS §5.6": [
+  "Regla del proyecto · AGENTS.md sección 5.6",
+  "Errores y logs: sin trazas ni rutas internas al cliente. Logs estructurados, sin tokens ni datos personales. Se registran los eventos de seguridad."
+ ],
+ "AGENTS §6": [
+  "Regla del proyecto · AGENTS.md sección 6",
+  "Acciones prohibidas: eval, new Function, TLS desactivado, algoritmos débiles, actions por tag, componentes .server.vue, caché compartida con datos de usuario, leer .env y agregar videos reales de la faena."
+ ],
+ "AGENTS §5.5": [
+  "Regla del proyecto · AGENTS.md sección 5.5",
+  "Secretos: nunca en código, tests, logs ni commits. Se leen de variables de entorno. .env queda fuera de git. En Nuxt van en runtimeConfig privado."
+ ],
+ "AGENTS §4": [
+  "Regla del proyecto · AGENTS.md sección 4",
+  "Reglas generales: cambios pequeños, tests en el mismo cambio, no debilitar un control de seguridad, un ADR por cada decisión, Conventional Commits y ningún push sin una orden explícita."
+ ],
+ "AGENTS §7": [
+  "Regla del proyecto · AGENTS.md sección 7",
+  "Dependencias: justificar cada una, no relajar las protecciones de pnpm, lockfile en git, actions por SHA, imágenes con digest, etapa runtime sin gestores de paquetes y excepciones con motivo y vencimiento."
+ ],
+ "AGENTS §5.10": [
+  "Regla del proyecto · AGENTS.md sección 5.10",
+  "Revisión de seguridad antes de terminar un cambio sensible, en una pasada separada y con una lista de comprobación."
+ ],
+ "AGENTS §3": [
+  "Regla del proyecto · AGENTS.md sección 3",
+  "Antes de terminar una tarea: lint, typecheck y tests. Si la tarea toca autenticación o permisos, también el smoke test."
+ ],
+ "AGENTS §10": [
+  "Regla del proyecto · AGENTS.md sección 10",
+  "Definición de terminado: reglas cumplidas, lint, typecheck y tests sin errores, sin secretos, documentación y ADR al día."
+ ],
+ "AGENTS §4.1": [
+  "Regla del proyecto · AGENTS.md sección 4.1",
+  "Flujo de git: rama corta desde main, un pull request por cambio, CI en verde, 1 aprobación de otra persona, fusión con squash y sin force push."
+ ]
+};
+
+(function () {
+  var SVG_NS = 'http://www.w3.org/2000/svg'
+  var keys = Object.keys(GLOSSARY).sort(function (a, b) { return b.length - a.length })
+  var escaped = keys.map(function (key) { return key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') })
+  // A term must not be part of a longer word or of a name with hyphens, like GC-HUB.
+  var pattern = new RegExp('(?<![\\w-])(' + escaped.join('|') + ')(?![\\w-])', 'g')
+  var used = {}
+
+  function mark(node) {
+    var text = node.nodeValue
+    pattern.lastIndex = 0
+    if (!pattern.test(text)) return
+    var inSvg = node.parentNode.namespaceURI === SVG_NS
+    var fragment = document.createDocumentFragment()
+    var last = 0
+    text.replace(pattern, function (match, term, offset) {
+      fragment.appendChild(document.createTextNode(text.slice(last, offset)))
+      var el = inSvg ? document.createElementNS(SVG_NS, 'tspan') : document.createElement('abbr')
+      el.setAttribute('class', 'tip')
+      el.setAttribute('tabindex', '0')
+      el.setAttribute('data-term', term)
+      el.setAttribute('aria-describedby', 'tip')
+      el.textContent = term
+      fragment.appendChild(el)
+      used[term] = true
+      last = offset + match.length
+      return match
+    })
+    fragment.appendChild(document.createTextNode(text.slice(last)))
+    node.parentNode.replaceChild(fragment, node)
+  }
+
+  var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: function (node) {
+      var parent = node.parentElement
+      if (!parent || !parent.closest('.slide') || parent.closest('code, script, style, #glosario, .tip, .ref, svg title')) return NodeFilter.FILTER_REJECT
+      return NodeFilter.FILTER_ACCEPT
+    }
+  })
+  var nodes = []
+  while (walker.nextNode()) nodes.push(walker.currentNode)
+  nodes.forEach(mark)
+
+  // Glossary slide: the terms that this deck uses, in alphabetical order.
+  var list = document.getElementById('glossary-list')
+  Object.keys(used).sort(function (a, b) { return a.localeCompare(b, 'es', { sensitivity: 'base' }) }).forEach(function (term) {
+    var row = document.createElement('div')
+    var dt = document.createElement('dt')
+    var dd = document.createElement('dd')
+    dt.textContent = term + ' '
+    dd.textContent = '· ' + GLOSSARY[term][0] + '. ' + GLOSSARY[term][1]
+    row.appendChild(dt)
+    row.appendChild(dd)
+    list.appendChild(row)
+  })
+
+  // One floating tooltip: tables and scroll areas cannot clip it.
+  var tip = document.getElementById('tip')
+  // The origin labels use the same tooltip as the acronyms.
+  Array.prototype.forEach.call(document.querySelectorAll('.ref[data-ref]'), function (el) {
+    el.classList.add('tip')
+    el.setAttribute('tabindex', '0')
+    el.setAttribute('aria-describedby', 'tip')
+  })
+  function show(el) {
+    var ref = el.getAttribute('data-ref')
+    var name = ref || el.getAttribute('data-term')
+    var entry = ref ? REFS[ref] : GLOSSARY[name]
+    if (!entry) return
+    tip.textContent = ''
+    var title = document.createElement('b')
+    title.textContent = name + ' · ' + entry[0]
+    tip.appendChild(title)
+    tip.appendChild(document.createTextNode(entry[1]))
+    tip.hidden = false
+    var box = el.getBoundingClientRect()
+    var size = tip.getBoundingClientRect()
+    var left = Math.max(12, Math.min(window.innerWidth - size.width - 12, box.left + box.width / 2 - size.width / 2))
+    var top = box.top - size.height - 8
+    if (top < 8) top = box.bottom + 8
+    tip.style.left = left + 'px'
+    tip.style.top = top + 'px'
+  }
+  function hide() { tip.hidden = true }
+  function target(event) { return event.target instanceof Element ? event.target.closest('.tip') : null }
+  document.addEventListener('mouseover', function (event) { var el = target(event); if (el) show(el) })
+  document.addEventListener('mouseout', function (event) { if (target(event)) hide() })
+  document.addEventListener('focusin', function (event) { var el = target(event); if (el) show(el) })
+  document.addEventListener('focusout', hide)
+  // The Tab key can scroll the page to the focused term: keep its tooltip next to it.
+  document.addEventListener('scroll', function () {
+    var focused = document.activeElement
+    if (focused && focused.classList && focused.classList.contains('tip')) show(focused)
+    else hide()
+  }, { passive: true })
+  document.addEventListener('keydown', function (event) { if (event.key === 'Escape') hide() })
+})();
+
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'))
+  var nav = document.getElementById('nav')
+  function current() {
+    var best = 0, bestDistance = Infinity
+    slides.forEach(function (slide, index) {
+      var distance = Math.abs(slide.getBoundingClientRect().top)
+      if (distance < bestDistance) { bestDistance = distance; best = index }
+    })
+    return best
+  }
+  function show() { nav.textContent = (current() + 1) + ' / ' + slides.length }
+  // During a smooth scroll the position is between two slides: count from the slide we are going to.
+  var target = null
+  var settle = null
+  function go(delta) {
+    var from = target === null ? current() : target
+    target = Math.max(0, Math.min(slides.length - 1, from + delta))
+    slides[target].scrollIntoView({ behavior: 'smooth', block: 'start' })
+    clearTimeout(settle)
+    settle = setTimeout(function () { target = null }, 900)
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (['ArrowRight', 'PageDown', ' '].indexOf(event.key) >= 0) { event.preventDefault(); go(1) }
+    else if (['ArrowLeft', 'PageUp'].indexOf(event.key) >= 0) { event.preventDefault(); go(-1) }
+    else if (event.key === 'Home') { event.preventDefault(); slides[0].scrollIntoView() }
+    else if (event.key === 'End') { event.preventDefault(); slides[slides.length - 1].scrollIntoView() }
+  })
+  document.addEventListener('scroll', show, { passive: true })
+  show()
+})()
+</script>
+</body>
+</html>

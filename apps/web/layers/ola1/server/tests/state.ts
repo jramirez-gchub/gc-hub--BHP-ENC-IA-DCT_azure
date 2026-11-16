@@ -43,7 +43,7 @@ export async function resetOla1Store(clock: number | null = SEED_NOW): Promise<O
   return store
 }
 
-/** Clears the user state (decisions, audit, locks, sessions, zones, rules, schedules, scopes). */
+/** Clears the user state (decisions, audit, locks, sessions, zones, rules, schedules, scopes, export sequence, download budget). */
 export function resetOla1State(): void {
   const state = ola1State()
   for (const closers of state.streamClosers.values()) {
@@ -61,7 +61,10 @@ export function resetOla1State(): void {
   state.streamClosers.clear()
   state.reports = []
   state.schedules = null
+  state.scheduleVersions = []
   state.zones = null
   state.rules = null
   state.scopes.clear()
+  state.exportSequence = null
+  state.reportDownloads.clear()
 }

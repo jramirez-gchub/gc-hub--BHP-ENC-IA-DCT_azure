@@ -45,6 +45,9 @@ Reglas de estructura:
   - `PUT /api/edge/v1/evidence/:findingId/:kind` y `PUT /api/edge/v1/snapshots/:requestId`: primera instrucción `requireEdgeUploader(event)` (token bearer del borde).
   - `POST /api/edge/v1/relay/auth`: primera instrucción `requireRelayHook(event)` (credencial Basic del relé de medios, ADR 0019).
 - Valida la entrada con Zod: `readValidatedBody(event, schema.parse)`, `getValidatedQuery`, `getValidatedRouterParams`.
+- Todo handler valida su query. Un handler sin parámetros usa `getValidatedQuery(event, noQuerySchema.parse)` (`shared/http/query.ts`). Un test de `handlers.spec.ts` lo comprueba.
+- El cuerpo de error JSON sale de `server/error-handler.ts`: estado, mensaje genérico y `correlationId` (ADR 0023). No agregues `stack`, rutas ni mensajes internos.
+- No llames a `getUserSession` sin comprobar antes `hasSessionCookie(event)`: la lectura crea una sesión y una cookie para una petición anónima (ADR 0023).
 - El middleware `server/middleware/00.body-limit.ts` es el primero. Responde `411` a un cuerpo con `Transfer-Encoding` y `413` a un `Content-Length` sobre el límite de la ruta (`server/utils/body-limit.ts`). Una ruta con un límite propio necesita una entrada en ese archivo y en `routeRules`.
 - Un handler que lee un cuerpo grande o sin el `xssValidator` de nuxt-security cuenta los bytes mientras lee. No uses `readRawBody` sin límite.
 - Los métodos que cambian datos (POST, PUT, PATCH, DELETE) pasan por la verificación de origen (`server/middleware/02.origin.ts`). No la saltes.
@@ -72,6 +75,16 @@ Reglas de estructura:
 - Los textos de la interfaz están en español.
 - Oculta en la UI las acciones sin permiso (con `useCan()`). El servidor también lo comprueba.
 - No uses `v-html`.
+
+### 6.1 Marca
+
+- Fuente: Jost, autoalojada con `@fontsource-variable/jost` (la CSP solo permite `font-src 'self'`). Se enlaza como `--font-sans` en `main.css`.
+- El azul de marca (`primary`, `ring`) es para acción y navegación. El gris pizarra es para estructura.
+- Los colores `status-*` son solo para estado de seguridad. No los uses como adorno. El color nunca es la única señal: deja el texto.
+- `--brand-live` es solo para indicadores de dato en vivo.
+- El logo es `app/components/AppLogo.vue` (variantes `lockup` y `mark`). Toma sus colores de `--logo-arc`, `--logo-disc` y `--logo-word`. El favicon es `public/favicon.svg`.
+- Un fondo de estado con texto de estado: en el tema claro usa `bg-card`, en el oscuro un tinte (`dark:bg-status-*/10`). Así el texto llega a 4.5:1.
+- Los números de tablas y de tarjetas KPI usan cifras tabulares (`tabular-nums`). Jost tiene la característica `tnum`.
 
 ## 7. Base de datos
 

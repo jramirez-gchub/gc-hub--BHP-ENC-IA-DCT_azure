@@ -150,7 +150,8 @@ check "P6: analítica con 6 KPI y sin datos por persona" "200 6 False" "$(req le
 check "P6: condición inválida (400)" 400 "$(req lector GET '/api/ola1/analytics/compliance?condition=rain')"
 check "P6: alcance, solo zonas de P-01 y P-02" "['P-01', 'P-02']" "$(req u-analyst-03 GET /api/ola1/analytics/compliance >/dev/null; json "sorted({z['pointId'] for z in d['byZone']})" < "$WORK/out.json")"
 check "P6: exportar CSV agregado (200)" 200 "$(req lector POST '/api/ola1/analytics/compliance/export?period=7d')"
-check "P6: CSV con cabecera y sin columnas por persona" 1 "$(head -1 "$WORK/out.json" | grep -c '^"seccion","punto","zona","hora_local"')"
+# The CSV starts with the UTF-8 BOM (EF BB BF) so that Excel reads the accents; the header comes right after it.
+check "P6: CSV con BOM UTF-8, cabecera y sin columnas por persona" "efbbbf 1" "$(head -c 3 "$WORK/out.json" | od -An -tx1 | tr -d ' \n') $(tail -c +4 "$WORK/out.json" | head -1 | grep -c '^"seccion","punto","zona","hora_local"')"
 req lector GET '/api/ola1/zones?pointId=P-03' >/dev/null
 z3=$(json "d['items'][0]['id']" < "$WORK/out.json")
 check "P2: filtro por hora y zona (200)" 200 "$(req lector GET "/api/ola1/findings?period=30d&zoneIds=$z3&hour=13")"

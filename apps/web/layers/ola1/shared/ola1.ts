@@ -211,6 +211,25 @@ export type DecisionBody = z.infer<typeof decisionBodySchema>
 
 export const noteBodySchema = z.strictObject({ note })
 export const exportBodySchema = z.strictObject({ reason: z.string().trim().min(5).max(500) })
+/** Export id: `EXP-<year>-<sequence>`, sequence of 6 digits or more (ADR 0021). */
+export const EXPORT_ID = /^EXP-\d{4}-\d{6,9}$/
+/** Verification code of an export: 10 Crockford base32 characters in groups of 4, 4 and 2 (`K7Q2-M9TX-4B`, ADR 0021). */
+export const VERIFICATION_CODE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{2}$/
+/**
+ * Answer of POST /api/ola1/findings/:id/export (ADR 0021). The server writes the export record and the audit entry
+ * first. The browser then draws the watermarked file with these fields. `exporterRole` is a role label, never a name.
+ * `verificationCode` is computed by the server (HMAC): the file prints it and the audit entry keeps it.
+ */
+export const evidenceExportResponseSchema = z.strictObject({
+  exportId: z.string().regex(EXPORT_ID),
+  verificationCode: z.string().regex(VERIFICATION_CODE),
+  findingId: z.uuid(),
+  findingCode: z.string().regex(FINDING_CODE),
+  exportedAt: isoDate,
+  exporterRole: z.string().min(1).max(40),
+  fileName: z.string().regex(/^GC-HUB_H-\d{1,6}_EXP-\d{4}-\d{6,9}\.jpg$/),
+})
+export type EvidenceExport = z.infer<typeof evidenceExportResponseSchema>
 export const preserveBodySchema = z.strictObject({ reason: z.enum(PRESERVE_REASONS), note: note.optional() })
 
 export const ptzCommandSchema = z.discriminatedUnion('action', [
@@ -352,6 +371,10 @@ export type EvidenceAvailability = 'stored' | 'on_demand'
 export const EVIDENCE_STATES = ['ready', 'pending', 'unavailable', 'not_found', 'gone'] as const
 export type EvidenceState = (typeof EVIDENCE_STATES)[number]
 
+/** Stable codes of the `reason` of the evidence status endpoint (04_contrato_api.md §8.6). The UI picks its title by code. */
+export const EVIDENCE_REASON_CODES = ['pending', 'point_offline', 'no_cloud_link', 'edge_failed', 'rejected', 'no_space', 'not_found', 'gone', 'rate_limited', 'daily_limit'] as const
+export type EvidenceReasonCode = (typeof EVIDENCE_REASON_CODES)[number]
+
 /**
  * Answer of GET /api/ola1/findings/:id/evidence/:kind/status. HTTP 200 `ready`, 202 `pending` (with Retry-After),
  * 409 `unavailable`, 404 `not_found`, 410 `gone`. `reason` is a fixed Spanish text for the UI.
@@ -361,6 +384,8 @@ export interface EvidenceStatus {
   kind: EvidenceViewKind
   state: EvidenceState
   reason: string | null
+  /** Stable code of `reason` (null when `reason` is null). */
+  code: EvidenceReasonCode | null
   /** URL of the file. Set only when `state` is `ready`. */
   url: string | null
   retryAfterSeconds: number | null

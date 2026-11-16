@@ -1,7 +1,7 @@
 // Guards the list of server entry points (ADR 0014). The auth middleware protects `/api` only, and the
 // handler tests cover `server/api` only: a new route, middleware or plugin outside these lists needs a
 // review and its own tests. Update the list in the same change.
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { handlerFiles } from './harness'
@@ -21,9 +21,15 @@ describe('server entry points', () => {
     expect(files('../middleware')).toEqual(['00.body-limit.ts', '00.rate-limit.ts', '01.auth.ts', '02.origin.ts'])
   })
 
-  it('has no global plugin or task', () => {
-    expect(files('../plugins')).toEqual([])
+  // The request hook of the correlation id runs before every middleware (AGENTS.md 5.6). No task.
+  it('has only the plugins of the correlation id and the session clear, and no task', () => {
+    expect(files('../plugins')).toEqual(['request-id.ts', 'session-clear.ts'])
     expect(files('../tasks')).toEqual([])
+  })
+
+  it('puts the error handler of the app before the Nuxt one (generic JSON error body)', () => {
+    expect(existsSync(dir('../error-handler.ts'))).toBe(true)
+    expect(readFileSync(dir('../../nuxt.config.ts'), 'utf8')).toMatch(/'nitro:config'\(config\) \{[\s\S]*?config\.errorHandler = \[fileURLToPath\(new URL\('\.\/server\/error-handler\.ts', import\.meta\.url\)\), \.\.\.nuxtHandlers\]/)
   })
 
   it.each(readdirSync(LAYERS))('layer %s has handlers under server/api only', (layer) => {

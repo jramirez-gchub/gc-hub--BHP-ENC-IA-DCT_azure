@@ -23,3 +23,22 @@ reason = "minimatch 10 comes from build and lint tools only: glob 13 and archive
 id = "GHSA-gcqx-w48m-w2h4"
 ignoreUntil = 2027-02-10
 reason = "deepmerge 4.3.1 comes from @rollup/plugin-node-resolve (nitropack, build time only). No fixed version exists. Low in the GitHub advisory, medium by CVSS."
+
+# The next 3 advisories were published on 2026-11-16. Each one fixes the 4.x line in 4.6.4, the version of this project.
+# OSV still matches because the 3.x range of the advisory has no fixed version (the same case as GHSA-vjh5-4x84-xrqp).
+# Short expiry: review the advisories again in 30 days.
+
+[[IgnoredVulns]]
+id = "GHSA-f3x9-2chm-73c8"
+ignoreUntil = 2026-12-16
+reason = "Nuxt route rules and an encoded slash (%2F) on catch-all page routes. The advisory fixes the 4.x line in 4.6.4 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. Medium severity. pnpm audit does not report it."
+
+[[IgnoredVulns]]
+id = "GHSA-96x6-fvhx-49hg"
+ignoreUntil = 2026-12-16
+reason = "Nuxt and the message and data of unhandled errors during server rendering. The advisory fixes the 4.x line in 4.6.4 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. Medium severity. pnpm audit does not report it. The app also has its own generic error body (ADR 0023)."
+
+[[IgnoredVulns]]
+id = "GHSA-hf59-9xwc-2g4p"
+ignoreUntil = 2026-12-16
+reason = "Nuxt island props sharing one /__nuxt_island path. The advisory fixes the 4.x line in 4.6.4 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. Low severity. pnpm audit does not report it. The project does not enable component islands (AGENTS.md section 6)."

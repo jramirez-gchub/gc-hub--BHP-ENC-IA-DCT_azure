@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { FindingReview } from '../../../../../shared/ola1'
 import { decisionBodySchema, findingIdParamsSchema } from '../../../../../shared/ola1'
@@ -7,9 +8,10 @@ import { findingDetail } from '../../../../utils/ola1-views'
 /** Human decision (RH-1 to RH-3). The first decision wins; a second one gets 409 with the existing review. */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-findings:review')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id } = await getValidatedRouterParams(event, findingIdParamsSchema.parse)
   const body = await readValidatedBody(event, decisionBodySchema.parse)
-  const { ds, finding } = await findingInScope(id, auth)
+  const { ds, finding } = await findingInScope(id, auth, event)
   if (finding.review.status !== 'pending') {
     throw createError({ statusCode: 409, statusMessage: 'Finding already decided', data: { review: finding.review } })
   }

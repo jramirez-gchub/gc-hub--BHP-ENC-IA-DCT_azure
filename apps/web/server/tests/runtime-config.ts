@@ -1,8 +1,13 @@
 // Runtime config for the Vitest handler tests. No secrets: tests never reach the IdP or Valkey.
+import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 export const testRuntimeConfig = {
+  // App secret (NUXT_APP_SECRET): random per test run, never a fixed value. The evidence export derives its key from it.
+  appSecret: randomBytes(32).toString('hex'),
   public: { appOrigin: 'http://localhost:3100' },
+  // Session cookie of nuxt-auth-utils, as in the dev .env (plain HTTP). Tests that seal a session pass their own password.
+  session: { name: 'gchub-session', maxAge: 60 * 60 * 8, cookie: { secure: false, sameSite: 'lax' as const, httpOnly: true, path: '/' } },
   ola1: {
     // The frozen development seed of the repository (ADR 0020). The tests set the clock to its `now`.
     seedDir: fileURLToPath(new URL('../../../../fixtures/seed', import.meta.url)),

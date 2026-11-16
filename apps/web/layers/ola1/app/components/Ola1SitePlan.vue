@@ -321,11 +321,11 @@ const scaleBar = computed(() => {
       </Button>
     </div>
 
-    <div class="pointer-events-none absolute bottom-2 left-2 w-1/2 text-[11px] text-muted-foreground">
+    <div class="pointer-events-none absolute bottom-2 left-2 w-1/2 text-[11px]">
       <div class="h-1.5 border-x-2 border-b-2 border-foreground" :style="{ width: `${scaleBar.widthPct * 2}%` }" />
-      {{ scaleBar.meters }} m
+      <span class="inline-block rounded-sm bg-card/85 px-1 font-medium text-muted-foreground">{{ scaleBar.meters }} m</span>
     </div>
-    <div class="pointer-events-none absolute right-3 bottom-2 flex flex-col items-center text-[11px] text-muted-foreground" aria-hidden="true">
+    <div class="pointer-events-none absolute right-3 bottom-2 flex flex-col items-center rounded-sm bg-card/85 px-1 text-[11px] font-medium text-muted-foreground" aria-hidden="true">
       <svg width="16" height="22" viewBox="0 0 16 22"><path d="M8 0L15 20L8 15L1 20Z" class="fill-foreground" /></svg>
       N
     </div>

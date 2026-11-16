@@ -3,6 +3,8 @@ import { oidc, oidcConfig } from '../../utils/oidc'
 import { rolesFrom } from '../../utils/session-refresh'
 import { createServerSession, takeLoginState } from '../../utils/session-store'
 import { logSecurity } from '../../utils/security-log'
+import { destroyReplacedSession } from '../../utils/session-clear'
+import { hasSessionCookie } from '../../utils/session-cookie'
 import { STATE_COOKIE } from './login.get'
 
 const querySchema = z.looseObject({
@@ -43,6 +45,8 @@ export default defineEventHandler(async (event) => {
     if (!claims) throw new Error('missing id_token claims')
 
     const roles = rolesFrom(claims) ?? []
+    // The session of a previous login in this browser. Read only with a cookie: a read without one creates a session.
+    const previous = hasSessionCookie(event) ? await getUserSession(event) : undefined
     const sid = await createServerSession({
       sub: claims.sub,
       roles,
@@ -52,6 +56,8 @@ export default defineEventHandler(async (event) => {
       idToken: tokens.id_token,
     })
 
+    // The new cookie replaces the old one: the old server session ends now, not at the TTL of Valkey.
+    await destroyReplacedSession(previous, sid)
     await replaceUserSession(event, {
       user: {
         sub: claims.sub,

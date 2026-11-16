@@ -20,7 +20,7 @@ const ticks = computed(() => [0, Math.round(max.value / 2), max.value])
     <svg :viewBox="`0 0 ${W} ${H}`" class="h-44 w-full" role="img" aria-label="Hallazgos por hora">
       <g v-for="t in ticks" :key="t">
         <line :x1="PAD.left" :x2="W" :y1="y(t)" :y2="y(t)" class="stroke-border" stroke-width="0.6" />
-        <text :x="PAD.left - 4" :y="y(t) + 3" text-anchor="end" class="fill-muted-foreground text-[9px] tabular-nums">{{ t }}</text>
+        <text :x="PAD.left - 4" :y="y(t) + 3" text-anchor="end" class="fill-muted-foreground text-[10px] tabular-nums">{{ t }}</text>
       </g>
       <g
         v-for="(b, i) in props.bars"
@@ -42,7 +42,7 @@ const ticks = computed(() => [0, Math.round(max.value / 2), max.value])
           class="fill-series-1"
         />
         <rect v-if="b.inProgress" :x="PAD.left + i * slot + slot * 0.2" :width="slot * 0.6" :y="PAD.top" :height="H - PAD.top - PAD.bottom" fill="none" class="stroke-muted-foreground" stroke-dasharray="2 2" />
-        <text :x="PAD.left + i * slot + slot / 2" :y="H - 6" text-anchor="middle" :class="['text-[9px] tabular-nums', b.future ? 'fill-muted-foreground/50' : 'fill-muted-foreground']">{{ b.label }}</text>
+        <text :x="PAD.left + i * slot + slot / 2" :y="H - 6" text-anchor="middle" :class="['fill-muted-foreground text-[10px] tabular-nums', b.future && 'italic']">{{ b.label }}</text>
       </g>
     </svg>
     <div

@@ -55,7 +55,8 @@ const scopeText = (u: ScopedUser) => (u.pointScope === 'all' ? 'Todos los puntos
       </p>
     </CardHeader>
     <CardContent>
-      <p v-if="error" class="py-8 text-center text-sm text-muted-foreground">
+      <Ola1LoadError v-if="error && error.statusCode !== 403" :error="error" @retry="refresh()" />
+      <p v-else-if="error" class="py-8 text-center text-sm text-muted-foreground">
         No tienes permiso para ver los usuarios.
       </p>
       <Table v-else-if="data">

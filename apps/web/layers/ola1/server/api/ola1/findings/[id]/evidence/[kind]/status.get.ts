@@ -1,7 +1,8 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { EvidenceStatus } from '../../../../../../../shared/ola1'
 import { evidenceParamsSchema } from '../../../../../../../shared/ola1'
-import { ensureEvidence } from '../../../../../../edge/evidence-fetch'
+import { ensureEvidence, evidenceReasonCode } from '../../../../../../edge/evidence-fetch'
 import { audit, findingInScope, userRef } from '../../../../../../utils/ola1-data'
 
 /**
@@ -12,12 +13,15 @@ import { audit, findingInScope, userRef } from '../../../../../../utils/ola1-dat
  * - 409 `unavailable`: the point has no link, or the edge failed. 503: the cloud has no link to the edges.
  * - 404 `not_found` and 410 `gone`: the edge does not have the file, or its retention expired.
  * - 429: too many new requests of this user (30 per minute, 400 per UTC day).
- * `boxes` are the boxes of the image as fractions of the frame (known once the edge answered).
+ * `boxes` are the boxes of the stored file as fractions of the frame. While the file is on its way (`pending`) they are
+ * the boxes of the file the cloud already has (none for a finding of the history): the boxes of a render reach the
+ * finding only with its verified file.
  */
 export default defineEventHandler(async (event): Promise<EvidenceStatus> => {
   const auth = requirePermission(event, 'ola1:read')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id, kind } = await getValidatedRouterParams(event, evidenceParamsSchema.parse)
-  const { finding } = await findingInScope(id, auth)
+  const { finding } = await findingInScope(id, auth, event)
   const result = await ensureEvidence(finding, kind, userRef(auth))
   if (result.requested) audit(event, auth, 'evidence_request', { kind: 'finding', id, code: finding.code }, kind)
   if (result.status !== 200) setResponseStatus(event, result.status)
@@ -27,7 +31,7 @@ export default defineEventHandler(async (event): Promise<EvidenceStatus> => {
     findingId: id,
     kind,
     state: result.state === 'rate_limited' ? 'unavailable' : result.state,
-    reason: result.reason,
+    reason: result.reason, code: evidenceReasonCode(result.reason),
     url: result.state === 'ready' ? `/api/ola1/findings/${id}/evidence/${kind}` : null,
     retryAfterSeconds: result.retryAfterSeconds,
     boxes: current?.evidence.boxes ?? finding.evidence.boxes,

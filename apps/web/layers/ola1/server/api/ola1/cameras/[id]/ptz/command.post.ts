@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { PtzState } from '../../../../../../shared/ola1'
 import { cameraIdParamsSchema, ptzCommandSchema } from '../../../../../../shared/ola1'
@@ -14,9 +15,10 @@ import { requireOwnLock, setLockPosition } from '../../../../../utils/ola1-ptz'
  */
 export default defineEventHandler(async (event): Promise<PtzState> => {
   const auth = requirePermission(event, 'ola1-cameras:ptz')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
   const command = await readValidatedBody(event, ptzCommandSchema.parse)
-  const { ds, camera } = await cameraInScope(id, auth)
+  const { ds, camera } = await cameraInScope(id, auth, event)
   requireOwnLock(camera, auth)
   if (command.action === 'preset' && !camera.ptz?.presets.some(p => p.id === command.presetId)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   try {

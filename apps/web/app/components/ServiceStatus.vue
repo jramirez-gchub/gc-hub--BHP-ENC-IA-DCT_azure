@@ -21,7 +21,7 @@ const ROWS = [
         <Badge v-if="status === 'pending'" variant="outline">
           Comprobando
         </Badge>
-        <Badge v-else-if="data?.[row.key] === 'ok'" class="bg-emerald-600 text-white">
+        <Badge v-else-if="data?.[row.key] === 'ok'" variant="outline" class="border-status-ok/40 bg-card text-status-ok dark:bg-status-ok/10">
           Operativo
         </Badge>
         <Badge v-else variant="destructive">

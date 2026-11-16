@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { userScopeSchema, userSubParamsSchema } from '../../../../../shared/ola1-config'
 import { usersView } from '../../../../utils/ola1-config'
@@ -10,10 +11,11 @@ import { audit, ola1Data, ola1State, requireFullScope } from '../../../../utils/
  */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-users:admin')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { sub } = await getValidatedRouterParams(event, userSubParamsSchema.parse)
   const { pointScope } = await readValidatedBody(event, userScopeSchema.parse)
   const ds = await ola1Data()
-  requireFullScope(ds, auth)
+  requireFullScope(ds, auth, event)
   // Known users: the actors of the history and the users with a session (P9 never creates a user).
   const view = usersView(ds, auth)
   const user = view.items.find(u => u.sub === sub)

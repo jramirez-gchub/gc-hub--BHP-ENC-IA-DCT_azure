@@ -129,8 +129,11 @@ const highlightZones = computed(() => zoneIds.value?.split(',') ?? [])
     <Ola1StaleBanner v-if="data && stale" :data-as-of="data.dataAsOf" />
 
     <Card v-if="error && !data" class="shadow-none">
-      <CardContent class="py-10 text-center text-sm text-muted-foreground">
-        {{ error.statusCode === 404 ? 'El punto no existe o está fuera de tu alcance.' : 'No se pudo cargar el plano. Intenta de nuevo.' }}
+      <CardContent v-if="error.statusCode === 404" class="py-10 text-center text-sm text-muted-foreground">
+        El punto no existe o está fuera de tu alcance.
+      </CardContent>
+      <CardContent v-else>
+        <Ola1LoadError :error="error" :loading="status === 'pending'" @retry="refresh()" />
       </CardContent>
     </Card>
     <Card v-else-if="fleet && !activePoints.length" class="shadow-none">

@@ -17,7 +17,7 @@ import type { EventRule, EventRulesResponse } from '../../shared/ola1-config'
 
 /** P9 · Reglas de eventos: event types with severity, rule, minimum confidence and state (P9-5). */
 const { $api } = useNuxtApp()
-const { data, refresh } = useApi<EventRulesResponse>('/api/ola1/event-rules')
+const { data, error, refresh } = useApi<EventRulesResponse>('/api/ola1/event-rules')
 
 const editing = ref<EventRule | null>(null)
 const form = reactive({ severity: 'critical' as Severity, minConfidence: 0.8, active: true, distanceM: 12 })
@@ -129,8 +129,14 @@ const pct = (n: number) => n.toLocaleString('es-CL', { minimumFractionDigits: 2,
               </Button>
             </TableCell>
           </TableRow>
+          <TableRow v-if="!data.items.length">
+            <TableCell colspan="6" class="py-8 text-center text-muted-foreground">
+              Sin reglas de eventos.
+            </TableCell>
+          </TableRow>
         </TableBody>
       </Table>
+      <Ola1LoadError v-else-if="error" :error="error" @retry="refresh()" />
       <Skeleton v-else class="h-64 w-full" />
     </CardContent>
 

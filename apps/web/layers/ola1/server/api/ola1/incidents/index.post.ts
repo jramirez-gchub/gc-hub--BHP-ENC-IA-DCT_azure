@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { Incident } from '../../../../shared/ola1'
 import { INCIDENT_COMPONENT_LABELS, incidentCreateSchema } from '../../../../shared/ola1'
@@ -8,8 +9,9 @@ const SLA = { responseMinutes: 60, resolutionMinutes: 480 } // TBD-18 proposal
 /** Registers a technical incident (OPS-11). */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-incidents:write')
+  await getValidatedQuery(event, noQuerySchema.parse)
   const body = await readValidatedBody(event, incidentCreateSchema.parse)
-  const { ds, inventory } = await pointInScope(body.pointId, auth)
+  const { ds, inventory } = await pointInScope(body.pointId, auth, event)
   const state = ola1State()
   const opened = ds.now
   const incident: Incident = {

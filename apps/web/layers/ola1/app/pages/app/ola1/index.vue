@@ -12,7 +12,7 @@ definePageMeta({ title: 'Ola 1 · Resumen operativo', permission: 'ola1:read' })
 
 const { wall } = useWallMode('/app/ola1/points')
 const filters = useOla1Filters('current_shift')
-const { data, status, refresh } = useApi<SummaryResponse>('/api/ola1/summary', { query: filters.apiQuery })
+const { data, status, error, refresh } = useApi<SummaryResponse>('/api/ola1/summary', { query: filters.apiQuery })
 const { stale } = useStaleData(computed(() => data.value))
 const sound = useAlertSound()
 
@@ -85,6 +85,7 @@ function openHour(bar: HourlyBar) {
       <template v-if="data">
         <Ola1KpiTile v-for="tile in data.kpis" :key="tile.id" :tile="tile" :definition="KPI_DEFINITIONS[tile.id]" />
       </template>
+      <Ola1LoadError v-else-if="error" class="sm:col-span-2 lg:col-span-3 2xl:col-span-6" :error="error" :loading="status === 'pending'" @retry="refresh()" />
       <template v-else>
         <Skeleton v-for="i in 6" :key="i" class="h-32" />
       </template>
@@ -100,6 +101,7 @@ function openHour(bar: HourlyBar) {
         </CardHeader>
         <CardContent>
           <Ola1PlanMap v-if="data" :points="data.map.points" />
+          <Ola1LoadError v-else-if="error" :error="error" :loading="status === 'pending'" @retry="refresh()" />
           <Skeleton v-else class="aspect-[620/330] w-full" />
         </CardContent>
       </Card>
@@ -123,7 +125,8 @@ function openHour(bar: HourlyBar) {
           </div>
         </CardHeader>
         <CardContent class="px-0">
-          <p v-if="data && !data.feed.length" class="px-6 py-8 text-center text-sm text-muted-foreground">
+          <Ola1LoadError v-if="error && !data" class="mx-6" :error="error" :loading="status === 'pending'" @retry="refresh()" />
+          <p v-else-if="data && !data.feed.length" class="px-6 py-8 text-center text-sm text-muted-foreground">
             Sin hallazgos críticos en el período. Última verificación {{ fmtTime(data.generatedAt) }}.
           </p>
           <ul v-else class="max-h-[22rem] divide-y overflow-y-auto" data-testid="critical-feed">
@@ -161,6 +164,7 @@ function openHour(bar: HourlyBar) {
         </CardHeader>
         <CardContent>
           <Ola1HourlyBars v-if="data" :bars="data.hourly" :mode="data.hourlyMode" @select="openHour" />
+          <Ola1LoadError v-else-if="error" :error="error" :loading="status === 'pending'" @retry="refresh()" />
           <Skeleton v-else class="h-44 w-full" />
         </CardContent>
       </Card>
@@ -177,6 +181,7 @@ function openHour(bar: HourlyBar) {
           </Button>
         </CardHeader>
         <CardContent class="flex flex-col gap-1 px-3">
+          <Ola1LoadError v-if="error && !data" class="mx-3" :error="error" :loading="status === 'pending'" @retry="refresh()" />
           <NuxtLink
             v-for="h in attention"
             :key="h.component"

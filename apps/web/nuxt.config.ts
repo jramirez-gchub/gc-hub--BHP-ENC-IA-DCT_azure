@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 
 const isProd = process.env.NODE_ENV === 'production'
@@ -16,6 +17,9 @@ export default defineNuxtConfig({
   modules: ['nuxt-security', 'nuxt-auth-utils', 'shadcn-nuxt', '@nuxt/eslint'],
   devtools: { enabled: !isProd },
   css: ['~/assets/css/main.css'],
+  // Loading screen of the SPA zone (/app/**, ssr: false): app/spa-loading-template.html. Markup and style only, no script.
+  spaLoadingTemplate: true,
+  app: { head: { link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }] } },
   vite: { plugins: [tailwindcss()], server: { watch: pollingWatch, allowedHosts: devAllowedHosts } },
   watchers: { chokidar: pollingWatch ?? {} },
   nitro: { watchOptions: pollingWatch ?? {} },
@@ -148,4 +152,14 @@ export default defineNuxtConfig({
   },
 
   typescript: { strict: true },
+
+  hooks: {
+    // AGENTS.md 5.6: the JSON error body of the app (status, generic message, correlation id; never a stack or a URL)
+    // comes from server/error-handler.ts. It runs before the Nuxt handler, which still renders the error page of a
+    // page navigation. Nuxt sets its own handler before this hook.
+    'nitro:config'(config) {
+      const nuxtHandlers = config.errorHandler ? [config.errorHandler].flat() : []
+      config.errorHandler = [fileURLToPath(new URL('./server/error-handler.ts', import.meta.url)), ...nuxtHandlers]
+    },
+  },
 })

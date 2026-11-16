@@ -25,13 +25,13 @@ const setPage = (value: number) => router.replace({ query: { ...route.query, pag
 
 const filters = computed(() => ({ action: q('action'), user: q('user'), result: q('result') }))
 const query = computed(() => ({ ...filters.value, page: page.value, pageSize: 25 }))
-const { data, error } = useApi<AuditResponse>('/api/ola1/audit', { query })
+const { data, error, refresh } = useApi<AuditResponse>('/api/ola1/audit', { query })
 const pages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / 25)))
 const hasFilter = computed(() => action.value !== 'all' || user.value !== 'all' || result.value !== 'all')
 
 const ROLE_LABELS: Record<string, string> = { admin: 'Administrador', analyst: 'Analista', viewer: 'Lector' }
 const roleText = (role: string) => role.split(',').map(r => ROLE_LABELS[r] ?? r).join(', ')
-const targetText = (row: AuditRow) => (row.target ? `${row.target.code ?? row.target.id}${row.target.version !== undefined ? ` · v${row.target.version}` : ''}` : '—')
+const targetText = (row: AuditRow) => (row.target ? `${row.target.code ?? row.target.id}${row.target.version !== undefined ? ` · v${row.target.version}` : ''}${row.target.exportId ? ` · ${row.target.exportId}` : ''}${row.target.verificationCode ? ` · verificación ${row.target.verificationCode}` : ''}` : '—')
 
 async function exportCsv() {
   try {
@@ -111,7 +111,8 @@ async function exportCsv() {
       </div>
     </CardHeader>
     <CardContent>
-      <p v-if="error" class="py-8 text-center text-sm text-muted-foreground">
+      <Ola1LoadError v-if="error && error.statusCode !== 403" :error="error" @retry="refresh()" />
+      <p v-else-if="error" class="py-8 text-center text-sm text-muted-foreground">
         No tienes permiso para ver la auditoría.
       </p>
       <Table v-else-if="data">

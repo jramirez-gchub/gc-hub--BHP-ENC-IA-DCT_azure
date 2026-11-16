@@ -115,6 +115,15 @@ describe('kpis (P7) on the frozen seed', () => {
     expect(lowest?.pointId).toBe('P-04')
   })
 
+  it('gives every row of a table a unique key (KPI-11 has 2 rows: the page keys the rows by `key ?? id`)', () => {
+    const res = kpis(ds, MONTHS.current)
+    for (const rows of [res.performance, res.business]) {
+      const keys = rows.map(k => ('key' in k ? k.key : undefined) ?? k.id)
+      expect(new Set(keys).size).toBe(keys.length)
+    }
+    expect(res.performance.filter(k => k.id === 'KPI-11').map(k => k.key ?? k.id)).toEqual(['KPI-11', 'KPI-11-points-below'])
+  })
+
   it('returns "Sin datos" with a reason for every indicator without a source, and invents no number', () => {
     const res = kpis(ds, MONTHS.current)
     const all = [...res.performance, ...res.business]

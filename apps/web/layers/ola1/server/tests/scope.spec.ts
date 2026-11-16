@@ -18,13 +18,17 @@ import { seedMonths } from './seed-data'
 import { frozenBundle, resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
-const OUT = ['P-03', 'P-04']
 
 let fetch: TestFetch
 let full: Ola1Store
 let scopedOnly: Ola1Store
 
-/** The frozen bundle with only the records of the points of the scope (the inventory of P-03 and P-04 removed too). */
+const OUT = ['P-03', 'P-04']
+
+/**
+ * The frozen bundle with only the records of the active points of the scope (the inventory of P-03 and P-04 removed
+ * too). The points that are not activated (P-05 to P-10) stay: they place the points on the fleet map.
+ */
 function onlyScopedPoints(bundle: SeedBundle): SeedBundle {
   const keep = (r: { pointId: string }) => !OUT.includes(r.pointId)
   const records = Object.fromEntries(Object.entries(bundle.records).map(([key, list]) => [
@@ -49,14 +53,24 @@ async function get(as: TestUser, path: string, query?: Record<string, string | n
   return { status: res.status, json: res.json }
 }
 
-/** The same request: as the scoped admin on the full store, and as the admin (every point) on the store of P-01 and P-02 only. */
+/** A list without the rows of the points that are not activated: a partial scope does not list them (§3 of 05). */
+function withoutInactive(value: unknown): unknown {
+  if (Array.isArray(value)) return value.filter(v => !(v && typeof v === 'object' && (v as { status?: unknown }).status === 'not_activated')).map(withoutInactive)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutInactive(v)]))
+  return value
+}
+
+/**
+ * The same request: as the scoped admin on the full store, and as the admin (every point) on the store of P-01 and P-02
+ * plus the points that are not activated. The rows of those points leave the expected answer.
+ */
 async function both(path: string, query?: Record<string, string | number>) {
   replaceOla1Store(full)
   const scoped = await get(USERS.scopedAdmin, path, query)
   replaceOla1Store(scopedOnly)
   const expected = await get(USERS.admin, path, query)
   replaceOla1Store(full)
-  return { scoped, expected }
+  return { scoped, expected: { ...expected, json: withoutInactive(expected.json) } }
 }
 
 beforeAll(async () => {

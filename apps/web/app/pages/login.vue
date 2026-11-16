@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ShieldCheck } from '@lucide/vue'
 import { safeReturnTo } from '#shared/auth/return-to'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,11 +21,9 @@ const loginHref = computed(() => `/auth/login?returnTo=${encodeURIComponent(safe
 <template>
   <Card class="w-full max-w-sm">
     <CardHeader class="items-center text-center">
-      <div class="mx-auto mb-2 flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-        <ShieldCheck class="size-5" />
-      </div>
+      <AppLogo variant="lockup" class="mx-auto mb-2 h-12" />
       <CardTitle class="text-xl">
-        GC-HUB
+        Torre de Control HSS
       </CardTitle>
       <CardDescription>Panel de administración</CardDescription>
     </CardHeader>

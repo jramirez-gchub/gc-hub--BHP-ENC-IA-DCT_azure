@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { z } from 'zod'
 import { requireEdgeUploader } from '../../../../edge/auth'
 import { edgeConfig } from '../../../../edge/config'
@@ -16,6 +17,7 @@ const paramsSchema = z.strictObject({ requestId: z.string().regex(/^[0-9a-f]{8}-
  */
 export default defineEventHandler(async (event) => {
   requireEdgeUploader(event)
+  await getValidatedQuery(event, noQuerySchema.parse)
   const { requestId } = await getValidatedRouterParams(event, paramsSchema.parse)
   if (getRequestHeader(event, 'content-length') === undefined) throw createError({ statusCode: 411, statusMessage: 'Length required' })
   const headers = edgeUploadHeadersSchema.safeParse({

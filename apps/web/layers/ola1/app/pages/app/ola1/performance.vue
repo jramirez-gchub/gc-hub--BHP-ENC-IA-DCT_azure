@@ -125,6 +125,9 @@ async function exportPackage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem v-if="!data.months.includes(data.month)" :value="data.month">
+                {{ monthLabel(data.month) }}
+              </SelectItem>
               <SelectItem v-for="m in data.months" :key="m" :value="m">
                 {{ monthLabel(m) }}
               </SelectItem>
@@ -157,8 +160,11 @@ async function exportPackage() {
     <Ola1StaleBanner v-if="data && stale" :data-as-of="data.dataAsOf" />
 
     <Card v-if="error && !data" class="shadow-none">
-      <CardContent class="py-10 text-center text-sm text-muted-foreground">
-        {{ error.statusCode === 404 ? 'No hay KPI para ese mes, o tu alcance no incluye todos los puntos. Los KPI contractuales cubren todos los puntos.' : 'No se pudieron cargar los KPI. Intenta de nuevo.' }}
+      <CardContent v-if="error.statusCode === 404" class="py-10 text-center text-sm text-muted-foreground">
+        No hay KPI para ese mes, o tu alcance no incluye todos los puntos. Los KPI contractuales cubren todos los puntos.
+      </CardContent>
+      <CardContent v-else class="py-6">
+        <Ola1LoadError :error="error" :loading="status === 'pending'" @retry="refresh()" />
       </CardContent>
     </Card>
 

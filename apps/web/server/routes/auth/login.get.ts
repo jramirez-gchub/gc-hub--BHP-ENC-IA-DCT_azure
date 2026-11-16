@@ -5,7 +5,7 @@ import { saveLoginState } from '../../utils/session-store'
 
 export const STATE_COOKIE = 'gchub-oidc-state'
 
-const querySchema = z.object({ returnTo: z.string().max(200).optional() })
+const querySchema = z.strictObject({ returnTo: z.string().max(200).optional() })
 
 /** Starts Authorization Code + PKCE. Verifier and nonce stay on the server (Valkey). */
 export default defineEventHandler(async (event) => {

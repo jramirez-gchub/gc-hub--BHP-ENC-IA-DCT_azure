@@ -1,3 +1,4 @@
+import { noQuerySchema } from '#shared/http/query'
 import { requireRelayHook } from '../../../../edge/auth'
 import { readBoundedText } from '../../../../edge/evidence'
 import { edgeLog } from '../../../../edge/live'
@@ -12,6 +13,7 @@ import { logSecurity } from '~~/server/utils/security-log'
  */
 export default defineEventHandler(async (event) => {
   requireRelayHook(event)
+  await getValidatedQuery(event, noQuerySchema.parse)
   // A small JSON body, read with a byte counter (the xssValidator of nuxt-security is off for this route).
   const parsed = relayAuthBodySchema.safeParse(parseJson(await readBoundedText(event, MAX_RELAY_HOOK_BYTES)))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Bad request' })

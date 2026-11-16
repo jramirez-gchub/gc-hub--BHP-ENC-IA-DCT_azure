@@ -2,6 +2,8 @@
  * Evidence on demand (Fase 10.3): renders the episode of a historical finding into a JPEG or an MP4 and returns the
  * boxes of the same frame. Image, clip and boxes come from the same render, so they cannot disagree.
  */
+import { createHash } from 'node:crypto'
+import type { Faena } from '../faena/load.ts'
 import { renderPose } from '../render/raster.ts'
 import { createRenderTarget } from '../render/target.ts'
 import { findingRecipeSchema } from '../history/types.ts'
@@ -53,6 +55,34 @@ function parseRecipe(recipe: FindingRecipe): FindingRecipe {
   return parsed.data
 }
 
+/**
+ * Revision of the drawing and the encoding. Bump it when a change of the renderer, the staging or the encoder changes
+ * the pixels or the boxes of an episode: the cached files of the older revision become misses.
+ */
+export const RENDER_REVISION = 1
+
+const faenaDigests = new WeakMap<Faena, string>()
+
+function faenaDigest(faena: Faena): string {
+  let digest = faenaDigests.get(faena)
+  if (digest === undefined) {
+    digest = createHash('sha256').update(JSON.stringify(faena)).digest('hex')
+    faenaDigests.set(faena, digest)
+  }
+  return digest
+}
+
+/**
+ * Render key of an episode: what decides its pixels and its boxes (the recipe, the frame size, the site and the
+ * revision of the renderer). The cache serves a file only for the same key: a finding id of a new seed with another
+ * recipe never gets the file of the old one. Exported for tests.
+ */
+export function renderKey(recipe: FindingRecipe, size: { width: number, height: number }, faena: Faena): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ revision: RENDER_REVISION, recipe, size, faena: faenaDigest(faena) }))
+    .digest('hex')
+}
+
 const yieldTurn = (): Promise<void> => new Promise<void>(resolve => { setImmediate(resolve) })
 
 async function produceThumbnail(staged: Staged, deps: EpisodeDeps, tmpPath: string): Promise<Produced> {
@@ -97,8 +127,8 @@ async function produceClip(staged: Staged, deps: EpisodeDeps, tmpPath: string): 
 }
 
 /**
- * Renders the thumbnail or the clip of the episode of a recipe, or returns the cached result. Concurrent calls for the
- * same finding and kind render once. Never fails because the subject is hard to see: the staging corrects the camera.
+ * Renders the thumbnail or the clip of the episode of a recipe, or returns the cached result of the same render key.
+ * Concurrent calls for the same finding and kind render once. Never fails because the subject is hard to see: the staging corrects the camera.
  */
 export function renderEvidence(recipe: FindingRecipe, kind: EvidenceKind, deps: EpisodeDeps): Promise<EvidenceResult> {
   let valid: FindingRecipe
@@ -111,7 +141,7 @@ export function renderEvidence(recipe: FindingRecipe, kind: EvidenceKind, deps: 
   } catch (error) {
     return Promise.reject(error instanceof Error ? error : new EpisodeError('invalid request'))
   }
-  return cache.getOrCreate(valid.pointId, valid.findingId, kind, tmpPath => gate.run(async () => {
+  return cache.getOrCreate(valid.pointId, valid.findingId, kind, renderKey(valid, size, deps.faena), tmpPath => gate.run(async () => {
     const staged = stageEpisode(valid, { faena: deps.faena, ...size })
     if (staged.correction === 'unresolved') deps.log.warn('episode: the subject is not clearly visible', { pointId: valid.pointId, eventTypeId: valid.eventTypeId })
     return kind === 'thumbnail' ? produceThumbnail(staged, deps, tmpPath) : produceClip(staged, deps, tmpPath)

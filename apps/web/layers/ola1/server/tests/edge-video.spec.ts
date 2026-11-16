@@ -124,6 +124,12 @@ const commands = (name: CommandName) => broker.published
   .map(m => ({ ...m, event: JSON.parse(m.payload) as { id: string, data: Record<string, unknown> } }))
 
 /** Runs a request while fake timers move, until it ends. */
+/** True when the ring has at least one "denied" entry of `action` and never two in the same minute. */
+function deniedMinutes(action: string): boolean {
+  const minutes = ola1State().audit.filter(e => e.action === action && e.result === 'denied').map(e => e.at.slice(0, 16))
+  return minutes.length > 0 && new Set(minutes).size === minutes.length
+}
+
 async function withClock<T>(work: Promise<T>, stepMs = 500, maxSteps = 120): Promise<T> {
   let done = false
   void work.finally(() => { done = true }).catch(() => undefined)
@@ -202,10 +208,11 @@ describe('live session in sim mode', () => {
     vi.useRealTimers()
     broker.online = false
     expect((await openLive()).res.status).toBe(503)
-    // A failed start leaves no session and writes a "denied" audit entry.
+    // A failed start leaves no session and writes a "denied" audit entry: one per user, action and minute in the ring
+    // (real clock: the 4 refusals can cross a minute).
     expect(videoSessionCount()).toBe(0)
     expect(ola1State().liveSessions.size).toBe(0)
-    expect(ola1State().audit.filter(e => e.action === 'live_session_end' && e.result === 'denied')).toHaveLength(4)
+    expect(deniedMinutes('live_session_end')).toBe(true)
   })
 })
 
@@ -306,6 +313,18 @@ describe('end of a live session', () => {
     expect(verdicts.every(v => v.ok)).toBe(true)
     expect((await hook(hookBody({ user: 'P-01', password: token, path: `live/${session.sessionId}` }))).status).toBe(403)
     expect((await whep(USERS.analyst, 'P-01-PTZ-1', session.sessionId)).status).toBe(404)
+    expect(ola1State().audit.filter(e => e.action === 'live_session_end').map(e => [e.user.sub, e.result])).toEqual([[USERS.analyst.sub, 'ok']])
+  })
+
+  it('a close without a session of the caller is idempotent (204), keeps the session of another user and writes no audit (D-TC-01)', async () => {
+    const { session } = await openLive()
+    // The admin has no session on this camera: the session of the analyst stays.
+    expect((await request(fetch, { as: USERS.admin, method: 'DELETE', path: '/api/ola1/cameras/P-01-PTZ-1/live-session' })).status).toBe(204)
+    // The analyst has no session on another camera.
+    expect((await request(fetch, { as: USERS.analyst, method: 'DELETE', path: '/api/ola1/cameras/P-01-PTZ-2/live-session' })).status).toBe(204)
+    expect(commands('live.stop')).toHaveLength(0)
+    expect(ola1State().liveSessions.has(session.sessionId)).toBe(true)
+    expect(ola1State().audit.some(e => e.action === 'live_session_end')).toBe(false)
   })
 
   it('a new session of the same user and camera replaces the old one and stops it on the edge', async () => {
@@ -487,6 +506,20 @@ describe('PTZ in sim mode', () => {
     expect(detail.cameras.find(c => c.id === 'P-01-TOP')?.ptz?.position).toEqual({ panDeg: 214, tiltDeg: -9, zoom: 12 })
   })
 
+  it('refuses the lock of a camera without video or of a point without link (409), and takes no lock', async () => {
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-TOP', online: false }])))
+    const offlineCamera = await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })
+    expect(offlineCamera.status).toBe(409)
+    expect(JSON.stringify(offlineCamera.json)).toContain('Cámara sin video')
+    await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(409)
+    expect(ola1State().ptzLocks.size).toBe(0)
+    // Two refused locks: one "denied" entry per minute in the ring (each one has its log line).
+    expect(ola1State().audit.filter(e => e.action === 'ptz_lock').every(e => e.result === 'denied')).toBe(true)
+    expect(deniedMinutes('ptz_lock')).toBe(true)
+    expect(commands('ptz')).toHaveLength(0)
+  })
+
   it('keeps the lock rules: 409 without control, 423 for another user, and no command goes out', async () => {
     expect((await command({ action: 'home' })).status).toBe(409)
     await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })
@@ -508,7 +541,9 @@ describe('PTZ in sim mode', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     expect((await withClock(command({ action: 'home' }))).status).toBe(504)
     vi.useRealTimers()
-    expect(ola1State().audit.filter(e => e.action.startsWith('ptz_') && e.result === 'denied')).toHaveLength(4)
+    // One "denied" entry per action and minute: zoom (twice), preset and home.
+    expect(new Set(ola1State().audit.filter(e => e.action.startsWith('ptz_') && e.result === 'denied').map(e => e.action))).toEqual(new Set(['ptz_home', 'ptz_preset', 'ptz_zoom']))
+    for (const action of ['ptz_home', 'ptz_preset', 'ptz_zoom']) expect(deniedMinutes(action)).toBe(true)
   })
 
   it('sends the camera home when the user releases the control', async () => {
