@@ -144,8 +144,8 @@ describe('schedule changes (P8-4): they apply from the next cycle', () => {
   it('keeps every listed report when the change is saved now', () => {
     const before = allReports(ds)
     const kpi = page().kpi
-    expect(saveSchedule(daily, SEED_NOW)).toBe(true)
-    expect(saveSchedule({ ...daily, type: 'monthly', time: 'día 5 10:00', active: false }, SEED_NOW)).toBe(true)
+    expect(saveSchedule(ds, daily, SEED_NOW)).toBe(true)
+    expect(saveSchedule(ds, { ...daily, type: 'monthly', time: 'día 5 10:00', active: false }, SEED_NOW)).toBe(true)
     expect(allReports(ds)).toEqual(before)
     expect(page().kpi).toEqual(kpi)
     expect(page({ type: 'monthly' }).total).toBeGreaterThan(0)
@@ -158,7 +158,7 @@ describe('schedule changes (P8-4): they apply from the next cycle', () => {
     const report = yesterday()
     const dayBefore = allReports(ds).find(r => r.type === 'daily' && r.periodTo === report.periodFrom)!
     // A change saved at the start of yesterday applies to yesterday and later, not to the day before.
-    expect(saveSchedule(daily, Date.parse(report.periodFrom!))).toBe(true)
+    expect(saveSchedule(ds, daily, Date.parse(report.periodFrom!))).toBe(true)
     const changed = yesterday()
     expect(Date.parse(changed.dueAt!) - Date.parse(report.dueAt!)).toBe(90 * 60_000)
     expect(changed).toMatchObject({ languages: ['en'], sharepoint: false, generatedAt: changed.dueAt })
@@ -168,7 +168,7 @@ describe('schedule changes (P8-4): they apply from the next cycle', () => {
   it('stops only the next cycles when a schedule becomes inactive', () => {
     const report = yesterday()
     const total = page({ type: 'daily', pageSize: '100' }).total
-    expect(saveSchedule({ ...daily, active: false }, Date.parse(report.periodFrom!))).toBe(true)
+    expect(saveSchedule(ds, { ...daily, active: false }, Date.parse(report.periodFrom!))).toBe(true)
     const after = page({ type: 'daily', pageSize: '100' })
     // Yesterday and today leave the list. The days before stay.
     expect(after.total).toBe(total - 2)
@@ -176,11 +176,42 @@ describe('schedule changes (P8-4): they apply from the next cycle', () => {
     expect(after.items.every(r => Date.parse(r.periodFrom!) < Date.parse(report.periodFrom!))).toBe(true)
   })
 
-  it('keeps at most MAX_SCHEDULE_VERSIONS versions', () => {
-    for (let i = 0; i < MAX_SCHEDULE_VERSIONS; i++) expect(saveSchedule(daily, SEED_NOW)).toBe(true)
-    expect(saveSchedule(daily, SEED_NOW)).toBe(false)
-    expect(ola1State().scheduleVersions).toHaveLength(MAX_SCHEDULE_VERSIONS)
-    // A version replaced before the window of the listed reports leaves the memory.
-    expect(saveSchedule(daily, SEED_NOW + 200 * 86_400_000)).toBe(true)
+  it('keeps one version per cycle: repeated edits in a cycle replace the newest version of the type', () => {
+    for (let i = 0; i < MAX_SCHEDULE_VERSIONS + 20; i++) expect(saveSchedule(ds, { ...daily, time: i % 2 ? '07:30' : '08:00' }, SEED_NOW + i * 1000)).toBe(true)
+    expect(ola1State().scheduleVersions).toHaveLength(1)
+    expect(ola1State().scheduleVersions[0]).toMatchObject({ since: SEED_NOW + (MAX_SCHEDULE_VERSIONS + 19) * 1000, schedule: { time: '07:30' } })
+    // Another type and another cycle get their own version.
+    expect(saveSchedule(ds, { ...daily, type: 'monthly', time: 'día 5 10:00' }, SEED_NOW)).toBe(true)
+    expect(saveSchedule(ds, daily, SEED_NOW + 86_400_000)).toBe(true)
+    expect(ola1State().scheduleVersions).toHaveLength(3)
+  })
+
+  it('never replaces a version that applies to a period the new one would not cover', () => {
+    const report = yesterday()
+    const from = Date.parse(report.periodFrom!)
+    // Saved at the exact start of yesterday: it decides yesterday. A later save of the same day must not replace it.
+    expect(saveSchedule(ds, daily, from)).toBe(true)
+    const changed = yesterday()
+    expect(saveSchedule(ds, { ...daily, language: 'es', time: '09:00' }, from + 3_600_000)).toBe(true)
+    expect(ola1State().scheduleVersions).toHaveLength(2)
+    expect(yesterday()).toEqual(changed)
+  })
+
+  it('drops the oldest version that no listed report uses at the limit, and keeps the delivered reports (D-TD-01)', () => {
+    const report = yesterday()
+    const dayBefore = allReports(ds).find(r => r.type === 'daily' && r.periodTo === report.periodFrom)!
+    expect(saveSchedule(ds, daily, Date.parse(report.periodFrom!))).toBe(true)
+    const before = allReports(ds)
+    // Versions saved on later days (the next cycles). None of them decides a listed report, except the newest one.
+    const later = (i: number) => SEED_NOW + (i + 1) * 86_400_000
+    for (let i = 0; i < MAX_SCHEDULE_VERSIONS + 30; i++) expect(saveSchedule(ds, { ...daily, time: i % 2 ? '10:00' : '11:00' }, later(i))).toBe(true)
+    const versions = ola1State().scheduleVersions
+    expect(versions).toHaveLength(MAX_SCHEDULE_VERSIONS)
+    // The version of yesterday stays: yesterday and today use it. The oldest later versions left first.
+    expect(versions[0]!.since).toBe(Date.parse(report.periodFrom!))
+    expect(versions[1]!.since).toBe(later(31))
+    expect(versions.at(-1)!.since).toBe(later(MAX_SCHEDULE_VERSIONS + 29))
+    expect(allReports(ds)).toEqual(before)
+    expect(allReports(ds).find(r => r.id === dayBefore.id)).toEqual(dayBefore)
   })
 })

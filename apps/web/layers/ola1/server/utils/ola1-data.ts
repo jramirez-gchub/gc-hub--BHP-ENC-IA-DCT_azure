@@ -25,8 +25,11 @@ export interface AuditEntry {
   action: string
   user: UserRef
   role: string
-  /** `exportId`: the id printed in the watermark of an exported file (ADR 0021). */
-  target: { kind: string, id: string, code?: string, version?: number, exportId?: string } | null
+  /**
+   * `exportId` and `verificationCode`: the id and the code printed in an exported file (ADR 0021). The code is an HMAC of
+   * the server: an auditor compares the code of a file with this entry (`verifyExportCode`, ola1-export-code.ts).
+   */
+  target: { kind: string, id: string, code?: string, version?: number, exportId?: string, verificationCode?: string } | null
   reason: string | null
   result: 'ok' | 'denied'
 }
@@ -81,6 +84,11 @@ export interface Ola1State {
    * entry `evidence_export` is the record of each export. It is lost on restart like the rest of this state (ADR 0013).
    */
   exportSequence: { year: number, last: number } | null
+  /**
+   * Times (ms) of the report downloads of the last minute, per user `sub` (P8-2). A PDF or XLSX is built on each
+   * download: the budget limits the work per user. At most `MAX_DOWNLOAD_USERS` users (ola1-reports.ts).
+   */
+  reportDownloads: Map<string, number[]>
 }
 
 export const AUDIT_MAX = 5000
@@ -104,6 +112,7 @@ function emptyState(): Ola1State {
     rules: null,
     scopes: new Map(),
     exportSequence: null,
+    reportDownloads: new Map(),
   }
 }
 
@@ -263,11 +272,39 @@ export async function cameraInScope(id: string, auth: AuthContext, event?: H3Eve
   return { ds, inventory, camera }
 }
 
-/** Audit entry (PR-4). Kept in memory and written as a structured log line without personal data. */
-export function audit(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null, result: AuditEntry['result'] = 'ok') {
+/** Minute of an ISO time (`2026-11-13T19:02`): one "denied" entry per user, action and minute stays in the ring. */
+const minuteOf = (iso: string) => iso.slice(0, 16)
+const isEvidenceView = (e: AuditEntry) => e.action.startsWith('evidence_view') || e.action === 'evidence_request'
+
+/**
+ * Makes room in the ring (newest first) for one entry. Order of the entries that leave first, oldest first:
+ * 1. Evidence views and evidence requests: the most frequent entries.
+ * 2. "denied" entries: a client can repeat a refused request (for example with any report id).
+ * 3. Any entry. So views and refused requests never push out a configuration change while there are others.
+ * The new entry itself never leaves: a class that has only the new entry falls to the next rule.
+ */
+function trimAudit(): void {
+  if (state.audit.length <= AUDIT_MAX) return
+  // Index 0 is the new entry: it never leaves at once, also when it is the only view or the only "denied" entry.
+  const oldest = (match: (e: AuditEntry) => boolean) => {
+    const index = state.audit.findLastIndex(match)
+    return index > 0 ? index : -1
+  }
+  const oldestView = oldest(isEvidenceView)
+  const oldestDenied = oldestView > 0 ? -1 : oldest(e => e.result === 'denied')
+  const index = oldestView > 0 ? oldestView : oldestDenied > 0 ? oldestDenied : state.audit.length - 1
+  state.audit.splice(index, 1)
+}
+
+/**
+ * Audit entry (PR-4). Kept in memory and written as a structured log line without personal data. `at`: the time of the
+ * entry when the caller needs the same value elsewhere (an export signs it). Every call writes the log line. The ring
+ * keeps one "denied" entry per user, action and minute: a repeated refused request cannot push out other entries.
+ */
+export function audit(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null, result: AuditEntry['result'] = 'ok', at: string = new Date(ola1Now()).toISOString()) {
   const entry: AuditEntry = {
     id: crypto.randomUUID(),
-    at: new Date(ola1Now()).toISOString(),
+    at,
     action,
     user: userRef(auth),
     role: auth.user.roles.join(','),
@@ -275,12 +312,13 @@ export function audit(event: H3Event, auth: AuthContext, action: string, target:
     reason,
     result,
   }
-  state.audit.unshift(entry)
-  if (state.audit.length > AUDIT_MAX) {
-    // Evidence views and evidence requests are the most frequent entries: drop the oldest one first, so they never push
-    // out a configuration change.
-    const oldestView = state.audit.findLastIndex(e => e.action.startsWith('evidence_view') || e.action === 'evidence_request')
-    state.audit.splice(oldestView >= 0 ? oldestView : state.audit.length - 1, 1)
+  const minute = minuteOf(at)
+  const repeated = result === 'denied'
+    ? state.audit.find(e => e.result === 'denied' && e.action === action && e.user.sub === auth.user.sub && minuteOf(e.at) === minute)
+    : undefined
+  if (!repeated) {
+    state.audit.unshift(entry)
+    trimAudit()
   }
   console.info(JSON.stringify({
     type: 'audit',
@@ -293,7 +331,7 @@ export function audit(event: H3Event, auth: AuthContext, action: string, target:
     path: getRequestURL(event).pathname,
     at: entry.at,
   }))
-  return entry
+  return repeated ?? entry
 }
 
 export function publish(event: StreamEvent) {

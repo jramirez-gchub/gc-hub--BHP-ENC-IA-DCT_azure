@@ -22,7 +22,7 @@ La campaña de pruebas funcionales del 13-nov-2026 encontró 3 brechas con `AGEN
    - Un error de validación (`Validation Error`) no lleva la lista de campos.
    - `data` solo existe en un error que la aplicación lanza con datos para la interfaz (por ejemplo `reason`).
    - `/api/` y `/auth/` responden siempre JSON. Una navegación de página fuera de esas rutas sigue al manejador de Nuxt, que dibuja `app/error.vue`. Antes, el manejador reemplaza el mensaje y los datos del error por los valores seguros: el payload de la página no lleva los datos de validación.
-   - El log de un error `500` no tiene la primera línea de la traza (`Nombre: mensaje`), que puede citar datos de la petición.
+   - El log de un error `500` tiene solo los marcos de la traza (líneas que empiezan con `at`): máximo 20 marcos de 200 caracteres. El mensaje (`Nombre: mensaje`) puede citar datos de la petición y puede tener varias líneas, por ejemplo un error de Zod con los campos del cliente. Ninguna línea del mensaje llega al log (16-nov-2026).
 4. El middleware de sesión (`server/middleware/01.auth.ts`) y `POST /auth/logout` no leen la sesión si la petición no trae la cookie de sesión. `GET /api/_auth/session` sin cookie, o con una sesión del servidor revocada o vencida, responde `{}`. Una cookie sin usuario se vence (`clearUserSession`, `Max-Age=0`) y nunca se reemplaza por una sesión nueva.
 5. La excepción pública `/api/_auth/session` aplica solo a `GET` y `HEAD`. El `DELETE` del módulo exige sesión. La aplicación sale con `POST /auth/logout`. Todo `clearUserSession`, también el del `DELETE` del módulo, destruye la sesión del servidor en Valkey (hook `clear`).
 

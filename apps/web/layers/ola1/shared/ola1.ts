@@ -213,12 +213,16 @@ export const noteBodySchema = z.strictObject({ note })
 export const exportBodySchema = z.strictObject({ reason: z.string().trim().min(5).max(500) })
 /** Export id: `EXP-<year>-<sequence>`, sequence of 6 digits or more (ADR 0021). */
 export const EXPORT_ID = /^EXP-\d{4}-\d{6,9}$/
+/** Verification code of an export: 10 Crockford base32 characters in groups of 4, 4 and 2 (`K7Q2-M9TX-4B`, ADR 0021). */
+export const VERIFICATION_CODE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{2}$/
 /**
  * Answer of POST /api/ola1/findings/:id/export (ADR 0021). The server writes the export record and the audit entry
  * first. The browser then draws the watermarked file with these fields. `exporterRole` is a role label, never a name.
+ * `verificationCode` is computed by the server (HMAC): the file prints it and the audit entry keeps it.
  */
 export const evidenceExportResponseSchema = z.strictObject({
   exportId: z.string().regex(EXPORT_ID),
+  verificationCode: z.string().regex(VERIFICATION_CODE),
   findingId: z.uuid(),
   findingCode: z.string().regex(FINDING_CODE),
   exportedAt: isoDate,

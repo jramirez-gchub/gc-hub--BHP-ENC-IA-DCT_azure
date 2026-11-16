@@ -1,5 +1,5 @@
 // Evidence of a finding: states of the viewer and the watermarked export file (ADR 0021).
-// Pure code: the server uses the id and the role label; the browser uses the texts and the layout to draw the file
+// Pure code: the server uses the id and the role label (the verification code is server-only: ola1-export-code.ts); the browser uses the texts and the layout to draw the file
 // with a canvas (app/utils/ola1-evidence-export.ts). The canvas drawing itself is not unit tested; this layout is.
 import type { FindingDetail } from './ola1'
 import { TIME_ZONE } from './ola1'
@@ -56,27 +56,34 @@ export function fmtExportDate(iso: string, withSeconds = true): string {
 export interface ExportTextInput {
   finding: Pick<FindingDetail, 'code' | 'typeLabel' | 'pointId' | 'pointName' | 'zoneName' | 'capturedAt'>
   exportId: string
+  /** Code of the server (HMAC). The file prints it next to the id: an auditor compares it with the audit entry. */
+  verificationCode: string
   exporterRole: string
   exportedAt: string
 }
 
 export interface ExportTexts {
-  /** One repetition of the diagonal watermark, with its trailing separator. */
+  /** One repetition of the diagonal watermark, with its trailing separator. It has the id and the code too. */
   watermarkUnit: string
   title: string
   capture: string
+  /** Right column of the band, line 1: export id and verification code. */
   exportLine: string
+  /** Right column, line 2: role label and export time. */
+  exporterLine: string
+  /** Right column, line 3. */
   usage: string
 }
 
 /** Texts of the file (design `EvidenciaExportada`). No name of a person: the role only (PR-1, PR-6). */
-export function exportTexts({ finding, exportId, exporterRole, exportedAt }: ExportTextInput): ExportTexts {
+export function exportTexts({ finding, exportId, verificationCode, exporterRole, exportedAt }: ExportTextInput): ExportTexts {
   const pointName = finding.pointName.replaceAll(' · ', ', ')
   return {
-    watermarkUnit: `GC-HUB · USO PREVENTIVO · ${exportId} · `,
+    watermarkUnit: `GC-HUB · USO PREVENTIVO · ${exportId} · ${verificationCode} · `,
     title: `${finding.code} · ${finding.typeLabel} · ${finding.pointId} ${pointName} · Zona ${finding.zoneName.replace(/^Z-/, '')}`,
     capture: `Captura: ${fmtExportDate(finding.capturedAt)} · Imagen anonimizada en el origen`,
-    exportLine: `Exportación ${exportId} · rol ${exporterRole} · ${fmtExportDate(exportedAt, false)}`,
+    exportLine: `Exportación ${exportId} · verificación ${verificationCode}`,
+    exporterLine: `Rol ${exporterRole} · ${fmtExportDate(exportedAt, false)}`,
     usage: 'Uso preventivo. No disciplinario. · Motivo en la auditoría',
   }
 }
@@ -120,7 +127,7 @@ const round = (n: number) => Math.round(n * 100) / 100
 /** Fonts that the drawing needs. The browser waits for them (`document.fonts.load`) before it draws. */
 export function exportFonts(imageWidth: number): string[] {
   const s = imageWidth / DESIGN_WIDTH
-  return [font(600, 30, s), font(600, 17, s), font(600, 15, s), font(400, 14, s), font(600, 14, s)]
+  return [font(600, 30, s), font(600, 17, s), font(600, 15, s), font(400, 14, s), font(600, 13, s), font(400, 13, s)]
 }
 
 /** Width of a text in px with a font and a letter spacing. The browser gives `ctx.measureText`; tests give a fake. */
@@ -219,18 +226,26 @@ export function exportLayout(imageWidth: number, imageHeight: number, boxes: rea
   }
 
   // ---- footer band
+  // Left: title and capture time. Right: 3 lines of 13 px, 19 px apart, centred in the band below the rule: id and
+  // verification code, role and export time, preventive use. The right column takes at most half of the text width;
+  // a longer line is narrowed by the canvas (`maxWidth`), so the left texts always keep the other half.
   const contentMid = H + 3 * s + (77 * s) / 2
   const right = W - 28 * s
   const leftX = (28 + 64 + 20) * s
-  const rightFont1 = font(600, 14, s)
-  const rightFont2 = font(400, 14, s)
-  const rightW = Math.max(measure(texts.exportLine, rightFont1, 0), measure(texts.usage, rightFont2, 0))
-  const leftMax = Math.max(40 * s, right - rightW - 20 * s - leftX)
+  const gap = 20 * s
+  const rightFont1 = font(600, 13, s)
+  const rightFont2 = font(400, 13, s)
+  const rightW = Math.max(measure(texts.exportLine, rightFont1, 0), measure(texts.exporterLine, rightFont2, 0), measure(texts.usage, rightFont2, 0))
+  const rightMax = Math.min(rightW, (right - leftX - gap) / 2)
+  const leftMax = Math.max(40 * s, right - rightMax - gap - leftX)
+  const rightLine = (text: string, row: number, weight: string, color: string): TextItem =>
+    ({ text, x: right, y: contentMid + (row - 1) * 19 * s, font: weight, color, align: 'right', maxWidth: rightMax })
   const footerTexts: TextItem[] = [
     { text: texts.title, x: leftX, y: H + 30.5 * s, font: font(600, 17, s), color: EXPORT_COLORS.text, align: 'left', maxWidth: leftMax },
     { text: texts.capture, x: leftX, y: H + 55 * s, font: font(400, 14, s), color: EXPORT_COLORS.muted, align: 'left', maxWidth: leftMax },
-    { text: texts.exportLine, x: right, y: H + 30.5 * s, font: rightFont1, color: EXPORT_COLORS.text, align: 'right' },
-    { text: texts.usage, x: right, y: H + 52.5 * s, font: rightFont2, color: EXPORT_COLORS.muted, align: 'right' },
+    rightLine(texts.exportLine, 0, rightFont1, EXPORT_COLORS.text),
+    rightLine(texts.exporterLine, 1, rightFont2, EXPORT_COLORS.text),
+    rightLine(texts.usage, 2, rightFont2, EXPORT_COLORS.muted),
   ]
   // The isotype fits 64 × 44 px (view box 158 × 110: the height limits it), centred like `preserveAspectRatio` meet.
   const logoScale = Math.min(64 / LOGO.width, 44 / LOGO.height) * s

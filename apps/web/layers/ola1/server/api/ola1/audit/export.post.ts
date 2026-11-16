@@ -21,6 +21,6 @@ export default defineEventHandler(async (event) => {
   })
   return toCsv([
     ['fecha_utc', 'accion', 'usuario', 'rol', 'objeto', 'motivo', 'resultado', 'origen'],
-    ...rows.map(r => [r.at, r.actionLabel, r.user.name, r.role, r.target ? [r.target.code ?? r.target.id, r.target.exportId].filter(Boolean).join(' · ') : '', r.reason, r.result === 'ok' ? 'Correcto' : 'Denegado', r.source === 'seed' ? 'Historial simulado' : 'Plataforma']),
+    ...rows.map(r => [r.at, r.actionLabel, r.user.name, r.role, r.target ? [r.target.code ?? r.target.id, r.target.exportId, r.target.verificationCode && `verificación ${r.target.verificationCode}`].filter(Boolean).join(' · ') : '', r.reason, r.result === 'ok' ? 'Correcto' : 'Denegado', r.source === 'seed' ? 'Historial simulado' : 'Plataforma']),
   ])
 })

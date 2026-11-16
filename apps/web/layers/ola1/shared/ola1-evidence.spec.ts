@@ -15,7 +15,7 @@ const FINDING = {
   zoneName: 'Acceso',
   capturedAt: '2026-11-13T18:49:12Z',
 }
-const TEXTS = exportTexts({ finding: FINDING, exportId: 'EXP-2026-000123', exporterRole: 'Analista', exportedAt: '2026-11-13T19:02:40Z' })
+const TEXTS = exportTexts({ finding: FINDING, exportId: 'EXP-2026-000123', verificationCode: 'K7Q2-M9TX-4B', exporterRole: 'Analista', exportedAt: '2026-11-13T19:02:40Z' })
 
 describe('export id and file name', () => {
   it('formats the id with a 6-digit sequence', () => {
@@ -46,7 +46,7 @@ describe('export id and file name', () => {
 })
 
 describe('evidenceExportResponseSchema', () => {
-  const ok = { exportId: 'EXP-2026-000123', findingId: '7c1f3b8e-4a8e-4d7b-9a51-1f3c0e2d9b10', findingCode: 'H-02900', exportedAt: '2026-11-13T19:02:40.000Z', exporterRole: 'Analista', fileName: 'GC-HUB_H-02900_EXP-2026-000123.jpg' }
+  const ok = { exportId: 'EXP-2026-000123', verificationCode: 'K7Q2-M9TX-4B', findingId: '7c1f3b8e-4a8e-4d7b-9a51-1f3c0e2d9b10', findingCode: 'H-02900', exportedAt: '2026-11-13T19:02:40.000Z', exporterRole: 'Analista', fileName: 'GC-HUB_H-02900_EXP-2026-000123.jpg' }
 
   it('accepts a valid answer', () => {
     expect(evidenceExportResponseSchema.parse(ok)).toEqual(ok)
@@ -54,6 +54,11 @@ describe('evidenceExportResponseSchema', () => {
 
   it.each([
     [{ ...ok, exportId: 'EXP-26-1' }, 'bad export id'],
+    [{ ...ok, verificationCode: undefined }, 'no verification code'],
+    [{ ...ok, verificationCode: 'K7Q2M9TX4B' }, 'code without groups'],
+    [{ ...ok, verificationCode: 'K7Q2-M9TX-4I' }, 'code with a letter outside Crockford base32'],
+    [{ ...ok, verificationCode: 'k7q2-m9tx-4b' }, 'code in lower case'],
+    [{ ...ok, verificationCode: 'K7Q2-M9TX-4B5' }, 'code too long'],
     [{ ...ok, fileName: '../etc/passwd' }, 'path in the file name'],
     [{ ...ok, fileName: 'GC-HUB_H-02900_EXP-2026-000123.png' }, 'other extension'],
     [{ ...ok, exporterName: 'Andrés Analista' }, 'extra field with a name'],
@@ -66,16 +71,17 @@ describe('evidenceExportResponseSchema', () => {
 describe('texts of the exported file', () => {
   it('follows the design', () => {
     expect(TEXTS).toEqual({
-      watermarkUnit: 'GC-HUB · USO PREVENTIVO · EXP-2026-000123 · ',
+      watermarkUnit: 'GC-HUB · USO PREVENTIVO · EXP-2026-000123 · K7Q2-M9TX-4B · ',
       title: 'H-02900 · Sin casco · P-01 Frente Norte, Plataforma 1 · Zona Acceso',
       capture: 'Captura: 13 nov 2026, 15:49:12 · Imagen anonimizada en el origen',
-      exportLine: 'Exportación EXP-2026-000123 · rol Analista · 13 nov 2026, 16:02',
+      exportLine: 'Exportación EXP-2026-000123 · verificación K7Q2-M9TX-4B',
+      exporterLine: 'Rol Analista · 13 nov 2026, 16:02',
       usage: 'Uso preventivo. No disciplinario. · Motivo en la auditoría',
     })
   })
 
   it('does not repeat the zone prefix of the inventory names ("Z-Acceso")', () => {
-    const texts = exportTexts({ finding: { ...FINDING, zoneName: 'Z-Acceso' }, exportId: 'EXP-2026-000123', exporterRole: 'Analista', exportedAt: '2026-11-13T19:02:40Z' })
+    const texts = exportTexts({ finding: { ...FINDING, zoneName: 'Z-Acceso' }, exportId: 'EXP-2026-000123', verificationCode: 'K7Q2-M9TX-4B', exporterRole: 'Analista', exportedAt: '2026-11-13T19:02:40Z' })
     expect(texts.title.endsWith('· Zona Acceso')).toBe(true)
   })
 
@@ -102,8 +108,11 @@ describe('exportLayout', () => {
       [TEXTS.title, 112, 'left'],
       [TEXTS.capture, 112, 'left'],
       [TEXTS.exportLine, 1252, 'right'],
+      [TEXTS.exporterLine, 1252, 'right'],
       [TEXTS.usage, 1252, 'right'],
     ])
+    // The 3 right lines are 19 px apart, centred in the band below the rule.
+    expect(l.footer.texts.slice(2).map(t => t.y)).toEqual([742.5, 761.5, 780.5])
     expect(l.watermark).toMatchObject({ angle: (-24 * Math.PI) / 180, letterSpacing: 3, alpha: 0.2, centre: { x: 640, y: 360 } })
     expect(l.watermark.font).toContain('600 30px')
   })
@@ -157,14 +166,36 @@ describe('exportLayout', () => {
     expect((((line240.x + 640 + 60) % unit) + unit) % unit).toBeCloseTo(0)
   })
 
+  /** Width of the right column: the widest of its 3 lines with their own fonts. */
+  const rightWidth = (l: ReturnType<typeof exportLayout>) => Math.max(...l.footer.texts.slice(2).map(t => measure(t.text, t.font, 0)))
+
+  it('fits the right lines (id, code, role, time) without narrowing them at 1280 px, and scales down', () => {
+    for (const [w, h] of [[1280, 720], [640, 360], [1920, 1080]] as const) {
+      const l = exportLayout(w, h, [], TEXTS, measure)
+      const [title, , ...rightLines] = l.footer.texts
+      for (const line of rightLines) expect(measure(line.text, line.font, 0)).toBeLessThanOrEqual(line.maxWidth! + 1e-6)
+      expect(title!.x + title!.maxWidth!).toBeLessThanOrEqual(rightLines[0]!.x - rightWidth(l))
+      for (const line of rightLines) expect(line.y).toBeGreaterThan(h + 3 * l.scale)
+      for (const line of rightLines) expect(line.y).toBeLessThan(h + 80 * l.scale)
+    }
+  })
+
   it('scales with the width of the image and limits the left texts so they never cover the right ones', () => {
     const l = exportLayout(640, 360, [], TEXTS, measure)
     expect(l).toMatchObject({ width: 640, height: 400, scale: 0.5 })
     expect(l.footer.band.h).toBe(40)
     const [title] = l.footer.texts
     expect(title!.font).toContain('8.5px')
-    const rightW = Math.max(measure(TEXTS.exportLine, l.footer.texts[2]!.font, 0), measure(TEXTS.usage, l.footer.texts[3]!.font, 0))
-    expect(title!.x + title!.maxWidth!).toBeLessThanOrEqual(l.footer.texts[2]!.x - rightW)
+    expect(l.footer.texts[2]!.font).toContain('6.5px')
+    expect(title!.x + title!.maxWidth!).toBeLessThanOrEqual(l.footer.texts[2]!.x - rightWidth(l))
+  })
+
+  it('gives the right column at most half of the band, so a long line never hides the title', () => {
+    const long = { ...TEXTS, exporterLine: `Rol ${'Administrador '.repeat(12)}· 13 nov 2026, 16:02` }
+    const l = exportLayout(1280, 720, [], long, measure)
+    const half = (1252 - 112 - 20) / 2
+    for (const line of l.footer.texts.slice(2)) expect(line.maxWidth).toBeCloseTo(half)
+    expect(l.footer.texts[0]!.maxWidth).toBeCloseTo(half)
   })
 
   it('rejects an empty image', () => {

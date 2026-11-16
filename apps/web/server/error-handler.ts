@@ -46,7 +46,7 @@ export function wantsJson(event: H3Event): boolean {
 
 /**
  * The JSON body of an error. A handled error (thrown by the app with `createError`) keeps its status message (when it is
- * a short phrase without a path or data; else the reason phrase of the status) and its plain `data`. An unhandled or
+ * a short phrase without a path or data; else the reason phrase of the status) and its plain `data` without the key `path`. An unhandled or
  * fatal error (a bug, a library error) becomes a generic 500 body without data. The validation error of h3
  * (`Validation Error`) keeps no data: the issues of the schema stay on the server.
  */
@@ -55,8 +55,25 @@ export function errorBodyOf(error: Partial<H3Error>, correlationId: string): Err
   const statusCode = sensitive ? 500 : Number.isInteger(error.statusCode) && error.statusCode! >= 400 && error.statusCode! <= 599 ? error.statusCode! : 500
   const reason = REASONS[statusCode] ?? (statusCode >= 500 ? GENERIC : 'Error')
   const statusMessage = !sensitive && error.statusMessage && SAFE_MESSAGE.test(error.statusMessage) ? error.statusMessage : reason
-  const data = !sensitive && statusMessage !== 'Validation Error' && isPlainObject(error.data) ? error.data : undefined
+  // The router answers an unserved method with `data: { path }`: the body never repeats the path of the request.
+  const { path: _path, ...plain } = !sensitive && statusMessage !== 'Validation Error' && isPlainObject(error.data) ? error.data : {}
+  const data = Object.keys(plain).length ? plain : undefined
   return { statusCode, statusMessage, message: statusMessage, correlationId, ...(data ? { data } : {}) }
+}
+
+const STACK_FRAME = /^\s+at /
+/** Most frames in the log line, and most characters of one frame. */
+export const MAX_STACK_FRAMES = 20
+const MAX_FRAME_LENGTH = 200
+
+/**
+ * The frames of a stack (`    at fn (file:line:col)`), without the message. A message can take several lines (for
+ * example a Zod error with the field names of the client): no line of it reaches the log, only the `at` lines.
+ */
+export function stackFrames(stack: string | undefined): string | undefined {
+  if (!stack) return undefined
+  const frames = stack.split('\n').filter(line => STACK_FRAME.test(line)).slice(0, MAX_STACK_FRAMES)
+  return frames.length ? frames.map(line => line.trim().slice(0, MAX_FRAME_LENGTH)).join('\n') : undefined
 }
 
 export default async function errorHandler(error: H3Error, event: H3Event): Promise<void> {
@@ -80,8 +97,8 @@ export default async function errorHandler(error: H3Error, event: H3Event): Prom
       statusCode: body.statusCode,
       unhandled: !!error.unhandled,
       error: (error.cause instanceof Error ? error.cause.name : error.name) || 'Error',
-      // Without the first line (`Name: message`): a library message can quote request data.
-      stack: (error.cause instanceof Error ? error.cause.stack : error.stack)?.split('\n').slice(1).join('\n').slice(0, 2000),
+      // Only the frames: a message (of one line or more) can quote request data.
+      stack: stackFrames(error.cause instanceof Error ? error.cause.stack : error.stack),
       at: new Date().toISOString(),
     }))
   }

@@ -124,6 +124,12 @@ const commands = (name: CommandName) => broker.published
   .map(m => ({ ...m, event: JSON.parse(m.payload) as { id: string, data: Record<string, unknown> } }))
 
 /** Runs a request while fake timers move, until it ends. */
+/** True when the ring has at least one "denied" entry of `action` and never two in the same minute. */
+function deniedMinutes(action: string): boolean {
+  const minutes = ola1State().audit.filter(e => e.action === action && e.result === 'denied').map(e => e.at.slice(0, 16))
+  return minutes.length > 0 && new Set(minutes).size === minutes.length
+}
+
 async function withClock<T>(work: Promise<T>, stepMs = 500, maxSteps = 120): Promise<T> {
   let done = false
   void work.finally(() => { done = true }).catch(() => undefined)
@@ -202,10 +208,11 @@ describe('live session in sim mode', () => {
     vi.useRealTimers()
     broker.online = false
     expect((await openLive()).res.status).toBe(503)
-    // A failed start leaves no session and writes a "denied" audit entry.
+    // A failed start leaves no session and writes a "denied" audit entry: one per user, action and minute in the ring
+    // (real clock: the 4 refusals can cross a minute).
     expect(videoSessionCount()).toBe(0)
     expect(ola1State().liveSessions.size).toBe(0)
-    expect(ola1State().audit.filter(e => e.action === 'live_session_end' && e.result === 'denied')).toHaveLength(4)
+    expect(deniedMinutes('live_session_end')).toBe(true)
   })
 })
 
@@ -507,7 +514,9 @@ describe('PTZ in sim mode', () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
     expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(409)
     expect(ola1State().ptzLocks.size).toBe(0)
-    expect(ola1State().audit.filter(e => e.action === 'ptz_lock').map(e => e.result)).toEqual(['denied', 'denied'])
+    // Two refused locks: one "denied" entry per minute in the ring (each one has its log line).
+    expect(ola1State().audit.filter(e => e.action === 'ptz_lock').every(e => e.result === 'denied')).toBe(true)
+    expect(deniedMinutes('ptz_lock')).toBe(true)
     expect(commands('ptz')).toHaveLength(0)
   })
 
@@ -532,7 +541,9 @@ describe('PTZ in sim mode', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     expect((await withClock(command({ action: 'home' }))).status).toBe(504)
     vi.useRealTimers()
-    expect(ola1State().audit.filter(e => e.action.startsWith('ptz_') && e.result === 'denied')).toHaveLength(4)
+    // One "denied" entry per action and minute: zoom (twice), preset and home.
+    expect(new Set(ola1State().audit.filter(e => e.action.startsWith('ptz_') && e.result === 'denied').map(e => e.action))).toEqual(new Set(['ptz_home', 'ptz_preset', 'ptz_zoom']))
+    for (const action of ['ptz_home', 'ptz_preset', 'ptz_zoom']) expect(deniedMinutes(action)).toBe(true)
   })
 
   it('sends the camera home when the user releases the control', async () => {

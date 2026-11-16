@@ -14,9 +14,14 @@ import type { TestFetch, TestResponse, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import { evidenceExportResponseSchema } from '../../shared/ola1'
 import { findPersonFields } from '../../shared/ola1-compute'
-import { ola1State } from '../utils/ola1-data'
+import type { AuditEntry } from '../utils/ola1-data'
+import { AUDIT_MAX, ola1State } from '../utils/ola1-data'
+import { setOla1Clock } from '../store/store'
+import { exportCodeKey, verifyExportCode } from '../utils/ola1-export-code'
+import { DOWNLOAD_LIMIT_REASON, DOWNLOADS_PER_MINUTE } from '../utils/ola1-reports'
 import type { CaseRequest, HandlerCase } from './handlers.cases'
 import { FINDING_P01_PENDING, FINDING_P03, HANDLER_CASES, MACHINE_HANDLER_CASES, REPORT, SCOPED_POINTS, storeTestFile, USERS } from './handlers.cases'
+import { SEED_NOW } from './seed-data'
 import { resetOla1State, resetOla1Store } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
@@ -227,9 +232,41 @@ describe('more cases of the Ola 1 handlers', () => {
     // The file shows the role, never the name of the person (PR-1).
     expect(JSON.stringify(first.json)).not.toContain(USERS.analyst.name)
     const entry = ola1State().audit.find(e => e.action === 'evidence_export' && e.target?.exportId === a.exportId)
-    expect(entry).toMatchObject({ reason: 'Investigación del incidente.', result: 'ok', target: { kind: 'finding', id: FINDING_P01_PENDING, code: a.findingCode } })
+    expect(entry).toMatchObject({ reason: 'Investigación del incidente.', result: 'ok', at: a.exportedAt, target: { kind: 'finding', id: FINDING_P01_PENDING, code: a.findingCode, verificationCode: a.verificationCode } })
     expect(entry?.user.sub).toBe(USERS.analyst.sub)
-    expect(ola1State().extraTrace.get(FINDING_P01_PENDING)?.map(t => t.label)).toContain(`Evidencia exportada · ${a.exportId}`)
+    // The code of the answer is the HMAC of the server over the audit entry. The code of another export does not match.
+    const key = exportCodeKey(testRuntimeConfig.appSecret)
+    expect(verifyExportCode(key, entry!, a.verificationCode)).toBe(true)
+    expect(verifyExportCode(key, entry!, b.verificationCode)).toBe(false)
+    expect(a.verificationCode).not.toBe(b.verificationCode)
+  })
+
+  it('keeps the export id and the code out of the trace that every user in scope reads (ADR 0021)', async () => {
+    const res = await request(fetch, { as: USERS.analyst, method: 'POST', path: `/api/ola1/findings/${FINDING_P01_PENDING}/export`, body: { reason: 'Investigación del incidente.' } })
+    const record = evidenceExportResponseSchema.parse(res.json)
+    const trace = ola1State().extraTrace.get(FINDING_P01_PENDING) ?? []
+    expect(trace.find(t => t.step === 'exported')).toMatchObject({ label: 'Evidencia exportada', actor: { kind: 'user', sub: USERS.analyst.sub } })
+    // A viewer reads the finding detail with its trace: no id and no code of the export.
+    const detail = await request(fetch, { as: USERS.viewer, path: `/api/ola1/findings/${FINDING_P01_PENDING}` })
+    expect(detail.status).toBe(200)
+    expect(JSON.stringify(detail.json)).toContain('Evidencia exportada')
+    expect(JSON.stringify(detail.json)).not.toContain(record.exportId)
+    expect(JSON.stringify(detail.json)).not.toContain(record.verificationCode)
+  })
+
+  it('writes no export record without the app secret (generic 500)', async () => {
+    const secret = testRuntimeConfig.appSecret
+    testRuntimeConfig.appSecret = ''
+    try {
+      const res = await request(fetch, { as: USERS.analyst, method: 'POST', path: `/api/ola1/findings/${FINDING_P01_PENDING}/export`, body: { reason: 'Investigación del incidente.' } })
+      expect(res.status).toBe(500)
+    }
+    finally {
+      testRuntimeConfig.appSecret = secret
+    }
+    expect(ola1State().audit.some(e => e.action === 'evidence_export')).toBe(false)
+    expect(ola1State().exportSequence).toBeNull()
+    expect(ola1State().extraTrace.get(FINDING_P01_PENDING) ?? []).toEqual([])
   })
 
   it('writes no export record without a valid reason (PR-5)', async () => {
@@ -274,6 +311,81 @@ describe('more cases of the Ola 1 handlers', () => {
     expect(res.status).toBe(404)
     expect(ola1State().audit.find(e => e.action === 'report_view')).toMatchObject({ result: 'denied', target: { kind: 'report', id: REPORT }, user: { sub: USERS.scopedAnalyst.sub } })
     expect(log.mock.calls.some(c => String(c[0]).includes('"action":"scope_denied"') && String(c[0]).includes('"target":"full_scope"'))).toBe(true)
+  })
+
+  it('limits the report downloads per user and minute (429 with Retry-After), without a file or an audit entry', async () => {
+    const download = (as: TestUser) => request(fetch, { as, path: `/api/ola1/reports/${REPORT}/download`, query: { format: 'xlsx' } })
+    for (let i = 0; i < DOWNLOADS_PER_MINUTE; i++) expect((await download(USERS.viewer)).status).toBe(200)
+    const limited = await download(USERS.viewer)
+    expect(limited.status).toBe(429)
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    expect(Number(limited.headers.get('retry-after'))).toBeLessThanOrEqual(60)
+    expect(limited.json).toMatchObject({ statusCode: 429, statusMessage: 'Too many downloads', data: { reason: DOWNLOAD_LIMIT_REASON } })
+    expect(ola1State().audit.filter(e => e.action === 'report_download')).toHaveLength(DOWNLOADS_PER_MINUTE)
+    // Another user has its own budget, and the budget comes back after one minute.
+    expect((await download(USERS.admin)).status).toBe(200)
+    setOla1Clock(() => SEED_NOW + 60_001)
+    expect((await download(USERS.viewer)).status).toBe(200)
+  })
+
+  it('keeps one "denied" entry per user, action and minute in the audit ring, and logs every refused request', async () => {
+    const log = vi.mocked(console.info)
+    log.mockClear()
+    for (let i = 0; i < 12; i++) {
+      // Any report id of the right shape: the client chooses it.
+      const res = await request(fetch, { as: USERS.scopedAnalyst, path: `/api/ola1/reports/RPT-FLOOD-${i}` })
+      expect(res.status).toBe(404)
+    }
+    const auditLines = () => log.mock.calls.map(c => String(c[0])).filter(line => line.includes('"type":"audit"') && line.includes('"action":"report_view"'))
+    expect(auditLines()).toHaveLength(12)
+    expect(log.mock.calls.filter(c => String(c[0]).includes('"action":"scope_denied"'))).toHaveLength(12)
+    expect(ola1State().audit.filter(e => e.action === 'report_view' && e.result === 'denied')).toHaveLength(1)
+    // Another user, another action and the next minute each get their own entry.
+    await request(fetch, { as: USERS.scopedAdmin, path: '/api/ola1/reports/RPT-FLOOD-0' })
+    await request(fetch, { as: USERS.scopedAnalyst, path: '/api/ola1/reports/RPT-FLOOD-0/download', query: { format: 'pdf' } })
+    setOla1Clock(() => SEED_NOW + 60_000)
+    await request(fetch, { as: USERS.scopedAnalyst, path: '/api/ola1/reports/RPT-FLOOD-0' })
+    expect(ola1State().audit.filter(e => e.result === 'denied').map(e => [e.user.sub, e.action])).toEqual([
+      [USERS.scopedAnalyst.sub, 'report_view'],
+      [USERS.scopedAnalyst.sub, 'report_download'],
+      [USERS.scopedAdmin.sub, 'report_view'],
+      [USERS.scopedAnalyst.sub, 'report_view'],
+    ])
+  })
+
+  it('drops evidence views first, then "denied" entries, before a configuration change when the audit ring is full', async () => {
+    const at = new Date(SEED_NOW - 3_600_000).toISOString()
+    const entry = (i: number, action: string, result: AuditEntry['result']): AuditEntry => ({ id: `e-${i}`, at, action, user: { sub: 'u', name: 'U', initials: 'U' }, role: 'admin', target: null, reason: null, result })
+    // Newest first: views, then denied entries, then the oldest configuration changes.
+    const state = ola1State()
+    state.audit = [
+      ...Array.from({ length: 2 }, (_, i) => entry(i, 'evidence_view_image', 'ok')),
+      ...Array.from({ length: AUDIT_MAX - 12 }, (_, i) => entry(100 + i, 'report_view', 'denied')),
+      ...Array.from({ length: 10 }, (_, i) => entry(10_000 + i, 'zone_publish', 'ok')),
+    ]
+    const view = async () => expect((await request(fetch, { as: USERS.admin, path: `/api/ola1/reports/${REPORT}` })).status).toBe(200)
+    for (let i = 0; i < 4; i++) await view()
+    expect(state.audit).toHaveLength(AUDIT_MAX)
+    // 2 views left first, then the 2 oldest denied entries. No configuration change left.
+    expect(state.audit.filter(e => e.action === 'evidence_view_image')).toHaveLength(0)
+    expect(state.audit.filter(e => e.action === 'report_view' && e.result === 'denied')).toHaveLength(AUDIT_MAX - 14)
+    expect(state.audit.filter(e => e.action === 'zone_publish')).toHaveLength(10)
+    expect(state.audit.some(e => e.id === `e-${100 + AUDIT_MAX - 13}`)).toBe(false)
+  })
+
+  it('keeps a new "denied" entry or a new view when the audit ring is full of other entries', async () => {
+    const at = new Date(SEED_NOW - 3_600_000).toISOString()
+    const state = ola1State()
+    state.audit = Array.from({ length: AUDIT_MAX }, (_, i): AuditEntry => ({ id: `e-${i}`, at, action: 'zone_publish', user: { sub: 'u', name: 'U', initials: 'U' }, role: 'admin', target: null, reason: null, result: 'ok' }))
+    expect((await request(fetch, { as: USERS.scopedAnalyst, path: '/api/ola1/reports/RPT-FLOOD-1' })).status).toBe(404)
+    expect(state.audit).toHaveLength(AUDIT_MAX)
+    expect(state.audit[0]).toMatchObject({ action: 'report_view', result: 'denied' })
+    // The oldest other entry left instead.
+    expect(state.audit.some(e => e.id === `e-${AUDIT_MAX - 1}`)).toBe(false)
+    // The next "ok" entry drops that "denied" entry: the only one of its class, and no longer the new entry.
+    expect((await request(fetch, { as: USERS.admin, path: `/api/ola1/reports/${REPORT}` })).status).toBe(200)
+    expect(state.audit.filter(e => e.result === 'denied')).toHaveLength(0)
+    expect(state.audit.filter(e => e.action === 'zone_publish')).toHaveLength(AUDIT_MAX - 1)
   })
 
   it('applies a schedule change from the next cycle: delivered reports stay as they were', async () => {

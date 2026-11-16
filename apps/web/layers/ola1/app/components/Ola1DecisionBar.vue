@@ -101,7 +101,7 @@ async function exportEvidence() {
       return
     }
     dialog.value = null
-    toast.success(`Archivo ${outcome.fileName} generado. La exportación ${outcome.exportId} y el motivo quedan en la auditoría.`)
+    toast.success(`Archivo ${outcome.fileName} generado. La exportación ${outcome.exportId} (verificación ${outcome.verificationCode}) y el motivo quedan en la auditoría.`)
     await refreshDetail()
   }
   finally {

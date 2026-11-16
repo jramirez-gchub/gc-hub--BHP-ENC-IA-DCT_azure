@@ -73,8 +73,10 @@ async function download(format: ReportFormat) {
     downloadBlob(`${detail.value.id}.${format}`, blob)
     toast.success(`Descarga lista: ${detail.value.id}.${format}. La descarga queda en la auditoría.`)
   }
-  catch {
-    toast.error('No se pudo descargar el reporte.')
+  catch (error) {
+    // 429: the server builds each file, with a budget per user and minute.
+    const status = (error as { statusCode?: unknown } | null)?.statusCode
+    toast.error(status === 429 ? 'Descargaste muchos reportes en poco tiempo. Espera un minuto e intenta de nuevo.' : 'No se pudo descargar el reporte.')
   }
 }
 

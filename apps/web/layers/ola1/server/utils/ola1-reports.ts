@@ -11,6 +11,7 @@ import type { Report, ReportDetail, ReportSchedule, ReportsQuery, ReportsRespons
 import { DEFAULT_REPORT_SCHEDULES, REPORT_TYPES, splitScheduleTime } from '../../shared/ola1-reports'
 import type { Ola1Store } from '../store/store'
 import { ola1Now } from '../store/store'
+import type { Ola1State } from './ola1-data'
 import { envelope, ola1State } from './ola1-data'
 import { historyStart } from './ola1-points'
 import { periodStats, reportContent } from './ola1-report-content'
@@ -36,32 +37,104 @@ export function schedules(): ReportSchedule[] {
   return state.schedules ?? DEFAULT_REPORT_SCHEDULES.map(s => ({ ...s, recipients: [...s.recipients] }))
 }
 
-/** Saved schedule versions kept in memory. Over the limit a change answers 409. */
+/**
+ * Saved schedule versions kept in memory. At the limit, a save first drops the oldest version that no listed report
+ * uses (see `saveSchedule`). The listed history needs at most 62 + 10 + 3 versions plus the newest one of each type.
+ */
 export const MAX_SCHEDULE_VERSIONS = 100
-/** A version older than this and replaced by another one before this limit no longer decides a listed report. */
-const VERSION_KEEP_MS = 100 * DAY
 
 const copySchedule = (s: ReportSchedule): ReportSchedule => ({ ...s, recipients: [...s.recipients] })
+type ScheduleVersion = Ola1State['scheduleVersions'][number]
+
+/** Start of the cycle of a type that contains `ms`: local day, week or month. A type without cycles uses the day. */
+function cycleStart(type: ReportType, ms: number): number {
+  if (type === 'weekly') return weekStart(ms)
+  if (type === 'monthly') return monthStart(ms)
+  return localDayStart(ms)
+}
+
+/**
+ * True when no cycle starts in `[earlier, later)`: a version saved at `earlier` and one saved at `later` apply to the
+ * same periods (the periods that start at or after the save).
+ */
+function sameCycle(type: ReportType, earlier: number, later: number): boolean {
+  return earlier <= later && cycleStart(type, later - 1) < earlier
+}
+
+/**
+ * The versions that decide a report: for each type, the version in force at the start of each listed period (the
+ * delivered reports keep their values, D-TD-01) and the newest version (it applies to the next cycles).
+ */
+function usedVersions(ds: Ola1Store, versions: readonly ScheduleVersion[]): Set<ScheduleVersion> {
+  const used = new Set<ScheduleVersion>()
+  const start = historyStart(ds)
+  for (const type of new Set(versions.map(v => v.schedule.type))) {
+    const own = versions.filter(v => v.schedule.type === type)
+    used.add(own.at(-1)!)
+    for (const period of periodsOf(type, start, ds.now)) {
+      const inForce = own.findLast(v => v.since <= period.from)
+      if (inForce) used.add(inForce)
+    }
+  }
+  return used
+}
 
 /**
  * Saves the schedule of one type. It applies from the next cycle: to the periods that start at or after `sinceMs`
  * (the store time of the change). The reports of earlier periods keep the version they were generated with.
- * Returns false at the version limit.
+ * Rules of the version list:
+ * 1. A save replaces the newest version of the same type when that version was saved in the same cycle (day, week or
+ *    month of the type) and no period starts between the two saves (`sameCycle`). No report changes: repeated edits in
+ *    one cycle keep one version.
+ * 2. At `MAX_SCHEDULE_VERSIONS`, the oldest version that no listed report uses leaves (see `usedVersions`).
+ * Returns false only when every kept version decides a listed report (it cannot happen with the listed history).
  */
-export function saveSchedule(update: ScheduleUpdate, sinceMs: number): boolean {
+export function saveSchedule(ds: Ola1Store, update: ScheduleUpdate, sinceMs: number = ds.now): boolean {
   const state = ola1State()
   const current = schedules()
   const index = current.findIndex(s => s.type === update.type)
   if (index < 0) return false
-  // Drop versions that no listed report can use: replaced by a newer version of the same type before the window.
-  const oldest = sinceMs - VERSION_KEEP_MS
-  state.scheduleVersions = state.scheduleVersions.filter((v, i, all) =>
-    !(v.since <= oldest && all.some((w, j) => j > i && w.schedule.type === v.schedule.type && w.since <= oldest)))
-  if (state.scheduleVersions.length >= MAX_SCHEDULE_VERSIONS) return false
+  const versions = state.scheduleVersions
+  const newest = versions.findLastIndex(v => v.schedule.type === update.type)
+  if (newest >= 0 && sameCycle(update.type, versions[newest]!.since, sinceMs)) versions.splice(newest, 1)
+  else if (versions.length >= MAX_SCHEDULE_VERSIONS) {
+    const used = usedVersions(ds, versions)
+    const unused = versions.findIndex(v => !used.has(v))
+    if (unused < 0) return false
+    versions.splice(unused, 1)
+  }
   const next: ReportSchedule = { ...current[index]!, time: update.time, language: update.language, recipients: [...update.recipients], publishToSharePoint: update.publishToSharePoint, active: update.active }
   state.schedules = current.map((s, i) => (i === index ? next : copySchedule(s)))
-  state.scheduleVersions.push({ since: sinceMs, schedule: copySchedule(next) })
+  versions.push({ since: sinceMs, schedule: copySchedule(next) })
   return true
+}
+
+/** Report downloads per user and minute (P8-2). Each download builds the PDF or the XLSX file on the server. */
+export const DOWNLOADS_PER_MINUTE = 10
+/** Users with a download in the last minute that the budget remembers. Over it, a new user waits. */
+const MAX_DOWNLOAD_USERS = 1000
+const DOWNLOAD_WINDOW_MS = 60_000
+export const DOWNLOAD_LIMIT_REASON = 'Descargaste muchos reportes en poco tiempo. Espera un momento e intenta de nuevo.'
+
+/**
+ * Takes one download from the budget of the user. Returns null when the download can go on, or the seconds to wait
+ * (`Retry-After`) at the limit. Memory: at most `DOWNLOADS_PER_MINUTE` times for each of `MAX_DOWNLOAD_USERS` users.
+ */
+export function takeReportDownload(sub: string, nowMs: number): number | null {
+  const budget = ola1State().reportDownloads
+  const recent = (budget.get(sub) ?? []).filter(t => t > nowMs - DOWNLOAD_WINDOW_MS)
+  const waitFor = (oldest: number) => Math.max(1, Math.ceil((oldest + DOWNLOAD_WINDOW_MS - nowMs) / 1000))
+  if (recent.length >= DOWNLOADS_PER_MINUTE) {
+    budget.set(sub, recent)
+    return waitFor(recent[0]!)
+  }
+  if (!budget.has(sub) && budget.size >= MAX_DOWNLOAD_USERS) {
+    for (const [user, times] of budget) if (!times.some(t => t > nowMs - DOWNLOAD_WINDOW_MS)) budget.delete(user)
+    if (budget.size >= MAX_DOWNLOAD_USERS) return DOWNLOAD_WINDOW_MS / 1000
+  }
+  recent.push(nowMs)
+  budget.set(sub, recent)
+  return null
 }
 
 /** The schedule of a type in force for a period that starts at `fromMs`: the newest version saved before it. */

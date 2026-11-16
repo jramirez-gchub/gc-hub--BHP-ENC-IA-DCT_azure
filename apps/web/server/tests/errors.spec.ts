@@ -4,7 +4,7 @@ import { createApp, createError, createRouter, defineEventHandler, getValidatedQ
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { correlationIdOf } from '#shared/errors/error-view'
-import errorHandler, { errorBodyOf, wantsJson } from '../error-handler'
+import errorHandler, { errorBodyOf, MAX_STACK_FRAMES, stackFrames, wantsJson } from '../error-handler'
 import { assignRequestId } from '../utils/request-id'
 import { logSecurity } from '../utils/security-log'
 import { testRuntimeConfig } from './runtime-config'
@@ -27,6 +27,10 @@ router.get('/api/strict', defineEventHandler(async (event) => {
 router.get('/api/denied', defineEventHandler((event) => {
   logSecurity(event, 'permission_denied', { permission: 'ola1:read' })
   throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
+}))
+router.get('/api/multiline-bug', defineEventHandler(() => {
+  // A library error with a message of several lines, like a ZodError that quotes the fields of the client.
+  throw new Error('[\n  {\n    "path": ["clientSecretField"],\n    "message": "Invalid input: patient-name-x"\n  }\n]')
 }))
 router.get('/api/ok', defineEventHandler(() => ({ ok: true })))
 const fetch = toWebHandler(createApp({ onRequest: (event) => { assignRequestId(event) }, onError: errorHandler }).use(router))
@@ -133,6 +137,28 @@ describe('JSON error bodies', () => {
     const line = JSON.parse(String(errors.mock.calls.at(-1)?.[0])) as { stack: string }
     expect(line.stack).not.toContain('SELECT')
     expect(line.stack).not.toContain('/repo/apps')
+  })
+
+  it('logs only the frames of the stack when the message has several lines', async () => {
+    await get('/api/multiline-bug')
+    const line = JSON.parse(String(errors.mock.calls.at(-1)?.[0])) as { stack: string }
+    expect(line.stack).toBeTruthy()
+    expect(line.stack).not.toMatch(/clientSecretField|patient-name-x|path|message/)
+    for (const frame of line.stack.split('\n')) expect(frame).toMatch(/^at /)
+  })
+
+  it('caps the number and the length of the logged frames', () => {
+    const stack = ['Error: a', 'b: "field"', ...Array.from({ length: 50 }, (_, i) => `    at f${i} (${'x'.repeat(500)})`)].join('\n')
+    const frames = stackFrames(stack)!.split('\n')
+    expect(frames).toHaveLength(MAX_STACK_FRAMES)
+    for (const frame of frames) expect(frame.length).toBeLessThanOrEqual(200)
+    expect(stackFrames('Error: only a message\nsecond line')).toBeUndefined()
+    expect(stackFrames(undefined)).toBeUndefined()
+  })
+
+  it('drops the path that the router puts in the data of an unserved method', () => {
+    expect(errorBodyOf({ statusCode: 404, statusMessage: 'Not Found', data: { path: '/api/ola1/points' } }, 'abcd-1234')).not.toHaveProperty('data')
+    expect(errorBodyOf({ statusCode: 409, statusMessage: 'Conflict', data: { path: '/x', reason: 'Punto sin enlace' } }, 'abcd-1234').data).toEqual({ reason: 'Punto sin enlace' })
   })
 
   it('never builds a body with a stack, a URL or the data of an unhandled error', () => {

@@ -6,7 +6,7 @@ import { renderEvidenceExport } from '../utils/ola1-evidence-export'
 
 export type ExportStage = 'image' | 'record' | 'file'
 export type ExportOutcome
-  = | { ok: true, exportId: string, fileName: string }
+  = | { ok: true, exportId: string, verificationCode: string, fileName: string }
     | { ok: false, stage: ExportStage, message: string, exportId?: string }
 
 /** Polls of the status while the image is on its way (about 10 s with Retry-After 2 s). */
@@ -93,10 +93,10 @@ export function useEvidenceExport() {
         }
         stage.value = 'file'
         try {
-          const texts = exportTexts({ finding, exportId: record.exportId, exporterRole: record.exporterRole, exportedAt: record.exportedAt })
+          const texts = exportTexts({ finding, exportId: record.exportId, verificationCode: record.verificationCode, exporterRole: record.exporterRole, exportedAt: record.exportedAt })
           const blob = await renderEvidenceExport(image.bitmap, image.boxes, texts)
           downloadBlob(record.fileName, blob)
-          return { ok: true, exportId: record.exportId, fileName: record.fileName }
+          return { ok: true, exportId: record.exportId, verificationCode: record.verificationCode, fileName: record.fileName }
         }
         catch {
           return { ok: false, stage: 'file', exportId: record.exportId, message: `La exportación ${record.exportId} quedó en la auditoría, pero el navegador no generó el archivo. Intenta de nuevo.` }

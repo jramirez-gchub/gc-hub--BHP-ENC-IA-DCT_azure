@@ -189,8 +189,8 @@ export interface AuditRow {
   actionLabel: string
   user: UserRef
   role: string
-  /** `exportId`: id of an evidence export, printed in the watermark of the file (ADR 0021). */
-  target: { kind: string, id: string, code?: string, version?: number, exportId?: string } | null
+  /** `exportId` and `verificationCode`: id and verification code of an evidence export, printed in the file (ADR 0021). */
+  target: { kind: string, id: string, code?: string, version?: number, exportId?: string, verificationCode?: string } | null
   reason: string | null
   result: 'ok' | 'denied'
   /** `seed`: a line of the simulated history (development seed). `live`: an action of this server process. */

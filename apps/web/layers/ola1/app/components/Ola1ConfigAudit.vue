@@ -31,7 +31,7 @@ const hasFilter = computed(() => action.value !== 'all' || user.value !== 'all' 
 
 const ROLE_LABELS: Record<string, string> = { admin: 'Administrador', analyst: 'Analista', viewer: 'Lector' }
 const roleText = (role: string) => role.split(',').map(r => ROLE_LABELS[r] ?? r).join(', ')
-const targetText = (row: AuditRow) => (row.target ? `${row.target.code ?? row.target.id}${row.target.version !== undefined ? ` · v${row.target.version}` : ''}${row.target.exportId ? ` · ${row.target.exportId}` : ''}` : '—')
+const targetText = (row: AuditRow) => (row.target ? `${row.target.code ?? row.target.id}${row.target.version !== undefined ? ` · v${row.target.version}` : ''}${row.target.exportId ? ` · ${row.target.exportId}` : ''}${row.target.verificationCode ? ` · verificación ${row.target.verificationCode}` : ''}` : '—')
 
 async function exportCsv() {
   try {
