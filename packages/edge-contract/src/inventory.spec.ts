@@ -17,24 +17,28 @@ function ring(n: number, radius: number): [number, number][] {
 }
 
 function maximalInventory() {
-  const codes = ['PTZ-1', 'PTZ-2', 'PTZ-3', 'TOP'] as const
+  const codes = ['PAN-1', 'PAN-2', 'PTZ-1', 'PTZ-2', 'PTZ-3', 'PTZ-4', 'PTZ-5', 'PTZ-6'] as const
   const cameras = codes.map(code => ({
     cameraId: `P-01-${code}`,
     code,
-    kind: code === 'TOP' ? 'top_ptz' : 'ptz_ai',
+    role: code.startsWith('PAN') ? 'panoramic' : 'ptz',
     label: `Camara ${code} con una etiqueta larga de ejemplo`,
     position: { x: 123.45, y: -67.89, heightM: 12.5 },
     panDeg: 123.4,
     tiltDeg: -12.3,
     hfovDeg: 60.5,
     rangeM: 150,
-    ptz: {
-      panRange: { min: -180, max: 180 },
-      tiltRange: { min: -90, max: 20 },
-      zoomRange: { min: 1, max: 20 },
-      presets: Array.from({ length: 16 }, (_, i) => ({ id: i + 1, name: `Preset numero ${i + 1} de ejemplo` })),
-      homePreset: 1,
-    },
+    ...(code.startsWith('PTZ')
+      ? {
+          ptz: {
+            panRange: { min: -180, max: 180 },
+            tiltRange: { min: -90, max: 20 },
+            zoomRange: { min: 1, max: 20 },
+            presets: Array.from({ length: 16 }, (_, i) => ({ id: i + 1, name: `Preset numero ${i + 1} de ejemplo` })),
+            homePreset: 1,
+          },
+        }
+      : {}),
   }))
   const zoneCodes = ['ACC', 'CAR', 'PLA', 'EXC', 'LIM', 'MON']
   const zones = zoneCodes.map(code => ({
@@ -60,7 +64,7 @@ function maximalInventory() {
 }
 
 describe('inventory', () => {
-  it('fits the 64 KiB message limit with a maximal realistic inventory (4 cameras, 6 zones, 60 features)', () => {
+  it('fits the 64 KiB message limit with a maximal realistic inventory (8 cameras, 6 zones, 60 features)', () => {
     const data = maximalInventory()
     expect(inventorySchema.safeParse(data).success).toBe(true)
     const event = s.edgeEvent('cl.gchub.edge.inventory.v1', data)
@@ -87,29 +91,61 @@ describe('inventory', () => {
   })
 
   it('checks that ids belong to the point and are consistent', () => {
-    const [ptz, top] = s.inventorySample.cameras
+    const [pan, , ptz] = s.inventorySample.cameras
     expect(patch(inventorySchema, s.inventorySample, { activation: 'not_activated' })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...ptz, cameraId: 'P-02-PTZ-1' }] })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...ptz, code: 'PTZ-2' }] })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...ptz, kind: 'top_ptz' }] })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [ptz, ptz] })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [ptz, top], zones: [{ ...s.inventorySample.zones[0], cameraIds: ['P-01-PTZ-3'] }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, cameraId: 'P-02-PAN-1' }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, code: 'PAN-2' }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { zones: [{ ...s.inventorySample.zones[0], cameraIds: ['P-01-PTZ-9'] }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, ptz], zones: [{ ...s.inventorySample.zones[0], cameraIds: ['P-01-PTZ-3'] }] })).toBe(false)
     expect(patch(inventorySchema, s.inventorySample, { zones: [{ ...s.inventorySample.zones[0], zoneId: 'Z-P02-ACC' }] })).toBe(false)
   })
 
-  it('accepts a point that is not activated and has nothing else', () => {
-    const idle = { ...s.inventorySample, activation: 'not_activated', activatedAt: null, cameras: [], zones: [], zonesVersion: 0, plan: undefined }
+  it('accepts the sample layout and the P-01-PAN-1 id', () => {
+    expect(inventorySchema.safeParse(s.inventorySample).success).toBe(true)
+    expect(s.inventorySample.cameras.map(c => c.cameraId)).toEqual(['P-01-PAN-1', 'P-01-PAN-2', 'P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3'])
+  })
+
+  it('rejects the old TOP camera and ids out of range', () => {
+    const [pan] = s.inventorySample.cameras
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, cameraId: 'P-01-TOP', code: 'TOP' }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, cameraId: 'P-01-PAN-9', code: 'PAN-9' }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, cameraId: 'P-01-PAN-0', code: 'PAN-0' }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, kind: 'ptz_ai' }] })).toBe(false)
+  })
+
+  it('ties the role to the code prefix and to the ptz block', () => {
+    const [pan, , ptz] = s.inventorySample.cameras
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, { ...pan, ptz: ptz?.ptz, cameraId: 'P-01-PAN-2', code: 'PAN-2' }] })).toBe(false)
+    const ptzWithoutBlock = { ...ptz, ptz: undefined }
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, ptzWithoutBlock] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, { ...ptz, role: 'panoramic' }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, role: 'ptz' }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, ptz] })).toBe(true)
+  })
+
+  it('needs 1 to 8 cameras, at least 1 panoramic, with unique ids', () => {
+    const [pan, , ptz] = s.inventorySample.cameras
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [ptz], zones: [] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [], zones: [] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, pan], zones: [] })).toBe(false)
+    const nine = Array.from({ length: 9 }, (_, i) => (i === 0 ? pan : { ...ptz, cameraId: `P-01-PTZ-${i}`, code: `PTZ-${i}` }))
+    expect(patch(inventorySchema, s.inventorySample, { cameras: nine, zones: [] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: nine.slice(0, 8), zones: [] })).toBe(true)
+  })
+
+  it('accepts a point that is not activated with its cameras and no zones', () => {
+    const idle = { ...s.inventorySample, activation: 'not_activated', activatedAt: null, zones: [], zonesVersion: 0, plan: undefined }
     expect(inventorySchema.safeParse(idle).success).toBe(true)
   })
 
   it('rejects bad ranges and unknown fields in cameras and plan', () => {
-    const [ptz, top] = s.inventorySample.cameras
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...ptz, rangeM: 0 }] })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...ptz, hfovDeg: 200 }] })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...ptz, ip: '10.0.0.1' }] })).toBe(false)
+    const [pan, , top] = s.inventorySample.cameras
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, rangeM: 0 }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, hfovDeg: 200 }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...pan, ip: '10.0.0.1' }] })).toBe(false)
     const ptzConfig = top?.ptz
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...top, ptz: { ...ptzConfig, panRange: { min: 10, max: -10 } } }] })).toBe(false)
-    expect(patch(inventorySchema, s.inventorySample, { cameras: [{ ...top, ptz: { ...ptzConfig, presets: Array.from({ length: 17 }, (_, i) => ({ id: i + 1, name: 'p' })) } }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, { ...top, ptz: { ...ptzConfig, panRange: { min: 10, max: -10 } } }] })).toBe(false)
+    expect(patch(inventorySchema, s.inventorySample, { cameras: [pan, { ...top, ptz: { ...ptzConfig, presets: Array.from({ length: 17 }, (_, i) => ({ id: i + 1, name: 'p' })) } }] })).toBe(false)
     expect(patch(inventorySchema, s.inventorySample, { plan: { extent: { minX: 5, minY: 0, maxX: 1, maxY: 10 }, features: [] } })).toBe(false)
     expect(patch(inventorySchema, s.inventorySample, { plan: { extent: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, features: [{ kind: 'lake', shape: 'polygon', points: ring(4, 1) }] } })).toBe(false)
     expect(patch(inventorySchema, s.inventorySample, { plan: { extent: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, features: [{ kind: 'road', shape: 'polygon', points: ring(2, 1) }] } })).toBe(false)

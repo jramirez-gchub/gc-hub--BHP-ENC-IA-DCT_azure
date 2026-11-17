@@ -1,9 +1,9 @@
 asyncapi: 3.0.0
 info:
   title: GC-HUB interfaz I2 (borde y nube)
-  version: 0.2.0
+  version: 2.0.0
   description: |
-    Borrador v0, revisión 0.2 (cambios agregados, compatibles con 0.1). Ver ADR 0018 y ADR 0020.
+    Borrador v0, contrato v2 (cámaras por rol, no compatible con v1). Ver ADR 0018, ADR 0020 y ADR 0024.
     Contrato de mensajes entre el borde de un punto de monitoreo y la nube.
     El código fuente de los esquemas es `src/messages.ts`. Este archivo lo describe.
     Cada mensaje usa un sobre CloudEvents 1.0 en JSON, de máximo 64 KiB.
@@ -20,14 +20,14 @@ servers:
 
 channels:
   state:
-    address: 'gchub/v1/{pointId}/state'
+    address: 'gchub/v2/{pointId}/state'
     description: Estado del borde. QoS 1, retenido. El mensaje Will publica "sin conexión".
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       state: { $ref: '#/components/messages/state' }
   inventory:
-    address: 'gchub/v1/{pointId}/inventory'
+    address: 'gchub/v2/{pointId}/inventory'
     description: |
       Inventario del punto: nombre, frente, activación, cámaras, zonas aplicadas y plano. QoS 1, retenido.
       El borde lo publica al conectar y cuando algo cambia.
@@ -36,42 +36,42 @@ channels:
     messages:
       inventory: { $ref: '#/components/messages/inventory' }
   observations:
-    address: 'gchub/v1/{pointId}/obs'
+    address: 'gchub/v2/{pointId}/obs'
     description: Conteos agregados de observaciones EPP de una zona en un período cerrado. QoS 1, no retenido. Sin identificadores.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       observations: { $ref: '#/components/messages/observations' }
   finding:
-    address: 'gchub/v1/{pointId}/evt/finding'
+    address: 'gchub/v2/{pointId}/evt/finding'
     description: Hallazgo detectado por la IA del borde. QoS 1, no retenido.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       finding: { $ref: '#/components/messages/finding' }
   evidence:
-    address: 'gchub/v1/{pointId}/evt/evidence'
+    address: 'gchub/v2/{pointId}/evt/evidence'
     description: Manifiesto de evidencia con las sumas SHA-256. QoS 1, no retenido.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       evidence: { $ref: '#/components/messages/evidence' }
   health:
-    address: 'gchub/v1/{pointId}/evt/health'
+    address: 'gchub/v2/{pointId}/evt/health'
     description: Cambio de salud de una cámara, del enlace, de la energía o del borde. QoS 1, no retenido.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       health: { $ref: '#/components/messages/health' }
   telemetry:
-    address: 'gchub/v1/{pointId}/tel'
+    address: 'gchub/v2/{pointId}/tel'
     description: Telemetría periódica. QoS 0, no retenido. Es lo primero que el borde descarta si la cola se llena.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       telemetry: { $ref: '#/components/messages/telemetry' }
   commandRequest:
-    address: 'gchub/v1/{pointId}/cmd/{name}/req'
+    address: 'gchub/v2/{pointId}/cmd/{name}/req'
     description: |
       Comando de la nube al borde. QoS 1, no retenido. Message Expiry de 10 s.
       El comando va firmado con un JWS detached (EdDSA). La firma va en la propiedad de usuario MQTT `jws`.
@@ -86,7 +86,7 @@ channels:
       configApply: { $ref: '#/components/messages/configApplyRequest' }
       evidenceFetch: { $ref: '#/components/messages/evidenceFetchRequest' }
   commandResponse:
-    address: 'gchub/v1/{pointId}/cmd/{name}/res'
+    address: 'gchub/v2/{pointId}/cmd/{name}/res'
     description: Respuesta del borde. QoS 1, no retenido. `data.requestId` es el `id` del evento del comando.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
@@ -99,21 +99,21 @@ channels:
       configApply: { $ref: '#/components/messages/configApplyResponse' }
       evidenceFetch: { $ref: '#/components/messages/evidenceFetchResponse' }
   cfgZones:
-    address: 'gchub/v1/{pointId}/cfg/zones'
+    address: 'gchub/v2/{pointId}/cfg/zones'
     description: Zonas deseadas, con versión. QoS 1, retenido.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       zones: { $ref: '#/components/messages/zonesConfig' }
   cfgRules:
-    address: 'gchub/v1/{pointId}/cfg/rules'
+    address: 'gchub/v2/{pointId}/cfg/rules'
     description: Reglas deseadas, con versión. QoS 1, retenido.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       rules: { $ref: '#/components/messages/rulesConfig' }
   cfgAck:
-    address: 'gchub/v1/{pointId}/cfg/ack'
+    address: 'gchub/v2/{pointId}/cfg/ack'
     description: Confirmación del borde de una versión de configuración. QoS 1, no retenido.
     parameters:
       pointId: { $ref: '#/components/parameters/pointId' }
@@ -177,7 +177,7 @@ components:
       description: |
         TLS 1.3 con autenticación mutua. Cada borde tiene un certificado X.509 propio de una CA privada.
         El CN del certificado es el usuario del broker.
-        La ACL permite publicar y leer solo bajo `gchub/v1/{su punto}/`.
+        La ACL permite publicar y leer solo bajo `gchub/v2/{su punto}/`.
   parameters:
     pointId:
       description: ID del punto de monitoreo.
@@ -403,7 +403,7 @@ components:
     isoTime: { type: string, format: date-time, maxLength: 40, description: ISO 8601 con desfase horario. }
     sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
     pointId: { type: string, pattern: '^P-\d{2}$' }
-    cameraId: { type: string, pattern: '^P-\d{2}-(PTZ-[1-3]|TOP)$' }
+    cameraId: { type: string, pattern: '^P-\d{2}-(PAN|PTZ)-[1-8]$' }
     zoneId: { type: string, pattern: '^Z-P\d{2}-[A-Z]{2,4}$' }
     severity: { type: string, enum: [critical, non_critical] }
     eventTypeId:
@@ -611,15 +611,17 @@ components:
         rulesVersion: { type: string, maxLength: 40 }
         cameras:
           type: array
+          minItems: 1
           maxItems: 8
+          description: Al menos 1 cámara panoramic. El bloque ptz es obligatorio con role ptz y está prohibido con role panoramic.
           items:
             type: object
             additionalProperties: false
-            required: [cameraId, code, kind, label, position, panDeg, tiltDeg, hfovDeg, rangeM]
+            required: [cameraId, code, role, label, position, panDeg, tiltDeg, hfovDeg, rangeM]
             properties:
               cameraId: { $ref: '#/components/schemas/cameraId' }
-              code: { type: string, enum: [PTZ-1, PTZ-2, PTZ-3, TOP] }
-              kind: { type: string, enum: [ptz_ai, top_ptz] }
+              code: { type: string, pattern: '^(PAN|PTZ)-[1-8]$', description: 'PAN-n para panoramic, PTZ-n para ptz. Concuerda con role.' }
+              role: { type: string, enum: [panoramic, ptz] }
               label: { type: string, minLength: 1, maxLength: 80 }
               position:
                 type: object
