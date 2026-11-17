@@ -160,6 +160,19 @@ Una semilla es una carpeta que un simulador escribe y la aplicación lee una vez
 - El historial no lleva campo de latencia: la aplicación la calcula con `detectedAt` y `publishedAt`.
 - PRIVACIDAD: los revisores y los actores son usuarios de la aplicación (usuarios de prueba del IdP de desarrollo), nunca trabajadores. Ningún esquema tiene un identificador de trabajador.
 
+## JSON Schema
+
+El archivo `schema/edge-contract.schema.json` describe el contrato actual (revisión 0.2) para un borde que no use TypeScript, por ejemplo Python.
+
+- Contenido: `messages` (`state`, `inventory`, `observations`, `finding`, `evidenceManifest`, `health`, `telemetry`, `zonesConfig`, `rulesConfig`, `cfgAck`), `commands` y `responses` (6 comandos). Cada esquema describe el `data` del evento.
+- Fuera del archivo: el sobre CloudEvents y la semilla de desarrollo (`seed`).
+- No edites el archivo a mano. Lo genera `src/json-schema.ts` desde los esquemas Zod.
+- El test `src/json-schema.spec.ts` compara el archivo con los esquemas Zod. Si cambias un esquema y no regeneras el archivo, `pnpm test` falla.
+- Para regenerarlo: `pnpm --filter @gchub/edge-contract exec vitest run src/json-schema.spec.ts -u`. Haz commit del archivo.
+- LÍMITE: las reglas `refine` y `superRefine` existen solo en Zod. Ejemplos: `min` menor o igual que `max`, IDs duplicados, coherencia entre `status`, `errorCode` y `result`, y los conteos de `observations`. El borde Python debe aplicarlas en su código.
+- LÍMITE: el archivo se genera con `io: 'input'` y `unrepresentable: 'any'`. Un esquema que JSON Schema no puede expresar queda como `{}`.
+- La validación completa de ejemplos con un validador de JSON Schema queda en el lado Python (librería `jsonschema`). Este paquete no agrega esa dependencia.
+
 ## Uso
 
 ```ts
