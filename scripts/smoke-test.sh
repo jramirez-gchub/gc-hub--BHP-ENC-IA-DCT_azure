@@ -177,7 +177,9 @@ check "P8: admin guarda la programación (200)" "200 06:30" "$(req admin PUT /ap
 check "P8: time-lapse por definir (409)" 409 "$(req admin POST /api/ola1/reports/generate '{"type":"timelapse"}')"
 check "P8: admin genera un reporte (202)" 202 "$(req admin POST /api/ola1/reports/generate '{"type":"weekly"}')"
 # The last vertex changes in every run: a draft equal to the published zone is not a change, and the run can repeat.
-zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-20,10],[20,12],[22,-8],[-18,-'$((RANDOM % 9 + 2))']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
+# The polygon keeps the shape of the berma of P-02 (41 to 49 never equals the 40 of the scenario): the zone stays in the
+# simulator volume, and `make sim-e2e` needs the stationary workers of P-02 inside it (a smaller polygon breaks it).
+zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-110,14],[110,18],[110,46],[-110,'$((RANDOM % 9 + 41))']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
 check "P9: zonas de P-02 (200)" "200 True" "$(req lector GET '/api/ola1/zones?pointId=P-02') $(json "len(d['items']) > 0" < "$WORK/out.json")"
 # The zone named like the draft below, so the rename never collides with another zone of the point.
 zid=$(json "next((z['id'] for z in d['items'] if z['name'] == 'Z-Berma y señalero'), d['items'][0]['id'])" < "$WORK/out.json")
