@@ -29,10 +29,10 @@ describe('broker ACL (infra/sim/mosquitto.acl)', () => {
     const start = lines.indexOf('user cloud')
     const rules = lines.slice(start + 1).filter(line => line.startsWith('topic '))
     expect(rules).toEqual([
-      'topic read gchub/v1/#',
-      'topic write gchub/v1/+/cmd/+/req',
-      'topic write gchub/v1/+/cfg/zones',
-      'topic write gchub/v1/+/cfg/rules',
+      'topic read gchub/v2/#',
+      'topic write gchub/v2/+/cmd/+/req',
+      'topic write gchub/v2/+/cfg/zones',
+      'topic write gchub/v2/+/cfg/rules',
     ])
   })
 

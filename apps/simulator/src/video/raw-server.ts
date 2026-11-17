@@ -10,8 +10,8 @@ import type { AddressInfo } from 'node:net'
 import type { SimContext } from '../runtime/context.ts'
 import type { CameraFeeds } from '../runtime/feeds.ts'
 
-/** 16 cameras of 4 points; each open stream renders its camera at full size on every tick. */
-export const MAX_RAW_STREAMS = 16
+/** 20 cameras of 4 points (2 panoramic and 3 PTZ each); each open stream renders its camera at full size on every tick. */
+export const MAX_RAW_STREAMS = 20
 
 /** Where the frames of a camera come from: the feeds of the world that has it (one world per point). */
 export interface RawSource {

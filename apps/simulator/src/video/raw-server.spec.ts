@@ -101,15 +101,15 @@ describe('raw server', () => {
 
   it('refuses the stream over the limit', async () => {
     const { server: s, ctx } = await setup()
-    for (let i = 0; i < MAX_RAW_STREAMS; i++) expect((await get(s.port, '/raw/p01-top')).statusCode).toBe(200)
-    expect((await get(s.port, '/raw/p01-top')).statusCode).toBe(503)
-    expect(ctx.feeds.subscriberCount('p01-top')).toBe(MAX_RAW_STREAMS)
+    for (let i = 0; i < MAX_RAW_STREAMS; i++) expect((await get(s.port, '/raw/p01-pan1')).statusCode).toBe(200)
+    expect((await get(s.port, '/raw/p01-pan1')).statusCode).toBe(503)
+    expect(ctx.feeds.subscriberCount('p01-pan1')).toBe(MAX_RAW_STREAMS)
   })
 
   it('camera_down: ends the open streams of the camera, refuses it with 503 while down, and serves it again after', async () => {
     const { server: s, ctx } = await setup()
     const live = await get(s.port, '/raw/p01-ptz1')
-    const other = await get(s.port, '/raw/p01-top')
+    const other = await get(s.port, '/raw/p01-pan1')
     expect(live.statusCode).toBe(200)
     let closed = false
     live.on('close', () => { closed = true })
@@ -121,7 +121,7 @@ describe('raw server', () => {
     expect((await get(s.port, '/raw/p01-ptz1')).statusCode).toBe(503)
     // Another camera is not touched.
     expect(other.destroyed).toBe(false)
-    expect((await get(s.port, '/raw/p01-top')).statusCode).toBe(200)
+    expect((await get(s.port, '/raw/p01-pan1')).statusCode).toBe(200)
     ctx.feeds.setMode('p01-ptz1', { kind: 'normal' })
     expect((await get(s.port, '/raw/p01-ptz1')).statusCode).toBe(200)
   })

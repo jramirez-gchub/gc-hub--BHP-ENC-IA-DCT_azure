@@ -9,7 +9,7 @@ const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 function entry(cls: OutboxClass, time = '2026-11-12T10:00:00.000Z'): OutboxEntry {
-  return { class: cls, topic: 'gchub/v1/P-01/tel', qos: 1, retain: false, type: 'cl.gchub.edge.telemetry.v1', time, correlation: null, data: { n: 1 } }
+  return { class: cls, topic: 'gchub/v2/P-01/tel', qos: 1, retain: false, type: 'cl.gchub.edge.telemetry.v1', time, correlation: null, data: { n: 1 } }
 }
 
 function make(max?: number): { box: Outbox, dir: string } {

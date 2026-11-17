@@ -60,7 +60,7 @@ describe('clock_skew fault and the replay memory', () => {
           tiltDelta: 0,
         },
       })
-      link.deliver('gchub/v1/P-01/cmd/ptz/req', JSON.stringify(event), { jws: signCommand(event, cloud.privateKey) })
+      link.deliver('gchub/v2/P-01/cmd/ptz/req', JSON.stringify(event), { jws: signCommand(event, cloud.privateKey) })
     }
     const codes = (): (string | null)[] => link.events('cmd_res').map(e => `${String(e.data.status)}:${String(e.data.errorCode)}`)
     return { link, send, codes, agent }

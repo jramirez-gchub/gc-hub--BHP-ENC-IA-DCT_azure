@@ -87,7 +87,7 @@ describe('control API of the site', () => {
     expect(plain.json()).toMatchObject({ pointId: 'P-01', scenario: { point: 'P-01' } })
     const second = await call('GET', '/api/state?point=P-02', { headers: bearer })
     expect(second.json()).toMatchObject({ pointId: 'P-02', scenario: { point: 'P-02' } })
-    expect(second.json().world.cameras.map((c: { id: string }) => c.id)).toContain('p02-top')
+    expect(second.json().world.cameras.map((c: { id: string }) => c.id)).toContain('p02-pan1')
     expect((await call('GET', '/api/state?point=P-05', { headers: bearer })).status).toBe(404)
     expect((await call('GET', '/api/state?point=P-5', { headers: bearer })).status).toBe(400)
     expect((await call('GET', '/api/state?point=P-02&x=1', { headers: bearer })).status).toBe(200)

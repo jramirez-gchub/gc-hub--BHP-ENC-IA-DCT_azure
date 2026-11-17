@@ -54,13 +54,13 @@ describe('state and connection', () => {
     r.link.connect()
     await vi.waitFor(() => expect(r.link.events('state')).toHaveLength(1))
     expect(r.link.subscribed[0]).toEqual([
-      'gchub/v1/P-01/cmd/+/req', 'gchub/v1/P-01/cfg/zones', 'gchub/v1/P-01/cfg/rules',
+      'gchub/v2/P-01/cmd/+/req', 'gchub/v2/P-01/cfg/zones', 'gchub/v2/P-01/cfg/rules',
     ])
-    const state = r.link.published.find(p => p.topic === 'gchub/v1/P-01/state')
+    const state = r.link.published.find(p => p.topic === 'gchub/v2/P-01/state')
     expect(state?.options).toMatchObject({ qos: 1, retain: true })
     expect(r.link.events('state')[0]?.data).toMatchObject({
       online: true,
-      cameras: [{ cameraId: 'P-01-PTZ-1', online: true }, { cameraId: 'P-01-PTZ-2', online: true }, { cameraId: 'P-01-PTZ-3', online: true }, { cameraId: 'P-01-TOP', online: true }],
+      cameras: ['P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3', 'P-01-PAN-1', 'P-01-PAN-2'].map(cameraId => ({ cameraId, online: true })),
     })
     r.link.disconnect()
     r.link.connect()
@@ -73,18 +73,18 @@ describe('state and connection', () => {
     r.link.connect()
     await settle()
     r.sim.world.addCamera({ ...r.sim.scenario.cameras[0]!, id: 'cam-console', label: 'extra' })
-    r.sim.world.removeCamera('p01-top')
+    r.sim.world.removeCamera('p01-pan1')
     r.agent.pollCameras(true)
     await settle()
     expect(r.log.warnings).toContain('camera has no contract id and is not reported')
     let health = r.link.events('health')
     expect(health).toHaveLength(1)
-    expect(health[0]?.data).toMatchObject({ component: 'camera', cameraId: 'P-01-TOP', status: 'down', reason: 'video_loss' })
-    r.sim.world.addCamera(r.sim.scenario.cameras.find(c => c.id === 'p01-top')!)
+    expect(health[0]?.data).toMatchObject({ component: 'camera', cameraId: 'P-01-PAN-1', status: 'down', reason: 'video_loss' })
+    r.sim.world.addCamera(r.sim.scenario.cameras.find(c => c.id === 'p01-pan1')!)
     r.agent.pollCameras(true)
     await settle()
     health = r.link.events('health')
-    expect(health[1]?.data).toMatchObject({ cameraId: 'P-01-TOP', status: 'ok', reason: null })
+    expect(health[1]?.data).toMatchObject({ cameraId: 'P-01-PAN-1', status: 'ok', reason: null })
     expectAllValid(r.link)
   })
 
@@ -98,7 +98,7 @@ describe('state and connection', () => {
     const [day, night] = r.link.events('tel')
     expect(day?.data.solarW).toBeGreaterThan(250)
     expect(night?.data.solarW).toBe(0)
-    expect(day?.data).toMatchObject({ camerasOnline: 4, link: { type: 'lte', latencyMs: 12.5 } })
+    expect(day?.data).toMatchObject({ camerasOnline: 5, link: { type: 'lte', latencyMs: 12.5 } })
     expect(r.link.published.find(p => p.topic.endsWith('/tel'))?.options.qos).toBe(0)
     expectAllValid(r.link)
   })
@@ -120,7 +120,7 @@ describe('findings', () => {
     const r = rig()
     r.link.connect()
     await settle()
-    const finding = makeFinding({ type: 'ingreso_zona_restringida', severity: 'critico', zoneId: 'excavadora', cameraId: 'p01-top' })
+    const finding = makeFinding({ type: 'ingreso_zona_restringida', severity: 'critico', zoneId: 'excavadora', cameraId: 'p01-pan1' })
     r.clock.advance(5000)
     r.findings.emit(finding)
     r.clock.advance(7000)
@@ -128,7 +128,7 @@ describe('findings', () => {
     await vi.waitFor(() => expect(r.link.events('finding')).toHaveLength(2))
     const [opened, closed] = r.link.events('finding')
     expect(opened?.data).toMatchObject({
-      findingId: finding.id, eventTypeId: 'restricted_zone_entry', severity: 'critical', pointId: 'P-01', cameraId: 'P-01-TOP',
+      findingId: finding.id, eventTypeId: 'restricted_zone_entry', severity: 'critical', pointId: 'P-01', cameraId: 'P-01-PAN-1',
       zoneId: 'Z-P01-EXE', condition: 'normal', status: 'open', closedAt: null, anonymized: true, anonymizedAt: 'edge',
       // The edge clock, not the fictional time of the scenario.
       capturedAt: '2026-11-12T10:00:05.000Z',
@@ -275,7 +275,7 @@ describe('commands', () => {
     })
     for (const key of options.omit ?? []) delete (event.data as Record<string, unknown>)[key]
     const jws = signCommand(event, options.key ?? r.cloud.privateKey)
-    r.link.deliver(`gchub/v1/P-01/cmd/${name}/req`, JSON.stringify(event), { jws }, Buffer.from('corr-1'))
+    r.link.deliver(`gchub/v2/P-01/cmd/${name}/req`, JSON.stringify(event), { jws }, Buffer.from('corr-1'))
     return event
   }
 
@@ -290,7 +290,7 @@ describe('commands', () => {
     await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(1))
     const response = r.link.events('cmd_res')[0]!
     expect(response.data).toMatchObject({ requestId: event.id, status: 'ok', errorCode: null, result: { position: { pan: before + 10, tilt: -11 } } })
-    expect(r.link.published.find(p => p.topic === 'gchub/v1/P-01/cmd/ptz/res')?.options.correlationData?.toString()).toBe('corr-1')
+    expect(r.link.published.find(p => p.topic === 'gchub/v2/P-01/cmd/ptz/res')?.options.correlationData?.toString()).toBe('corr-1')
     r.sim.world.advanceTo(r.sim.world.timeSec + 5)
     expect(r.sim.world.cameras.find(c => c.id === 'p01-ptz1')!.pan).toBeCloseTo(before + 10, 3)
     expect(audit(r)).toEqual([expect.objectContaining({ requestId: event.id, command: 'ptz', cameraId: 'P-01-PTZ-1', issuedBy: 'user-123', verified: true, outcome: 'accepted', status: 'ok' })])
@@ -301,11 +301,7 @@ describe('commands', () => {
     const r = rig()
     r.link.connect()
     await settle()
-    const top = r.sim.scenario.cameras.find(c => c.id === 'p01-top')!
-    r.sim.world.removeCamera('p01-top')
-    const l = top.limits
-    r.sim.world.addCamera({ ...top, role: 'panoramic', limits: { ...l, panMax: l.panMin, tiltMax: l.tiltMin, hfovMax: l.hfovMin } })
-    request(r, { cameraId: 'P-01-TOP' })
+    request(r, { cameraId: 'P-01-PAN-1' })
     await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(1))
     expect(r.link.events('cmd_res')[0]!.data).toMatchObject({ status: 'rejected', errorCode: 'unsupported' })
   })
@@ -331,7 +327,7 @@ describe('commands', () => {
     request(r, {}, { key: other.privateKey })
     request(r, {}, { time: new Date(r.clock.now().getTime() - 60_000) })
     const good = request(r)
-    r.link.deliver('gchub/v1/P-01/cmd/ptz/req', JSON.stringify(good), { jws: signCommand(good, r.cloud.privateKey) })
+    r.link.deliver('gchub/v2/P-01/cmd/ptz/req', JSON.stringify(good), { jws: signCommand(good, r.cloud.privateKey) })
     await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(4))
     const codes = r.link.events('cmd_res').map(e => [e.data.status, e.data.errorCode])
     expect(codes).toEqual([['rejected', 'bad_signature'], ['rejected', 'expired'], ['ok', null], ['rejected', 'replayed']])
@@ -343,10 +339,10 @@ describe('commands', () => {
     const r = rig()
     r.link.connect()
     const event = request(r)
-    r.link.deliver('gchub/v1/P-01/cmd/ptz/req', JSON.stringify(event), {})
+    r.link.deliver('gchub/v2/P-01/cmd/ptz/req', JSON.stringify(event), {})
     const signed = signCommand(event, r.cloud.privateKey)
     const tampered = { ...event, id: randomUUID(), data: { ...event.data, panDelta: 40, jti: randomUUID() } }
-    r.link.deliver('gchub/v1/P-01/cmd/ptz/req', JSON.stringify(tampered), { jws: signed })
+    r.link.deliver('gchub/v2/P-01/cmd/ptz/req', JSON.stringify(tampered), { jws: signed })
     await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(3))
     expect(r.link.events('cmd_res').slice(1).map(e => e.data.errorCode)).toEqual(['bad_signature', 'bad_signature'])
   })
@@ -375,8 +371,8 @@ describe('commands', () => {
   it('ignores a request that is not valid for the contract, and audits it', async () => {
     const r = rig()
     r.link.connect()
-    r.link.deliver('gchub/v1/P-01/cmd/ptz/req', '{"nope":true}', { jws: 'x' })
-    r.link.deliver('gchub/v1/P-02/cmd/ptz/req', '{}', { jws: 'x' })
+    r.link.deliver('gchub/v2/P-01/cmd/ptz/req', '{"nope":true}', { jws: 'x' })
+    r.link.deliver('gchub/v2/P-02/cmd/ptz/req', '{}', { jws: 'x' })
     await settle()
     expect(r.link.events('cmd_res')).toHaveLength(0)
     expect(audit(r).map(a => a.outcome)).toEqual(['ignored', 'ignored'])

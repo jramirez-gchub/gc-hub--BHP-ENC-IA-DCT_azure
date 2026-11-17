@@ -1,6 +1,6 @@
 /**
  * Loads the site manifest and the scenario of every operating point, and checks that both agree:
- * the scenario is of the point, it has the 4 cameras of the contract, every zone carries its contract metadata and
+ * the scenario is of the point, it has the 5 cameras of the layout, every zone carries its contract metadata and
  * the statistical profile lists exactly the zones of the scenario.
  */
 import { readFile, stat } from 'node:fs/promises'
@@ -42,15 +42,15 @@ export function simCameraId(pointId: string, code: string): string {
   return `p${pointId.slice(2)}-${code.toLowerCase().replace('-', '')}`
 }
 
-/** Contract camera id of a simulator camera id of the point, for example `p02-top` gives `P-02-TOP`. */
+/** Contract camera id of a simulator camera id of the point, for example `p02-pan1` gives `P-02-PAN-1`. */
 export function contractCameraId(pointId: string, simId: string): string {
   const code = simId.slice(4)
-  return code === 'top' ? `${pointId}-TOP` : `${pointId}-PTZ-${code.slice(3)}`
+  return `${pointId}-${code.slice(0, 3).toUpperCase()}-${code.slice(3)}`
 }
 
-/** The 4 simulator camera ids every operating point must have. */
+/** The 5 simulator camera ids every operating point must have: 2 panoramic (back to back) and 3 PTZ. */
 export function requiredCameraIds(pointId: string): string[] {
-  return ['PTZ-1', 'PTZ-2', 'PTZ-3', 'TOP'].map(code => simCameraId(pointId, code))
+  return ['PAN-1', 'PAN-2', 'PTZ-1', 'PTZ-2', 'PTZ-3'].map(code => simCameraId(pointId, code))
 }
 
 /**

@@ -76,7 +76,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 
 1. Cada zona de un escenario tiene un `contractId` propio. Dos zonas de un escenario no comparten el id. El esquema lo rechaza.
 2. Una zona tiene 2 tipos: `kind` (lo que usa el detector: `exclusion`, `transit`, `no_phone`, `monitoring`) y `contract.kind` (lo que publica el `inventory`: `monitoring`, `restricted`, `exclusion`, `operational_limit`).
-3. Un escenario de un punto de `faena.json` tiene las 4 cámaras `pNN-ptz1`, `pNN-ptz2`, `pNN-ptz3` y `pNN-top`, y los datos `contract` en todas sus zonas. `loadFaena` lo comprueba.
+3. Un escenario de un punto de `faena.json` tiene las 5 cámaras `pNN-pan1` y `pNN-pan2` (rol `panoramic`, proyección `panorama`, 180°, espalda con espalda) y `pNN-ptz1`, `pNN-ptz2`, `pNN-ptz3` (rol `ptz`), y los datos `contract` en todas sus zonas. `loadFaena` lo comprueba.
 4. El perfil de un punto (`profile.zones`) lista exactamente las zonas de su escenario.
 5. Los revisores y actores del historial son los usuarios de prueba del IdP de desarrollo (`src/history/users.ts`). Nunca un trabajador.
 6. La semilla no tiene recuadros (`boxes: []`): los recuadros reales salen del episodio de evidencia. Las recetas (`recipes.ndjson`) quedan fuera de la carpeta de la semilla y no van a la nube.
@@ -88,7 +88,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 2. La API es `renderEvidence(recipe, 'thumbnail' | 'clip', deps)` y `episodeTruth(recipe, deps)`. La imagen, el clip y los recuadros salen del mismo dibujo: la verdad-terreno es el búfer de identificadores.
 3. El sujeto es una persona del escenario. Camina despacio dentro de la condición del hallazgo durante los 6 s. Las demás personas cumplen las reglas: la puesta en escena retira a quien las incumple.
 4. La miniatura es el cuadro del segundo 2. El clip dura 6 s a 15 cuadros por segundo. Los recuadros del clip son los de la miniatura.
-5. El sujeto debe verse bien en la miniatura (mínimo 900 px visibles y 36 px de alto a 1280 × 720). Si no, las correcciones se aplican en este orden: (a) la cámara apunta y hace zoom, (b) el sujeto se acerca a la cámara dentro de la zona, (c) otra cámara de la zona, (d) la cámara TOP con zoom. Un cambio extra (e) mueve el sujeto a otro lugar de la zona. El contador `getStageStats()` cuenta cada una.
+5. El sujeto debe verse bien en la miniatura (mínimo 900 px visibles y 36 px de alto a 1280 × 720). Si no, las correcciones se aplican en este orden: (a) la cámara apunta y hace zoom, (b) el sujeto se acerca a la cámara dentro de la zona, (c) otra cámara de la zona, (d) la PTZ más cercana al sujeto con zoom (una panorámica no apunta ni hace zoom). Un cambio extra (e) mueve el sujeto a otro lugar de la zona. El contador `getStageStats()` cuenta cada una.
 6. En una condición de noche, la puesta en escena agrega una torre de luz junto al sujeto si no hay otra cerca.
 7. La caché (`<cacheDir>/<punto>/<uuid>.<jpg|mp4>` y un `.json` con el resultado) tiene un límite de 1 GiB con expulsión del menos usado. Los nombres salen solo de un `P-NN` y un UUID validados. Una llamada repetida no dibuja otra vez. Dos llamadas a la vez dibujan una sola vez.
 8. Una persona no tiene identificador fuera del proceso: los recuadros no llevan ids.

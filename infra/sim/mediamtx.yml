@@ -54,7 +54,7 @@ pathDefaults:
   source: publisher
 
 paths:
-  # Any camera id like p01-ptz1 or p12-top. A camera added to the scenario works without a change here.
+  # Any camera id like p01-pan1 or p12-ptz1. A camera added to the scenario works without a change here.
   '~^p[0-9]{2}-[a-z0-9]+$':
     runOnDemand: >-
       sh -c 'exec ffmpeg -nostdin -hide_banner -loglevel warning

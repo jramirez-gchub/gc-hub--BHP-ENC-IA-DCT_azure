@@ -39,7 +39,7 @@ async function rig(): Promise<Rig> {
   const log = quietLogger()
   const cameras = new OnvifCameras({
     cameras: defaultCameraRegistry(
-      [['p01-ptz1', 'P-01-PTZ-1'], ['p01-ptz2', 'P-01-PTZ-2'], ['p01-ptz3', 'P-01-PTZ-3'], ['p01-top', 'P-01-TOP']].map(([simId, cameraId]) => ({ simId: simId!, cameraId: cameraId! })),
+      [['p01-pan1', 'P-01-PAN-1'], ['p01-pan2', 'P-01-PAN-2'], ['p01-ptz1', 'P-01-PTZ-1'], ['p01-ptz2', 'P-01-PTZ-2'], ['p01-ptz3', 'P-01-PTZ-3']].map(([simId, cameraId]) => ({ simId: simId!, cameraId: cameraId! })),
       `http://127.0.0.1:${device.port}`,
     ),
     username: device.username,
@@ -74,15 +74,15 @@ function sendPtz(r: Rig, data: Record<string, unknown>): ReturnType<typeof makeE
       ...data,
     },
   })
-  r.link.deliver('gchub/v1/P-01/cmd/ptz/req', JSON.stringify(event), { jws: signCommand(event, r.cloud.privateKey) }, Buffer.from('corr-7'))
+  r.link.deliver('gchub/v2/P-01/cmd/ptz/req', JSON.stringify(event), { jws: signCommand(event, r.cloud.privateKey) }, Buffer.from('corr-7'))
   return event
 }
 
 describe('edge agent in ONVIF mode', () => {
-  it('reports the 4 cameras online from ONVIF reachability', async () => {
+  it('reports the 5 cameras online from ONVIF reachability', async () => {
     const r = await rig()
     await vi.waitFor(() => expect(r.link.events('state').at(-1)?.data.cameras).toEqual([
-      { cameraId: 'P-01-PTZ-1', online: true }, { cameraId: 'P-01-PTZ-2', online: true }, { cameraId: 'P-01-PTZ-3', online: true }, { cameraId: 'P-01-TOP', online: true },
+      ...['P-01-PAN-1', 'P-01-PAN-2', 'P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3'].map(cameraId => ({ cameraId, online: true })),
     ]), WAIT)
     expectAllValid(r.link)
   })
@@ -100,7 +100,7 @@ describe('edge agent in ONVIF mode', () => {
     expect(r.device.sim.world.getCamera('p01-ptz1')!.tilt).toBeCloseTo(7, 3)
     expect(r.device.sim.world.getCamera('p01-ptz1')!.pan).toBeCloseTo(before + 20, 3)
     expect(r.device.sim.world.getCamera('p01-ptz1')!.motion).toBeNull()
-    expect(r.link.published.find(p => p.topic === 'gchub/v1/P-01/cmd/ptz/res')?.options.correlationData?.toString()).toBe('corr-7')
+    expect(r.link.published.find(p => p.topic === 'gchub/v2/P-01/cmd/ptz/res')?.options.correlationData?.toString()).toBe('corr-7')
     const audit = readFileSync(join(r.dir, 'edge', 'audit', 'commands.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line) as Record<string, unknown>)
     expect(audit).toEqual([expect.objectContaining({ requestId: event.id, verified: true, outcome: 'accepted', status: 'ok' })])
     expectAllValid(r.link)
@@ -120,10 +120,10 @@ describe('edge agent in ONVIF mode', () => {
 
   it('sends image_too_dark health events when the look changes to night', async () => {
     const r = await rig()
-    await vi.waitFor(() => expect(r.link.events('state').at(-1)?.data.cameras).toHaveLength(4), WAIT)
+    await vi.waitFor(() => expect(r.link.events('state').at(-1)?.data.cameras).toHaveLength(5), WAIT)
     await new Promise(resolve => setTimeout(resolve, 300))
     r.device.sim.world.setLook('night')
-    await vi.waitFor(() => expect(r.link.events('health').filter(h => h.data.reason === 'image_too_dark')).toHaveLength(4), WAIT)
+    await vi.waitFor(() => expect(r.link.events('health').filter(h => h.data.reason === 'image_too_dark')).toHaveLength(5), WAIT)
     expect(r.link.events('health')[0]?.data).toMatchObject({ component: 'camera', status: 'degraded', reason: 'image_too_dark' })
     expectAllValid(r.link)
   })

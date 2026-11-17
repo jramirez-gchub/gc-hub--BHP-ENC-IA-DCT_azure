@@ -1,5 +1,5 @@
 /**
- * Contract `inventory` of a point (contract v0.2): what the point is and has. Built from the site manifest and the
+ * Contract `inventory` of a point (contract v2): what the point is and has. Built from the site manifest and the
  * scenario of its live world. Pure: `now` is a parameter. The result is validated with `inventorySchema`.
  */
 import { INVENTORY_LIMITS, inventorySchema } from '@gchub/edge-contract'
@@ -10,8 +10,12 @@ import { activationTime, contractCameraId } from './load.ts'
 import type { FaenaPoint } from './schema.ts'
 import { isoUtc } from './time.ts'
 
-/** Detection range of an AI PTZ camera and of the TOP camera, in meters (same values as the old app fixtures). */
-export const CAMERA_RANGE_M = { ptz: 60, top: 250 } as const
+/**
+ * Detection range of a PTZ camera and of a panoramic camera, in meters. The PTZ keeps the old value (60 m). A 180° lens
+ * spreads its pixels wide, so 120 m is the distance where a person still has enough pixels for PPE detection.
+ * ADR 0024 leaves the real range to the hardware: BHP Technology confirms it.
+ */
+export const CAMERA_RANGE_M = { ptz: 60, panoramic: 120 } as const
 const PILE_LABELS = { ore: 'Acopio de mineral', waste: 'Acopio de estéril', muck: 'Material tronado' } as const
 const STRUCTURE_LABELS: Partial<Record<string, string>> = { container: 'Contenedor', toilet: 'Baño químico', generator: 'Generador' }
 const STRUCTURE_SIZE: Partial<Record<string, readonly [number, number]>> = { container: [3.1, 6.2], toilet: [1.25, 1.25], generator: [1.2, 3.0] }
@@ -89,29 +93,52 @@ export function buildPlan(scenario: Scenario): SitePlan {
 
 function buildCamera(point: FaenaPoint, camera: CameraConfig): InventoryCamera {
   const cameraId = contractCameraId(point.pointId, camera.id)
-  const top = cameraId.endsWith('-TOP')
-  const code = top ? 'TOP' : cameraId.slice(5)
+  const code = cameraId.slice(5) as InventoryCamera['code']
+  const panoramic = camera.role === 'panoramic'
   const { limits } = camera
-  const presetNames = top ? point.presets : point.presets.slice(0, 1)
-  return {
+  const base = {
     cameraId,
-    code: code as InventoryCamera['code'],
-    kind: top ? 'top_ptz' : 'ptz_ai',
-    label: top ? 'Cámara superior' : `${code} · IA`,
+    code,
+    role: camera.role,
+    label: panoramic ? `Panorámica 180° ${code.slice(4)}` : `${code} · IA`,
     position: { x: r1(camera.x), y: r1(camera.y), heightM: r1(camera.height) },
     panDeg: camera.pan,
     // The simulator tilt is positive DOWN; the contract tilt is an elevation, positive UP.
     tiltDeg: -camera.tilt,
     hfovDeg: camera.hfov,
-    rangeM: top ? CAMERA_RANGE_M.top : CAMERA_RANGE_M.ptz,
+    rangeM: panoramic ? CAMERA_RANGE_M.panoramic : CAMERA_RANGE_M.ptz,
+  }
+  if (panoramic) return base
+  return {
+    ...base,
     ptz: {
       panRange: { min: limits.panMin, max: limits.panMax },
       tiltRange: { min: -limits.tiltMax, max: -limits.tiltMin },
       zoomRange: { min: 1, max: r1(Math.min(30, limits.hfovMax / limits.hfovMin)) },
-      presets: presetNames.map((name, index) => ({ id: index + 1, name })),
-      homePreset: presetNames.length > 0 ? 1 : null,
+      presets: point.presets.map((name, index) => ({ id: index + 1, name })),
+      homePreset: point.presets.length > 0 ? 1 : null,
     },
   }
+}
+
+/**
+ * The contract needs 1 to 8 cameras, with 1 panoramic at least, even in a point that is not activated (no scenario).
+ * Such a point lists the standard layout of the faena: 2 panoramic cameras back to back and 3 PTZ cameras, with the
+ * poses of the demo front. A point without a live world has no presets.
+ */
+export function plannedCameras(pointId: string): CameraConfig[] {
+  const n = pointId.slice(2)
+  const ptzLimits = { panMin: -170, panMax: 170, tiltMin: -10, tiltMax: 70, hfovMin: 4, hfovMax: 64 }
+  const ptzSpeed = { pan: 60, tilt: 30, zoom: 20 }
+  const pan = (k: 1 | 2, angle: number): CameraConfig => ({
+    id: `p${n}-pan${k}`, label: `${pointId} PAN-${k}`, x: 0, y: 0, height: 9, pan: angle, tilt: 10, hfov: 180, role: 'panoramic', projection: 'panorama',
+    limits: { panMin: angle, panMax: angle, tiltMin: 10, tiltMax: 10, hfovMin: 180, hfovMax: 180 }, maxSpeed: { pan: 1, tilt: 1, zoom: 1 },
+  })
+  const ptz = (k: 1 | 2 | 3, x: number, y: number, angle: number, tilt: number): CameraConfig => ({
+    id: `p${n}-ptz${k}`, label: `${pointId} PTZ-${k}`, x, y, height: 6, pan: angle, tilt, hfov: 62, role: 'ptz', projection: 'pinhole',
+    limits: ptzLimits, maxSpeed: ptzSpeed,
+  })
+  return [pan(1, 0), pan(2, 180), ptz(1, 0, 0, 0, 11), ptz(2, 40, 10, -25, 9), ptz(3, -40, 10, 28, 9)]
 }
 
 function buildZones(point: FaenaPoint, scenario: Scenario): InventoryZone[] {
@@ -132,15 +159,16 @@ function buildZones(point: FaenaPoint, scenario: Scenario): InventoryZone[] {
 }
 
 /**
- * The contract `inventory` of a point. A point that is not activated has no cameras, no zones and
+ * The contract `inventory` of a point. A point that is not activated has the planned cameras, no zones and
  * `activatedAt: null`. Throws when the result does not validate (a manifest or scenario bug).
  */
 export function buildInventory(point: FaenaPoint, scenario: Scenario | null, now: Date): Inventory {
   const operating = point.activation === 'operating' && scenario !== null
   const activatedAt = operating ? activationTime(point, now.getTime()) : null
-  const contractCameras = operating
-    ? scenario.cameras.filter(camera => /^p\d{2}-(?:ptz[1-3]|top)$/.test(camera.id) && camera.id.startsWith(`p${point.pointId.slice(2)}-`))
-    : []
+  const contractCameras = !operating
+    ? plannedCameras(point.pointId)
+    : scenario.cameras.filter(camera => /^p\d{2}-(?:pan[1-2]|ptz[1-3])$/.test(camera.id) && camera.id.startsWith(`p${point.pointId.slice(2)}-`))
+        .sort((a, b) => a.id.localeCompare(b.id))
   const inventory: Inventory = {
     pointId: point.pointId,
     name: point.name,

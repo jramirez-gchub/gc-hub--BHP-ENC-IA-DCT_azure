@@ -57,8 +57,8 @@
     {"kind": "boulder", "x": -60, "y": 128}
   ],
   "zones": [
-    {"id": "camino", "contractId": "Z-P02-CAM", "kind": "exclusion", "label": "Camino de acarreo", "polygon": [[-2, 55.5], [125, 61.9], [125, 90.9], [-2, 84.5]], "contract": {"kind": "restricted", "name": "Z-Camino acarreo", "cameras": ["p02-ptz1", "p02-ptz2", "p02-top"], "eventTypes": ["restricted_zone_entry", "person_vehicle_proximity"]}},
-    {"id": "cruce", "contractId": "Z-P02-CRU", "kind": "no_phone", "label": "Cruce peatonal", "polygon": [[-24, 48], [-8, 48], [-8, 92], [-24, 92]], "contract": {"kind": "restricted", "name": "Z-Cruce peatonal", "cameras": ["p02-ptz1", "p02-ptz3", "p02-top"], "eventTypes": ["phone_in_prohibited_zone", "person_vehicle_proximity"]}},
+    {"id": "camino", "contractId": "Z-P02-CAM", "kind": "exclusion", "label": "Camino de acarreo", "polygon": [[-2, 55.5], [125, 61.9], [125, 90.9], [-2, 84.5]], "contract": {"kind": "restricted", "name": "Z-Camino acarreo", "cameras": ["p02-ptz1", "p02-ptz2", "p02-pan1"], "eventTypes": ["restricted_zone_entry", "person_vehicle_proximity"]}},
+    {"id": "cruce", "contractId": "Z-P02-CRU", "kind": "no_phone", "label": "Cruce peatonal", "polygon": [[-24, 48], [-8, 48], [-8, 92], [-24, 92]], "contract": {"kind": "restricted", "name": "Z-Cruce peatonal", "cameras": ["p02-ptz1", "p02-ptz3", "p02-pan1"], "eventTypes": ["phone_in_prohibited_zone", "person_vehicle_proximity"]}},
     {"id": "berma", "contractId": "Z-P02-BER", "kind": "monitoring", "label": "Berma y señalero", "polygon": [[-110, 14], [110, 18], [110, 46], [-110, 40]], "contract": {"kind": "monitoring", "name": "Z-Berma y señalero", "cameras": ["p02-ptz2", "p02-ptz3"], "eventTypes": ["no_helmet", "no_vest", "phone_use"]}}
   ],
   "persons": [
@@ -85,6 +85,7 @@
     {"id": "p02-ptz1", "label": "P-02 PTZ-1", "x": 0, "y": 0, "height": 6, "pan": -16, "tilt": 6, "hfov": 58, "limits": {"panMin": -170, "panMax": 170, "tiltMin": -10, "tiltMax": 70, "hfovMin": 4, "hfovMax": 64}, "maxSpeed": {"pan": 60, "tilt": 30, "zoom": 20}},
     {"id": "p02-ptz2", "label": "P-02 PTZ-2", "x": 60, "y": 4, "height": 6, "pan": -20, "tilt": 7, "hfov": 60, "limits": {"panMin": -170, "panMax": 170, "tiltMin": -10, "tiltMax": 70, "hfovMin": 4, "hfovMax": 64}, "maxSpeed": {"pan": 60, "tilt": 30, "zoom": 20}},
     {"id": "p02-ptz3", "label": "P-02 PTZ-3", "x": -60, "y": 4, "height": 6, "pan": 20, "tilt": 7, "hfov": 60, "limits": {"panMin": -170, "panMax": 170, "tiltMin": -10, "tiltMax": 70, "hfovMin": 4, "hfovMax": 64}, "maxSpeed": {"pan": 60, "tilt": 30, "zoom": 20}},
-    {"id": "p02-top", "label": "P-02 TOP", "x": 0, "y": 0, "height": 9, "pan": -10, "tilt": 8, "hfov": 40, "limits": {"panMin": -170, "panMax": 170, "tiltMin": 0, "tiltMax": 80, "hfovMin": 6, "hfovMax": 64}, "maxSpeed": {"pan": 45, "tilt": 25, "zoom": 15}}
+    {"id": "p02-pan1", "label": "P-02 PAN-1", "x": 0, "y": 0, "height": 9, "pan": 0, "tilt": 10, "hfov": 180, "role": "panoramic", "projection": "panorama", "limits": {"panMin": 0, "panMax": 0, "tiltMin": 10, "tiltMax": 10, "hfovMin": 180, "hfovMax": 180}, "maxSpeed": {"pan": 1, "tilt": 1, "zoom": 1}},
+    {"id": "p02-pan2", "label": "P-02 PAN-2", "x": 0, "y": 0, "height": 9, "pan": 180, "tilt": 10, "hfov": 180, "role": "panoramic", "projection": "panorama", "limits": {"panMin": 180, "panMax": 180, "tiltMin": 10, "tiltMax": 10, "hfovMin": 180, "hfovMax": 180}, "maxSpeed": {"pan": 1, "tilt": 1, "zoom": 1}}
   ]
 }

@@ -41,7 +41,7 @@ async function rig(pointId = 'P-02', options: { battery?: number } = {}) {
 function cfg(r: Awaited<ReturnType<typeof rig>>, kind: 'zones' | 'rules', data: Record<string, unknown>) {
   const pointId = r.point.pointId
   const event = makeEvent({ type: kind === 'zones' ? MESSAGE_TYPES.cfgZones : MESSAGE_TYPES.cfgRules, source: 'gchub/cloud', seq: 1, data: { pointId, publishedAt: new Date().toISOString(), ...data } })
-  r.link.deliver(`gchub/v1/${pointId}/cfg/${kind}`, JSON.stringify(event))
+  r.link.deliver(`gchub/v2/${pointId}/cfg/${kind}`, JSON.stringify(event))
 }
 
 const BER = [[-30, 40], [-10, 40], [-10, 60], [-30, 60]]
@@ -51,11 +51,11 @@ describe('inventory of a live point', () => {
     const r = await rig()
     r.link.connect()
     await vi.waitFor(() => expect(r.link.events('inventory')).toHaveLength(1))
-    const published = r.link.published.find(p => p.topic === 'gchub/v1/P-02/inventory')
+    const published = r.link.published.find(p => p.topic === 'gchub/v2/P-02/inventory')
     expect(published?.options).toMatchObject({ qos: 1, retain: true })
     const inventory = inventorySchema.parse(r.link.events('inventory')[0]?.data)
     expect(inventory).toMatchObject({ pointId: 'P-02', activation: 'operating', zonesVersion: 2, rulesVersion: 'r-07', modelVersion: 'epp-v1.3' })
-    expect(inventory.cameras.map(c => c.cameraId).sort()).toEqual(['P-02-PTZ-1', 'P-02-PTZ-2', 'P-02-PTZ-3', 'P-02-TOP'])
+    expect(inventory.cameras.map(c => c.cameraId).sort()).toEqual(['P-02-PAN-1', 'P-02-PAN-2', 'P-02-PTZ-1', 'P-02-PTZ-2', 'P-02-PTZ-3'])
     expect(inventory.zones.map(z => z.zoneId).sort()).toEqual(['Z-P02-BER', 'Z-P02-CAM', 'Z-P02-CRU'])
     expectAllValid(r.link)
   })
@@ -161,7 +161,7 @@ describe('telemetry, health, observations and findings of v0.2', () => {
       observations: 4, compliant: 3, noHelmet: 1, noVest: 0, dataGap: false,
     })
     await vi.waitFor(() => expect(r.link.events('obs')).toHaveLength(1))
-    expect(r.link.published.find(p => p.topic === 'gchub/v1/P-02/obs')?.options).toMatchObject({ qos: 1, retain: false })
+    expect(r.link.published.find(p => p.topic === 'gchub/v2/P-02/obs')?.options).toMatchObject({ qos: 1, retain: false })
     expectAllValid(r.link)
   })
 
@@ -209,10 +209,10 @@ describe('telemetry, health, observations and findings of v0.2', () => {
       type: MESSAGE_TYPES.evidenceFetchReq, source: 'gchub/cloud', time: time.toISOString(), seq: 1,
       data: { issuedBy: { sub: 'u', name: 'U' }, reason: null, expiresAt: new Date(time.getTime() + 10_000).toISOString(), jti: randomUUID(), findingId: randomUUID(), kind: 'thumbnail' },
     })
-    r.link.deliver('gchub/v1/P-02/cmd/evidence.fetch/req', JSON.stringify(event), { jws: signCommand(event, r.cloud.privateKey) })
+    r.link.deliver('gchub/v2/P-02/cmd/evidence.fetch/req', JSON.stringify(event), { jws: signCommand(event, r.cloud.privateKey) })
     await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(1))
     expect(r.link.events('cmd_res')[0]?.data).toMatchObject({ requestId: event.id, status: 'rejected', errorCode: 'not_found' })
-    expect(r.link.published.find(p => p.topic === 'gchub/v1/P-02/cmd/evidence.fetch/res')).toBeDefined()
+    expect(r.link.published.find(p => p.topic === 'gchub/v2/P-02/cmd/evidence.fetch/res')).toBeDefined()
     expectAllValid(r.link)
     void EvidenceFetcher
   })

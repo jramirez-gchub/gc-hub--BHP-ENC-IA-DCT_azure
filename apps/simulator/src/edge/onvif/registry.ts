@@ -2,7 +2,7 @@
  * Static camera registry of the edge: contract camera id -> ONVIF device service URL.
  * WS-Discovery (UDP multicast 3702) does not cross Docker bridge networks, and the real edge uses a fixed
  * list after commissioning (docs/simulador/02, interface I1). So the edge reads a list, not a probe.
- * Format of `SIM_EDGE_CAMERAS`: `P-01-PTZ-1=http://host:8720/onvif/p01-ptz1/device_service,P-01-TOP=...`
+ * Format of `SIM_EDGE_CAMERAS`: `P-01-PTZ-1=http://host:8720/onvif/p01-ptz1/device_service,P-01-PAN-1=...`
  */
 import { cameraIdSchema, pointIdOfCamera } from '@gchub/edge-contract'
 

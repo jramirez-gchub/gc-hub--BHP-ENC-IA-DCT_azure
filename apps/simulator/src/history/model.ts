@@ -107,7 +107,7 @@ export const INCIDENT_SLA = { responseMinutes: 60, resolutionMinutes: 480, propo
 /** Upcoming maintenance windows, one per operating point in order (days after "now", local start hour, hours). */
 export const UPCOMING_MAINTENANCE = [
   { kind: 'model_update', title: 'Actualización del modelo a epp-v1.4', inDays: 7, hour: 3, hours: 1, impact: 'Analítica detenida 1 h.' },
-  { kind: 'preventive', title: 'Limpieza de lentes, antena y paneles', inDays: 5, hour: 9, hours: 2, impact: 'Cámaras PTZ-1 a PTZ-3 sin analítica durante 2 h.' },
+  { kind: 'preventive', title: 'Limpieza de lentes, antena y paneles', inDays: 5, hour: 9, hours: 2, impact: 'Cámaras PAN-1, PAN-2 y PTZ-1 a PTZ-3 sin analítica durante 2 h.' },
   { kind: 'preventive', title: 'Limpieza de paneles solares', inDays: 1, hour: 8, hours: 1, impact: 'Sin impacto en la captura.' },
   { kind: 'preventive', title: 'Revisión de la antena satelital', inDays: 3, hour: 10, hours: 1, impact: 'Enlace intermitente durante 1 h.' },
 ] as const

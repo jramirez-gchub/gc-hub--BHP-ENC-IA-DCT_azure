@@ -56,7 +56,7 @@ const CLEAR_BOX_HEIGHT_PX = 90
 const CLEAR_FILL = 0.5
 
 /** Visibility corrections, in order of use. */
-export type Correction = 'none' | 'aim' | 'closer' | 'other_camera' | 'top_zoom' | 'relocate' | 'unresolved'
+export type Correction = 'none' | 'aim' | 'closer' | 'other_camera' | 'ptz_zoom' | 'relocate' | 'unresolved'
 
 export class EpisodeError extends Error {
   constructor(message: string) {
@@ -102,7 +102,7 @@ export interface StageStats {
   aim: number
   closer: number
   other_camera: number
-  top_zoom: number
+  ptz_zoom: number
   relocate: number
   /** Staged episodes that kept the best attempt because none was clearly visible. */
   unresolved: number
@@ -110,9 +110,9 @@ export interface StageStats {
   nativeMeetsMinimum: number
 }
 
-const stats: StageStats = { total: 0, none: 0, aim: 0, closer: 0, other_camera: 0, top_zoom: 0, relocate: 0, unresolved: 0, nativeMeetsMinimum: 0 }
+const stats: StageStats = { total: 0, none: 0, aim: 0, closer: 0, other_camera: 0, ptz_zoom: 0, relocate: 0, unresolved: 0, nativeMeetsMinimum: 0 }
 
-/** Counts of the corrections used since the last reset: (a) aim, (b) closer, (c) other camera, (d) top zoom. */
+/** Counts of the corrections used since the last reset: (a) aim, (b) closer, (c) other camera, (d) PTZ zoom. */
 export function getStageStats(): Readonly<StageStats> {
   return { ...stats }
 }
@@ -123,7 +123,7 @@ export function resetStageStats(): void {
   stats.aim = 0
   stats.closer = 0
   stats.other_camera = 0
-  stats.top_zoom = 0
+  stats.ptz_zoom = 0
   stats.relocate = 0
   stats.unresolved = 0
   stats.nativeMeetsMinimum = 0
@@ -167,8 +167,9 @@ function localIso(epochMs: number): string {
   return `${d.toISOString().slice(0, 19)}${offsetMin < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
 }
 
-function isTop(cameraId: string): boolean {
-  return cameraId.endsWith('-top')
+/** A panoramic camera is fixed: it never aims or zooms, so only the PTZ cameras do. */
+function isFixed(camera: CameraConfig): boolean {
+  return camera.role === 'panoramic'
 }
 
 /** Size (m) a prop keeps free around it. */
@@ -662,11 +663,10 @@ export interface StageDeps {
 /**
  * Stages the episode of a recipe. Order of the visibility corrections (each one is checked at the frame of the thumbnail):
  *   none  the camera of the recipe at its surveillance pose, the subject at the exact location;
- *   (a) aim   the camera aims and zooms at the subject (all cameras of the faena are PTZ with limits; DEVIATION: the
- *         plan said only the top camera, but a fixed wide lens cannot reach 900 px beyond ~45 m);
- *   (b) closer   a non-top camera: the subject steps toward the camera inside the zone polygon;
+ *   (a) aim   a PTZ camera aims and zooms at the subject (a panoramic camera is fixed and skips this step);
+ *   (b) closer   the subject steps toward the camera inside the zone polygon;
  *   (c) other_camera   another camera that covers the zone;
- *   (d) top_zoom   the top camera of the point, closely zoomed.
+ *   (d) ptz_zoom   the PTZ cameras of the point, the nearest to the subject first, closely zoomed.
  * The render never fails because of visibility: with nothing better, the attempt with the most visible pixels stays.
  */
 export function stageEpisode(recipe: FindingRecipe, deps: StageDeps): Staged {
@@ -677,9 +677,11 @@ export function stageEpisode(recipe: FindingRecipe, deps: StageDeps): Staged {
   const ctx = buildCtx(recipe, deps.faena, size)
   const camera0 = ctx.base.cameras.find(c => c.id === recipe.simCameraId)
   if (camera0 === undefined) throw new EpisodeError('the camera of the recipe is not in the scenario')
-  const topCamera = ctx.base.cameras.find(c => isTop(c.id))
   const target = createRenderTarget(size.width, size.height)
   const location: Point2 = [recipe.location.x, recipe.location.y]
+  // PTZ cameras by distance to the subject: the nearest one zooms in first.
+  const ptzByDistance = ctx.base.cameras.filter(c => !isFixed(c)).sort((a, b) => dist2([a.x, a.y], location) - dist2([b.x, b.y], location))
+  const zoomCamera = ptzByDistance[0]
   const draft0 = buildDraft(ctx, location, true)
   if (draft0 === null) throw new EpisodeError('the episode cannot be staged')
   stats.total++
@@ -724,49 +726,53 @@ export function stageEpisode(recipe: FindingRecipe, deps: StageDeps): Staged {
   // none: the surveillance pose, the exact location.
   let done = attempt(draft0, world0, camera0, poseOf(camera0), 'none')
   if (done !== null) return done
-  // (a) the camera aims and zooms at the subject (every camera of the point has PTZ limits).
-  for (const fraction of fractions) {
-    done = attempt(draft0, world0, camera0, aimAt(draft0, world0, camera0, fraction), 'aim')
-    if (done !== null) return done
-  }
-  if (!isTop(camera0.id)) {
-    // (b) the subject steps toward the camera inside the zone polygon.
-    const total = dist2(location, [camera0.x, camera0.y])
-    const step = Math.max(3, total * 0.08)
-    for (let k = 1; k <= 8; k++) {
-      const s = (k * step) / Math.max(total, 1e-6)
-      if (s >= 0.95 || total - k * step < 6) break
-      const p: Point2 = [location[0] + (camera0.x - location[0]) * s, location[1] + (camera0.y - location[1]) * s]
-      if (!placeOk(ctx, p[0], p[1])) continue
-      const draft = buildDraft(ctx, p, false)
-      if (draft === null || draft.score >= 100) continue
-      const world = newWorld({ scenario: draft.scenario, worldSeed: recipe.seed }, thumbSec)
-      done = attempt(draft, world, camera0, poseOf(camera0), 'closer')
-      if (done !== null) return done
-      done = attempt(draft, world, camera0, aimAt(draft, world, camera0, fractions[0] ?? 0.26), 'closer')
+  // A panoramic camera is fixed: its evidence continues with the PTZ camera nearest to the subject.
+  const primary = isFixed(camera0) && zoomCamera !== undefined ? zoomCamera : camera0
+  // (a) a PTZ camera aims and zooms at the subject.
+  if (!isFixed(primary)) {
+    for (const fraction of fractions) {
+      done = attempt(draft0, world0, primary, aimAt(draft0, world0, primary, fraction), 'aim')
       if (done !== null) return done
     }
   }
+  // (b) the subject steps toward the camera inside the zone polygon.
+  const total = dist2(location, [primary.x, primary.y])
+  const step = Math.max(3, total * 0.08)
+  for (let k = 1; k <= 8; k++) {
+    const s = (k * step) / Math.max(total, 1e-6)
+    if (s >= 0.95 || total - k * step < 6) break
+    const p: Point2 = [location[0] + (primary.x - location[0]) * s, location[1] + (primary.y - location[1]) * s]
+    if (!placeOk(ctx, p[0], p[1])) continue
+    const draft = buildDraft(ctx, p, false)
+    if (draft === null || draft.score >= 100) continue
+    const world = newWorld({ scenario: draft.scenario, worldSeed: recipe.seed }, thumbSec)
+    done = attempt(draft, world, primary, poseOf(primary), 'closer')
+    if (done !== null) return done
+    if (isFixed(primary)) continue
+    done = attempt(draft, world, primary, aimAt(draft, world, primary, fractions[0] ?? 0.26), 'closer')
+    if (done !== null) return done
+  }
   // (c) the other cameras of the zone.
-  const others = (ctx.zoneConfig?.contract?.cameras ?? []).filter(id => id !== camera0.id)
+  const others = (ctx.zoneConfig?.contract?.cameras ?? []).filter(id => id !== camera0.id && id !== primary.id)
   for (const id of others) {
     const camera = ctx.base.cameras.find(c => c.id === id)
     if (camera === undefined) continue
     done = attempt(draft0, world0, camera, poseOf(camera), 'other_camera')
     if (done !== null) return done
+    if (isFixed(camera)) continue
     done = attempt(draft0, world0, camera, aimAt(draft0, world0, camera, fractions[0] ?? 0.26), 'other_camera')
     if (done !== null) return done
   }
-  // (d) the top camera of the point, closely zoomed.
-  if (topCamera !== undefined) {
+  // (d) the PTZ camera of the point nearest to the subject, closely zoomed.
+  for (const camera of ptzByDistance) {
     for (const fraction of [fractions[1] ?? 0.32, 0.42]) {
-      done = attempt(draft0, world0, topCamera, aimAt(draft0, world0, topCamera, fraction), 'top_zoom')
+      done = attempt(draft0, world0, camera, aimAt(draft0, world0, camera, fraction), 'ptz_zoom')
       if (done !== null) return done
     }
   }
   // (e) another place of the same zone (something hides the subject at this one): the cameras of the zone aim at it.
   const tried: Point2[] = [draft0.scenario.persons.find(p => p.id === draft0.subjectId)?.route.points[0] ?? location]
-  const cameras = [camera0, ...others.map(id => ctx.base.cameras.find(c => c.id === id)).filter(c => c !== undefined), ...(topCamera === undefined ? [] : [topCamera])]
+  const cameras = [camera0, ...others.map(id => ctx.base.cameras.find(c => c.id === id)).filter(c => c !== undefined), ...(zoomCamera === undefined ? [] : [zoomCamera])]
   let spots = 0
   for (const spot of candidates(ctx, location, true)) {
     if (spots >= 6) break
@@ -777,6 +783,7 @@ export function stageEpisode(recipe: FindingRecipe, deps: StageDeps): Staged {
     spots++
     const world = newWorld({ scenario: draft.scenario, worldSeed: recipe.seed }, thumbSec)
     for (const camera of cameras) {
+      if (isFixed(camera)) continue
       done = attempt(draft, world, camera, aimAt(draft, world, camera, fractions[0] ?? 0.26), 'relocate')
       if (done !== null) return done
     }

@@ -190,7 +190,7 @@ describe('malformed_message and stream health', () => {
     r.link.connect()
     expect(await r.agent.publishRaw('finding', '{"bad":true}')).toBe('sent')
     const raw = r.link.published.find(p => p.payload === '{"bad":true}')
-    expect(raw?.topic).toBe('gchub/v1/P-01/evt/finding')
+    expect(raw?.topic).toBe('gchub/v2/P-01/evt/finding')
     expect(raw?.options.qos).toBe(1)
   })
 

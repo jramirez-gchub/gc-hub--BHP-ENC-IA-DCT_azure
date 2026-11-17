@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { inventoryEventSchema, makeEvent, MAX_MESSAGE_BYTES, MESSAGE_TYPES } from '@gchub/edge-contract'
-import { buildInventory } from './inventory.ts'
+import { buildInventory, CAMERA_RANGE_M } from './inventory.ts'
 import { activationTime, checkFaena, DEFAULT_FAENA_PATH, FaenaError, loadFaena } from './load.ts'
 import { faenaSchema } from './schema.ts'
 import type { FaenaManifest } from './schema.ts'
@@ -81,30 +81,43 @@ describe('inventory of the 10 points', () => {
     }
   })
 
-  it('gives an operating point its 4 cameras, its zones and a plan; a point that is not activated has none', async () => {
+  it('gives an operating point its 5 cameras, its zones and a plan; a point that is not activated has none', async () => {
     const faena = await loadFaena()
     const [p01, , , p04, p05] = faena.points.map(p => buildInventory(p.config, p.scenario, NOW))
-    expect(p01?.cameras.map(c => c.cameraId)).toEqual(['P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3', 'P-01-TOP'])
+    expect(p01?.cameras.map(c => c.cameraId)).toEqual(['P-01-PAN-1', 'P-01-PAN-2', 'P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3'])
     expect(p01?.zones.map(z => z.zoneId).sort()).toEqual(['Z-P01-ACC', 'Z-P01-CRU', 'Z-P01-EXC', 'Z-P01-EXE', 'Z-P01-PAS'])
     expect(p01?.activation).toBe('operating')
     expect(p01?.zonesVersion).toBe(3)
     expect(p01?.plan?.features.length).toBeGreaterThan(5)
     expect(p04?.zones.find(z => z.zoneId === 'Z-P04-TAL')?.kind).toBe('restricted')
-    expect(p05).toMatchObject({ activation: 'not_activated', activatedAt: null, cameras: [], zones: [], zonesVersion: 0 })
+    expect(p05).toMatchObject({ activation: 'not_activated', activatedAt: null, zones: [], zonesVersion: 0 })
+    // The contract needs 1 panoramic camera at least: a point that is not activated lists the planned layout.
+    expect(p05?.cameras.map(c => c.cameraId)).toEqual(['P-05-PAN-1', 'P-05-PAN-2', 'P-05-PTZ-1', 'P-05-PTZ-2', 'P-05-PTZ-3'])
+    expect(p05?.cameras.every(c => c.role === 'panoramic' || c.ptz?.presets.length === 0)).toBe(true)
     expect(p05?.plan).toBeUndefined()
   })
 
-  it('converts the camera pose to the contract conventions and lists the presets of the TOP camera', async () => {
+  it('converts the camera pose to the contract conventions, with presets on every PTZ and none on a panoramic camera', async () => {
     const faena = await loadFaena()
     const point = faena.points[1]
     if (point?.scenario === null || point === undefined) throw new Error('missing P-02')
     const inventory = buildInventory(point.config, point.scenario, NOW)
-    const top = inventory.cameras.find(c => c.code === 'TOP')
-    const simTop = point.scenario.cameras.find(c => c.id === 'p02-top')
-    expect(top?.kind).toBe('top_ptz')
-    expect(top?.tiltDeg).toBe(-(simTop?.tilt ?? 0))
-    expect(top?.ptz?.presets.map(p => p.name)).toEqual(['Vigilancia', 'Cruce', 'Berma', 'Camino'])
-    expect(top?.ptz?.homePreset).toBe(1)
+    const pan = inventory.cameras.find(c => c.code === 'PAN-1')
+    const simPan = point.scenario.cameras.find(c => c.id === 'p02-pan1')
+    expect(pan?.role).toBe('panoramic')
+    expect(pan?.tiltDeg).toBe(-(simPan?.tilt ?? 0))
+    expect(pan?.hfovDeg).toBe(180)
+    expect(pan?.rangeM).toBe(CAMERA_RANGE_M.panoramic)
+    expect(pan?.ptz).toBeUndefined()
+    expect(pan?.label).toBe('Panorámica 180° 1')
+    // Back to back: the two panoramic cameras look in opposite directions.
+    expect(Math.abs((inventory.cameras.find(c => c.code === 'PAN-2')?.panDeg ?? 0) - (pan?.panDeg ?? 0))).toBe(180)
+    for (const code of ['PTZ-1', 'PTZ-2', 'PTZ-3']) {
+      const ptz = inventory.cameras.find(c => c.code === code)
+      expect(ptz?.role).toBe('ptz')
+      expect(ptz?.ptz?.presets.map(p => p.name)).toEqual(['Vigilancia', 'Cruce', 'Berma', 'Camino'])
+      expect(ptz?.ptz?.homePreset).toBe(1)
+    }
     expect(inventory.cameras.find(c => c.code === 'PTZ-1')?.label).toBe('PTZ-1 · IA')
   })
 
