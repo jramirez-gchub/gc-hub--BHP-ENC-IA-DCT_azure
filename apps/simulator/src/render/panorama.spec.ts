@@ -61,4 +61,14 @@ describe('panorama camera', () => {
     expect(() => world.ptzAbsolute('pano', { pan: 10 })).toThrow('no PTZ')
     expect(() => world.ptzContinuous('pano', { panVel: 1 }, 1)).toThrow('no PTZ')
   })
+
+  it('rejects a patch that leaves the camera invalid for its projection or role', () => {
+    const pinhole = new World(minimalScenario({ cameras: [testCamera()] }), 1)
+    expect(() => pinhole.updateCamera('cam', { limits: { panMin: -90, panMax: 40, tiltMin: -10, tiltMax: 45, hfovMin: 10, hfovMax: 180 } })).toThrow('invalid camera patch')
+    const panoramic = pano([])
+    expect(() => panoramic.updateCamera('pano', { limits: { ...fixed, panMax: 30 } })).toThrow('invalid camera patch')
+    // A valid patch still applies.
+    panoramic.updateCamera('pano', { label: 'NEW' })
+    expect(panoramic.getCamera('pano')?.label).toBe('NEW')
+  })
 })

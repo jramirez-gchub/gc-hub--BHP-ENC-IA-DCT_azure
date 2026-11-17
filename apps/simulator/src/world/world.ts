@@ -310,6 +310,13 @@ export class World {
     const parsed = cameraPatchSchema.safeParse(patch)
     if (!parsed.success) throw new WorldError('invalid_argument', 'invalid camera patch')
     const p = parsed.data
+    // The camera that results from the patch must still be a valid camera (hfov and limits against its projection and role).
+    const merged = cameraSchema.safeParse({
+      id: c.id, label: p.label ?? c.label, x: p.x ?? c.x, y: p.y ?? c.y, height: p.height ?? c.height,
+      pan: p.pan ?? c.pan, tilt: p.tilt ?? c.tilt, hfov: p.hfov ?? c.hfov,
+      limits: p.limits ?? c.limits, maxSpeed: p.maxSpeed ?? c.maxSpeed, role: c.role, projection: c.projection,
+    })
+    if (!merged.success) throw new WorldError('invalid_argument', 'invalid camera patch')
     if (p.label !== undefined) c.label = p.label
     if (p.x !== undefined) c.x = p.x
     if (p.y !== undefined) c.y = p.y

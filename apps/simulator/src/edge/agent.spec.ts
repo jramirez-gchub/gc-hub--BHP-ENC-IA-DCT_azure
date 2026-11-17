@@ -297,6 +297,19 @@ describe('commands', () => {
     expectAllValid(r.link)
   })
 
+  it('rejects a ptz command to a panoramic camera as unsupported', async () => {
+    const r = rig()
+    r.link.connect()
+    await settle()
+    const top = r.sim.scenario.cameras.find(c => c.id === 'p01-top')!
+    r.sim.world.removeCamera('p01-top')
+    const l = top.limits
+    r.sim.world.addCamera({ ...top, role: 'panoramic', limits: { ...l, panMax: l.panMin, tiltMax: l.tiltMin, hfovMax: l.hfovMin } })
+    request(r, { cameraId: 'P-01-TOP' })
+    await vi.waitFor(() => expect(r.link.events('cmd_res')).toHaveLength(1))
+    expect(r.link.events('cmd_res')[0]!.data).toMatchObject({ status: 'rejected', errorCode: 'unsupported' })
+  })
+
   it('clamps a move to the limits of the camera and zooms by steps', async () => {
     const r = rig()
     r.link.connect()
