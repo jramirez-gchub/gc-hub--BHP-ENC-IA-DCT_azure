@@ -1,4 +1,4 @@
-# ACL of the simulated broker. Topic prefix gchub/v2 (CONTRACT_VERSION 1). Default: deny.
+# ACL of the simulated broker. Topic prefix gchub/v2 (CONTRACT_VERSION 2). Default: deny.
 # It matches `edgeMayPublish` and `edgeMaySubscribe` of packages/edge-contract (a test in the simulator keeps both in step).
 
 # Cloud client (CN = cloud): reads everything of the contract, writes only commands and desired configuration.

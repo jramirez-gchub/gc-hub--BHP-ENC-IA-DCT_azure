@@ -296,6 +296,15 @@ describe('more cases of the Ola 1 handlers', () => {
     }
     expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/lock' })).status).toBe(409)
     expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/command', body: { action: 'home' } })).status).toBe(409)
+    // The refused attempts are in the audit log (AGENTS.md 5.6).
+    const denied = ola1State().audit.filter(e => e.target?.id === 'P-01-PAN-1' && e.result === 'denied').map(e => e.action)
+    expect(denied).toEqual(expect.arrayContaining(['ptz_lock', 'ptz_home']))
+  })
+
+  it('answers 404, not 409, to a PTZ request on a panoramic camera outside the point scope', async () => {
+    // The scope check runs before the role check: a 409 would reveal that the camera exists.
+    expect((await request(fetch, { as: USERS.scopedAnalyst, method: 'POST', path: '/api/ola1/cameras/P-03-PAN-1/ptz/lock' })).status).toBe(404)
+    expect((await request(fetch, { as: USERS.scopedAnalyst, method: 'POST', path: '/api/ola1/cameras/P-03-PAN-1/ptz/command', body: { action: 'home' } })).status).toBe(404)
   })
 
   it('gives a partial point scope the report list without report content', async () => {
