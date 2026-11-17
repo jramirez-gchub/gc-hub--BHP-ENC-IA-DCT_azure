@@ -16,6 +16,8 @@ export interface CameraPose {
   readonly tilt: number
   /** Horizontal field of view, degrees. */
   readonly hfov: number
+  /** `panorama`: two pinhole halves of hfov / 2 (see `panoramaViews`). Absent or `pinhole`: one pinhole view. */
+  readonly projection?: 'pinhole' | 'panorama'
 }
 
 export interface CameraView {
@@ -71,4 +73,45 @@ export function projectPoint(view: CameraView, x: number, y: number, z: number):
   const cx = dx * view.rx + dy * view.ry + dz * view.rz
   const cy = dx * view.ux + dy * view.uy + dz * view.uz
   return { sx: view.cx + (view.focal * cx) / depth, sy: view.cy - (view.focal * cy) / depth, depth }
+}
+
+/** One rectilinear half of a panorama: its view and the column range [x0, x0 + width) it fills in the full image. */
+export interface PanoramaHalf {
+  readonly view: CameraView
+  readonly x0: number
+  readonly width: number
+}
+
+/**
+ * Splits a `panorama` camera into 2 pinhole views of hfov / 2, yawed -hfov / 4 (left half) and +hfov / 4 (right
+ * half) from the camera pan, with the tilt unchanged. The halves touch at the bearing of the camera pan, so there
+ * is no gap or overlap on the horizon row. With a tilt, the seam leans a little toward the top and bottom rows:
+ * the views keep no roll (the rasterizer needs it), so mount a panorama camera with a small tilt.
+ */
+export function panoramaViews(pose: CameraPose, width: number, height: number): [PanoramaHalf, PanoramaHalf] {
+  const left = Math.ceil(width / 2)
+  const half = pose.hfov / 2
+  const shift = pose.hfov / 4
+  return [
+    { view: cameraView({ ...pose, pan: pose.pan - shift, hfov: half }, left, height), x0: 0, width: left },
+    { view: cameraView({ ...pose, pan: pose.pan + shift, hfov: half }, width - left, height), x0: left, width: width - left },
+  ]
+}
+
+/** Projects a world point with the half of the panorama that holds its bearing. Returns full-image pixels. */
+export function projectPanorama(pose: CameraPose, width: number, height: number, x: number, y: number, z: number): ScreenPoint | null {
+  const halves = panoramaViews(pose, width, height)
+  // Bearing of the point relative to the pan, degrees in (-180, 180]. Negative: left half.
+  let d = (Math.atan2(x - pose.x, y - pose.y) / D2R) - pose.pan
+  d = ((((d + 180) % 360) + 360) % 360) - 180
+  const h = d < 0 ? halves[0] : halves[1]
+  const p = projectPoint(h.view, x, y, z)
+  return p === null ? null : { sx: p.sx + h.x0, sy: p.sy, depth: p.depth }
+}
+
+/** Projects a world point with the projection of the pose. */
+export function projectWithPose(pose: CameraPose, width: number, height: number, x: number, y: number, z: number): ScreenPoint | null {
+  return pose.projection === 'panorama'
+    ? projectPanorama(pose, width, height, x, y, z)
+    : projectPoint(cameraView(pose, width, height), x, y, z)
 }

@@ -87,6 +87,7 @@ export class CameraLink {
   #info: DeviceInfo | null = null
   #streamUri: string | null = null
   #media2 = false
+  #hasPtz = true
   #stopped = true
   #wake: (() => void) | null = null
   #loop: Promise<void> | null = null
@@ -111,6 +112,8 @@ export class CameraLink {
   get deviceInfo(): DeviceInfo | null { return this.#info }
   get streamUri(): string | null { return this.#streamUri }
   get media2(): boolean { return this.#media2 }
+  /** False for a fixed camera (no PTZ configuration in its profile). */
+  get hasPtz(): boolean { return this.#hasPtz }
   get lastError(): string | null { return this.#lastError }
 
   health(): CameraHealth {
@@ -160,8 +163,9 @@ export class CameraLink {
         this.#streamUri = await client.streamUri()
         this.#media2 = client.media2
         const spaces = await client.ptzSpaces()
-        this.#calibration = calibrationFromSpaces(spaces)
-        if (!this.#calibration.fromDevice) this.#o.log.warn('camera does not advertise degree spaces: default calibration', { cameraId: this.cameraId })
+        this.#hasPtz = spaces !== null
+        this.#calibration = spaces === null ? DEFAULT_CALIBRATION : calibrationFromSpaces(spaces)
+        if (spaces !== null && !this.#calibration.fromDevice) this.#o.log.warn('camera does not advertise degree spaces: default calibration', { cameraId: this.cameraId })
         let terminationAt = await client.createPullPoint()
         if (this.#stopped) break
         this.#online = true

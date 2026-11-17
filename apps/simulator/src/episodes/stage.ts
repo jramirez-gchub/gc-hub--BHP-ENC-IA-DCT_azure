@@ -16,7 +16,7 @@ import { offsetAt } from '../faena/time.ts'
 import type { FindingRecipe } from '../history/types.ts'
 import { annotate } from '../render/annotate.ts'
 import type { Annotation } from '../render/annotate.ts'
-import { cameraView, projectPoint } from '../render/camera.ts'
+import { projectWithPose } from '../render/camera.ts'
 import type { CameraPose } from '../render/camera.ts'
 import { PERSON_HEIGHT_M } from '../render/people.ts'
 import { renderPose } from '../render/raster.ts'
@@ -513,7 +513,7 @@ function buildDraft(ctx: Ctx, location: Point2, relocate: boolean): Draft | null
 // ---- cameras and visibility --------------------------------------------------------------------
 
 function poseOf(c: CameraConfig): CameraPose {
-  return { x: c.x, y: c.y, height: c.height, pan: c.pan, tilt: c.tilt, hfov: c.hfov }
+  return { x: c.x, y: c.y, height: c.height, pan: c.pan, tilt: c.tilt, hfov: c.hfov, projection: c.projection }
 }
 
 export function newWorld(staged: Pick<Staged, 'scenario' | 'worldSeed'>, atSec: number): World {
@@ -561,10 +561,9 @@ function measure(world: World, pose: CameraPose, target: RenderTarget, subjectId
   const [x, y, w, h] = subject.bbox
   const strip = 13 * Math.max(1, Math.floor(size.height / 360))
   const margin = 2
-  const view = cameraView(pose, size.width, size.height)
   const ground = world.heightAt(person.x, person.y)
-  const foot = projectPoint(view, person.x, person.y, ground)
-  const head = projectPoint(view, person.x, person.y, ground + PERSON_HEIGHT_M)
+  const foot = projectWithPose(pose, size.width, size.height, person.x, person.y, ground)
+  const head = projectWithPose(pose, size.width, size.height, person.x, person.y, ground + PERSON_HEIGHT_M)
   const expected = foot !== null && head !== null ? foot.sy - head.sy : 0
   const scale = sizeScale(size), lineScale = size.height / DEFAULT_HEIGHT
   const inside = x >= margin && y >= strip && x + w <= size.width - margin && y + h <= size.height - margin
@@ -606,7 +605,7 @@ function aimPose(world: World, camera: CameraConfig, subjectId: number, groupIds
     spread = Math.max(spread, d)
   }
   hfov = Math.max(hfov, spread * 2 / 0.7)
-  return { x: camera.x, y: camera.y, height: camera.height, pan, tilt, hfov: clamp(hfov, camera.limits.hfovMin, camera.limits.hfovMax) }
+  return { x: camera.x, y: camera.y, height: camera.height, pan, tilt, hfov: clamp(hfov, camera.limits.hfovMin, camera.limits.hfovMax), projection: camera.projection }
 }
 
 // ---- memo --------------------------------------------------------------------------------------

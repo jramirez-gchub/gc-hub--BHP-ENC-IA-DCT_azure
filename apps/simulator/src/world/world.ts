@@ -52,6 +52,8 @@ function cameraFromConfig(c: CameraConfig): Camera {
     hfov: c.hfov,
     limits: { ...c.limits },
     maxSpeed: { ...c.maxSpeed },
+    role: c.role,
+    projection: c.projection,
     motion: null,
   }
   clampPose(cam)
@@ -257,7 +259,7 @@ export class World {
    * camera max speed. The move stops after `timeoutSec` of world time, at a limit, or on `ptzStop`.
    */
   ptzContinuous(id: string, velocity: PtzVelocity, timeoutSec: number): void {
-    const c = this.#camera(id)
+    const c = this.#ptzCamera(id)
     const panVel = clamp(requireFinite('panVel', velocity.panVel ?? 0), -1, 1)
     const tiltVel = clamp(requireFinite('tiltVel', velocity.tiltVel ?? 0), -1, 1)
     const zoomVel = clamp(requireFinite('zoomVel', velocity.zoomVel ?? 0), -1, 1)
@@ -271,7 +273,7 @@ export class World {
 
   /** Absolute move (ONVIF AbsoluteMove). Each axis moves at its max speed; the target is clamped to the limits. */
   ptzAbsolute(id: string, target: PtzTarget): void {
-    const c = this.#camera(id)
+    const c = this.#ptzCamera(id)
     c.motion = {
       kind: 'absolute',
       pan: clamp(requireFinite('pan', target.pan ?? c.pan), c.limits.panMin, c.limits.panMax),
@@ -279,6 +281,13 @@ export class World {
       hfov: clamp(requireFinite('hfov', target.hfov ?? c.hfov), c.limits.hfovMin, c.limits.hfovMax),
     }
     this.#revision++
+  }
+
+  /** A camera that accepts PTZ moves. A panoramic camera is fixed. */
+  #ptzCamera(id: string): Camera {
+    const c = this.#camera(id)
+    if (c.role === 'panoramic') throw new WorldError('conflict', 'camera has no PTZ')
+    return c
   }
 
   ptzStop(id: string): void {

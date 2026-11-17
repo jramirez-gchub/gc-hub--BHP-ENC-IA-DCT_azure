@@ -35,13 +35,18 @@ export function eventCapabilities(): XmlFragment {
   })
 }
 
+/** True when the camera has PTZ. A panoramic camera is fixed: no PTZ service, capability or configuration. */
+export function hasPtz(ctx: OpContext): boolean {
+  return ctx.devices.world.getCamera(ctx.cameraId)?.role !== 'panoramic'
+}
+
 export function ptzCapabilities(): XmlFragment {
   return el('tptz:Capabilities', { EFlip: false, Reverse: false, GetCompatibleConfigurations: false, MoveStatus: true, StatusPosition: true })
 }
 
-export function media2Capabilities(): XmlFragment {
+export function media2Capabilities(ptz = true): XmlFragment {
   return el('tr2:Capabilities', { SnapshotUri: false, Rotation: false, VideoSourceMode: false, OSD: false, Mask: false, SourceMask: false },
-    el('tr2:ProfileCapabilities', { MaximumNumberOfProfiles: 1, ConfigurationsSupported: 'VideoSource VideoEncoder PTZ' }),
+    el('tr2:ProfileCapabilities', { MaximumNumberOfProfiles: 1, ConfigurationsSupported: ptz ? 'VideoSource VideoEncoder PTZ' : 'VideoSource VideoEncoder' }),
     el('tr2:StreamingCapabilities', { RTSPStreaming: true, RTPMulticast: false, RTP_RTSP_TCP: true, NonAggregateControl: false, AutoStartMulticast: false }),
   )
 }
@@ -120,7 +125,7 @@ function getCapabilities(ctx: OpContext): XmlFragment {
           el('tt:StreamingCapabilities', null, el('tt:RTPMulticast', null, false), el('tt:RTP_TCP', null, false), el('tt:RTP_RTSP_TCP', null, true)),
         )
         : null,
-      want('PTZ') ? el('tt:PTZ', null, el('tt:XAddr', null, serviceUrl(ctx, 'ptz'))) : null,
+      want('PTZ') && hasPtz(ctx) ? el('tt:PTZ', null, el('tt:XAddr', null, serviceUrl(ctx, 'ptz'))) : null,
     ),
   )
 }
@@ -137,8 +142,8 @@ function getServices(ctx: OpContext): XmlFragment {
   return el('tds:GetServicesResponse', null,
     service(NS.tds, serviceUrl(ctx, 'device'), deviceCapabilities(ctx)),
     service(NS.trt, serviceUrl(ctx, 'media'), media1Capabilities()),
-    service(NS.tr2, serviceUrl(ctx, 'media'), media2Capabilities()),
-    service(NS.tptz, serviceUrl(ctx, 'ptz'), ptzCapabilities()),
+    service(NS.tr2, serviceUrl(ctx, 'media'), media2Capabilities(hasPtz(ctx))),
+    hasPtz(ctx) ? service(NS.tptz, serviceUrl(ctx, 'ptz'), ptzCapabilities()) : null,
     service(NS.tev, serviceUrl(ctx, 'events'), eventCapabilities()),
   )
 }

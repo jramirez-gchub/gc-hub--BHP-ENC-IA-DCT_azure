@@ -130,6 +130,7 @@ export class OnvifCameras implements CameraGateway {
     const link = this.#links.get(request.cameraId)
     if (link === undefined) return { status: 'rejected', errorCode: 'unknown_camera', result: null, reason: 'camera not found' }
     if (!link.online) return { status: 'rejected', errorCode: 'camera_offline', result: null, reason: 'camera offline' }
+    if (!link.hasPtz) return { status: 'rejected', errorCode: 'unsupported', result: null, reason: 'camera has no ptz' }
     if (this.#busy.has(request.cameraId)) return { status: 'rejected', errorCode: 'busy', result: null, reason: 'another ptz command is running' }
     this.#busy.add(request.cameraId)
     try {
