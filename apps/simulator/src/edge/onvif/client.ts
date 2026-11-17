@@ -243,9 +243,16 @@ export class OnvifClient {
     return uri
   }
 
-  async ptzSpaces(): Promise<PtzSpaceRange[]> {
+  /** True when the media profile carries a PTZ configuration. A fixed camera has none. */
+  get hasPtz(): boolean {
+    return this.ptzConfigurationToken !== null
+  }
+
+  /** The spaces of the PTZ configuration, or null when the camera has no PTZ. */
+  async ptzSpaces(): Promise<PtzSpaceRange[] | null> {
     const token = this.ptzConfigurationToken
-    if (token === null || !TOKEN.test(token)) throw new OnvifClientError('the profile has no PTZ configuration', false)
+    if (token === null) return null
+    if (!TOKEN.test(token)) throw new OnvifClientError('the PTZ configuration token is not valid', false)
     const options = optionsSchema.parse(await this.#call(cb => this.#cam.getConfigurationOptions(token, cb)))
     return options.ptzspaces.map(s => ({ name: s.name, uri: s.uri, x: s.x ?? null, y: s.y ?? null }))
   }

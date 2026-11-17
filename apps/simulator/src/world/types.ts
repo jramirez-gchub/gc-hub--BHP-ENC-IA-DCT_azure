@@ -1,10 +1,10 @@
 /** Runtime state types of the world. Configuration types come from the scenario schema. */
 import type {
-  CameraLimits, CameraMaxSpeed, LookName, PersonRole, Point2, Rgb, VehicleKind, ZoneKind,
+  CameraLimits, CameraMaxSpeed, CameraProjection, CameraRole, LookName, PersonRole, Point2, Rgb, VehicleKind, ZoneKind,
 } from '../scenario/schema.ts'
 
 export type {
-  CameraConfig, CameraConfigInput, CameraLimits, CameraMaxSpeed, CameraPatch, LoadingCycleConfig, LookName, PersonFlag,
+  CameraConfig, CameraConfigInput, CameraProjection, CameraRole, CameraLimits, CameraMaxSpeed, CameraPatch, LoadingCycleConfig, LookName, PersonFlag,
   PersonRole, Point2, PropConfig, PropKind, Rgb, Scenario, ScenarioInput, TerrainConfig, TimelineAction, TimelineEntry,
   VehicleKind, ZoneKind,
 } from '../scenario/schema.ts'
@@ -115,6 +115,9 @@ export interface Camera {
   hfov: number
   limits: CameraLimits
   maxSpeed: CameraMaxSpeed
+  /** `panoramic`: fixed camera without PTZ. */
+  readonly role: CameraRole
+  readonly projection: CameraProjection
   motion: PtzMotion | null
 }
 

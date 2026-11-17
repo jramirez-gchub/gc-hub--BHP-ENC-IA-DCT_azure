@@ -60,3 +60,20 @@ describe('scenario schema', () => {
     }
   })
 })
+
+describe('panoramic camera', () => {
+  const fixed = { panMin: 0, panMax: 0, tiltMin: 5, tiltMax: 5, hfovMin: 180, hfovMax: 180 }
+  it('accepts an hfov above 170 only with the panorama projection', () => {
+    expect(ok(minimalInput({ cameras: [testCamera({ hfov: 180, limits: fixed, projection: 'panorama', role: 'panoramic' })] }))).toBe(true)
+    expect(ok(minimalInput({ cameras: [testCamera({ hfov: 180, limits: fixed, role: 'panoramic' })] }))).toBe(false)
+    expect(ok(minimalInput({ cameras: [testCamera({ hfov: 175 })] }))).toBe(false)
+    expect(ok(minimalInput({ cameras: [testCamera({ hfov: 181, limits: fixed, projection: 'panorama' })] }))).toBe(false)
+  })
+
+  it('needs fixed limits for the panoramic role and defaults to a PTZ pinhole camera', () => {
+    expect(ok(minimalInput({ cameras: [testCamera({ role: 'panoramic' })] }))).toBe(false)
+    const s = parseScenario(minimalInput())
+    expect(s.cameras[0]).toMatchObject({ role: 'ptz', projection: 'pinhole' })
+    expect(ok(minimalInput({ cameras: [testCamera({ role: 'fixed' } as never)] }))).toBe(false)
+  })
+})

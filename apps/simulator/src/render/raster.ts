@@ -15,7 +15,7 @@
 import type { LookName } from '../scenario/schema.ts'
 import type { World } from '../world/world.ts'
 import { formatOsdTime } from '../world/clock.ts'
-import { cameraView, NEAR_PLANE } from './camera.ts'
+import { cameraView, NEAR_PLANE, panoramaViews } from './camera.ts'
 import type { CameraPose, CameraView } from './camera.ts'
 import { LOOKS, TOWER_RANGE_M, TOWER_TINT } from './looks.ts'
 import type { LookParams } from './looks.ts'
@@ -24,7 +24,7 @@ import type { DynamicScene, StaticScene } from './models.ts'
 import { drawOsd } from './osd.ts'
 import { FACE_DECAL, FACE_EMISSIVE, FACE_FAR, FACE_SHADOW, FACE_TRANSLUCENT, createFaceList } from './shapes.ts'
 import type { FaceList } from './shapes.ts'
-import { packRgb } from './target.ts'
+import { createRenderTarget, packRgb } from './target.ts'
 import type { RenderTarget } from './target.ts'
 
 /**
@@ -713,9 +713,56 @@ export function renderCamera(world: World, cameraId: string, target: RenderTarge
  * of the OSD. It uses the same scene cache and code path as `renderCamera`.
  */
 export function renderPose(world: World, pose: CameraPose, label: string, target: RenderTarget, options: RenderOptions = {}): void {
+  if (pose.projection === 'panorama') {
+    renderPanorama(world, pose, label, target, options)
+    return
+  }
+  renderView(world, cameraView(pose, target.width, target.height), label, target, options)
+}
+
+/** Scratch targets of the halves of a panorama, by size. */
+const halfTargets = new Map<string, RenderTarget>()
+function halfTarget(width: number, height: number): RenderTarget {
+  const key = `${width}x${height}`
+  let t = halfTargets.get(key)
+  if (t === undefined) {
+    if (halfTargets.size >= 8) halfTargets.clear()
+    t = createRenderTarget(width, height)
+    halfTargets.set(key, t)
+  }
+  return t
+}
+
+/**
+ * Panorama: each half is a normal pinhole render into a scratch target; its rows are copied into its columns of
+ * `target`. The id buffer is copied too, so annotations work. A person on the seam has the same id on both
+ * sides of it, so `annotate` returns one wide box (rows are scanned across the seam).
+ */
+function renderPanorama(world: World, pose: CameraPose, label: string, target: RenderTarget, options: RenderOptions): void {
+  const { width, height } = target
+  const box = target.idBox
+  box[0] = 1; box[1] = width; box[2] = height; box[3] = -1; box[4] = -1
+  for (const half of panoramaViews(pose, width, height)) {
+    const part = halfTarget(half.width, height)
+    renderView(world, half.view, label, part, { osd: false })
+    for (let y = 0; y < height; y++) {
+      const s = y * half.width, d = y * width + half.x0
+      target.px.set(part.px.subarray(s, s + half.width), d)
+      target.ids.set(part.ids.subarray(s, s + half.width), d)
+      target.zbuf.set(part.zbuf.subarray(s, s + half.width), d)
+    }
+    const b = part.idBox
+    if (b[0] === 1 && b[1] <= b[3]) {
+      box[1] = Math.min(box[1], b[1] + half.x0); box[3] = Math.max(box[3], b[3] + half.x0)
+      box[2] = Math.min(box[2], b[2]); box[4] = Math.max(box[4], b[4])
+    }
+  }
+  if (options.osd ?? true) drawOsd(target, label, formatOsdTime(world.clock, world.timeSec))
+}
+
+function renderView(world: World, view: CameraView, label: string, target: RenderTarget, options: RenderOptions): void {
   const cache = sceneFor(world)
   const look = LOOKS[world.look.name]
-  const view = cameraView(pose, target.width, target.height)
   clearTarget(target, view, look)
   bindTarget(target)
   bindView(view)

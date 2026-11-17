@@ -4,7 +4,7 @@
  */
 import { PROFILE_TOKEN, requireProfile, VIDEO_ENCODER_CONFIG_TOKEN, VIDEO_SOURCE_CONFIG_TOKEN } from './context.ts'
 import type { OpContext, Operation } from './context.ts'
-import { media1Capabilities, media2Capabilities } from './device-service.ts'
+import { hasPtz, media1Capabilities, media2Capabilities } from './device-service.ts'
 import { VIDEO_SOURCE_TOKEN } from './devices.ts'
 import { ptzConfiguration } from './ptz-service.ts'
 import { faults, NS, SoapFault } from './soap.ts'
@@ -49,7 +49,7 @@ function media2Profile(ctx: OpContext, types: readonly string[]): XmlFragment {
           el('tt:Quality', null, 5),
         )
         : null,
-      want('PTZ') ? ptzConfiguration(ctx, 'tr2:PTZ') : null,
+      want('PTZ') && hasPtz(ctx) ? ptzConfiguration(ctx, 'tr2:PTZ') : null,
     ),
   )
 }
@@ -105,7 +105,7 @@ function media1Profile(ctx: OpContext, name: 'trt:Profiles' | 'trt:Profile'): Xm
       ),
       el('tt:SessionTimeout', null, 'PT60S'),
     ),
-    ptzConfiguration(ctx, 'tt:PTZConfiguration'),
+    hasPtz(ctx) ? ptzConfiguration(ctx, 'tt:PTZConfiguration') : null,
   )
 }
 
@@ -137,7 +137,7 @@ const snapshotNotSupported = (): never => {
 }
 
 export const MEDIA_OPERATIONS: readonly Operation[] = [
-  { ns: NS.tr2, local: 'GetServiceCapabilities', services: ['media'], handler: () => el('tr2:GetServiceCapabilitiesResponse', null, media2Capabilities()) },
+  { ns: NS.tr2, local: 'GetServiceCapabilities', services: ['media'], handler: ctx => el('tr2:GetServiceCapabilitiesResponse', null, media2Capabilities(hasPtz(ctx))) },
   { ns: NS.tr2, local: 'GetProfiles', services: ['media'], handler: media2GetProfiles },
   { ns: NS.tr2, local: 'GetStreamUri', services: ['media'], handler: media2GetStreamUri },
   { ns: NS.tr2, local: 'GetVideoSourceConfigurations', services: ['media'], handler: media2GetVideoSourceConfigurations },

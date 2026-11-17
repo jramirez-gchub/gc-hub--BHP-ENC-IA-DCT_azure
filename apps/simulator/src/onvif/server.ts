@@ -167,6 +167,8 @@ export async function startOnvifServer(simulations: Simulation | readonly Simula
     const request = parseSoapRequest(body)
     const op = BY_NAME.get(`${request.operation.ns}|${request.operation.local}`)
     if (op === undefined || !op.services.includes(service)) throw faults.actionNotSupported()
+    // A fixed camera has no PTZ service: the standard fault of an optional action not implemented.
+    if (service === 'ptz' && devices.world.getCamera(cameraId)?.role === 'panoramic') throw faults.actionNotSupported()
 
     if (op.public !== true) {
       const client = req.socket.remoteAddress ?? 'unknown'

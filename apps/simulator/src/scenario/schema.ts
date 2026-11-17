@@ -59,6 +59,11 @@ const degrees = z.number().min(-360).max(360)
 const panDeg = z.number().min(-180).max(180)
 const tiltDeg = z.number().min(-90).max(90)
 const hfovDeg = z.number().min(1).max(170)
+/** Field of view of a `panorama` camera: two rectilinear halves, up to 180 degrees in all. */
+export const PANORAMA_MAX_HFOV = 180
+const panoramaHfovDeg = z.number().min(1).max(PANORAMA_MAX_HFOV)
+export const CAMERA_ROLES = ['ptz', 'panoramic'] as const
+export const CAMERA_PROJECTIONS = ['pinhole', 'panorama'] as const
 const speedDeg = z.number().min(0.1).max(720)
 export const lookNameSchema = z.enum(LOOK_NAMES)
 export const visibilitySchema = z.number().min(LIMITS.minVisibilityM).max(LIMITS.maxVisibilityM)
@@ -150,8 +155,8 @@ export const cameraLimitsSchema = z.strictObject({
   panMax: panDeg,
   tiltMin: tiltDeg,
   tiltMax: tiltDeg,
-  hfovMin: hfovDeg,
-  hfovMax: hfovDeg,
+  hfovMin: panoramaHfovDeg,
+  hfovMax: panoramaHfovDeg,
 }).refine(l => l.panMin <= l.panMax && l.tiltMin <= l.tiltMax && l.hfovMin <= l.hfovMax, { message: 'each limit needs min <= max' })
 
 export const cameraMaxSpeedSchema = z.strictObject({
@@ -171,10 +176,16 @@ export const cameraSchema = z.strictObject({
   pan: panDeg,
   /** Positive values look down. */
   tilt: tiltDeg,
-  hfov: hfovDeg,
+  hfov: panoramaHfovDeg,
   limits: cameraLimitsSchema,
   maxSpeed: cameraMaxSpeedSchema,
+  /** `panoramic` is a fixed camera without PTZ: the limits must hold one pose. */
+  role: z.enum(CAMERA_ROLES).default('ptz'),
+  /** `panorama` renders two rectilinear halves (hfov / 2 each) side by side. */
+  projection: z.enum(CAMERA_PROJECTIONS).default('pinhole'),
 })
+  .refine(c => c.projection === 'panorama' || (c.hfov <= 170 && c.limits.hfovMax <= 170), { message: 'hfov above 170 needs projection panorama', path: ['hfov'] })
+  .refine(c => c.role === 'ptz' || (c.limits.panMin === c.limits.panMax && c.limits.tiltMin === c.limits.tiltMax && c.limits.hfovMin === c.limits.hfovMax), { message: 'a panoramic camera is fixed: min and max limits must be equal', path: ['limits'] })
 
 /** Fields that `World.updateCamera` accepts. Pose changes are immediate. */
 export const cameraPatchSchema = z.strictObject({
@@ -390,6 +401,8 @@ export const scenarioSchema = z.strictObject({
 
 export type Scenario = z.output<typeof scenarioSchema>
 export type ScenarioInput = z.input<typeof scenarioSchema>
+export type CameraRole = (typeof CAMERA_ROLES)[number]
+export type CameraProjection = (typeof CAMERA_PROJECTIONS)[number]
 export type CameraConfig = z.output<typeof cameraSchema>
 export type CameraConfigInput = z.input<typeof cameraSchema>
 export type CameraPatch = z.input<typeof cameraPatchSchema>

@@ -223,6 +223,7 @@ export class CommandHandler {
     const world = this.#d.simulation.world
     const camera = world.cameras.find(c => toContractCameraId(c.id, this.#d.pointId) === request.cameraId)
     if (camera === undefined) return { status: 'rejected', errorCode: 'unknown_camera', result: null, reason: 'camera not found' }
+    if (camera.role === 'panoramic') return { status: 'rejected', errorCode: 'unsupported', result: null, reason: 'camera has no ptz' }
     const target = this.#target(camera, request)
     if (target === null) return { status: 'rejected', errorCode: 'unsupported', result: null, reason: 'preset not configured' }
     world.ptzAbsolute(camera.id, target)
