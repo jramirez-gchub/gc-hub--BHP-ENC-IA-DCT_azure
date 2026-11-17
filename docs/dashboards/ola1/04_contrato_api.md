@@ -60,7 +60,7 @@ interface ErrorBody {
 | 403 | Sin permiso. |
 | 404 | El recurso no existe o el usuario no tiene alcance sobre el punto. |
 | 409 | Conflicto: el hallazgo ya tiene decisión. `data.review` trae la decisión existente. |
-| 423 | La cámara superior está bloqueada por otro usuario. `data.lockedBy`, `data.lockExpiresAt`. |
+| 423 | La cámara PTZ está bloqueada por otro usuario. `data.lockedBy`, `data.lockExpiresAt`. |
 
 ### 1.3 Filtros comunes
 
@@ -87,7 +87,7 @@ type Condition = 'normal' | 'backlight' | 'dust' | 'night'
 type PointStatus = 'operating' | 'attention' | 'offline' | 'maintenance' | 'relocating' | 'not_activated'
 type PointActivation = 'active' | 'go_no_go_pending' | 'available'
 type ZoneKind = 'monitoring' | 'restricted' | 'exclusion' | 'operational_limit'
-type CameraKind = 'ptz_ai' | 'top_ptz'
+type CameraRole = 'panoramic' | 'ptz'   // ADR 0024. Hasta el contrato v2 el código usa `CameraKind = 'ptz_ai' | 'top_ptz'`.
 type KpiStatus = 'ok' | 'warning' | 'critical' | 'tbd' | 'neutral'
 type ReportType = 'daily' | 'weekly' | 'monthly' | 'hss_events' | 'availability' | 'timelapse'
 type Delivery = 'on_time' | 'late' | 'pending' | 'tbd'
@@ -297,7 +297,7 @@ interface PointsResponse extends Envelope { kpis: KpiTile[]; items: PointRow[]; 
 interface PointDetail extends Omit<PointRow, 'cameras'>, Envelope {   // here `cameras` is the list, not the counter
   zones: { id: string; name: string; kind: ZoneKind }[]
   cameras: {
-    id: string; code: 'PTZ-1' | 'PTZ-2' | 'PTZ-3' | 'TOP'; kind: CameraKind; label: string; online: boolean
+    id: string; code: `PAN-${1..8}` | `PTZ-${1..8}`; role: CameraRole; label: string; online: boolean
     panDeg: number; fovDeg: number; rangeM: number; protocol: string[]
     snapshot: { at: string; url: string; intervalSeconds: 30; anonymized: true }
     live: { available: boolean; maxSessionSeconds: 300; estimatedMbps: number; reasonUnavailable: string | null }
@@ -317,7 +317,8 @@ interface TelemetryResponse extends Envelope {
 
 PTZ:
 
-- `POST /ptz/lock` bloquea la cámara superior por 300 s. Si otro usuario la tiene, responde `423`. Con la ingesta en vivo, una cámara sin video o un punto sin enlace responde `409` (como todo comando PTZ).
+- Desde el [ADR 0024](../../adr/0024-camaras-por-rol.md) solo una cámara con rol `ptz` tiene el bloque `ptz`. Un comando PTZ a una cámara `panoramic` responde `409` (el borde responde `unsupported`). Hoy el código aún usa las 4 cámaras `PTZ-1` a `PTZ-3` y `TOP`.
+- `POST /ptz/lock` bloquea una cámara PTZ por 300 s. Si otro usuario la tiene, responde `423`. Con la ingesta en vivo, una cámara sin video o un punto sin enlace responde `409` (como todo comando PTZ).
 - `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home', panDelta?, tiltDelta?, zoomDelta?, presetId? }`. Responde `200` con el estado PTZ nuevo (antes `204`, cambio de la Fase 6). Sin control: `409`.
 - Signos: `panDelta` positivo gira a la derecha. `tiltDelta` positivo sube la vista y negativo la baja. `tiltDeg` es la elevación: un valor negativo mira hacia abajo.
 - `DELETE /ptz/lock` libera la cámara y la lleva a `homePreset`.

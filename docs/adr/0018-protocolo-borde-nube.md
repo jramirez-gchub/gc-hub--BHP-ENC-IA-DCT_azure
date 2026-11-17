@@ -2,6 +2,7 @@
 
 - Estado: Aceptada para el simulador. Contrato en borrador v0 (`CONTRACT_VERSION` 1). Pendiente de aprobación de BHP Technology para producción (INT-02).
 - Fecha: 2026-11-12
+- Modificada por [0024](0024-camaras-por-rol.md): cámaras por rol y contrato v2.
 - Alcance: paquete `packages/edge-contract`, borde simulado (`apps/simulator/src/edge`), ingesta de la aplicación (`apps/web/layers/ola1/server/edge`) y broker de desarrollo (`infra/sim`). Fases 2 a 6 del simulador.
 
 ## Contexto

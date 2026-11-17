@@ -209,7 +209,8 @@ Memoria por cámara: los 3 búferes y 20 bytes del recuadro de identificadores. 
 
 ## 5. Cámaras virtuales y PTZ
 
-- Cada punto tiene 4 cámaras: `PTZ-1`, `PTZ-2`, `PTZ-3` y `TOP`. La consola permite agregar, mover y quitar cámaras.
+- Hoy cada punto tiene 4 cámaras: `PTZ-1`, `PTZ-2`, `PTZ-3` y `TOP`. La consola permite agregar, mover y quitar cámaras.
+- Desde el [ADR 0024](../adr/0024-camaras-por-rol.md) el layout objetivo es 5 cámaras: 2 panorámicas (`PAN-1`, `PAN-2`, espalda con espalda) y 3 PTZ (`PTZ-1` a `PTZ-3`). La `TOP` desaparece. Una cámara de 180° se dibuja como un mosaico de 2 vistas pinhole de 90°.
 - El PTZ es real: cambia el paneo, la inclinación y el campo visual. La imagen se dibuja otra vez desde la pose nueva. No es un recorte digital.
 - El movimiento tiene velocidad y límites. Un movimiento continuo tarda lo que tardaría una cámara. Así se prueba la semántica de ONVIF.
 - El zoom reproduce la geometría: una persona a 100 m ocupa pocos píxeles con el campo visual ancho (TBD-06).
