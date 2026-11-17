@@ -140,7 +140,7 @@ describe('live findings', () => {
     await deliver(ingestion, broker, 'finding', { ...edgeEvent('finding', findingData()), extra: 1 })
     await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...findingData(), personId: 'p-1' }))
     await deliver(ingestion, broker, 'finding', 'x'.repeat(70 * 1024))
-    broker.handlers().onMessage('gchub/v1/P-01/evt/unknown', Buffer.from('{}'))
+    broker.handlers().onMessage('gchub/v2/P-01/evt/unknown', Buffer.from('{}'))
     await ingestion.idle()
     expect(ingestStats().invalid).toEqual({ invalid_json: 1, invalid_schema: 2, too_large: 1, unknown_topic: 1 })
     expect(liveFindings()).toHaveLength(0)
@@ -193,7 +193,7 @@ describe('live findings', () => {
       log.mockClear()
       // 400 messages of 64 KiB (25 MiB) are far under the count limit (5000), but over the byte limit (16 MiB).
       const payload = Buffer.alloc(64 * 1024, 0x20)
-      for (let i = 0; i < 400; i++) broker.handlers().onMessage('gchub/v1/P-01/evt/finding', payload)
+      for (let i = 0; i < 400; i++) broker.handlers().onMessage('gchub/v2/P-01/evt/finding', payload)
       await ingestion.idle()
     }
     finally {
@@ -239,11 +239,11 @@ describe('live findings', () => {
   it('uses the default zone of the point when the zone is null (the first zone of the inventory with the camera)', async () => {
     const zones = ds.inventory.get('P-01')!.data.zones
     const first = await sendFinding({ zoneId: null, cameraId: 'P-01-PTZ-3' })
-    const second = await sendFinding({ zoneId: null, cameraId: 'P-01-TOP' })
+    const second = await sendFinding({ zoneId: null, cameraId: 'P-01-PAN-1' })
     const a = (await get<FindingDetail>(USERS.viewer, `/api/ola1/findings/${first.findingId}`)).body
     const b = (await get<FindingDetail>(USERS.viewer, `/api/ola1/findings/${second.findingId}`)).body
     expect(a.zoneId).toBe(zones.find(z => z.cameraIds.includes('P-01-PTZ-3'))!.zoneId)
-    expect(b.zoneId).toBe(zones.find(z => z.cameraIds.includes('P-01-TOP'))!.zoneId)
+    expect(b.zoneId).toBe(zones.find(z => z.cameraIds.includes('P-01-PAN-1'))!.zoneId)
     expect(Number(b.code.slice(2))).toBe(Number(a.code.slice(2)) + 1)
   })
 
@@ -277,7 +277,7 @@ describe('inventory and observations (contract v0.2)', () => {
     expect((await get(USERS.viewer, '/api/ola1/points/P-11')).status).toBe(404)
     await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', inventoryData('P-11'), { pointId: 'P-11' }), 'P-11')
     const points = (await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body
-    expect(points.items.find(p => p.id === 'P-11')).toMatchObject({ name: 'Punto de prueba 11', cameras: { total: 1 }, liveSource: 'simulated_edge' })
+    expect(points.items.find(p => p.id === 'P-11')).toMatchObject({ name: 'Punto de prueba 11', cameras: { total: 2 }, liveSource: 'simulated_edge' })
     expect((await get<PointDetail>(USERS.viewer, '/api/ola1/points/P-11')).body.zones.map(z => z.id)).toEqual(['Z-P11-MON'])
     const finding = findingData({ pointId: 'P-11', cameraId: 'P-11-PTZ-1', zoneId: 'Z-P11-MON' })
     await deliver(ingestion, broker, 'finding', edgeEvent('finding', finding, { pointId: 'P-11' }), 'P-11')
@@ -294,7 +294,7 @@ describe('inventory and observations (contract v0.2)', () => {
   })
 
   it('replaces the seed inventory of a point with the live one, and keeps the live one over a later seed', async () => {
-    const live = { ...inventoryData('P-11'), pointId: 'P-02', name: 'Camino de acarreo · nombre en vivo', cameras: [], zones: [], zonesVersion: 0 }
+    const live = { ...inventoryData('P-11'), pointId: 'P-02', name: 'Camino de acarreo · nombre en vivo', cameras: inventoryData('P-02').cameras, zones: [], zonesVersion: 0 }
     await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', live, { pointId: 'P-02' }), 'P-02')
     expect(ds.inventory.get('P-02')).toMatchObject({ source: 'live', data: { name: 'Camino de acarreo · nombre en vivo' } })
     expect(ds.setInventory({ ...live, name: 'Otro' } as never, 'seed', Date.now())).toBe(true)
@@ -399,7 +399,7 @@ describe('point status, health, telemetry and outages', () => {
   it('closes the open outage of the history when the edge of that point talks (P-04)', async () => {
     const open = ds.outages.find(o => o.pointId === 'P-04' && o.end === null)!
     expect((await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body.items.find(p => p.id === 'P-04')?.status).toBe('offline')
-    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData(['PTZ-1', 'PTZ-2', 'PTZ-3', 'TOP'].map(c => ({ cameraId: `P-04-${c}`, online: true }))), { pointId: 'P-04' }), 'P-04')
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData(['PAN-1', 'PAN-2', 'PTZ-1', 'PTZ-2', 'PTZ-3'].map(c => ({ cameraId: `P-04-${c}`, online: true }))), { pointId: 'P-04' }), 'P-04')
     expect(open.end).not.toBeNull()
     // Not offline any more (the health of the history may still show attention).
     expect((await get<PointsResponse>(USERS.viewer, '/api/ola1/points')).body.items.find(p => p.id === 'P-04')?.status).not.toBe('offline')
@@ -428,12 +428,12 @@ describe('point status, health, telemetry and outages', () => {
 
   it('turns a camera health event into attention, a camera offline and an incident; ok resolves it', async () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
-    const down = { component: 'camera', cameraId: 'P-01-TOP', status: 'down', reason: 'video_loss', observedAt: iso(Date.now()) }
+    const down = { component: 'camera', cameraId: 'P-01-PAN-1', status: 'down', reason: 'video_loss', observedAt: iso(Date.now()) }
     await deliver(ingestion, broker, 'health', edgeEvent('health', down))
     const detail = (await get<PointDetail>(USERS.viewer, '/api/ola1/points/P-01')).body
     expect(detail.status).toBe('attention')
-    expect(detail.cameras.find(c => c.id === 'P-01-TOP')?.online).toBe(false)
-    expect(ola1State().incidents[0]).toMatchObject({ pointId: 'P-01', component: 'camera', status: 'open', title: 'Pérdida de video · P-01-TOP' })
+    expect(detail.cameras.find(c => c.id === 'P-01-PAN-1')?.online).toBe(false)
+    expect(ola1State().incidents[0]).toMatchObject({ pointId: 'P-01', component: 'camera', status: 'open', title: 'Pérdida de video · P-01-PAN-1' })
     expect(ds.healthLog.get('P-01')?.at(-1)).toMatchObject({ source: 'live', status: 'down' })
     await deliver(ingestion, broker, 'health', edgeEvent('health', { ...down, status: 'ok', reason: null }))
     expect(ola1State().incidents[0]?.status).toBe('resolved')

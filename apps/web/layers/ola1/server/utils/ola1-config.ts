@@ -32,8 +32,9 @@ function ensurePoint(ds: Ola1Store, store: ZoneStore, pointId: string): void {
   if (store.published.has(pointId) || !ds.isActivated(pointId)) return
   const inventory = ds.inventory.get(pointId)!.data
   const version = Math.max(1, inventory.zonesVersion)
-  const cameras = inventory.cameras.find(c => c.kind === 'ptz_ai')?.cameraId
-  const zones: Zone[] = ds.currentZones(pointId).map(z => ({ ...z, polygon: z.polygon.map(p => [p[0], p[1]] as [number, number]), cameraIds: [...z.cameraIds], activeEventTypeIds: [...z.activeEventTypeIds], publishedVersion: version, draftVersion: null, referenceImageUrl: cameras ? `/api/ola1/cameras/${z.cameraIds[0] ?? cameras}/snapshot` : '' }))
+  // The reference image of a zone is the snapshot of the first panoramic camera of the point.
+  const reference = (inventory.cameras.find(c => c.role === 'panoramic') ?? inventory.cameras[0])?.cameraId
+  const zones: Zone[] = ds.currentZones(pointId).map(z => ({ ...z, polygon: z.polygon.map(p => [p[0], p[1]] as [number, number]), cameraIds: [...z.cameraIds], activeEventTypeIds: [...z.activeEventTypeIds], publishedVersion: version, draftVersion: null, referenceImageUrl: reference ? `/api/ola1/cameras/${reference}/snapshot` : '' }))
   store.published.set(pointId, zones)
   store.snapshots.set(key(pointId, version), clone(zones))
   store.delivery.set(pointId, 'delivered')
@@ -129,7 +130,9 @@ export function createZone(ds: Ola1Store, body: ZoneCreate, by?: UserRef): Zone 
   const draft = workingCopy(store, body.pointId)
   if (draft.length >= MAX_ZONES_PER_POINT) return null
   const taken = new Set([...draft, ...(store.published.get(body.pointId) ?? [])].map(z => z.id))
-  const cameras = ds.inventory.get(body.pointId)?.data.cameras.filter(c => c.kind === 'ptz_ai').map(c => c.cameraId) ?? []
+  const inventoryCameras = ds.inventory.get(body.pointId)?.data.cameras ?? []
+  const cameras = inventoryCameras.map(c => c.cameraId)
+  const reference = (inventoryCameras.find(c => c.role === 'panoramic') ?? inventoryCameras[0])?.cameraId
   let id: string
   try {
     id = zoneIdFor(body.pointId, body.name, taken)
@@ -145,12 +148,12 @@ export function createZone(ds: Ola1Store, body: ZoneCreate, by?: UserRef): Zone 
     kind: body.kind,
     kindLabel: ZONE_KIND_LABELS[body.kind],
     polygon: body.polygon,
-    cameraIds: cameras.slice(0, 1),
+    cameraIds: cameras,
     activeEventTypeIds: body.activeEventTypeIds,
     schedule: body.schedule,
     publishedVersion: publishedVersion(store, body.pointId),
     draftVersion: publishedVersion(store, body.pointId) + 1,
-    referenceImageUrl: cameras[0] ? `/api/ola1/cameras/${cameras[0]}/snapshot` : '',
+    referenceImageUrl: reference ? `/api/ola1/cameras/${reference}/snapshot` : '',
   }
   draft.push(zone)
   prune(store, body.pointId, by)

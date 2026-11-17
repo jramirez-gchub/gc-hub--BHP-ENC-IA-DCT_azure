@@ -107,7 +107,7 @@ describe('machine route exception', () => {
       ['PUT', `${SNAPSHOT}/`],
       ['PUT', `${SNAPSHOT}/x`],
       ['PUT', `/api/edge/v1/snapshots/${UUID.toUpperCase()}`],
-      ['PUT', '/api/edge/v1/snapshots/P-01-TOP'],
+      ['PUT', '/api/edge/v1/snapshots/P-01-PAN-1'],
       ['GET', RELAY],
       ['PUT', RELAY],
       ['POST', `${RELAY}/`],
@@ -115,7 +115,7 @@ describe('machine route exception', () => {
       ['POST', '/api/edge/v1/relay'],
       ['POST', '/api/edge/v2/relay/auth'],
       ['POST', `/x${RELAY}`],
-      ['POST', '/api/ola1/cameras/P-01-TOP/live/whep'],
+      ['POST', '/api/ola1/cameras/P-01-PAN-1/live/whep'],
     ] as const) {
       expect(isMachineRequest(method, path), `${method} ${path}`).toBe(false)
     }
@@ -137,7 +137,7 @@ describe('machine route exception', () => {
     expect(await status(auth, 'PUT', `${SNAPSHOT}/../../../ola1/zones/Z-P01-ACC`)).toBe(401)
     expect(await status(origin, 'POST', RELAY)).toBe(200)
     expect(await status(origin, 'PUT', SNAPSHOT)).toBe(200)
-    expect(await status(origin, 'POST', '/api/ola1/cameras/P-01-TOP/live/whep')).toBe(403)
+    expect(await status(origin, 'POST', '/api/ola1/cameras/P-01-PAN-1/live/whep')).toBe(403)
   })
 
   it('still needs a session for every other method and path, also after dot segments', async () => {

@@ -178,10 +178,11 @@ export function findingData(init: FindingInit = {}) {
 }
 
 export function stateData(cameras: { cameraId: string, online: boolean }[] = [
+  { cameraId: 'P-01-PAN-1', online: true },
+  { cameraId: 'P-01-PAN-2', online: true },
   { cameraId: 'P-01-PTZ-1', online: true },
   { cameraId: 'P-01-PTZ-2', online: true },
   { cameraId: 'P-01-PTZ-3', online: true },
-  { cameraId: 'P-01-TOP', online: true },
 ]) {
   return {
     online: true,
@@ -211,11 +212,14 @@ export function inventoryData(pointId = 'P-11', init: { activatedAt?: string | n
     modelVersion: 'epp-v1.3',
     rulesVersion: 'r-07',
     cameras: activatedAt
-      ? [{ cameraId: `${pointId}-PTZ-1`, code: 'PTZ-1', kind: 'ptz_ai', label: 'PTZ-1 · IA', position: { x: 0, y: 0, heightM: 6 }, panDeg: 0, tiltDeg: -6, hfovDeg: 60, rangeM: 60 }]
+      ? [
+          { cameraId: `${pointId}-PAN-1`, code: 'PAN-1', role: 'panoramic', label: 'Panorámica 180° 1', position: { x: 0, y: 0, heightM: 9 }, panDeg: 0, tiltDeg: -10, hfovDeg: 180, rangeM: 120 },
+          { cameraId: `${pointId}-PTZ-1`, code: 'PTZ-1', role: 'ptz', label: 'PTZ-1 · IA', position: { x: 0, y: 0, heightM: 6 }, panDeg: 0, tiltDeg: -6, hfovDeg: 60, rangeM: 60, ptz: { panRange: { min: -170, max: 170 }, tiltRange: { min: -70, max: 10 }, zoomRange: { min: 1, max: 16 }, presets: [{ id: 1, name: 'Vigilancia' }], homePreset: 1 } },
+        ]
       : [],
     zonesVersion: activatedAt ? (init.zonesVersion ?? 1) : 0,
     zones: activatedAt
-      ? [{ zoneId: `Z-P${n}-MON`, kind: 'monitoring', name: 'Z-Monitoreo de prueba', polygon: [[0, 0], [20, 0], [20, 20], [0, 20]], cameraIds: [`${pointId}-PTZ-1`], activeEventTypeIds: ['no_helmet', 'no_vest'] }]
+      ? [{ zoneId: `Z-P${n}-MON`, kind: 'monitoring', name: 'Z-Monitoreo de prueba', polygon: [[0, 0], [20, 0], [20, 20], [0, 20]], cameraIds: [`${pointId}-PAN-1`, `${pointId}-PTZ-1`], activeEventTypeIds: ['no_helmet', 'no_vest'] }]
       : [],
   }
 }

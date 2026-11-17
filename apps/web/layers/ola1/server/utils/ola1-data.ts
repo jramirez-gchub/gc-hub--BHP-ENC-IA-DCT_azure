@@ -264,7 +264,7 @@ export async function pointInScope(id: string, auth: AuthContext, event?: H3Even
   return { ds, inventory }
 }
 
-/** Camera by id inside the user scope. The camera id starts with its point id (P-01-TOP). */
+/** Camera by id inside the user scope. The camera id starts with its point id (P-01-PAN-1). */
 export async function cameraInScope(id: string, auth: AuthContext, event?: H3Event): Promise<{ ds: Ola1Store, inventory: Inventory, camera: InventoryCamera }> {
   const { ds, inventory } = await pointInScope(id.slice(0, 4), auth, event, `camera:${id}`)
   const camera = inventory.cameras.find(c => c.cameraId === id)

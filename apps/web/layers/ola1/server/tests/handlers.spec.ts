@@ -279,8 +279,8 @@ describe('more cases of the Ola 1 handlers', () => {
   })
 
   it('answers 423 when another user has the PTZ control, and 409 to a command without control', async () => {
-    const lock = '/api/ola1/cameras/P-01-TOP/ptz/lock'
-    const command = { method: 'POST', path: '/api/ola1/cameras/P-01-TOP/ptz/command', body: { action: 'home' } }
+    const lock = '/api/ola1/cameras/P-01-PTZ-1/ptz/lock'
+    const command = { method: 'POST', path: '/api/ola1/cameras/P-01-PTZ-1/ptz/command', body: { action: 'home' } }
     expect((await request(fetch, { as: USERS.analyst, ...command })).status).toBe(409)
     expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(200)
     expect((await request(fetch, { as: USERS.admin, method: 'POST', path: lock })).status).toBe(423)
@@ -288,6 +288,14 @@ describe('more cases of the Ola 1 handlers', () => {
     expect((await request(fetch, { as: USERS.admin, method: 'DELETE', path: lock })).status).toBe(423)
     // The refused attempt is in the audit log (PR-4).
     expect(ola1State().audit.find(e => e.action === 'ptz_lock' && e.result === 'denied')?.user.sub).toBe(USERS.admin.sub)
+  })
+
+  it('refuses the camera ids of the old layout (TOP) with 400 and a PTZ lock on a panoramic camera with 409', async () => {
+    for (const path of ['/api/ola1/cameras/P-01-TOP/ptz/lock', '/api/ola1/cameras/P-01-TOP/live-session', '/api/ola1/cameras/P-01-PTZ-9/ptz/lock']) {
+      expect((await request(fetch, { as: USERS.analyst, method: 'POST', path })).status, path).toBe(400)
+    }
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/lock' })).status).toBe(409)
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/command', body: { action: 'home' } })).status).toBe(409)
   })
 
   it('gives a partial point scope the report list without report content', async () => {
@@ -492,8 +500,8 @@ describe('more cases of the Ola 1 handlers', () => {
   })
 
   it('accepts only the numeric cache buster `t` in the snapshot query', async () => {
-    storeTestFile({ cameraId: 'P-01-TOP' })
-    const path = '/api/ola1/cameras/P-01-TOP/snapshot'
+    storeTestFile({ cameraId: 'P-01-PAN-1' })
+    const path = '/api/ola1/cameras/P-01-PAN-1/snapshot'
     expect((await request(fetch, { as: USERS.viewer, path, query: { t: 1731500000000 } })).status).toBe(200)
     for (const query of [{ t: 'abc' }, { t: '1'.repeat(17) }, { t: 1, x: 1 }] as Record<string, string | number>[]) expect((await request(fetch, { as: USERS.viewer, path, query })).status).toBe(400)
   })
@@ -536,7 +544,7 @@ describe('more cases of the Ola 1 handlers', () => {
       ['GET', `/api/ola1/findings/${FINDING_P03}/evidence/image`, undefined, 404, `finding:${FINDING_P03}`],
       ['POST', `/api/ola1/findings/${FINDING_P03}/export`, { reason: 'Motivo de prueba.' }, 404, `finding:${FINDING_P03}`],
       ['POST', '/api/ola1/cameras/P-03-PTZ-1/live-session', undefined, 404, 'camera:P-03-PTZ-1'],
-      ['POST', '/api/ola1/cameras/P-03-TOP/ptz/lock', undefined, 404, 'camera:P-03-TOP'],
+      ['POST', '/api/ola1/cameras/P-03-PTZ-1/ptz/lock', undefined, 404, 'camera:P-03-PTZ-1'],
       ['PUT', '/api/ola1/zones/Z-P03-ACO', HANDLER_CASES.find(row => row.file === 'ola1/zones/[id].put.ts')!.ok.body, 404, 'point:P-03'],
       ['PUT', '/api/ola1/event-rules', { id: 'no_helmet', severity: 'critical', minConfidence: 0.85, active: true }, 403, 'full_scope'],
       ['POST', '/api/ola1/audit/export', undefined, 403, 'full_scope'],

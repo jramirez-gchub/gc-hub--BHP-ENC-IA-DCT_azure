@@ -301,15 +301,15 @@ export const HANDLER_CASES: HandlerCase[] = [
     file: 'ola1/cameras/[id]/snapshot.get.ts',
     permission: 'ola1:read',
     ok: {
-      params: { id: 'P-01-TOP' },
+      params: { id: 'P-01-PAN-1' },
       setup: async () => {
-        storeTestFile({ cameraId: 'P-01-TOP' })
+        storeTestFile({ cameraId: 'P-01-PAN-1' })
         return {}
       },
       check: res => expect(res.headers.get('content-type')).toBe('image/jpeg'),
     },
     scope: 'object',
-    outOfScope: { params: { id: 'P-03-TOP' } },
+    outOfScope: { params: { id: 'P-03-PAN-1' } },
     invalid: { params: { id: 'camara' } },
   },
   {
@@ -353,9 +353,9 @@ export const HANDLER_CASES: HandlerCase[] = [
   {
     file: 'ola1/cameras/[id]/ptz/lock.post.ts',
     permission: 'ola1-cameras:ptz',
-    ok: { params: { id: 'P-01-TOP' } },
+    ok: { params: { id: 'P-01-PTZ-1' } },
     scope: 'object',
-    outOfScope: { params: { id: 'P-03-TOP' } },
+    outOfScope: { params: { id: 'P-03-PTZ-1' } },
     invalid: { params: { id: 'camara' } },
     audit: 'ptz_lock',
   },
@@ -363,14 +363,14 @@ export const HANDLER_CASES: HandlerCase[] = [
     file: 'ola1/cameras/[id]/ptz/lock.delete.ts',
     permission: 'ola1-cameras:ptz',
     ok: {
-      params: { id: 'P-01-TOP' },
+      params: { id: 'P-01-PTZ-1' },
       setup: async ({ call, user }) => {
-        await call(user, 'POST', '/api/ola1/cameras/P-01-TOP/ptz/lock')
+        await call(user, 'POST', '/api/ola1/cameras/P-01-PTZ-1/ptz/lock')
         return {}
       },
     },
     scope: 'object',
-    outOfScope: { params: { id: 'P-03-TOP' } },
+    outOfScope: { params: { id: 'P-03-PTZ-1' } },
     invalid: { params: { id: 'camara' } },
     audit: 'ptz_release',
   },
@@ -380,16 +380,16 @@ export const HANDLER_CASES: HandlerCase[] = [
     ok: {
       // Without the live ingestion the camera cannot move: 503 after the lock check. edge-video.spec.ts moves it.
       status: 503,
-      params: { id: 'P-01-TOP' },
+      params: { id: 'P-01-PTZ-1' },
       body: { action: 'move', panDelta: 10 },
       setup: async ({ call, user }) => {
-        await call(user, 'POST', '/api/ola1/cameras/P-01-TOP/ptz/lock')
+        await call(user, 'POST', '/api/ola1/cameras/P-01-PTZ-1/ptz/lock')
         return {}
       },
     },
     scope: 'object',
-    outOfScope: { params: { id: 'P-03-TOP' }, body: { action: 'home' } },
-    invalid: { params: { id: 'P-01-TOP' }, body: { action: 'move', panDelta: 400 } },
+    outOfScope: { params: { id: 'P-03-PTZ-1' }, body: { action: 'home' } },
+    invalid: { params: { id: 'P-01-PTZ-1' }, body: { action: 'move', panDelta: 400 } },
     audit: 'ptz_move',
     auditInOk: false,
     auditNote: 'The refused move writes `ptz_move` with result denied; edge-video.spec.ts checks the accepted move.',
