@@ -790,7 +790,8 @@ export function stageEpisode(recipe: FindingRecipe, deps: StageDeps): Staged {
   }
   const fallback = best as Attempt | null
   if (fallback === null) throw new EpisodeError('the episode cannot be staged')
-  return finish(fallback, fallback.minimal ? fallback.correction : 'unresolved')
+  // Nothing passed the clear check: the best view stays, but it is reported as unresolved.
+  return finish(fallback, 'unresolved')
 }
 
 /** Renders the frame of the thumbnail (second 2 of the episode) into `target`. Boxes come from the same frame. */
