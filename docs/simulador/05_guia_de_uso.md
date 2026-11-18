@@ -181,7 +181,7 @@ En VLC, abre la URL como flujo de red. Fuerza RTSP sobre TCP en las preferencias
 
 ADVERTENCIA: no escribas la contraseña en un script que entre al repositorio.
 
-El formato del video es H.264 Constrained Baseline, 1280 × 720 a 15 fps. La ruta de otra cámara cambia el último tramo, por ejemplo `p01-ptz2` o `p01-top`. Los 4 puntos operando tienen sus 4 cámaras: `p02-ptz1` a `p04-top`.
+El formato del video es H.264 Constrained Baseline, 1280 × 720 a 15 fps. La ruta de otra cámara cambia el último tramo, por ejemplo `p01-ptz2` o `p01-top`. Los 4 puntos operando tienen sus 4 cámaras: `p02-ptz1` a `p04-top`. Desde el [ADR 0024](../adr/0024-camaras-por-rol.md) el layout objetivo es 5 cámaras por punto: `p01-pan1`, `p01-pan2` (180°) y `p01-ptz1` a `p01-ptz3`. La ruta `top` desaparece.
 
 Los snapshots del borde no abren el flujo RTSP: el borde dibuja un cuadro de 640 × 360 de la cámara y una sola llamada corta a ffmpeg lo codifica. Un flujo RTSP solo existe mientras alguien lo mira.
 
@@ -194,7 +194,7 @@ Requisito: el stack completo con `make dev` o `make up` (simulador, relé de med
 3. Abre P5 de un punto operando (`P-01` a `P-04`): menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
 4. Espera unos 30 s. Las 4 cámaras muestran snapshots reales del mundo simulado.
 5. Haz clic en "En vivo" en una cámara. El video aparece en 2 s a 4 s. El texto de la esquina muestra el estado y el tiempo que queda.
-6. Para mover la cámara superior, haz clic en "Tomar control" y usa las flechas y el zoom. La imagen en vivo se mueve. La posición que muestra P5 es la que leyó el borde.
+6. Para mover una cámara PTZ (hoy la `TOP`; desde el ADR 0024, la PTZ que elijas), haz clic en "Tomar control" y usa las flechas y el zoom. La imagen en vivo se mueve. La posición que muestra P5 es la que leyó el borde.
 7. Haz clic en "Volver a snapshot" para cerrar la sesión. "Liberar control" lleva la cámara a la posición de vigilancia.
 
 - Una sesión dura 300 s. Para una prueba más corta, define `SIM_LIVE_SESSION_SECONDS=30` (mínimo 20) antes de `make dev`.

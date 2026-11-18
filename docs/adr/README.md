@@ -26,5 +26,6 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0021](0021-exportacion-de-evidencia-con-marca-de-agua.md) | Exportación de evidencia con marca de agua generada en el navegador | Aceptada |
 | [0022](0022-reportes-pdf-y-xlsx-propios.md) | Reportes PDF y XLSX de P8 con generadores propios, sin dependencias | Aceptada |
 | [0023](0023-cuerpo-de-error-y-correlacion.md) | Cuerpo de error genérico, ID de correlación y sesión sin cookie para peticiones anónimas | Aceptada |
+| [0024](0024-camaras-por-rol.md) | Cámaras por rol (panorámica y PTZ) y contrato v2 | Propuesta |
 
-Nota: el número 0015 no está en este índice. Lo usó un ADR sobre videos sintéticos en la rama `feat/ola1-videos-sinteticos`, que se eliminó el 2026-11-13 sin fusionar (decisión del usuario). Desde el ADR 0020 la aplicación no usa videos pregrabados: el simulador dibuja la evidencia.
+Nota: el número 0015 no está en este índice. Lo usó un ADR sobre videos sintéticos en la rama `feat/ola1-videos-sinteticos`, que se eliminó el 2026-11-13 sin fusionar (decisión del usuario). Desde el ADR 0020 la aplicación no usa videos pregrabados: el simulador dibuja la evidencia. El PR #4 (`feat/ola1-contrato-borde`, commit `3fecba0`) también usó el número 0015, para un contrato de datos borde-torre. Ese PR nunca llegó a `main`. El ADR 0024 lo reemplaza.
