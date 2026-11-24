@@ -275,18 +275,30 @@ sim POST /api/faults/stop-all >/dev/null
 check "P-01 vuelve a operating y su reloj sin desfase" 0 "$(until_ok 120 c_clock_ok; echo $?)"
 # 8 historical findings (4 points, every type that the history has) and 4 live ones produced in this run (groups a and e).
 pick_historical() { # prints 8 ids: every type once, spread over the points, then the points without a pair
-  python3 - "$APP" "$JAR" <<'PY'
-import json, subprocess, sys
-app, jar = sys.argv[1:3]
+  python3 - "$APP" "$JAR" "$SIM" "$WORK/sim.hdr" <<'PY'
+import json, subprocess, sys, time
+app, jar, sim, hdr = sys.argv[1:5]
+def known(fid):
+    # The state persists across runs: reviewed findings of earlier runs (live ones) stay in the app, but the simulator
+    # only knows the ground truth of its own run and of the seed. Keep the findings that the simulator knows.
+    for _ in range(15):
+        code = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', '-H', '@' + hdr, f'{sim}/api/truth/evidence/{fid}'], capture_output=True, text=True).stdout
+        if code != '503':
+            return code == '200'
+        time.sleep(2)
+    return False
 def get(path):
     return json.loads(subprocess.run(['curl', '-s', '-b', jar, '-H', 'Origin: ' + app, app + path], capture_output=True, text=True, check=True).stdout)
 points = ['P-01', 'P-02', 'P-03', 'P-04']
 TYPES = ['no_helmet', 'no_vest', 'restricted_zone_entry', 'phone_use', 'person_vehicle_proximity', 'phone_in_prohibited_zone']
-index = {}  # (point, type) -> ids of reviewed findings: historical for sure (live ones are pending)
+index = {}  # (point, type) -> ids of reviewed findings of the seed (the ones of earlier live runs have no ground truth)
 for pt in points:
     for t in TYPES:
-        for item in get(f'/api/ola1/findings?pointIds={pt}&typeIds={t}&period=30d&review=confirmed,dismissed&pageSize=3&sort=captured_desc')['items']:
-            index.setdefault((pt, t), []).append(item['id'])
+        for item in get(f'/api/ola1/findings?pointIds={pt}&typeIds={t}&period=30d&review=confirmed,dismissed&pageSize=30&sort=captured_desc')['items']:
+            if len(index.get((pt, t), [])) >= 3:
+                break
+            if known(item['id']):
+                index.setdefault((pt, t), []).append(item['id'])
 types = sorted({t for (_, t) in index})
 chosen, used = [], set()
 for i, t in enumerate(types):

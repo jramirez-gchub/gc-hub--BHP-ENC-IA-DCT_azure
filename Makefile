@@ -1,7 +1,7 @@
 # Local development. `make dev` prepares what is missing and starts the app together with the simulated world.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
 # The app has one data source: the simulated world (ADR 0020). No target starts the app without it.
-.PHONY: help dev up down logs ps reset sim smoke sim-e2e sim-env db-migrate test-db
+.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e sim-env db-migrate test-db
 
 # Optional: length in seconds of a PPE observation period of the simulated worlds (60 or more; the default is 300).
 # Example: `make up OBSERVATION_PERIOD=60`. The origin test of `make sim-e2e` needs 60.
@@ -28,6 +28,7 @@ help:
 	@echo "make db-migrate  Ejecuta otra vez las migraciones de la base de datos (necesita make up)"
 	@echo "make test-db  Tests de integración con SQL Server en la base gchub_test (la borra; nunca toca gchub). Levanta mssql si falta"
 	@echo "make smoke    Smoke test de seguridad y de datos contra http://localhost:3100 (necesita make up)"
+	@echo "make db-e2e   Prueba que el estado persiste tras reiniciar web: decisión, preservación, incidente, alcance, zonas, exportación y auditoría (necesita make up). Con FAILURE_DRILL=1 agrega la falla de la base"
 	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60; unos 15 min)"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
 
@@ -72,6 +73,11 @@ sim: .env sim-env
 
 smoke:
 	./scripts/smoke-test.sh
+
+# Persistence test: the state that people create survives a restart of `web`. Needs `make up`. About 3 min. With
+# FAILURE_DRILL=1 it also stops SQL Server for about 60 s (needs live findings: `make up OBSERVATION_PERIOD=60`).
+db-e2e:
+	./scripts/db-e2e.sh $(if $(FAILURE_DRILL),--failure-drill)
 
 # End-to-end test (faults, boxes, origin of the data). Needs `make up OBSERVATION_PERIOD=60`. It takes about 15 minutes:
 # faults run in real time. It reads SIM_CONTROL_TOKEN from .env and never prints it. Uses the admin test user of the dev IdP.
