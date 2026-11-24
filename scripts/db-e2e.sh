@@ -33,7 +33,41 @@ check() { # name expected actual
 }
 note() { printf '        %s\n' "$*"; }
 
+# json '<expression>': evaluates a FIXED expression of this script over the JSON on stdin (`d`). Never interpolate a
+# value that comes from the API or from SQL into the expression: use jsonv.
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1], {'d': d}))" "$1"; }
+# jsonv '<expression>' value...: like json, and the values reach the expression as the list `a` (a[0], a[1], ...).
+# The expression is a fixed literal of the script; the values are data, never code.
+jsonv() { python3 -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1], {'d': d, 'a': sys.argv[2:]}))" "$@"; }
+
+die() { printf 'db-e2e: %s\n' "$*" >&2; exit 1; }
+
+# num <name> <value>: prints the value when it is a plain decimal number, otherwise stops the script. Bash evaluates the
+# operands of `$(( ))` and of `[[ -ge ]]` as expressions (an array subscript runs a command), so every number that comes
+# from the API or from SQL passes here before it is used. Use it as `x=$(num x "$(...)")`: `set -e` stops on a failure.
+num() {
+  [[ "${2-}" =~ ^[0-9]{1,15}$ ]] || die "valor no numérico en '$1': ${2:0:40}"
+  printf '%s' "$2"
+}
+
+# ident <kind> <name> <value>: prints the value when it has the shape of the kind, otherwise stops the script. Ids go
+# into URLs and into request bodies, so they pass here first. Kinds: uuid (finding), inc, exp, point, zone, code
+# (verification code: Crockford alphabet of ola1-export-code.ts, format XXXX-XXXX-XX), safe (opaque id of the audit).
+ident() {
+  local re
+  case "$1" in
+    uuid)  re='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$' ;;
+    inc)   re='^INC-[0-9]{1,12}$' ;;
+    exp)   re='^EXP-[0-9]{4}-[0-9]{1,12}$' ;;
+    point) re='^P-[0-9]{2}$' ;;
+    zone)  re='^Z-P[0-9]{2}-[A-Z]{2,4}$' ;;
+    code)  re='^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{2}$' ;;
+    safe)  re='^[A-Za-z0-9._:-]{1,64}$' ;;
+    *)     die "tipo de id desconocido: $1" ;;
+  esac
+  [[ "${3-}" =~ $re ]] || die "id con formato inválido en '$2' (se esperaba $1): ${3:0:40}"
+  printf '%s' "$3"
+}
 
 # login <user> <name> <role>: full Authorization Code + PKCE flow against the dev IdP.
 login() {
@@ -75,7 +109,7 @@ total_findings() {
   from=$(date -u -d '59 days ago' +%Y-%m-%dT%H:%M:%SZ)
   to=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)
   req admin GET "/api/ola1/findings?period=custom&from=$from&to=$to&pageSize=1" >/dev/null
-  json "d['total']" < "$WORK/out.json"
+  num total "$(json "d['total']" < "$WORK/out.json")"
 }
 
 # Query on the database through the sqlcmd of the container (verified TLS; the password comes from the container).
@@ -84,11 +118,16 @@ sql() {
     -Q "SET NOCOUNT ON; $1" | tr -d '\r'
 }
 
+# Count of a fixed SQL query, validated as a number.
+sql_count() { num "sql: $1" "$(sql "$1")"; }
+
 # Writes the audit entries with the given action (newest first, at most 100) into $WORK/audit.json.
 audit_of() { req admin GET "/api/ola1/audit?action=$1&pageSize=100" >/dev/null; cp "$WORK/out.json" "$WORK/audit.json"; }
-audit_count() { # action python-condition-over-row-r
-  audit_of "$1"
-  json "len([r for r in d['items'] if $2])" < "$WORK/audit.json"
+audit_count() { # action python-condition-over-row-r (fixed literal; the data goes in the arguments, as a[0], a[1]...) [value...]
+  local action=$1 cond=$2
+  shift 2
+  audit_of "$action"
+  jsonv "len([r for r in d['items'] if $cond])" "$@" < "$WORK/audit.json"
 }
 
 # Waits until the authenticated health reports web, cache and db = ok and a data endpoint answers 200.
@@ -117,11 +156,14 @@ total_before=$(total_findings)
 note "Hallazgos antes: $total_before"
 req analista GET '/api/ola1/findings?review=pending&period=30d&pageSize=30&pointIds=P-01' >/dev/null
 check "Hay al menos 3 hallazgos pendientes en P-01" True "$(json "len(d['items']) >= 3" < "$WORK/out.json")"
-fid=$(json "d['items'][0]['id']" < "$WORK/out.json")
-xid=$(json "d['items'][2]['id']" < "$WORK/out.json")
+fid=$(ident uuid fid "$(json "d['items'][0]['id']" < "$WORK/out.json")")
+xid=$(ident uuid xid "$(json "d['items'][2]['id']" < "$WORK/out.json")")
 # A finding that an earlier run preserved answers 409 to a second preservation: take one that is not preserved yet.
 pid=""
-for cand in $(json "' '.join(i['id'] for i in d['items'][3:])" < "$WORK/out.json"); do
+mapfile -t cands < <(json "'\n'.join(i['id'] for i in d['items'][3:])" < "$WORK/out.json")
+for cand in "${cands[@]}"; do
+  [[ -n "$cand" ]] || continue
+  ident uuid cand "$cand" >/dev/null
   req admin GET "/api/ola1/findings/$cand" >/dev/null
   if [[ "$(json "d['preserved']" < "$WORK/out.json")" == False ]]; then pid=$cand; break; fi
 done
@@ -136,24 +178,24 @@ check "La respuesta trae la nota igual a la enviada" "$NOTE" "$(json "d['review'
 
 check "Admin preserva un hallazgo (200)" 200 "$(req admin POST "/api/ola1/findings/$pid/preserve" '{"reason":"investigation"}')"
 check "Admin exporta la evidencia (200)" 200 "$(req admin POST "/api/ola1/findings/$xid/export" '{"reason":"Prueba de persistencia db-e2e."}')"
-exp1=$(json "d['exportId']" < "$WORK/out.json")
-code1=$(json "d['verificationCode']" < "$WORK/out.json")
+exp1=$(ident exp exp1 "$(json "d['exportId']" < "$WORK/out.json")")
+code1=$(ident code code1 "$(json "d['verificationCode']" < "$WORK/out.json")")
 check "El id de exportación tiene el formato EXP-AAAA-NNNNNN" True "$([[ "$exp1" =~ ^EXP-[0-9]{4}-[0-9]{6,9}$ ]] && echo True || echo False)"
 note "Exportación: $exp1, código $code1"
 
 check "Analista registra un incidente (201 o 200)" True "$(c=$(req analista POST /api/ola1/incidents '{"pointId":"P-01","component":"link","description":"Incidente de la prueba db-e2e de persistencia."}'); [[ "$c" == 200 || "$c" == 201 ]] && echo True || echo "False($c)")"
-inc1=$(json "d['id']" < "$WORK/out.json")
+inc1=$(ident inc inc1 "$(json "d['id']" < "$WORK/out.json")")
 note "Incidente: $inc1"
 
 check "Admin fija el alcance del especialista en P-01 (200)" 200 "$(req admin PUT /api/ola1/users/u-analyst-03/scope '{"pointScope":["P-01"]}')"
 
 req admin GET '/api/ola1/zones?pointId=P-02' >/dev/null
-zid=$(json "d['items'][0]['id']" < "$WORK/out.json")
-pv=$(json "d['publishedVersion']" < "$WORK/out.json")
+zid=$(ident zone zid "$(json "d['items'][0]['id']" < "$WORK/out.json")")
+pv=$(num pv "$(json "d['publishedVersion']" < "$WORK/out.json")")
 npv=$((pv + 1))
 # Same idea as the smoke test: the last vertex cycles through -2..-8 (inside the site plan of P-02), so the draft always
 # differs from the published zone and the test can repeat on the state of an earlier run.
-last=$(json "abs(int(d['items'][0]['polygon'][-1][1]))" < "$WORK/out.json")
+last=$(num last "$(json "abs(int(d['items'][0]['polygon'][-1][1]))" < "$WORK/out.json")")
 next=$(( (last >= 2 && last < 8) ? last + 1 : 2 ))
 zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-20,10],[20,12],[22,-8],[-18,-'$next']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
 ZREASON="Prueba db-e2e: persistencia de la versión $npv."
@@ -162,7 +204,7 @@ zbody=$(python3 -c "import json,sys; print(json.dumps({'pointId': 'P-02', 'reaso
 check "Admin publica la versión $npv (200)" "200 $npv" "$(req admin POST /api/ola1/zones/publish "$zbody") $(json "d['publishedVersion']" < "$WORK/out.json")"
 
 check "Admin lee la primera página de la auditoría (200)" 200 "$(req admin GET '/api/ola1/audit?pageSize=100')"
-audit_total_before=$(json "d['total']" < "$WORK/out.json")
+audit_total_before=$(num audit_total_before "$(json "d['total']" < "$WORK/out.json")")
 note "Entradas de auditoría antes: $audit_total_before"
 
 echo "2. Reinicio de web"
@@ -181,16 +223,16 @@ check "La nota vuelve byte a byte igual" "$NOTE" "$(json "d['review']['note']" <
 check "La segunda decisión sigue dando 409" 409 "$(req admin POST "/api/ola1/findings/$fid/decision" '{"decision":"dismiss","reason":"duplicate"}')"
 check "Hallazgo preservado" True "$(req admin GET "/api/ola1/findings/$pid" >/dev/null; json "d['preserved']" < "$WORK/out.json")"
 check "Preservar otra vez da 409" 409 "$(req admin POST "/api/ola1/findings/$pid/preserve" '{"reason":"investigation"}')"
-check "Incidente $inc1 presente" True "$(req admin GET '/api/ola1/incidents?pageSize=100' >/dev/null; json "'$inc1' in [i['id'] for i in d['items']]" < "$WORK/out.json")"
+check "Incidente $inc1 presente" True "$(req admin GET '/api/ola1/incidents?pageSize=100' >/dev/null; jsonv "a[0] in [i['id'] for i in d['items']]" "$inc1" < "$WORK/out.json")"
 check "Alcance del especialista" "['P-01']" "$(req admin GET /api/ola1/users >/dev/null; json "[u['pointScope'] for u in d['items'] if u['sub'] == 'u-analyst-03'][0]" < "$WORK/out.json")"
 check "Zonas: versión publicada $npv" "$npv" "$(req admin GET '/api/ola1/zones?pointId=P-02' >/dev/null; json "d['publishedVersion']" < "$WORK/out.json")"
 check "Historial de zonas: versión $npv con su motivo" "$npv $ZREASON" "$(req admin GET '/api/ola1/zones/versions?pointId=P-02' >/dev/null; json "str(d['items'][0]['version']) + ' ' + str(d['items'][0]['reason'])" < "$WORK/out.json")"
-check "Auditoría: confirmación del hallazgo" 1 "$(audit_count finding_confirmed "r['target'] and r['target']['id'] == '$fid'")"
-check "Auditoría: preservación del hallazgo" 1 "$(audit_count evidence_preserve "r['target'] and r['target']['id'] == '$pid'")"
-check "Auditoría: incidente $inc1" 1 "$(audit_count incident_create "r['target'] and r['target']['id'] == '$inc1'")"
-check "Auditoría: cambio de alcance" True "$(audit_of user_scope_update; json "len([r for r in d['items'] if r['target']['id'] == 'u-analyst-03' and r['at'] >= '$START_TS' and r['reason'].endswith('-> P-01')]) >= 1" < "$WORK/audit.json")"
-check "Auditoría: publicación de la versión $npv con su motivo" "1" "$(audit_count zone_publish "r['target'] and r['target']['id'] == 'P-02:v$npv' and r['reason'] == '''$ZREASON'''")"
-check "Auditoría: exportación con el mismo id y código" "1" "$(audit_count evidence_export "r['target'] and r['target'].get('exportId') == '$exp1' and r['target'].get('verificationCode') == '$code1'")"
+check "Auditoría: confirmación del hallazgo" 1 "$(audit_count finding_confirmed "r['target'] and r['target']['id'] == a[0]" "$fid")"
+check "Auditoría: preservación del hallazgo" 1 "$(audit_count evidence_preserve "r['target'] and r['target']['id'] == a[0]" "$pid")"
+check "Auditoría: incidente $inc1" 1 "$(audit_count incident_create "r['target'] and r['target']['id'] == a[0]" "$inc1")"
+check "Auditoría: cambio de alcance" True "$(audit_of user_scope_update; jsonv "len([r for r in d['items'] if r['target']['id'] == 'u-analyst-03' and r['at'] >= a[0] and r['reason'].endswith('-> P-01')]) >= 1" "$START_TS" < "$WORK/audit.json")"
+check "Auditoría: publicación de la versión $npv con su motivo" "1" "$(audit_count zone_publish "r['target'] and r['target']['id'] == a[0] and r['reason'] == a[1]" "P-02:v$npv" "$ZREASON")"
+check "Auditoría: exportación con el mismo id y código" "1" "$(audit_count evidence_export "r['target'] and r['target'].get('exportId') == a[0] and r['target'].get('verificationCode') == a[1]" "$exp1" "$code1")"
 
 check "La exportación siguiente es una más (mismo año)" "200 +1" "$(c=$(req admin POST "/api/ola1/findings/$xid/export" '{"reason":"Segunda exportación de la prueba db-e2e."}'); python3 -c "
 import re, sys
@@ -199,7 +241,7 @@ print(sys.argv[3], '+1' if a and b and a[1] == b[1] and int(b[2]) == int(a[2]) +
 check "El incidente siguiente tiene un id mayor" True "$(c=$(req analista POST /api/ola1/incidents '{"pointId":"P-01","component":"link","description":"Segundo incidente de la prueba db-e2e."}'); [[ "$c" == 200 || "$c" == 201 ]] && python3 -c "import sys; print(int(sys.argv[2].split('-')[1]) > int(sys.argv[1].split('-')[1]))" "$inc1" "$(json "d['id']" < "$WORK/out.json")" || echo "False($c)")"
 total_after=$(total_findings)
 check "El total de hallazgos no bajó ($total_before -> $total_after)" True "$([[ "$total_after" -ge "$total_before" ]] && echo True || echo False)"
-audit_total_after=$(req admin GET '/api/ola1/audit?pageSize=1' >/dev/null; json "d['total']" < "$WORK/out.json")
+audit_total_after=$(req admin GET '/api/ola1/audit?pageSize=1' >/dev/null; num audit_total_after "$(json "d['total']" < "$WORK/out.json")")
 check "La auditoría no perdió entradas ($audit_total_before -> $audit_total_after)" True "$([[ "$audit_total_after" -ge "$audit_total_before" ]] && echo True || echo False)"
 
 "${COMPOSE[@]}" logs --no-color --since "$RESTART_TS" web > "$WORK/web.log" 2>&1 || true
@@ -210,7 +252,7 @@ grep -E 'ola1_loaded|ola1_ready|seed_bundle_ignored' "$WORK/web.log" | cut -c1-2
 
 echo "4. La auditoría no tiene ruta de escritura"
 req admin GET '/api/ola1/audit?pageSize=1' >/dev/null
-entry=$(json "d['items'][0]['id']" < "$WORK/out.json")
+entry=$(ident safe entry "$(json "d['items'][0]['id']" < "$WORK/out.json")")
 for path in /api/ola1/audit "/api/ola1/audit/$entry"; do
   for method in PUT PATCH DELETE; do
     code=$(req admin "$method" "$path" '{"result":"denied"}')
@@ -236,20 +278,21 @@ if (( DRILL )); then
   # Starts the guided demo of P-01: 3 findings at about 20 s, 45 s and 75 s.
   simc POST /api/faults/stop-all >/dev/null
   check "Simulador: escenario de demostración cargado (200)" 200 "$(simc POST /api/scenario '{"id":"p01-demo-guiado"}' | cut -d' ' -f1)"
-  base=$(sql "SELECT COUNT(*) FROM ola1.finding")
+  base=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
   check "Simulador: inicio de la simulación (200)" 200 "$(simc POST /api/sim/start | cut -d' ' -f1)"
   note "Hallazgos en SQL al empezar: $base; por la API: $(total_findings)"
   end=$((SECONDS + 300)); grew=0
   while (( SECONDS < end )); do
-    [[ "$(sql 'SELECT COUNT(*) FROM ola1.finding')" -gt "$base" ]] && { grew=1; break; }
+    cur=$(sql_count 'SELECT COUNT(*) FROM ola1.finding')
+    (( cur > base )) && { grew=1; break; }
     sleep 3
   done
   check "Llegan hallazgos en vivo antes de la falla (5 min)" 1 "$grew"
   if (( grew )); then
-    count_before=$(sql "SELECT COUNT(*) FROM ola1.finding")
+    count_before=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
     api_before=$(total_findings)
     req analista GET '/api/ola1/findings?review=pending&period=30d&pageSize=30&pointIds=P-01' >/dev/null
-    nid=$(json "d['items'][0]['id']" < "$WORK/out.json")
+    nid=$(ident uuid nid "$(json "d['items'][0]['id']" < "$WORK/out.json")")
     web_started=$(docker inspect -f '{{.State.StartedAt}}' "$("${COMPOSE[@]}" ps -q web)")
     note "Antes de la falla: SQL $count_before, API $api_before"
     OUT_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -267,7 +310,7 @@ if (( DRILL )); then
     grep -E 'edge_commit_retry|edge_ingest_stopped|edge_broker|mqtt' "$WORK/web-down.log" | head -8 | cut -c1-260 | while IFS= read -r l; do note "$l"; done
     check "Health con la base detenida: db = error" error "$(req admin GET /api/health >/dev/null; json "d['db']" < "$WORK/out.json")"
     check "Una lectura sigue respondiendo (200)" 200 "$(req admin GET /api/ola1/summary)"
-    wcode=$(req analista POST "/api/ola1/findings/$nid/notes" '{"note":"Nota durante la falla de la base."}')
+    wcode=$(num wcode "$(req analista POST "/api/ola1/findings/$nid/notes" '{"note":"Nota durante la falla de la base."}')")
     check "Escritura humana con la base detenida: error 5xx" True "$([[ "$wcode" -ge 500 ]] && echo True || echo "False($wcode)")"
     check "El hallazgo no cambió" pending "$(req analista GET "/api/ola1/findings/$nid" >/dev/null; json "d['review']['status']" < "$WORK/out.json")"
     while (( $(date +%s) < $(date -u -d "$OUT_START" +%s) + 60 )); do sleep 2; done
@@ -289,21 +332,22 @@ if (( DRILL )); then
     note "Simulador (pendientes/generados): $pending"
     sql "SELECT CONVERT(varchar(36), finding_id) FROM ola1.finding" | sort > "$WORK/sql-ids.txt"
     check "Todos los hallazgos del simulador están en SQL" 0 "$(json "'\n'.join(sorted(f['findingId'] for f in d['findings']))" < "$WORK/recon.json" | sort | comm -23 - <(tr 'A-F' 'a-f' < "$WORK/sql-ids.txt" | sort) | grep -c . || true)"
-    count_after=$(sql "SELECT COUNT(*) FROM ola1.finding")
+    count_after=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
     note "SQL: $count_before antes, $count_after después. API: $api_before antes, $(total_findings) después"
     check "Sin hallazgos duplicados (finding_id)" 0 "$(sql 'SELECT COUNT(*) FROM (SELECT finding_id FROM ola1.finding GROUP BY finding_id HAVING COUNT(*) > 1) t')"
     check "Sin hallazgos duplicados (event_id)" 0 "$(sql 'SELECT COUNT(*) FROM (SELECT event_id FROM ola1.finding WHERE event_id IS NOT NULL GROUP BY event_id HAVING COUNT(*) > 1) t')"
-    late=$(sql "SELECT COUNT(*) FROM ola1.finding WHERE live_received_at >= DATEADD(second, -120, CONVERT(datetime2, '${RECOVER_TS%Z}', 126))")
+    [[ "$RECOVER_TS" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || die "RECOVER_TS inválido: $RECOVER_TS"
+    late=$(sql_count "SELECT COUNT(*) FROM ola1.finding WHERE live_received_at >= DATEADD(second, -120, CONVERT(datetime2, '${RECOVER_TS%Z}', 126))")
     check "Hallazgos recibidos desde la recuperación (live_received_at)" True "$([[ "$late" -ge 1 ]] && echo True || echo "False($late)")"
     note "Hallazgos con live_received_at desde 2 min antes de la recuperación: $late"
     # New findings after the recovery: run the guided demo again (a new run of the simulator) and wait for the first one.
-    c1=$(sql "SELECT COUNT(*) FROM ola1.finding")
+    c1=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
     simc POST /api/faults/stop-all >/dev/null
     simc POST /api/scenario '{"id":"p01-demo-guiado"}' >/dev/null
     simc POST /api/sim/start >/dev/null
     end=$((SECONDS + 150)); c2=$c1
     while (( SECONDS < end )); do
-      c2=$(sql "SELECT COUNT(*) FROM ola1.finding"); [[ "$c2" -gt "$c1" ]] && break; sleep 3
+      c2=$(sql_count "SELECT COUNT(*) FROM ola1.finding"); (( c2 > c1 )) && break; sleep 3
     done
     check "Llegan hallazgos nuevos después de la recuperación ($c1 -> $c2)" True "$([[ "$c2" -gt "$c1" ]] && echo True || echo False)"
     check "El proceso web no se reinició" "$web_started" "$(docker inspect -f '{{.State.StartedAt}}' "$("${COMPOSE[@]}" ps -q web)")"
