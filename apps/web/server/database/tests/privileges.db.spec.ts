@@ -1,0 +1,114 @@
+// ADR 0025 section 6: the runtime login `gchub_app` (role ola1_app) has DML on schema ola1, no DDL, insert only on
+// the audit and the export register, and nothing on schema `migration`.
+import { sql } from 'kysely'
+import type { Kysely } from 'kysely'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Database } from '../schema'
+import { appDb, appSettings, migrateToLatest, ownerDb, refusal, resetData } from './helpers'
+import { auditRow, exportRow, findingRow, pointRow, zoneRow } from './rows'
+
+let owner: Kysely<Database>
+let app: Kysely<Database>
+
+beforeAll(async () => {
+  owner = ownerDb()
+  await migrateToLatest(owner)
+  app = appDb()
+})
+
+beforeEach(async () => {
+  await resetData(owner)
+})
+
+afterAll(async () => {
+  await app?.destroy()
+  await owner?.destroy()
+})
+
+describe('runtime login gchub_app', () => {
+  it('is the app login, not a member of db_owner, without the CREATE TABLE permission', async () => {
+    const { rows } = await sql<{ login: string, isOwner: number, ddl: number }>`SELECT SUSER_SNAME() AS login, IS_ROLEMEMBER(N'db_owner') AS isOwner, HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE TABLE') AS ddl`.execute(app)
+    expect(rows[0]).toEqual({ login: appSettings().user, isOwner: 0, ddl: 0 })
+  })
+
+  it('cannot run DDL', async () => {
+    const create = await refusal(sql`CREATE TABLE ola1.probe (a int)`.execute(app))
+    expect(create.number).toBe(262)
+    expect(create.message).toMatch(/CREATE TABLE permission denied in database 'gchub_test'/)
+
+    const alter = await refusal(sql`ALTER TABLE ola1.point ADD probe int NULL`.execute(app))
+    expect(alter.number).toBe(1088)
+
+    const drop = await refusal(sql`DROP TABLE ola1.point`.execute(app))
+    expect(drop.number).toBe(3701)
+
+    const schema = await refusal(sql`CREATE SCHEMA probe`.execute(app))
+    expect(schema.number).toBe(15247)
+    expect(schema.message).toMatch(/User does not have permission to perform this action/)
+    const { rows } = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.schemas WHERE name = N'probe'`.execute(owner)
+    expect(rows[0]?.n).toBe(0)
+  })
+
+  it('runs normal DML on schema ola1', async () => {
+    await app.insertInto('ola1.point').values(pointRow()).execute()
+    await app.updateTable('ola1.point').set({ name: 'Punto renombrado' }).where('point_id', '=', 'P-01').execute()
+    const row = await app.selectFrom('ola1.point').select('name').where('point_id', '=', 'P-01').executeTakeFirstOrThrow()
+    expect(row.name).toBe('Punto renombrado')
+    await app.deleteFrom('ola1.point').where('point_id', '=', 'P-01').execute()
+    expect(await app.selectFrom('ola1.point').selectAll().execute()).toEqual([])
+  })
+
+  it('inserts and reads the audit, but cannot update or delete it', async () => {
+    const entry = auditRow()
+    await app.insertInto('ola1.audit_entry').values(entry).execute()
+    const read = await app.selectFrom('ola1.audit_entry').select('audit_id').where('audit_id', '=', entry.audit_id).execute()
+    expect(read).toHaveLength(1)
+
+    const update = await refusal(app.updateTable('ola1.audit_entry').set({ reason: 'cambio' }).where('audit_id', '=', entry.audit_id).execute())
+    expect(update.number).toBe(229)
+    expect(update.message).toMatch(/The UPDATE permission was denied on the object 'audit_entry', database 'gchub_test', schema 'ola1'/)
+
+    const remove = await refusal(app.deleteFrom('ola1.audit_entry').where('audit_id', '=', entry.audit_id).execute())
+    expect(remove.number).toBe(229)
+    expect(remove.message).toMatch(/The DELETE permission was denied on the object 'audit_entry', database 'gchub_test', schema 'ola1'/)
+
+    expect(await refusal(sql`TRUNCATE TABLE ola1.audit_entry`.execute(app))).toMatchObject({ number: 1088 })
+  })
+
+  it('inserts an export record, but cannot update or delete it', async () => {
+    await app.insertInto('ola1.point').values(pointRow()).execute()
+    await app.insertInto('ola1.zone').values(zoneRow()).execute()
+    const finding = findingRow('H-00001')
+    await app.insertInto('ola1.finding').values(finding).execute()
+    const entry = auditRow()
+    await app.insertInto('ola1.audit_entry').values(entry).execute()
+    const record = exportRow(finding.finding_id, entry.audit_id, 1)
+    await app.insertInto('ola1.evidence_export').values(record).execute()
+
+    const update = await refusal(app.updateTable('ola1.evidence_export').set({ reason: 'cambio' }).where('export_id', '=', record.export_id).execute())
+    expect(update.number).toBe(229)
+    expect(update.message).toMatch(/The UPDATE permission was denied on the object 'evidence_export', database 'gchub_test', schema 'ola1'/)
+
+    const remove = await refusal(app.deleteFrom('ola1.evidence_export').where('export_id', '=', record.export_id).execute())
+    expect(remove.number).toBe(229)
+    expect(remove.message).toMatch(/The DELETE permission was denied on the object 'evidence_export', database 'gchub_test', schema 'ola1'/)
+  })
+
+  it('cannot read or change schema migration, and does not even see its tables', async () => {
+    const select = await refusal(sql`SELECT name FROM migration.kysely_migration`.execute(app))
+    expect(select.number).toBe(229)
+    expect(select.message).toMatch(/The SELECT permission was denied on the object 'kysely_migration', database 'gchub_test', schema 'migration'/)
+
+    const insert = await refusal(sql`INSERT INTO migration.kysely_migration (name, timestamp) VALUES (N'9999_probe', N'x')`.execute(app))
+    expect(insert.number).toBe(229)
+
+    const lock = await refusal(sql`SELECT * FROM migration.kysely_migration_lock`.execute(app))
+    expect(lock.number).toBe(229)
+
+    const { rows } = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.tables WHERE schema_id = SCHEMA_ID(N'migration')`.execute(app)
+    expect(rows[0]?.n).toBe(0)
+    // The owner sees them: the count above is a permission, not an empty schema.
+    const asOwner = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.tables WHERE schema_id = SCHEMA_ID(N'migration')`.execute(owner)
+    expect(asOwner.rows[0]?.n).toBe(2)
+  })
+})

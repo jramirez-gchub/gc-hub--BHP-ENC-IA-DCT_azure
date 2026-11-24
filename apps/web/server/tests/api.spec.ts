@@ -12,6 +12,8 @@ import { createHandlerApp, handlerFiles, request } from './harness'
 
 const ping = vi.fn()
 vi.mock('../utils/valkey', () => ({ valkey: () => ({ ping }) }))
+const dbPing = vi.fn()
+vi.mock('../utils/db', () => ({ dbPing: () => dbPing() }))
 vi.mock('../utils/session-store', () => ({ getServerSession: vi.fn() }))
 vi.mock('../utils/session-refresh', () => ({ ensureFreshSession: vi.fn() }))
 // Every request of this spec carries a session cookie: the session middleware reads the (simulated) session.
@@ -42,6 +44,7 @@ beforeEach(() => {
   vi.mocked(getServerSession).mockResolvedValue(serverSession())
   vi.mocked(ensureFreshSession).mockImplementation(async (_sid, session) => session)
   ping.mockResolvedValue('PONG')
+  dbPing.mockResolvedValue(undefined)
 })
 
 describe('base API handlers', () => {
@@ -91,12 +94,18 @@ describe('base API handlers', () => {
   })
 
   it('/api/health gives the status of each dependency without internal details', async () => {
-    expect((await request(fetch, { path: '/api/health' })).json).toEqual({ web: 'ok', cache: 'ok' })
+    expect((await request(fetch, { path: '/api/health' })).json).toEqual({ web: 'ok', cache: 'ok', db: 'ok' })
     ping.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:6379'))
     const down = await request(fetch, { path: '/api/health' })
     expect(down.status).toBe(200)
-    expect(down.json).toEqual({ web: 'ok', cache: 'error' })
+    expect(down.json).toEqual({ web: 'ok', cache: 'error', db: 'ok' })
     expect(down.text).not.toContain('ECONNREFUSED')
+    ping.mockResolvedValue('PONG')
+    dbPing.mockRejectedValue(new Error('Login failed for user gchub_app (10.0.0.6:1433)'))
+    const dbDown = await request(fetch, { path: '/api/health' })
+    expect(dbDown.status).toBe(200)
+    expect(dbDown.json).toEqual({ web: 'ok', cache: 'ok', db: 'error' })
+    expect(dbDown.text).not.toContain('gchub_app')
   })
 
   it('does not ask for a session on the public session route or outside /api', async () => {

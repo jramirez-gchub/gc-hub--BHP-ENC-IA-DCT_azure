@@ -87,7 +87,8 @@ services:
     cap_add: [NET_BIND_SERVICE]
     <<: *hardening
 
-  # One-shot: database, logins, users, role and schema (infra/mssql/init.sql). Idempotent: `make up` runs it every time.
+  # One-shot: databases gchub and gchub_test (integration tests), logins, users, role and schema (infra/mssql/init.sql
+  # and init-db.sql). Idempotent: `make up` runs it every time.
   # It connects as `sa` with a verified TLS connection. Passwords are read from the environment, never from argv.
   db-init:
     image: *mssql-image
@@ -99,6 +100,7 @@ services:
       SSL_CERT_FILE: /tls/ca/ca.crt
     volumes:
       - ./mssql/init.sql:/init/init.sql:ro
+      - ./mssql/init-db.sql:/init/init-db.sql:ro
       - type: volume
         source: mssql-tls
         target: /tls/ca

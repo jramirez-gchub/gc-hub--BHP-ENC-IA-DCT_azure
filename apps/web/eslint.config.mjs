@@ -41,4 +41,23 @@ export default withNuxt(
       }],
     },
   },
+  {
+    // AGENTS.md 5.4 / ADR 0025 section 5.3: values travel as parameters. These Kysely helpers put text into the SQL
+    // string, so they are forbidden everywhere except in the migrations, which use fixed identifiers only.
+    // `sql` templates with interpolated values stay allowed: Kysely sends the values as parameters.
+    files: ['**/*.ts', '**/*.mts', '**/*.js', '**/*.mjs', '**/*.vue'],
+    ignores: ['server/database/migrations/**'],
+    rules: {
+      'no-restricted-syntax': ['error',
+        {
+          selector: 'MemberExpression[object.name="sql"][property.name=/^(raw|lit|id|ref|table)$/]',
+          message: 'sql.raw, sql.lit, sql.id, sql.ref and sql.table are forbidden outside the migrations (AGENTS.md 5.4, ADR 0025). Pass values as parameters.',
+        },
+        {
+          selector: 'MemberExpression[property.name="dynamic"]',
+          message: 'The dynamic module of Kysely (db.dynamic) is forbidden outside the migrations (AGENTS.md 5.4, ADR 0025). Use fixed column names.',
+        },
+      ],
+    },
+  },
 )

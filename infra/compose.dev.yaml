@@ -87,6 +87,38 @@ services:
     pids_limit: 256
     <<: *dev-hardening
 
+  # One-shot: integration tests of the database (`make test-db`, ADR 0025 section 11). Profile `test`: `make up` and
+  # `make dev` never start it. It uses the database gchub_test (created by db-init), never gchub: the tests wipe it, and
+  # every destructive helper refuses another database name. It gets the owner login (migrations, cleanup) and the app
+  # login (privilege tests). Development only.
+  db-test:
+    image: gchub/web:dev
+    build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
+    profiles: [test]
+    command: ['pnpm', '--filter', 'web', 'test:db']
+    environment:
+      DATABASE_HOST: mssql
+      DATABASE_PORT: "1433"
+      DATABASE_NAME: gchub_test
+      DATABASE_USER: gchub_owner
+      DATABASE_PASSWORD: ${MSSQL_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_APP_USER: gchub_app
+      DATABASE_APP_PASSWORD: ${MSSQL_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_CA_FILE: /mssql-tls/ca.crt
+    volumes:
+      # Only the public CA certificate.
+      - type: volume
+        source: mssql-tls
+        target: /mssql-tls
+        read_only: true
+        volume: { subpath: ca }
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    restart: 'no'
+    mem_limit: 2g
+    pids_limit: 512
+    <<: *dev-hardening
+
   web:
     image: gchub/web:dev
     build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }

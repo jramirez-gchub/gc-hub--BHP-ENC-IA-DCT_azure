@@ -1,7 +1,7 @@
 # Local development. `make dev` prepares what is missing and starts the app together with the simulated world.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
 # The app has one data source: the simulated world (ADR 0020). No target starts the app without it.
-.PHONY: help dev up down logs ps reset sim smoke sim-e2e sim-env db-migrate
+.PHONY: help dev up down logs ps reset sim smoke sim-e2e sim-env db-migrate test-db
 
 # Optional: length in seconds of a PPE observation period of the simulated worlds (60 or more; the default is 300).
 # Example: `make up OBSERVATION_PERIOD=60`. The origin test of `make sim-e2e` needs 60.
@@ -26,6 +26,7 @@ help:
 	@echo "make ps       Muestra el estado de los servicios"
 	@echo "make sim      Levanta solo el simulador, sin la aplicación (RTSP en rtsp://127.0.0.1:8554, Ctrl+C detiene)"
 	@echo "make db-migrate  Ejecuta otra vez las migraciones de la base de datos (necesita make up)"
+	@echo "make test-db  Tests de integración con SQL Server en la base gchub_test (la borra; nunca toca gchub). Levanta mssql si falta"
 	@echo "make smoke    Smoke test de seguridad y de datos contra http://localhost:3100 (necesita make up)"
 	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60; unos 15 min)"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
@@ -60,6 +61,11 @@ ps:
 
 db-migrate: .env sim-env
 	$(COMPOSE) run --rm db-migrate
+
+# Integration tests of the database (ADR 0025 section 11). Database gchub_test only: the tests wipe it. Rebuilds the
+# dev image so the tests run the current code. Service `db-test`, profile `test`.
+test-db: .env sim-env
+	$(COMPOSE) --profile test run --rm --build db-test
 
 sim: .env sim-env
 	$(SIM_COMPOSE) up --build --watch

@@ -22,6 +22,36 @@ WORKDIR /repo/apps/web
 EXPOSE 3100
 CMD ["pnpm", "exec", "nuxt", "dev", "--host", "0.0.0.0", "--port", "3100"]
 
+# ---- Database migrations for the deployment pipeline (ADR 0025 section 8): --target migrate. ----
+# Runs `node server/database/migrate.ts` (Node type stripping) with the owner login, then exits. The image has the
+# migration files and kysely, tedious and tarn with their dependencies, copied from the frozen lockfile install.
+# No package manager at run time, same rule as `runtime`. Input: DATABASE_* (server/database/migrate.ts).
+# These stages sit before `build` so that `runtime`, the last stage, stays the default target.
+FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS migrate-deps
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /repo
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json apps/web/
+COPY packages/edge-contract/package.json packages/edge-contract/
+RUN pnpm install --frozen-lockfile --filter web --prod --ignore-scripts
+COPY apps/web/scripts/copy-runtime-deps.mjs /tmp/copy-runtime-deps.mjs
+RUN node /tmp/copy-runtime-deps.mjs apps/web /out kysely tedious tarn \
+  && printf '{"private":true,"type":"module"}\n' > /out/package.json
+
+FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS migrate
+ENV NODE_ENV=production
+# Same clean-up as `runtime`: no npm, corepack or yarn, and the fixed zlib (ADR 0004).
+RUN apk add --no-cache --upgrade zlib \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+WORKDIR /app
+COPY --from=migrate-deps --chown=root:root /out/ ./
+COPY --chown=root:root apps/web/server/database/connection.ts apps/web/server/database/migrate.ts apps/web/server/database/schema.ts ./server/database/
+COPY --chown=root:root apps/web/server/database/migrations/ ./server/database/migrations/
+USER node
+CMD ["node", "server/database/migrate.ts"]
+
 # ---- Production build and runtime (CI builds with --target runtime). ----
 FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NUXT_TELEMETRY_DISABLED=1
