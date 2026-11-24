@@ -24,6 +24,93 @@ services:
       retries: 20
     <<: *hardening
 
+  # One-shot: development CA and server certificate of SQL Server, in the volume `mssql-tls` (ADR 0025).
+  # It reuses the mssql image, which ships the openssl CLI. Root is needed to give the server key to uid 10001.
+  # No network. The CA key never leaves its folder: only this service mounts it.
+  mssql-tls:
+    image: &mssql-image mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9
+    user: '0:0'
+    entrypoint: ['/bin/sh', '/tls-init.sh']
+    volumes:
+      - mssql-tls:/tls
+      - ./mssql/tls-init.sh:/tls-init.sh:ro
+    network_mode: none
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+    restart: 'no'
+
+  # SQL Server 2025 (ADR 0025). Developer edition: for development and test only, never for production.
+  # The EULA was accepted by the project owner on 2026-11-24.
+  # TLS is always on and clients verify the certificate (infra/mssql/mssql.conf, CA from `mssql-tls`).
+  # The healthcheck verifies too: SSL_CERT_FILE points at the dev CA and the name `localhost` is in the certificate.
+  # The password reaches sqlcmd through SQLCMDPASSWORD (not argv). It is visible in `docker compose config`,
+  # like VALKEY_PASSWORD above. `sa` is used by this service and by `db-init` only.
+  mssql:
+    image: *mssql-image
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?}
+      SSL_CERT_FILE: /tls/ca/ca.crt
+    volumes:
+      - mssqldata:/var/opt/mssql
+      - ./mssql/mssql.conf:/var/opt/mssql/mssql.conf:ro
+      - type: volume
+        source: mssql-tls
+        target: /tls/ca
+        read_only: true
+        volume: { subpath: ca }
+      - type: volume
+        source: mssql-tls
+        target: /tls/server
+        read_only: true
+        volume: { subpath: server }
+    ports: ["127.0.0.1:51433:1433"]
+    depends_on:
+      mssql-tls: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-N", "-b", "-Q", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+    mem_limit: 2560m
+    pids_limit: 2048
+    # sqlservr has the file capability cap_net_bind_service=ep: without it in the bounding set, exec fails (EPERM).
+    cap_add: [NET_BIND_SERVICE]
+    <<: *hardening
+
+  # One-shot: database, logins, users, role and schema (infra/mssql/init.sql). Idempotent: `make up` runs it every time.
+  # It connects as `sa` with a verified TLS connection. Passwords are read from the environment, never from argv.
+  db-init:
+    image: *mssql-image
+    entrypoint: ['/opt/mssql-tools18/bin/sqlcmd', '-S', 'mssql', '-U', 'sa', '-N', '-b', '-i', '/init/init.sql']
+    environment:
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?}
+      MSSQL_OWNER_PASSWORD: ${MSSQL_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      MSSQL_APP_PASSWORD: ${MSSQL_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      SSL_CERT_FILE: /tls/ca/ca.crt
+    volumes:
+      - ./mssql/init.sql:/init/init.sql:ro
+      - type: volume
+        source: mssql-tls
+        target: /tls/ca
+        read_only: true
+        volume: { subpath: ca }
+    depends_on:
+      mssql: { condition: service_healthy }
+    restart: 'no'
+    mem_limit: 128m
+    pids_limit: 64
+    <<: *hardening
+
   # Development identity provider (OIDC). Replace with the corporate IdP in other environments.
   # The issuer is http://idp.localhost:8090/gchub for the browser, the host and the containers:
   # browsers resolve *.localhost to 127.0.0.1, and containers resolve the network alias (ADR 0010).
@@ -44,3 +131,5 @@ services:
 
 volumes:
   valkeydata:
+  mssqldata:
+  mssql-tls:

@@ -1,13 +1,35 @@
 // Generates a .env file with random secrets for LOCAL DEVELOPMENT only.
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 
-// No argument creates .env. `--add-missing` appends only the missing SIM_* keys to an existing .env
+// No argument creates .env. `--add-missing` appends only the missing SIM_* and MSSQL_* keys to an existing .env
 // (or creates it). It never prints a value and never changes an existing line.
 const target = new URL('../.env', import.meta.url)
 const addMissing = process.argv.includes('--add-missing')
 
 const secret = (bytes = 24) => randomBytes(bytes).toString('base64url')
+// SQL Server password policy: 8 characters or more with 3 of 4 classes. This one always has upper case, lower case
+// and digits. It uses letters and digits only, so it is safe inside a single-quoted T-SQL string and inside a URL.
+const sqlPassword = (length = 32) => {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+  const lower = 'abcdefghijkmnopqrstuvwxyz'
+  const digits = '23456789'
+  const all = upper + lower + digits
+  const pick = set => set[randomInt(set.length)]
+  const chars = [pick(upper), pick(lower), pick(digits), ...Array.from({ length: length - 3 }, () => pick(all))]
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[chars[i], chars[j]] = [chars[j], chars[i]]
+  }
+  return chars.join('')
+}
+// SQL Server (ADR 0025): `sa` is used by the server and by `db-init` only, the owner by the migrations only,
+// the app login by the runtime only.
+const mssqlVariables = () => ({
+  MSSQL_SA_PASSWORD: sqlPassword(),
+  MSSQL_OWNER_PASSWORD: sqlPassword(),
+  MSSQL_APP_PASSWORD: sqlPassword(),
+})
 const simVariables = () => ({
   SIM_CONTROL_TOKEN: secret(),
   SIM_RAW_TOKEN: secret(),
@@ -26,9 +48,9 @@ const simVariables = () => ({
 if (addMissing && existsSync(target)) {
   const current = readFileSync(target, 'utf8')
   const present = new Set(current.split('\n').map(line => /^([A-Z0-9_]+)=/.exec(line)?.[1]).filter(Boolean))
-  const missing = Object.entries(simVariables()).filter(([key]) => !present.has(key))
+  const missing = Object.entries({ ...mssqlVariables(), ...simVariables() }).filter(([key]) => !present.has(key))
   if (missing.length === 0) {
-    console.log('SIM_* variables already present in .env.')
+    console.log('SIM_* and MSSQL_* variables already present in .env.')
   }
   else {
     const prefix = current === '' || current.endsWith('\n') ? '' : '\n'
@@ -60,6 +82,7 @@ const lines = [
   'NUXT_PUBLIC_APP_ORIGIN=http://localhost:3100',
   'NUXT_SESSION_COOKIE_SECURE=false',
   'NUXT_SESSION_NAME=gchub-session',
+  ...Object.entries(mssqlVariables()).map(([k, v]) => `${k}=${v}`),
   ...Object.entries(simVariables()).map(([k, v]) => `${k}=${v}`),
 ]
 writeFileSync(target, `${lines.join('\n')}\n`, { mode: 0o600 })
