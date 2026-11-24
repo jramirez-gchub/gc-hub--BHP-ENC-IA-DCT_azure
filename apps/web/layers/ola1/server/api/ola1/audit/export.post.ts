@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const ds = await ola1Data()
   requireFullScope(ds, auth, event)
   const rows = filterAudit(auditRows(ds), query).slice(0, MAX_ROWS)
-  audit(event, auth, 'audit_export', { kind: 'audit', id: 'log' })
+  await audit(event, auth, 'audit_export', { kind: 'audit', id: 'log' })
   setResponseHeaders(event, {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': 'attachment; filename="ola1-auditoria.csv"',

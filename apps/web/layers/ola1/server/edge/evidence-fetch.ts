@@ -23,6 +23,7 @@
 import { evidenceFetchResponseSchema } from '@gchub/edge-contract'
 import type { EvidenceFetchResponse } from '@gchub/edge-contract'
 import type { EvidenceReasonCode, EvidenceState, EvidenceViewKind } from '../../shared/ola1'
+import { enqueueIngest } from '../persistence/journal'
 import { pointStatus } from '../store/status'
 import type { StoredFinding } from '../store/store'
 import { ola1Store, onOla1StoreSwapped } from '../store/store'
@@ -139,12 +140,9 @@ onOla1StoreSwapped(() => {
 })
 
 // A fetched file left the folder (budget of fetched files): the store forgets it, and the next view fetches it again.
+// The store change runs in the ingest chain (a durable write of edge data, persistence/journal.ts).
 onFetchedEvidenceEvicted((findingId, kind, file) => {
-  const evidence = ola1Store().evidence.get(findingId)
-  if (evidence?.stored[kind]?.file === file) {
-    if (kind === 'clip') delete evidence.stored.clip
-    else delete evidence.stored.thumbnail
-  }
+  void enqueueIngest(async () => ola1Store(), ds => ds.forgetStoredEvidence(findingId, kind, file)).catch(() => undefined)
   flights.delete(keyOf(findingId, kind))
 })
 
@@ -281,16 +279,20 @@ async function runFetch(finding: StoredFinding, kind: EvidenceKind, issuer: Comm
       flights.set(key, { state: 'failed', untilMs: now + FAILED_MS, reason: EVIDENCE_REASONS.failed })
       return
     }
-    // The store of now: a seed reload during the command must not write into the old store.
-    const ds = ola1Store()
-    const canonical = ds.findingsById.get(finding.id)
-    if (!canonical || canonical.pointId !== finding.pointId) {
+    // The store of now: a seed reload during the command must not write into the old store. The expected file is a
+    // durable write of edge data: it runs in the ingest chain, which commits it.
+    const registered = await enqueueIngest(async () => ola1Store(), (ds) => {
+      const canonical = ds.findingsById.get(finding.id)
+      if (!canonical || canonical.pointId !== finding.pointId) return false
+      registerFetchedEvidence(ds, canonical, kind, { sha256: result.sha256, bytes: result.bytes, ...(result.durationMs ? { durationMs: result.durationMs } : {}) }, result.boxes, result.frame)
+      return true
+    })
+    if (!registered) {
       flights.delete(key)
       return
     }
-    registerFetchedEvidence(ds, canonical, kind, { sha256: result.sha256, bytes: result.bytes, ...(result.durationMs ? { durationMs: result.durationMs } : {}) }, result.boxes, result.frame)
     // The upload may have arrived while the response was on its way.
-    if (storedEvidenceFile(ds, finding.id, kind)) flights.delete(key)
+    if (storedEvidenceFile(ola1Store(), finding.id, kind)) flights.delete(key)
     else flights.set(key, { state: 'awaiting_upload', untilMs: now + UPLOAD_WAIT_MS })
     return
   }

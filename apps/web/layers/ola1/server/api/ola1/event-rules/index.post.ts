@@ -20,7 +20,7 @@ export default defineEventHandler(async (event): Promise<EventRulesResponse> => 
   if (drafts >= MAX_DRAFTS) throw createError({ statusCode: 409, statusMessage: 'Too many draft event types' })
   const rule = { id: `draft_${drafts + 1}`, label: body.label, severity: body.severity, rule: body.rule, minConfidence: 0.8, active: false, requirementIds: [], draft: true }
   items.push(rule)
-  audit(event, auth, 'event_rule_create', { kind: 'event_rule', id: rule.id })
+  await audit(event, auth, 'event_rule_create', { kind: 'event_rule', id: rule.id })
   setResponseStatus(event, 201)
   return { ...envelope(ds), ...EVENT_RULES_META, items }
 })

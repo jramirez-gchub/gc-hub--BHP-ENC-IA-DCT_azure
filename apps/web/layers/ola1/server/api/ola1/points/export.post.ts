@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     p.cameras ? `${p.cameras.online}/${p.cameras.total}` : '', p.link?.type, p.link?.latencyMs,
     p.energy?.batterySocPct, p.energy?.autonomyDays, p.edge?.tempC, p.lastSignalAt, p.availabilityMonthPct,
   ])
-  audit(event, auth, 'fleet_export', { kind: 'fleet', id: 'points' })
+  await audit(event, auth, 'fleet_export', { kind: 'fleet', id: 'points' })
   setResponseHeaders(event, {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': 'attachment; filename="ola1-flota.csv"',

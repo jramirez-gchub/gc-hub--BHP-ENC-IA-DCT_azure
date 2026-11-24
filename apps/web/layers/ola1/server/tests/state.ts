@@ -6,6 +6,8 @@ import { resetEvidenceFetches } from '../edge/evidence-fetch'
 import { resetIngestMemory } from '../edge/live'
 import { clearSnapshotExpectations } from '../edge/snapshots'
 import { clearVideoSessions } from '../edge/video'
+import { ingestIdle } from '../persistence/journal'
+import { setOla1Persistence } from '../persistence/port'
 import { ensureSeedLoader } from '../store/loader'
 import type { SeedBundle } from '../store/seed'
 import { applySeedBundle, readSeedBundle, readSeedManifest } from '../store/seed'
@@ -31,9 +33,13 @@ export function frozenBundle(): Promise<SeedBundle> {
  */
 export async function resetOla1Store(clock: number | null = SEED_NOW): Promise<Ola1Store> {
   await ensureSeedLoader()?.loaded
+  // Steps of the ingest chain of the last test (a timer, an upload) finish in the old store first.
+  await ingestIdle()
   setOla1Clock(clock === null ? null : () => clock)
   const store = new Ola1Store()
+  // The journal of the seed is dropped (the default sink of `applySeedBundle`): the new store starts with none.
   await applySeedBundle(store, await frozenBundle())
+  store.drainChanges()
   replaceOla1Store(store)
   resetIngestMemory()
   resetEvidenceFetches()
@@ -43,8 +49,12 @@ export async function resetOla1Store(clock: number | null = SEED_NOW): Promise<O
   return store
 }
 
-/** Clears the user state (decisions, audit, locks, sessions, zones, rules, schedules, scopes, export sequence, download budget). */
+/**
+ * Clears the user state (decisions, audit, locks, sessions, zones, rules, schedules, scopes, export sequence, download
+ * budget, incident numbers) and goes back to the null persistence.
+ */
 export function resetOla1State(): void {
+  setOla1Persistence(null)
   const state = ola1State()
   for (const closers of state.streamClosers.values()) {
     for (const close of closers) close()
@@ -67,4 +77,5 @@ export function resetOla1State(): void {
   state.scopes.clear()
   state.exportSequence = null
   state.reportDownloads.clear()
+  state.incidentSequence = 0
 }

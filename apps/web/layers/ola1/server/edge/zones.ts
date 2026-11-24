@@ -6,6 +6,7 @@ import type { CfgAck, CloudEvent, ZonesConfig } from '@gchub/edge-contract'
 import { buildTopic, CLOUD_SOURCE, cfgZonesEventSchema, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
 import type { Ola1Store } from '../store/store'
 import { publishedZones, zoneStore } from '../utils/ola1-config'
+import { applyMachineChange } from '../utils/ola1-data'
 import { edgeCloud } from './cloud'
 import { edgeLog } from './live'
 
@@ -71,9 +72,10 @@ export function applyCfgAck(ds: Ola1Store, pointId: string, ack: CfgAck): 'deliv
     return 'ignored'
   }
   const entry = versions.find(v => v.version === ack.version)
-  if (entry) entry.status = 'delivered'
-  if (!current || current.version !== ack.version) return 'ignored'
-  store.delivery.set(pointId, 'delivered')
+  const isCurrent = current !== undefined && current.version === ack.version
+  // A change of the user state inside an edge message: applied now and committed with the message (journal).
+  if (entry) applyMachineChange(ds, { kind: 'zone.delivery', pointId, version: ack.version, versionStatus: 'delivered', delivery: isCurrent ? 'delivered' : null })
+  if (!isCurrent) return 'ignored'
   edgeLog('edge_zones_delivered', { pointId, version: ack.version })
   return 'delivered'
 }

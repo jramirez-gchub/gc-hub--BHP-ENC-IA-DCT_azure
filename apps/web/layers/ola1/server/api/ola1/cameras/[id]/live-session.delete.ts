@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
       closing.push(closeVideoSession(key, 'stopped', userRef(auth)))
     }
   }
-  if (closing.length) audit(event, auth, 'live_session_end', { kind: 'camera', id })
+  if (closing.length) await audit(event, auth, 'live_session_end', { kind: 'camera', id })
   await Promise.all(closing)
   setResponseStatus(event, 204)
   return null

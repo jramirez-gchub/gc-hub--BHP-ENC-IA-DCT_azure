@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!polygonInsidePlan(ds, body.pointId, body.polygon)) throw createError({ statusCode: 400, statusMessage: 'Polygon outside the site plan' })
   const zone = createZone(ds, body, userRef(auth))
   if (!zone) throw createError({ statusCode: 409, statusMessage: 'Too many zones' })
-  audit(event, auth, 'zone_draft_save', { kind: 'zone', id: zone.id })
+  await audit(event, auth, 'zone_draft_save', { kind: 'zone', id: zone.id })
   setResponseStatus(event, 201)
   return zonesView(ds, body.pointId)
 })

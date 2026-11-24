@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const { ds, camera } = await cameraInScope(id, auth, event)
   const held = !!assertNotLockedByOther(camera, auth)
   const state = releaseLock(ds, camera, auth)
-  audit(event, auth, 'ptz_release', { kind: 'camera', id })
+  await audit(event, auth, 'ptz_release', { kind: 'camera', id })
   if (held && isEdgePoint(camera.cameraId.slice(0, 4)) && liveCameraState(ds, camera.cameraId).available) {
     try {
       await ptzOnEdge(camera.cameraId, { action: 'home' }, userRef(auth))

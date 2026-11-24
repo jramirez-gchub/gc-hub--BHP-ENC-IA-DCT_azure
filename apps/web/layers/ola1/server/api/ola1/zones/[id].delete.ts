@@ -11,6 +11,6 @@ export default defineEventHandler(async (event) => {
   const { id } = await getValidatedRouterParams(event, zoneIdParamsSchema.parse)
   const { ds } = await pointInScope(zonePointId(id), auth, event)
   if (!deleteZone(ds, id, userRef(auth))) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  audit(event, auth, 'zone_draft_save', { kind: 'zone', id }, 'delete')
+  await audit(event, auth, 'zone_draft_save', { kind: 'zone', id }, 'delete')
   return zonesView(ds, zonePointId(id))
 })

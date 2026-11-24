@@ -2,20 +2,19 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { Incident } from '../../../../shared/ola1'
 import { INCIDENT_COMPONENT_LABELS, incidentCreateSchema } from '../../../../shared/ola1'
-import { audit, ola1State, pointInScope } from '../../../utils/ola1-data'
+import { auditChange, commitChanges, nextIncidentId, pointInScope } from '../../../utils/ola1-data'
 
 const SLA = { responseMinutes: 60, resolutionMinutes: 480 } // TBD-18 proposal
 
-/** Registers a technical incident (OPS-11). */
+/** Registers a technical incident (OPS-11). Persist then apply: the incident and its audit entry commit together. */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-incidents:write')
   await getValidatedQuery(event, noQuerySchema.parse)
   const body = await readValidatedBody(event, incidentCreateSchema.parse)
   const { ds, inventory } = await pointInScope(body.pointId, auth, event)
-  const state = ola1State()
   const opened = ds.now
   const incident: Incident = {
-    id: `INC-${String(ds.incidents.length + state.incidents.length + 1).padStart(4, '0')}`,
+    id: nextIncidentId(ds),
     pointId: body.pointId,
     pointName: inventory.name,
     component: body.component,
@@ -38,8 +37,10 @@ export default defineEventHandler(async (event) => {
     slaBreached: false,
     slaAtRisk: false,
   }
-  state.incidents.unshift(incident)
-  audit(event, auth, 'incident_create', { kind: 'incident', id: incident.id })
+  await commitChanges([
+    { kind: 'incident.added', incident, healthKey: null },
+    auditChange(event, auth, 'incident_create', { kind: 'incident', id: incident.id }),
+  ])
   setResponseStatus(event, 201)
   return incident
 })

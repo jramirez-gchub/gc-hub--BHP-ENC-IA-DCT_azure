@@ -14,10 +14,10 @@ export default defineEventHandler(async (event) => {
   const report = full ? allReports(ds).find(r => r.id === id) : undefined
   // A preview refused by the point scope leaves an audit entry and a security event, like a refused download.
   if (!full) {
-    audit(event, auth, 'report_view', { kind: 'report', id }, null, 'denied')
+    await audit(event, auth, 'report_view', { kind: 'report', id }, null, 'denied')
     logScopeDenied(event, auth, 'full_scope')
   }
   if (!report) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  audit(event, auth, 'report_view', { kind: 'report', id: report.id })
+  await audit(event, auth, 'report_view', { kind: 'report', id: report.id })
   return reportDetail(ds, report)
 })

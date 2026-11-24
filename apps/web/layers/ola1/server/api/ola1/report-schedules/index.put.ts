@@ -20,6 +20,6 @@ export default defineEventHandler(async (event): Promise<SchedulesResponse> => {
   if (!current) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   if (current.tbdId) throw createError({ statusCode: 409, statusMessage: 'Report type not defined yet' })
   if (!saveSchedule(ds, body)) throw createError({ statusCode: 409, statusMessage: 'Too many schedule changes' })
-  audit(event, auth, 'report_schedule_update', { kind: 'report_schedule', id: body.type })
+  await audit(event, auth, 'report_schedule_update', { kind: 'report_schedule', id: body.type })
   return { ...envelope(ds), items: schedules() }
 })

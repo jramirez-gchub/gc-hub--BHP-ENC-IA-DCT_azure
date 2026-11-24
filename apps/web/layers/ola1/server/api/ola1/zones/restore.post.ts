@@ -15,6 +15,6 @@ export default defineEventHandler(async (event) => {
   const { pointId, version } = await readValidatedBody(event, zoneRestoreSchema.parse)
   const { ds } = await pointInScope(pointId, auth, event)
   if (!restoreVersion(ds, pointId, version, userRef(auth))) throw createError({ statusCode: 409, statusMessage: 'Version cannot be restored' })
-  audit(event, auth, 'zone_restore', { kind: 'zone_version', id: `${pointId}:v${version}` })
+  await audit(event, auth, 'zone_restore', { kind: 'zone_version', id: `${pointId}:v${version}` })
   return zonesView(ds, pointId)
 })

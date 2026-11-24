@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const { ds } = await pointInScope(pointId, auth, event)
   const version = publishZones(ds, auth, pointId, reason)
   if (!version) throw createError({ statusCode: 409, statusMessage: 'No changes to publish' })
-  audit(event, auth, 'zone_publish', { kind: 'zone_version', id: `${pointId}:v${version.version}` }, reason)
+  await audit(event, auth, 'zone_publish', { kind: 'zone_version', id: `${pointId}:v${version.version}` }, reason)
   // Sim mode: the retained cfg/zones goes to the edge. The cfg/ack moves the version to "delivered".
   if (isEdgePoint(pointId)) await deliverZones(ds, pointId)
   return zonesView(ds, pointId)

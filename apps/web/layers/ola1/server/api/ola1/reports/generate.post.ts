@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   if (schedules().find(s => s.type === type)?.tbdId) throw createError({ statusCode: 409, statusMessage: 'Report type not defined yet' })
   const report = requestReport(type, `${REPORT_TYPE_LABELS[type]} · generado a pedido`, onDemandPeriod(type, ds.now))
   if (!report) throw createError({ statusCode: 409, statusMessage: 'Too many on-demand reports' })
-  audit(event, auth, 'report_generate', { kind: 'report', id: report.id })
+  await audit(event, auth, 'report_generate', { kind: 'report', id: report.id })
   setResponseStatus(event, 202)
   return { jobId: `JOB-${report.id}`, reportId: report.id }
 })

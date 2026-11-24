@@ -117,7 +117,8 @@ describe('coverage of the Ola 1 handlers', () => {
     if (/readValidatedBody|getValidatedQuery|getValidatedRouterParams/.test(source)) {
       expect(row.invalid, 'the handler validates input: the row needs an `invalid` request').toBeDefined()
     }
-    if (/\baudit\(event/.test(source)) {
+    // `audit(event, …)` alone, or `auditChange(event, …)` committed with the action (persist then apply).
+    if (/\baudit(?:Change)?\(event/.test(source)) {
       expect(row.audit, 'the handler writes audit: the row needs the `audit` action').toBeDefined()
     }
     const usesScope = /pointScope\(|InScope\(|requireFullScope\(|hasFullScope\(/.test(source)

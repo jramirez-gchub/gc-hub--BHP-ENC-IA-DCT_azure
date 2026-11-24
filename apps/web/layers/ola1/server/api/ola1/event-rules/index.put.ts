@@ -18,6 +18,6 @@ export default defineEventHandler(async (event): Promise<EventRulesResponse> => 
   if (!rule) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   Object.assign(rule, { severity: body.severity, minConfidence: body.minConfidence, active: body.active })
   if (body.distanceM !== undefined && rule.params?.distanceM !== undefined) rule.params = { ...rule.params, distanceM: body.distanceM }
-  audit(event, auth, 'event_rule_update', { kind: 'event_rule', id: rule.id })
+  await audit(event, auth, 'event_rule_update', { kind: 'event_rule', id: rule.id })
   return { ...envelope(ds), ...EVENT_RULES_META, items }
 })

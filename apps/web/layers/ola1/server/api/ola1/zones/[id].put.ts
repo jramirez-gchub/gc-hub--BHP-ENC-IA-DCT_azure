@@ -16,6 +16,6 @@ export default defineEventHandler(async (event) => {
   const { ds } = await pointInScope(zonePointId(id), auth, event)
   if (!polygonInsidePlan(ds, zonePointId(id), body.polygon)) throw createError({ statusCode: 400, statusMessage: 'Polygon outside the site plan' })
   if (!saveZone(ds, id, body, userRef(auth))) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  audit(event, auth, 'zone_draft_save', { kind: 'zone', id })
+  await audit(event, auth, 'zone_draft_save', { kind: 'zone', id })
   return zonesView(ds, zonePointId(id))
 })

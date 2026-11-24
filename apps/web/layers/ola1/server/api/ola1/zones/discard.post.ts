@@ -10,6 +10,6 @@ export default defineEventHandler(async (event) => {
   await getValidatedQuery(event, noQuerySchema.parse)
   const { pointId } = await readValidatedBody(event, zoneDiscardSchema.parse)
   const { ds } = await pointInScope(pointId, auth, event)
-  if (discardDraft(ds, pointId)) audit(event, auth, 'zone_draft_discard', { kind: 'point', id: pointId })
+  if (discardDraft(ds, pointId)) await audit(event, auth, 'zone_draft_discard', { kind: 'point', id: pointId })
   return zonesView(ds, pointId)
 })
