@@ -118,7 +118,7 @@ table.compact td:first-child { white-space: normal; min-width: 9em; }
   <p class="kicker">GC-HUB · Torre de Control HSS · Ola 1</p>
   <h1>Arquitectura y stack tecnológico</h1>
   <p class="lead">Qué es cada pieza, para qué sirve, cómo se conecta y cómo trabajamos: código, pruebas, contenedores, ramas y CI.</p>
-  <div class="card warn"><strong>PRECAUCIÓN:</strong> esta presentación describe el estado al 12-nov-2026. Después de esa fecha, el modo mock y <code>fixtures/ola1</code> se eliminaron: todo dato nace en el mundo simulado (ADR 0020). Para el estado vigente lee <code>AGENTS.md</code>, <code>docs/adr</code> y la presentación <code>conexion-app-borde.html</code>.</div>
+  <div class="card warn"><strong>PRECAUCIÓN:</strong> esta presentación describe el estado al 12-nov-2026. Después de esa fecha, el modo mock y <code>fixtures/ola1</code> se eliminaron: todo dato nace en el mundo simulado (ADR 0020). El 24-nov-2026 el proyecto agregó SQL Server como registro durable (ADR 0025): donde esta presentación dice que no hay base de datos, el dato quedó antiguo. Para el estado vigente lee <code>AGENTS.md</code>, <code>docs/adr</code> y la presentación <code>conexion-app-borde.html</code>.</div>
   <p class="small muted">Confidencial. Uso interno bajo el NDA con GC-HUB SpA. · Estado al 12-nov-2026 · Fuentes: <code>AGENTS.md</code> y <code>docs/adr</code> · Usa las flechas del teclado para avanzar. Pasa el cursor sobre una sigla subrayada para ver su significado.</p>
 </section>
 
@@ -128,10 +128,10 @@ table.compact td:first-child { white-space: normal; min-width: 9em; }
   <p class="lead">Un sistema web interno con un dominio: la Torre de Control HSS de la Ola 1. Muestra hallazgos de seguridad que detectan cámaras con IA en puntos de monitoreo.</p>
   <div class="grid g3">
     <div class="card"><h3>9 pantallas (P1 a P9)</h3><p class="small muted">Resumen, alertas, vista espacial, flota, punto y cámaras, cumplimiento EPP, desempeño, reportes y configuración.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="VIS-05">VIS-05</span> <span class="ref req" data-ref="VIS-08">VIS-08</span> <span class="ref req" data-ref="VIS-09">VIS-09</span> <span class="ref rule" data-ref="Plan · pantallas">Plan · pantallas</span></p></div>
-    <div class="card"><h3>Datos simulados</h3><p class="small muted">Modo mock: JSON de <code>fixtures/ola1</code> y videos sintéticos. No hay base de datos todavía (ADR 0011 y 0013).</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0011">ADR 0011</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p></div>
+    <div class="card"><h3>Datos simulados</h3><p class="small muted">Modo mock: JSON de <code>fixtures/ola1</code> y videos sintéticos. Al 12-nov-2026 no había base de datos (ADR 0011 y 0013). Desde el 24-nov-2026 hay SQL Server (ADR 0025).</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0011">ADR 0011</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p></div>
     <div class="card"><h3>Privacidad primero</h3><p class="small muted">Sin datos por persona. La IA sugiere y una persona decide. Cada acción sensible queda en la auditoría.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="PRI-04">PRI-04</span> <span class="ref req" data-ref="PRI-05">PRI-05</span> <span class="ref req" data-ref="IA-13">IA-13</span> <span class="ref req" data-ref="SEG-04">SEG-04</span></p></div>
   </div>
-  <div class="card warn small"><p><b>Por definir en un ADR nuevo:</b> motor de base de datos (probable SQL Server), ORM, IdP corporativo y fuente real de los datos (borde, VMS).</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-05">ARQ-05</span> <span class="ref req" data-ref="ARQ-09">ARQ-09</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p></div>
+  <div class="card warn small"><p><b>Por definir en un ADR nuevo:</b> IdP corporativo y fuente real de los datos (borde, VMS).</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-05">ARQ-05</span> <span class="ref req" data-ref="ARQ-09">ARQ-09</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p></div>
 </section>
 
 <section class="slide">
@@ -211,7 +211,7 @@ table.compact td:first-child { white-space: normal; min-width: 9em; }
     <text class="t-muted" x="640" y="272">solo lectura</text>
 
     <text class="t-muted" x="10" y="376">Un solo origen: sin CORS. El servidor solo llama a URLs fijas de la configuración (hoy, el IdP).</text>
-    <text class="t-muted" x="10" y="394">Sin base de datos y sin servicio de IA por ahora (ADR 0013).</text>
+    <text class="t-muted" x="10" y="394">Sin servicio de IA por ahora. SQL Server desde el 24-nov (ADR 0025).</text>
   </svg>
   <p class="origin"><b>Origen</b> <span class="ref req" data-ref="ARQ-01">ARQ-01</span> <span class="ref req" data-ref="ARQ-16">ARQ-16</span> <span class="ref req" data-ref="ARQ-19">ARQ-19</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref adr" data-ref="ADR 0001">ADR 0001</span> <span class="ref adr" data-ref="ADR 0002">ADR 0002</span> <span class="ref adr" data-ref="ADR 0013">ADR 0013</span></p>
 </section>
@@ -312,7 +312,7 @@ scripts/               .env, smoke test, generador
     <div class="card"><h3>De dónde salen los datos</h3><ul class="small">
       <li><code>fixtures/ola1</code>: JSON simulados y deterministas. Un script los genera.</li>
       <li><code>infra/ola1-media</code>: 10 videos sintéticos, miniaturas y anotaciones (ADR 0015).</li>
-      <li>Las acciones del usuario quedan en memoria. Se pierden al reiniciar.</li>
+      <li>Al 12-nov las acciones del usuario quedaban en memoria. Desde el 24-nov se guardan en SQL Server (ADR 0025).</li>
       <li>El servidor no arranca con modo mock y <code>NODE_ENV=production</code>.</li>
       <li>Toda respuesta dice <code>simulated: true</code> y la interfaz lo muestra.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0011">ADR 0011</span> <span class="ref adr" data-ref="ADR 0015">ADR 0015</span> <span class="ref rule" data-ref="AGENTS web §9">AGENTS web §9</span></p></div>
@@ -507,7 +507,7 @@ scripts/               .env, smoke test, generador
     <tbody>
       <tr><td><span class="ref req" data-ref="SEG-02">SEG-02</span></td><td>RBAC y mínimo privilegio. MFA.</td><td>Roles y permisos comprobados en el servidor. La MFA la aplica el IdP corporativo, que falta conectar.</td><td><span class="tag warn">Parcial</span></td></tr>
       <tr><td><span class="ref req" data-ref="INT-03">INT-03</span></td><td>Identidad corporativa de BHP con SSO.</td><td>Login OIDC estándar. Hoy usa un IdP de prueba.</td><td><span class="tag warn">Por definir (TBD-12)</span></td></tr>
-      <tr><td><span class="ref req" data-ref="SEG-03">SEG-03</span></td><td>TLS 1.2 o superior y cifrado en reposo.</td><td>HSTS y cookie <code>Secure</code> en producción. Sin base de datos todavía.</td><td><span class="tag warn">Depende del entorno</span></td></tr>
+      <tr><td><span class="ref req" data-ref="SEG-03">SEG-03</span></td><td>TLS 1.2 o superior y cifrado en reposo.</td><td>HSTS y cookie <code>Secure</code> en producción. En producción la base será Azure SQL Database, con TDE activo por defecto (ADR 0025).</td><td><span class="tag warn">Depende del entorno</span></td></tr>
       <tr><td><span class="ref req" data-ref="SEG-04">SEG-04</span> <span class="ref req" data-ref="DAT-11">DAT-11</span></td><td>Registro auditable de accesos y usos.</td><td>Cada acción sensible escribe auditoría. Pantalla de auditoría en P9.</td><td><span class="tag ok">Hecho, en memoria (mock)</span></td></tr>
       <tr><td><span class="ref req" data-ref="PRI-01">PRI-01</span> <span class="ref req" data-ref="PRI-03">PRI-03</span></td><td>Anonimización en el origen.</td><td>Ocurre en el borde, fuera de este repositorio. La interfaz no tiene control para quitarla.</td><td><span class="tag warn">Fuera de este repositorio</span></td></tr>
       <tr><td><span class="ref req" data-ref="PRI-04">PRI-04</span> <span class="ref req" data-ref="PRI-05">PRI-05</span></td><td>No identificar personas. Uso preventivo.</td><td>Sin campos por persona, con un test que lo comprueba. Franja de privacidad en cada pantalla.</td><td><span class="tag ok">Hecho</span></td></tr>
@@ -551,7 +551,7 @@ make dev
         <li><code>docs/requerimientos/ola1/</code>: requerimientos y trazabilidad.</li>
       </ul></div>
       <div class="card warn"><h3>Pendiente de definir</h3><ul class="small">
-        <li>Base de datos y ORM (probable SQL Server).</li>
+        <li>Base de datos de producción: Azure SQL Database elegida por el equipo (ADR 0025). Falta la región, los respaldos y el despliegue.</li>
         <li>IdP corporativo y fuente del alcance por punto.</li>
         <li>Fuente real de los datos: borde y VMS.</li>
         <li>Entorno de despliegue e imágenes endurecidas.</li>
@@ -621,7 +621,7 @@ var GLOSSARY = {
   'SHA': ['Secure Hash Algorithm', 'Aquí: el identificador único e inmutable de un commit. Fija la versión exacta de una action.'],
   'SpA': ['Sociedad por Acciones', 'Tipo de empresa en Chile.'],
   'SPA': ['Single Page Application', 'La página carga una vez y después cambia de pantalla sin recargar.'],
-  'SQL Server': ['Microsoft SQL Server', 'Motor de base de datos relacional. Es el candidato probable, todavía sin decisión.'],
+  'SQL Server': ['Microsoft SQL Server', 'Motor de base de datos relacional. Es el registro durable de la Ola 1 desde el 24-nov-2026 (ADR 0025).'],
   'SSR': ['Server-Side Rendering', 'El servidor genera el HTML de la página. La zona /app no lo usa.'],
   'UI': ['User Interface', 'Interfaz de usuario.'],
   'URL': ['Uniform Resource Locator', 'Dirección de un recurso en la web.'],

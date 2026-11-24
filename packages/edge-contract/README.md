@@ -128,9 +128,9 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 
 ## Semilla de desarrollo (`seed`)
 
-SOLO DESARROLLO. No es parte del protocolo borde-nube. Un borde real nunca la envía. Se retira con la base de datos real (ADR 0020).
+SOLO DESARROLLO. No es parte del protocolo borde-nube. Un borde real nunca la envía. En desarrollo, la aplicación la importa 1 vez a SQL Server (ADR 0025).
 
-Una semilla es una carpeta que un simulador escribe y la aplicación lee una vez al arrancar. Representa lo que tendría la base de datos después de 1 mes de operación.
+Una semilla es una carpeta que un simulador escribe y la aplicación lee una vez para llenar la base de datos de desarrollo. Representa lo que tendría la base de datos después de 1 mes de operación.
 
 - Import: `import { seed } from '@gchub/edge-contract'`.
 - `manifest.json` (`seed.seedManifestSchema`): `seedVersion` 1, `generatedAt`, `now`, `windowDays` (1 a 60), `seed`, `timeZone` (`America/Santiago`), `points`, `counts` y `complete`.

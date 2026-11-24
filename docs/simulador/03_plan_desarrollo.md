@@ -124,8 +124,8 @@ docs/simulador/            Este plan, el BAP y el protocolo
 | Modo | Fuente | Uso |
 | --- | --- | --- |
 | `mock` (retirado en la Fase 10, ADR 0020) | `fixtures/ola1` en memoria | Ya no existe |
-| Mundo simulado (único modo desde la Fase 10) | Semilla de historial del simulador y mensajes del borde simulado, en un almacén en memoria | Desarrollo, integración, fallas y presentaciones. Los tests de la aplicación usan `fixtures/seed` |
-| Real (futuro) | Borde real y base de datos | Un ADR nuevo lo define (ADR 0013) |
+| Mundo simulado (único modo desde la Fase 10) | Semilla de historial del simulador y mensajes del borde simulado, guardados en SQL Server (ADR 0025) y leídos desde un almacén en memoria | Desarrollo, integración, fallas y presentaciones. Los tests de la aplicación usan `fixtures/seed` |
+| Real (futuro) | Borde real y Azure SQL Database | La base de datos está definida en el ADR 0025. El borde real queda pendiente |
 
 El mundo simulado usa el mismo camino de ingesta que usará el borde real. Solo cambia quién está al otro lado.
 
@@ -368,7 +368,7 @@ Las decisiones que dependen de BHP están en la sección 9 de `02_propuesta_prot
 | Subida reanudable (tus) | No hecho. La subida es un `PUT` simple. |
 | Video del borde al relé | RTSP por TCP dentro de la red de Compose. WHIP, SRT y TURN no se probaron. |
 | Certificados | Sin alta, rotación ni revocación. Los certificados de desarrollo duran 30 días. |
-| Base de datos | No hay. El estado del modo `sim` está en memoria. |
+| Base de datos | SQL Server (ADR 0025). El estado del modo `sim` se guarda ahí y se lee desde un almacén en memoria. |
 | Polígonos de zona | El borde los recibe y los guarda. El mundo simulado no los aplica. |
 | Tipos de hallazgo nuevos de `06_investigacion_faena.md` | No construidos. |
 | Límites visuales del mundo | Listados en `04_mundo_3d.md`, sección 4.1. Un ejemplo: la plataforma no tiene vegetación. |

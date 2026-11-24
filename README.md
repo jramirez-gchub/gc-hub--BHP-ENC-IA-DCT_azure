@@ -1,6 +1,6 @@
 # GC-HUB
 
-Sistema web interno: Torre de Control HSS de la Ola 1. Aplicación Nuxt 4 (web, BFF OIDC y API de datos). Hoy no tiene base de datos (ADR 0013). Todo dato de los dashboards nace en un mundo simulado de 10 puntos y entra por el mismo contrato que usará el mundo real (ADR 0020).
+Sistema web interno: Torre de Control HSS de la Ola 1. Aplicación Nuxt 4 (web, BFF OIDC y API de datos). El registro durable es SQL Server 2025 en desarrollo y Azure SQL Database como destino de producción (ADR 0025). Todo dato de los dashboards nace en un mundo simulado de 10 puntos y entra por el mismo contrato que usará el mundo real (ADR 0020).
 
 - Reglas para agentes y personas: [AGENTS.md](AGENTS.md)
 - Decisiones de arquitectura: [docs/adr](docs/adr/README.md)
@@ -9,7 +9,7 @@ Sistema web interno: Torre de Control HSS de la Ola 1. Aplicación Nuxt 4 (web, 
 - Requerimientos de la Ola 1: [docs/requerimientos/ola1](docs/requerimientos/ola1/README.md)
 - Simulador de borde y cámaras (búsqueda de arte previo, protocolo, plan y mundo 3D): [docs/simulador](docs/simulador/README.md)
 - Presentación de la conexión entre la aplicación y el borde simulado (protocolos, formatos, seguridad y 2 diagramas interactivos): [docs/presentacion/conexion-app-borde.html](docs/presentacion/conexion-app-borde.html). Abre el archivo en un navegador.
-- Presentación de la arquitectura y del stack: [docs/presentacion/arquitectura-y-stack.html](docs/presentacion/arquitectura-y-stack.html). Describe el estado al 2026-11-12, antes del ADR 0020.
+- Presentación de la arquitectura y del stack: [docs/presentacion/arquitectura-y-stack.html](docs/presentacion/arquitectura-y-stack.html). Describe el estado al 2026-11-12, antes del ADR 0020. Tiene notas del 2026-11-24 sobre la base de datos (ADR 0025).
 - Propuesta de stack: <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>. El enlace es privado: pide acceso a su autor. Describe la propuesta inicial. Los ADR tienen el estado vigente.
 
 ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador`, `docs/presentacion` y `fixtures/seed` son confidenciales (NDA). No copies su contenido fuera del repositorio.
@@ -17,10 +17,10 @@ ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador`, `docs/p
 ## Estructura
 
 ```text
-apps/web/            Nuxt 4: Torre de Control HSS, BFF OIDC y API de datos (almacén en memoria)
+apps/web/            Nuxt 4: Torre de Control HSS, BFF OIDC y API de datos (SQL Server y almacén en memoria)
 apps/simulator/      Mundo simulado: 10 puntos, cámaras, borde, historial de 1 mes, consola. Solo desarrollo
 packages/edge-contract/ Contrato de mensajes entre el borde y la nube (v0.2, ADR 0018 y 0020)
-infra/               Docker Compose local: compose.yaml (Valkey e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé)
+infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé)
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
 docs/requerimientos/ Requerimientos de la Ola 1 y matriz de trazabilidad
@@ -40,7 +40,8 @@ Requisitos:
 - Docker con Docker Compose 2.23 o superior y GNU Make. No necesitas Node en el equipo.
 - Linux, macOS o Windows con WSL 2. El `Makefile` usa comandos de shell POSIX.
 - Acceso a internet en la primera ejecución: Docker Hub, `ghcr.io` y el registro de npm.
-- Puertos 3100, 8090, 56379, 8700, 8554, 8889, 8189/udp, 8190/udp y 8883 libres en `127.0.0.1`.
+- Memoria: SQL Server usa hasta 2.560 MiB (`mem_limit` de `mssql`). La imagen es solo `amd64`.
+- Puertos 3100, 8090, 56379, 51433, 8700, 8554, 8889, 8189/udp, 8190/udp y 8883 libres en `127.0.0.1`.
 
 La primera construcción de las imágenes tarda varios minutos. La descarga de las imágenes base depende de la red.
 
@@ -58,20 +59,23 @@ La primera construcción de las imágenes tarda varios minutos. La descarga de l
 
 1. Si `.env` no existe, lo crea con secretos aleatorios de desarrollo. Si faltan variables `SIM_*`, las agrega.
 2. Construye las imágenes de desarrollo.
-3. Levanta Valkey, el IdP, el mundo simulado (4 puntos con vida y 6 sin activar) y Nuxt.
-4. El simulador escribe un historial de 1 mes en el volumen `sim-seed`. Nuxt lo carga al iniciar.
-5. Copia cada cambio de código al contenedor de Nuxt y del simulador (hot reload).
+3. Levanta 13 servicios: Valkey, SQL Server, el IdP, el mundo simulado (4 puntos con vida y 6 sin activar) y Nuxt. Cuatro servicios terminan al cumplir su tarea: `mssql-tls`, `pki`, `db-init` y `db-migrate`.
+4. `mssql-tls` crea la CA de desarrollo. `db-init` crea las bases `gchub` y `gchub_test` y sus logins. `db-migrate` aplica las migraciones como `gchub_owner`.
+5. El simulador escribe un historial de 1 mes en el volumen `sim-seed`. Nuxt importa ese historial a la base de datos 1 sola vez, solo en desarrollo (ADR 0025). Después carga el almacén desde la base.
+6. Copia cada cambio de código al contenedor de Nuxt y del simulador (hot reload).
 
-No existe un modo de la aplicación sin el mundo simulado. Para detener todo, presiona Ctrl+C o ejecuta `make down`. Los volúmenes se conservan.
+No existe un modo de la aplicación sin el mundo simulado. Para detener todo, presiona Ctrl+C o ejecuta `make down`. Los volúmenes se conservan, también el de la base de datos (`mssqldata`).
 
 | Comando | Acción |
 | --- | --- |
 | `make dev` | Levanta la aplicación y el mundo simulado con hot reload (logs en la terminal) |
 | `make up` | Lo mismo en segundo plano, sin hot reload. Espera que todo esté sano |
 | `make down` | Detiene los contenedores. Conserva los volúmenes |
-| `make reset` | Detiene los contenedores y borra los volúmenes (PKI, historial, sesiones) |
+| `make reset` | Detiene los contenedores y borra los volúmenes (PKI, historial, sesiones y base de datos) |
 | `make logs` | Muestra los logs |
 | `make ps` | Muestra el estado de los servicios |
+| `make db-migrate` | Aplica las migraciones pendientes a la base `gchub` como `gchub_owner` |
+| `make test-db` | Tests de integración contra SQL Server real. Usan solo la base `gchub_test` |
 | `make sim` | Levanta solo el simulador, sin la aplicación. Sirve para trabajar en el simulador |
 | `make smoke` | Smoke test de seguridad y de datos. Necesita `make up` |
 | `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 15 min). Necesita `make up OBSERVATION_PERIOD=60` |
@@ -87,7 +91,9 @@ PRECAUCIÓN: Safari no siempre resuelve `idp.localhost`. Usa Chrome, Edge o Fire
 - Los datos salen solo del mundo simulado (ADR 0020). La interfaz muestra la marca "Datos simulados".
 - Al arrancar, la aplicación tiene 1 mes de historial. Las fotos y los clips del historial se piden al simulador cuando una persona abre el hallazgo.
 - Los hallazgos en vivo de los 4 puntos activos llegan por el contrato de borde (MQTT y HTTPS).
-- PRECAUCIÓN: el estado de la aplicación queda en memoria: decisiones, bloqueos PTZ, auditoría, borradores y versiones de zonas, reglas, programación de reportes y alcance de usuarios. Se pierde al reiniciar Nuxt o al cambiar un archivo del servidor. Después de un reinicio, la aplicación recarga el mismo historial.
+- SQL Server guarda las decisiones, la auditoría, los borradores y las versiones de zonas, las reglas, la programación de reportes, el alcance de usuarios y la secuencia `EXP-`. Un reinicio de Nuxt no los pierde (ADR 0025).
+- PRECAUCIÓN: un reinicio de Nuxt pierde el estado efímero: bloqueos y posiciones PTZ, sesiones de video en vivo, cuotas por usuario, presencia de los puntos, última telemetría y archivos de evidencia en subida. Los archivos de evidencia del hallazgo en vivo están en un `tmpfs` del contenedor `web` y también se pierden. El detalle está en `docs/dashboards/ola1/09_modelo_de_datos.md`, sección 10.
+- El estado de la base de datos se acumula en desarrollo. Para volver a un historial nuevo, ejecuta `make reset`.
 - Para probar el alcance por punto, entra en el IdP local como "Especialista HSS 01". Ese usuario ve solo P-01 y P-02.
 
 ## Simulador de cámaras y borde
@@ -106,6 +112,7 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | Nuxt | 3100 |
 | IdP de desarrollo (OIDC), `http://idp.localhost:8090` | 8090 |
 | Valkey | 56379 |
+| SQL Server (`mssql`) | 51433 |
 | Consola del simulador | 8700 |
 | Video crudo (RTSP), WebRTC y broker MQTT del simulador | 8554, 8889, 8189/udp y 8883 |
 | Relé de medios en la nube (WebRTC) | 8190/udp |
@@ -116,7 +123,8 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | --- | --- |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | vue-tsc |
-| `pnpm test` | Vitest: esquemas, cálculos y cada handler de la API (401, 403, 404, 400 y caso correcto) |
+| `pnpm test` | Vitest: esquemas, cálculos y cada handler de la API (401, 403, 404, 400 y caso correcto). No necesita SQL Server y no ejecuta la suite de la base de datos |
+| `make test-db` | Suite de integración (`*.db.spec.ts`) contra SQL Server 2025 real, en la base `gchub_test`. Ejecútala si un cambio toca el esquema o la persistencia |
 | `pnpm --filter simulator test` | Tests del simulador. Para `lint` y `typecheck`, cambia el comando |
 | `pnpm --filter @gchub/edge-contract test` | Tests del contrato borde–nube. Para `lint` y `typecheck`, cambia el comando |
 | `make smoke` o `./scripts/smoke-test.sh` | Flujo completo con el mundo simulado: OIDC, permisos, CSRF, alcance por punto (IDOR), Ola 1, evidencia bajo demanda, revocación de sesión y rate limit |
@@ -135,7 +143,9 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | El login responde 429 | El rate limit está activo, por ejemplo después del smoke test. Espera 1 min. |
 | El contenedor `web` se reconstruye solo | Cambiaste `apps/web/package.json`, `pnpm-lock.yaml` o `pnpm-workspace.yaml`. Espera el fin de la construcción. |
 | Un cambio no llega al contenedor | `make dev` sincroniza `app`, `layers`, `server`, `shared`, `nuxt.config.ts` y `fixtures/seed`. Para otro archivo, ejecuta `make dev` otra vez. |
-| Las decisiones o las zonas publicadas desaparecen | El estado de la aplicación está en memoria. Se pierde al reiniciar Nuxt. |
+| Las decisiones o las zonas publicadas desaparecen | Ejecutaste `make reset`: borra el volumen de la base de datos. Un reinicio de Nuxt no las borra. |
+| `mssql` no queda sano o se cierra | SQL Server necesita unos 2.560 MiB de memoria y una CPU `amd64`. Libera memoria en Docker y revisa `make logs`. |
+| `/api/health` informa `db: error` | La base de datos no responde, el esquema no coincide con la última migración o la ingesta está detenida por una falla. Ejecuta `make ps` y `make db-migrate`. |
 | La aplicación muestra "sin datos" o responde 503 | El simulador no terminó de escribir la semilla. Espera hasta 60 s o ejecuta `make ps` y `make logs`. |
 | El navegador no abre `idp.localhost` | Usa Chrome, Edge o Firefox (ADR 0010). |
 | `pnpm setup:env` dice ".env already exists" | El archivo ya existe. Bórralo solo si necesitas secretos nuevos. |

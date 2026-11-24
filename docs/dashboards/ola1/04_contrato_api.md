@@ -61,6 +61,8 @@ interface ErrorBody {
 | 404 | El recurso no existe o el usuario no tiene alcance sobre el punto. |
 | 409 | Conflicto: el hallazgo ya tiene decisión. `data.review` trae la decisión existente. |
 | 423 | La cámara PTZ está bloqueada por otro usuario. `data.lockedBy`, `data.lockExpiresAt`. |
+| 429 | Límite de tasa, 5 streams por usuario, o 20 acciones en espera sobre la misma clave (§5, regla 10). |
+| 503 | La fuente de datos no está lista, la base de datos no responde o un commit pasó de 10 s (§5, reglas 8 y 9). El cliente puede reintentar. |
 
 ### 1.3 Filtros comunes
 
@@ -393,23 +395,26 @@ interface AuditEntry { id: string; at: string; action: string; actionLabel: stri
 
 Estado: implementado en `apps/web/layers/ola1/server/store/` y `server/edge/`. Reemplaza el modo mock del ADR 0011.
 
-Toda respuesta de la API sale de un almacén en memoria. La aplicación no lee archivos de ejemplo (`fixtures/ola1`). El almacén tiene 3 clases de dato:
+Toda respuesta de la API sale de un almacén en memoria, que es el modelo de lectura. SQL Server es el registro durable de ese estado (ADR 0025, `09_modelo_de_datos.md`). La aplicación no lee archivos de ejemplo (`fixtures/ola1`). El almacén tiene 3 clases de dato:
 
 | Clase | Origen | Ejemplos |
 | --- | --- | --- |
-| Datos del borde | Semilla de desarrollo (historial, una vez al arrancar) e ingesta en vivo (MQTT) | Inventario, hallazgos, observaciones, cortes, salud, telemetría, snapshots, evidencia |
+| Datos del borde | Semilla de desarrollo (historial, importado 1 vez a la base de datos) e ingesta en vivo (MQTT) | Inventario, hallazgos, observaciones, cortes, salud, telemetría, snapshots, evidencia |
 | Datos de los usuarios | Acciones en la aplicación | Decisiones, notas, preservaciones, auditoría, incidentes, zonas, reglas, programación de reportes, alcances, bloqueos PTZ, sesiones en vivo |
 | Datos calculados | Las vistas de `server/utils` sobre las 2 clases anteriores | KPI, cumplimiento, flota, reportes, plano |
 
 Reglas:
 
-1. El almacén es la costura hacia la base de datos futura (ADR 0013 sigue vigente). Hoy todo queda en memoria. Un reinicio borra los datos de los usuarios y carga otra vez la semilla.
+1. El almacén es el modelo de lectura. SQL Server guarda cada cambio (ADR 0025): decisiones, notas, preservaciones, auditoría, incidentes, zonas, reglas, programación de reportes, alcances y la secuencia `EXP-`. Un reinicio carga el almacén desde la base de datos y no pierde esos datos. Un reinicio pierde solo el estado efímero (`09_modelo_de_datos.md`, sección 10): bloqueos y posiciones PTZ, sesiones en vivo, cuotas por usuario, presencia, última telemetría y archivos en subida.
 2. Un punto existe cuando un `inventory` (de la semilla o del borde) lo informa. Un dato de un punto sin inventario se rechaza y se cuenta (`unknown_point`).
 3. Un inventario en vivo reemplaza al de la semilla. Un inventario de la semilla nunca reemplaza a uno en vivo.
 4. La aplicación usa la hora real en todas partes. No hay reloj de ejemplo. Los tests fijan el reloj en el "ahora" de la semilla congelada (`fixtures/seed`).
 5. `simulated` es `true` mientras la fuente es la semilla o el borde simulado. La interfaz muestra "Datos simulados" desde ese campo, no desde una variable del build.
 6. `dataAsOf` es la hora del dato más nuevo: el final de la semilla o el último mensaje en vivo.
 7. Sin ninguna fuente configurada, los handlers responden `503`.
+8. Con la base de datos configurada, los handlers responden `503` mientras el almacén no está cargado: el esquema no coincide con la última migración, la base no responde al iniciar, o la carga no terminó. Una petición durante la carga espera hasta `NUXT_OLA1_SEED_WAIT_SECONDS`.
+9. Una acción de una persona confirma primero en la base de datos y después cambia la memoria. Si el commit no termina en 10 s, o la ingesta no queda sin trabajo en 5 s, responde `503` y la memoria no cambia. Si el commit falla por otra causa, responde `500`.
+10. Cada clave de acción (`finding:<id>`, `zones:<pointId>`, `scope:<sub>` y las colas globales) admite 20 acciones en espera. La siguiente recibe `429`.
 
 ### 5.1 Variables
 
@@ -419,12 +424,17 @@ Reglas:
 | `NUXT_OLA1_SEED_WAIT_SECONDS` | Espera inicial del manifiesto completo. Por defecto 60 s. |
 | `NUXT_OLA1_DEFAULT_SCOPE` | Alcance de un usuario sin alcance guardado: `all` o vacío (ningún punto). El nombre anterior `NUXT_OLA1_MOCK_DEFAULT_SCOPE` sigue funcionando. El servidor no inicia con `all` en producción. Un alcance inicial de la semilla solo puede reducir este alcance (§5.2, regla 9). |
 | `NUXT_OLA1_EDGE_*` | Ingesta en vivo (§8.1). |
+| `NUXT_DATABASE_HOST`, `NUXT_DATABASE_PORT`, `NUXT_DATABASE_NAME` | Servidor, puerto y base de SQL Server. En desarrollo: `mssql`, `1433` y `gchub`. |
+| `NUXT_DATABASE_USER`, `NUXT_DATABASE_PASSWORD` | Login de la aplicación (`gchub_app`, sin DDL) y su contraseña. Son `runtimeConfig` privado: nunca llegan al navegador. |
+| `NUXT_DATABASE_CA_FILE` | Archivo de la CA que verifica el certificado TLS del servidor. En desarrollo: `/mssql-tls/ca.crt`. La conexión siempre cifra y verifica el certificado. |
 | `NUXT_OLA1_MOCK` | Obsoleta desde el ADR 0020. No tiene efecto. El servidor la rechaza en producción. |
 | `NUXT_OLA1_FIXTURES_DIR`, `NUXT_OLA1_SYNTHETIC_MEDIA_DIR` | Eliminadas. La aplicación las ignora. |
 
 ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no inicia con `NUXT_OLA1_SEED_DIR`, `NUXT_OLA1_EDGE_ENABLED=true` o `NUXT_OLA1_MOCK=true` y `NODE_ENV=production` (`plugins/ola1-guard.ts`). Ninguna variable cambia esta regla.
 
 ### 5.2 Carga de la semilla
+
+Nota (ADR 0025, 2026-11-24): con la base de datos, la aplicación importa la semilla 1 sola vez, solo en desarrollo, y carga el almacén desde SQL Server. La recarga cada 30 s (reglas 3 y 10) se retira. Un paquete nuevo del simulador ya no reemplaza el almacén: ejecuta `make reset` para un historial nuevo. Las reglas 4 a 9 siguen valiendo para la lectura de la semilla.
 
 1. El plugin `ola1-store.ts` inicia la carga al arrancar. La primera petición espera esa carga una sola vez.
 2. La carga espera `manifest.json` con `complete: true`. Reintenta con espera creciente (250 ms a 5 s) hasta `NUXT_OLA1_SEED_WAIT_SECONDS`.
@@ -437,7 +447,7 @@ ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no in
 7. La latencia de un hallazgo del historial es `publishedAt − capturedAt`, igual que en vivo.
 8. Los códigos `H-…` siguen el orden de captura de la semilla. Los hallazgos en vivo continúan la numeración.
 9. El alcance de un usuario sale, en este orden, de:
-   1. P9: el alcance que fija un administrador (estado de usuario). Gana siempre y se conserva al recargar la semilla.
+   1. P9: el alcance que fija un administrador (estado de usuario). Gana siempre y se conserva en la base de datos.
    2. `scopes.ndjson` de la semilla (alcance inicial de desarrollo, revisión de seguridad de la Fase 10). Cada punto debe existir en el inventario: si no, la línea se rechaza. El alcance de la semilla solo reduce el alcance por defecto: con `NUXT_OLA1_DEFAULT_SCOPE` vacío, la semilla no entrega ningún punto.
    3. El alcance por defecto (`NUXT_OLA1_DEFAULT_SCOPE`).
 
@@ -496,7 +506,7 @@ La Fase 1 está en `apps/web/layers/ola1/`. Estos puntos cambian o completan el 
 | `evidence.boxes` | Vienen del borde: con el hallazgo en vivo, o con la respuesta de `evidence.fetch` (§8.7). Salen del mismo dibujo que la foto. | El ADR 0020 eliminó las cajas calculadas desde videos sintéticos. |
 | `GET /api/ola1/stream` (límite) | Máximo 5 streams abiertos por usuario. El sexto recibe `429`. | Evita agotar memoria con conexiones abiertas. |
 | `POST /cameras/:id/live-session` (límite) | Una sesión por usuario y cámara. Una sesión nueva reemplaza la anterior. | Evita sesiones acumuladas. |
-| Estado de los usuarios | Decisiones, notas, preservaciones, bloqueos PTZ, incidentes y auditoría quedan en memoria del proceso (§5). | Se pierden al reiniciar o recargar el servidor. |
+| Estado de los usuarios | Decisiones, notas, preservaciones, incidentes y auditoría se guardan en SQL Server (§5). Los bloqueos PTZ quedan en memoria del proceso. | Los bloqueos PTZ se pierden al reiniciar el servidor. |
 
 ## 7. Cambios de la implementación (Fases 2 y 3, 11-nov-2026)
 
@@ -600,7 +610,7 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 - La ingesta está apagada por defecto. "Modo `sim`" en este documento significa "ingesta en vivo activa".
 - La ingesta nunca funciona en producción. El servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`. Ninguna variable cambia esta regla. El build de producción fija `NODE_ENV=production`.
 - Si falta una variable, la ingesta no inicia. El log indica el nombre de la variable, nunca su valor.
-- Los datos en vivo quedan en el almacén en memoria (ADR 0013). Se pierden al reiniciar.
+- Los datos en vivo se confirman en SQL Server y quedan en el almacén en memoria (ADR 0025). Un reinicio los carga otra vez desde la base de datos.
 - Toda respuesta mantiene `simulated: true`. La marca "Datos simulados" sigue visible.
 
 | Variable | Contenido |
@@ -691,7 +701,7 @@ Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` 
 - Presupuestos de la carpeta (revisión de seguridad de la Fase 10): un archivo de `evidence.fetch` usa también su propio presupuesto (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). Para hacer espacio, sale el archivo de `evidence.fetch` usado hace más tiempo (cada vista lo marca como usado). La evidencia en vivo y los snapshots nunca salen para hacer espacio. Un archivo que sale se pide otra vez al borde en la próxima vista. La salida y el cambio de nombre de una subida usan el mismo bloqueo por nombre de archivo: los bytes cuentan una sola vez. Después de una recarga de la semilla, la aplicación borra los archivos de evidencia que ningún hallazgo del almacén nuevo usa y los descuenta de la cuota (`edge_evidence_pruned`).
 - El middleware de sesión y el de origen saltan solo `PUT` en esta ruta exacta (`server/utils/machine-routes.ts`), y solo con el modo `sim` activo. Con el modo apagado, la ruta exige sesión como toda ruta de `/api`. Toda otra ruta y método siguen con sesión y verificación de origen.
 - La excepción compara el destino crudo de la petición, byte por byte, sin la consulta. Un `\`, un `%`, un `..`, una barra doble, una mayúscula o una barra final no reciben la excepción. Los tests envían la línea de la petición por un socket real.
-- Al iniciar el modo `sim`, la aplicación borra los archivos temporales `.part` de subidas interrumpidas y los archivos de hallazgos que ya no están en memoria. Los datos en vivo se pierden al reiniciar (ADR 0013).
+- Al iniciar el modo `sim`, la aplicación borra los archivos temporales `.part` de subidas interrumpidas y los archivos de hallazgos que ya no están en memoria. Los archivos de evidencia están en un `tmpfs` de desarrollo y se pierden al reiniciar el contenedor. La base de datos conserva las filas (ADR 0025).
 - El limitador de tasa aplica un cupo propio a los endpoints de máquina: 240 peticiones por minuto e IP (antes 120 solo para la evidencia; ADR 0019).
 - El archivo esperado sale del manifiesto (`evt/evidence`) de un hallazgo en vivo, o de la respuesta de `evidence.fetch` (§8.7). Un archivo guardado es final: otro manifiesto no cambia su suma.
 - `GET /findings/:id/evidence/*` entrega la miniatura o el clip guardados, con el mismo permiso, alcance por punto y auditoría. Sin el archivo, pide la evidencia al borde (§8.7). No hay imagen de reemplazo.

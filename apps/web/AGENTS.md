@@ -6,8 +6,8 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 
 - Interfaz de usuario (Torre de Control HSS de la Ola 1).
 - BFF: login OIDC, sesión y tokens OAuth en Valkey.
-- API de datos de negocio, calculada desde un almacén en memoria (ADR 0020). Sin base de datos (ADR 0013).
-- Fuentes de datos (solo desarrollo): la semilla de historial del simulador y la ingesta en vivo de los bordes simulados por MQTT 5 con mTLS (`docs/dashboards/ola1/04_contrato_api.md` §5 y §8).
+- API de datos de negocio, calculada desde un almacén en memoria que es el modelo de lectura (ADR 0020). SQL Server es el registro durable de ese estado (ADR 0025).
+- Fuentes de datos (solo desarrollo): la semilla de historial del simulador (se importa 1 vez a SQL Server) y la ingesta en vivo de los bordes simulados por MQTT 5 con mTLS (`docs/dashboards/ola1/04_contrato_api.md` §5 y §8).
 
 ## 2. Estructura
 
@@ -20,9 +20,11 @@ apps/web/
 │  ├─ app/components/
 │  ├─ server/api/<dominio>/
 │  ├─ server/store/        # Almacén del dominio (ola1): semilla, límites, reloj. Sin auto-imports
+│  ├─ server/persistence/  # Puerto de persistencia y su implementación SQL (`sql/`): escritura, carga, diario de cambios
 │  ├─ server/utils/        # Vistas calculadas y acceso a datos del dominio
 │  └─ shared/              # Esquemas Zod del dominio
-├─ server/                 # Servidor transversal: auth, sesión, middleware, Valkey
+├─ server/                 # Servidor transversal: auth, sesión, middleware, Valkey, base de datos
+│  └─ database/            # SQL Server: conexión, esquema de tipos, migraciones (`migrations/`), versión del esquema, salud
 └─ shared/                 # Código usado por cliente y servidor (permisos, tipos)
 ```
 
@@ -88,9 +90,15 @@ Reglas de estructura:
 
 ## 7. Base de datos
 
-- Hoy no hay base de datos (ADR 0013). Probablemente será SQL Server. Un ADR nuevo define el motor y el ORM.
-- No agregues un driver ni un ORM sin ese ADR.
-- Cuando exista, aplica las reglas de la sección 5.4 de `../../AGENTS.md`.
+- El motor es SQL Server y el acceso es Kysely 0.29.9 con `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025). Aplica las reglas de la sección 5.4 de `../../AGENTS.md`.
+- No agregues otro driver ni otro ORM sin un ADR nuevo.
+- Obtén la conexión con `db()` (`server/utils/db.ts`). Los handlers no consultan la base de datos de forma directa: usan el puerto de persistencia del layer (`layers/<dominio>/server/persistence/`).
+- La conexión usa las variables `NUXT_DATABASE_*` del `runtimeConfig` privado y el login `gchub_app` (sin DDL). El login `gchub_owner` es solo de las migraciones.
+- Cada cambio de esquema es 1 archivo nuevo en `server/database/migrations/`, con el nombre `NNNN_descripcion.ts`. Regístralo en `index.ts` de esa carpeta.
+- No edites una migración ya aplicada. Crea una migración nueva.
+- Las migraciones solo corren en el contenedor `db-migrate` (`make db-migrate`). La aplicación nunca migra: al iniciar, compara la versión del esquema con la última migración que conoce.
+- Una migración usa identificadores fijos. Fuera de las migraciones, ESLint prohíbe `sql.raw`, `sql.lit`, `sql.id`, `sql.ref`, `sql.table` y `db.dynamic`.
+- Una tabla nueva se clasifica en la matriz de permisos del test de integración. Actualiza también `server/database/schema.ts`.
 
 ## 8. Tests
 
@@ -100,7 +108,9 @@ Reglas de estructura:
 
 ### 8.1 Tests de un handler
 
-Los tests montan los handlers reales en una app de `h3`, sin Nuxt, sin Valkey y sin IdP.
+Los tests montan los handlers reales en una app de `h3`, sin Nuxt, sin Valkey, sin IdP y sin base de datos. Usan una persistencia nula (`nullPersistence`).
+
+La suite de la base de datos está aparte: archivos `*.db.spec.ts` y `vitest.db.config.ts`. `pnpm test` no la ejecuta. Ejecútala con `make test-db` (SQL Server real, base `gchub_test`). Un cambio de esquema o de persistencia necesita sus tests ahí.
 
 | Archivo | Contenido |
 | --- | --- |
@@ -145,15 +155,18 @@ Reglas:
 ## 9. Layer `ola1` (dashboards HSS)
 
 - Plan y contrato: `docs/dashboards/ola1/`. Lee `01_principios.md` antes de cambiar una pantalla.
-- Fuente de datos (ADR 0020, `04_contrato_api.md` §5): un almacén en memoria (`server/store/store.ts`) con 3 clases de dato: lo que envían los bordes (semilla e ingesta en vivo), lo que crean los usuarios (`Ola1State` en `server/utils/ola1-data.ts`) y lo que calculan las vistas. Ningún handler lee archivos de ejemplo. Un test de `handlers.spec.ts` falla si el código del servidor menciona `fixtures/ola1`, `fixturesDir` o `syntheticSource`.
-  - Semilla: `NUXT_OLA1_SEED_DIR`. El plugin `ola1-store.ts` la carga al arrancar.
+- Fuente de datos (ADR 0020, ADR 0025, `04_contrato_api.md` §5): un almacén en memoria (`server/store/store.ts`) con 3 clases de dato: lo que envían los bordes (semilla e ingesta en vivo), lo que crean los usuarios (`Ola1State` en `server/utils/ola1-data.ts`) y lo que calculan las vistas. Ningún handler lee archivos de ejemplo. Un test de `handlers.spec.ts` falla si el código del servidor menciona `fixtures/ola1`, `fixturesDir` o `syntheticSource`.
+  - Semilla: `NUXT_OLA1_SEED_DIR`. En desarrollo, la aplicación la importa a SQL Server 1 sola vez y carga el almacén desde la base de datos (ADR 0025 §9 y §10).
   - Ingesta en vivo: `NUXT_OLA1_EDGE_ENABLED=true` y `NUXT_OLA1_EDGE_*`. Código en `server/edge/` y plugin `server/plugins/ola1-edge.ts`.
   - Sin ninguna fuente, los handlers responden 503.
   - Ninguna fuente funciona en producción: el servidor no inicia con `NUXT_OLA1_SEED_DIR`, `NUXT_OLA1_EDGE_ENABLED=true` o `NUXT_OLA1_MOCK=true` y `NODE_ENV=production` (`ola1-guard.ts`). Ninguna variable cambia esta regla. `NUXT_OLA1_MOCK` ya no tiene otro efecto.
   - La carpeta de evidencia tiene una cuota total (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`, 10 GB por defecto; 400 MB en Compose, bajo el tmpfs de 512 MiB). Los archivos de `evidence.fetch` tienen además un presupuesto propio (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`) y salen del menos usado al más usado. La evidencia en vivo nunca sale. Una subida sin espacio responde `507`. Al iniciar, la ingesta borra los `.part` y los archivos sin hallazgo en memoria.
   - Un alcance por punto nunca sale del texto de la auditoría. La semilla da un alcance inicial solo con `scopes.ndjson`, dentro del alcance por defecto. Un alcance de P9 gana (`pointScope()` en `server/utils/ola1-data.ts`).
 - Las vistas leen los campos del almacén y lo cambian solo con sus métodos. Cada colección tiene un límite (`STORE_LIMITS`). Una colección nueva necesita un límite. Una colección que llenan los bordes tiene un límite por punto: un punto nunca usa la parte de otro.
-- Un módulo que guarda estado ligado al almacén (streams SSE, pedidos de evidencia) se registra con `onOla1StoreSwapped()`. Una recarga de la semilla cambia el almacén (`swapOla1Store`) y llama a esos módulos.
+- Un módulo que guarda estado ligado al almacén (streams SSE, pedidos de evidencia) se registra con `onOla1StoreSwapped()`. Una recarga del almacén (`swapOla1Store`) llama a esos módulos.
+- Todo cambio durable pasa por un método del almacén o por `commitChanges()` (`server/utils/ola1-data.ts`). No escribas un campo del almacén ni de `Ola1State` desde otro archivo. `layers/ola1/server/tests/seam.spec.ts` lo comprueba.
+- Una acción de una persona confirma primero en SQL Server y después cambia la memoria. Si el commit falla, la memoria no cambia. Usa `runAction()` para ejecutarla en la cola de su clave.
+- `audit()` es asíncrona. Espera su resultado con `await`: la entrada de auditoría y la acción van en 1 transacción. Para PTZ, video en vivo y pedidos de evidencia, la auditoría se confirma antes del efecto.
 - Usa la hora real. Lee "ahora" con `ds.now` (reloj inyectable del almacén). Los tests fijan el reloj en el "ahora" de la semilla congelada.
 - Un indicador sin fuente en el mundo simulado devuelve `status: 'no_data'`, `value: null` y `noDataReason` en español. No inventes números.
 - En desarrollo, `make dev` monta el volumen `sim-seed` del simulador en `/seed` (`NUXT_OLA1_SEED_DIR`). No existe un arranque de la aplicación sin el mundo simulado. Los tests usan `fixtures/seed` sin levantar el simulador.
