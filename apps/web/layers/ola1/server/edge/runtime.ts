@@ -66,7 +66,8 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   try {
     const [ca, cert, key] = await Promise.all([readPem(config.caFile), readPem(config.certFile), readPem(config.keyFile)])
     tls = { ca, cert, key }
-    // Temp files of interrupted uploads and files of findings lost with the last restart: deleted. Sets the quota use.
+    // Temp files of interrupted uploads and files that no finding of the store uses: deleted. Sets the quota use. With
+    // a database the plugin starts the ingestion after the load, so the store here is the loaded one.
     const cleaned = await reconcileEvidenceDir(config.evidenceDir, liveFilesInUse(await options.dataset()))
     if (cleaned.removedParts || cleaned.removedOrphans) edgeLog('edge_evidence_dir_cleaned', { removedParts: cleaned.removedParts, removedOrphans: cleaned.removedOrphans })
   }

@@ -208,7 +208,7 @@ export function zoneRow(z: DatasetZone, inInventory: boolean, source: DataSource
   }
 }
 
-export function findingRow(f: StoredFinding): NewFinding {
+export function findingRow(f: StoredFinding, eventId: string | null = null): NewFinding {
   const capturedMs = Date.parse(f.capturedAt)
   return {
     finding_id: f.id,
@@ -246,8 +246,8 @@ export function findingRow(f: StoredFinding): NewFinding {
     live_captured_at_edge: nullableInstant(f.live?.capturedAtEdge ?? null),
     live_clock_skew_seconds: f.live?.clockSkewSeconds ?? null,
     live_zone_source: f.live?.zoneSource ?? null,
-    // The finding change carries no CloudEvent id (port.ts): the column stays null (see the report of this task).
-    event_id: null,
+    // The CloudEvent id of the live message that opened the finding (`FindingAddedChange`). Null for the seed.
+    event_id: eventId,
     source: f.source,
   }
 }

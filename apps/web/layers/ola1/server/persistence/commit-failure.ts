@@ -5,9 +5,11 @@
 // constraint violation is followed by 3621 "The statement has been terminated") tedious gives an `AggregateError`, and
 // the Kysely MSSQL driver (dialect/mssql/mssql-driver.js) rejects with its `errors` ARRAY. The SQL persistence and
 // `commitBounded` pass the error on unchanged; a timeout of `commitBounded` is a `CommitTimeoutError`.
+// The writers themselves refuse a change that no retry can write (`Ola1PersistenceDataError`, sql/rows.ts, and its
+// subclass `Ola1WriteConflictError`, sql/writers.ts): a data error too.
 import { isTransientDbError } from '~~/server/utils/db'
-import type { DbFault } from '~~/server/database/health'
 import { CommitTimeoutError } from './port'
+import { Ola1PersistenceDataError } from './sql/rows'
 
 /**
  * SQL Server errors about the data of the statement: the same change set fails the same way on every try.
@@ -26,9 +28,12 @@ export const DATA_ERROR_NUMBERS: ReadonlySet<number> = new Set([515, 547, 2601, 
  */
 const WAIT_ERROR_NUMBERS: ReadonlySet<number> = new Set([1205, 1222, 3960, 701, 8645, 8651])
 
+/**
+ * `data`: `number` is the SQL Server error number, or null for a refusal of the writers (`Ola1PersistenceDataError`).
+ */
 export type CommitFailure
-  = | { kind: 'transient', reason: DbFault }
-    | { kind: 'data', number: number }
+  = | { kind: 'transient', reason: 'ingest_commit_failed' | 'ingest_commit_timeout' }
+    | { kind: 'data', number: number | null }
 
 /** The parts of a failure: the elements of an array (Kysely) or of an `AggregateError` (tedious), or the error itself. */
 function partsOf(error: unknown): unknown[] {
@@ -45,12 +50,14 @@ function requestErrorNumber(part: unknown): number | null {
 }
 
 /**
- * `data` (with the SQL Server error number) only when a part is a tedious `RequestError` whose number is in
- * `DATA_ERROR_NUMBERS` and no part is transient. Everything else is `transient`: a `CommitTimeoutError`, a transient
- * error (`isTransientDbError` or a wait error), and an unknown or non-database error.
+ * `data` when the writers refused the change (`Ola1PersistenceDataError`, number null), or when a part is a tedious
+ * `RequestError` whose number is in `DATA_ERROR_NUMBERS` and no part is transient. Everything else is `transient`: a
+ * `CommitTimeoutError`, a transient error (`isTransientDbError` or a wait error), and an unknown or non-database error.
  */
 export function classifyCommitFailure(error: unknown): CommitFailure {
   if (error instanceof CommitTimeoutError) return { kind: 'transient', reason: 'ingest_commit_timeout' }
+  // The mapping refused the change before any statement: the same change fails the same way on every try.
+  if (error instanceof Ola1PersistenceDataError) return { kind: 'data', number: null }
   const parts = partsOf(error)
   const transient = parts.some((part) => {
     const number = requestErrorNumber(part)

@@ -131,6 +131,32 @@ describe('seam of the in-memory data (ADR 0020)', () => {
     expect(typeof writesThatStillCompile).toBe('function')
   })
 
+  it('gives no request handler a function that replaces the state or the store (no such export in an auto-import folder)', async () => {
+    // Nitro gives every export of `server/utils` to every handler. The replacement of the durable state is in
+    // persistence/durable-state.ts, and its owner binds it once.
+    const utils = readdirSync(join(SERVER, 'utils')).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+    const exported: string[] = []
+    for (const name of utils) exported.push(...Object.keys(await import(/* @vite-ignore */ join(SERVER, 'utils', name)) as object))
+    expect(exported.filter(name => /^(?:replace|swap|reset|bind|forget|empty)|DurableState$/.test(name))).toEqual([])
+    const { bindDurableStateReplacer } = await import('../persistence/durable-state')
+    expect(() => bindDurableStateReplacer(() => undefined)).toThrow(/already bound/)
+  })
+
+  it('replaces the durable fields of the state with a load, and keeps the ephemeral ones', async () => {
+    const { emptyDurableState, replaceDurableState } = await import('../persistence/durable-state')
+    const next = emptyDurableState()
+    next.preserved.add('f-1')
+    next.incidentSequence = 7
+    const before = ola1State()
+    const locks = before.ptzLocks
+    replaceDurableState(next)
+    expect(ola1State().preserved).toBe(next.preserved)
+    expect(ola1State().incidentSequence).toBe(7)
+    expect(ola1State().ptzLocks).toBe(locks)
+    replaceDurableState(emptyDurableState())
+    expect(Object.keys(emptyDurableState()).sort()).toEqual([...DURABLE_STATE_FIELDS].sort())
+  })
+
   it('names the mutable state type `Ola1State` only in its owner file (no cast opens the state again)', () => {
     const offenders = PRODUCTION_FILES.flatMap((file) => {
       const rel = relativePath(file)

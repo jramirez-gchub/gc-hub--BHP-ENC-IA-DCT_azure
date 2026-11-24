@@ -164,8 +164,9 @@ const SNAPSHOT_FILE = /^P-\d{2}-[A-Z0-9-]{1,40}\.jpg$/
 /**
  * Startup of the sim mode. In the evidence folder and its `snapshots` folder, it deletes:
  * - the temp files of uploads that a crash or a stop interrupted (`.part`);
- * - the files of this module that no finding or snapshot in memory uses. The live data is in memory (ADR 0013): after
- *   a restart, no finding points to the old files, and they only fill the quota.
+ * - the files of this module that no finding or snapshot in memory uses: they only fill the quota. With a database
+ *   the ingestion starts after the load (plugins/ola1-edge.ts), so "in memory" is what the database has in the load
+ *   window; a stored file that is missing on disk already loaded as "not stored" (persistence/sql/load.ts).
  * Other files stay and count in the quota. Returns what it did; sets the stored bytes of the quota.
  */
 export async function reconcileEvidenceDir(dir: string, inUse: ReadonlySet<string>): Promise<{ removedParts: number, removedOrphans: number, storedBytes: number }> {

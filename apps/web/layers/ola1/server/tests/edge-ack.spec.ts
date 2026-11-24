@@ -8,6 +8,8 @@ import { dbFault } from '~~/server/database/health'
 import { ingestStats } from '../edge/live'
 import { MAX_PENDING_QOS0 } from '../edge/mqtt'
 import { classifyCommitFailure } from '../persistence/commit-failure'
+import { Ola1PersistenceDataError } from '../persistence/sql/rows'
+import { Ola1WriteConflictError } from '../persistence/sql/writers'
 import type { EdgeIngestion } from '../edge/runtime'
 import { enqueueIngest, ingestIdle, IngestStepDroppedError, ingestStopped, IngestStoppedError, MAX_STOPS_PER_MESSAGE, persistThenApply, resetIngestPolicy } from '../persistence/journal'
 import type { Ola1Change, Ola1Persistence } from '../persistence/port'
@@ -373,6 +375,8 @@ describe('classifyCommitFailure', () => {
     ['a foreign key conflict in an AggregateError', new AggregateError([requestError(547)]), { kind: 'data', number: 547 }],
     ['a truncation', requestError(2628), { kind: 'data', number: 2628 }],
     ['a conversion', requestError(245), { kind: 'data', number: 245 }],
+    ['a refusal of the mapping (writers)', new Ola1PersistenceDataError('invalid_instant'), { kind: 'data', number: null }],
+    ['a first-wins conflict of the writers', new Ola1WriteConflictError('finding_review'), { kind: 'data', number: null }],
     ['a commit timeout', new CommitTimeoutError(), { kind: 'transient', reason: 'ingest_commit_timeout' }],
     ['a socket error', Object.assign(new Error('x'), { code: 'ESOCKET' }), { kind: 'transient', reason: 'ingest_commit_failed' }],
     ['an Azure transient number', requestError(40613), { kind: 'transient', reason: 'ingest_commit_failed' }],

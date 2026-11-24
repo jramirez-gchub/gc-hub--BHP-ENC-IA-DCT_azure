@@ -199,7 +199,7 @@ export function applyFinding(ds: Ola1Store, event: CloudEvent<Finding>, received
     clockSkewSeconds: timing.clockSkewSeconds,
     zoneSource: zone.source,
   }
-  if (!ds.addFinding(finding)) return { outcome: 'full' }
+  if (!ds.addFinding(finding, event.id)) return { outcome: 'full' }
   ds.announceEvidence(finding.id, EVIDENCE_KINDS.filter(kind => f.evidence[kind] !== null))
   const pending = pendingManifests.get(finding.id)
   if (pending) {

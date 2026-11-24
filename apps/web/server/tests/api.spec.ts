@@ -109,13 +109,13 @@ describe('base API handlers', () => {
     expect(dbDown.text).not.toContain('gchub_app')
   })
 
-  it('/api/health gives db error while the ingestion is stopped for a database failure, even when the ping answers', async () => {
-    setDbFault('ingest_commit_failed')
+  it.each(['ingest_commit_failed', 'schema_mismatch', 'startup_failed'] as const)('/api/health gives db error during the fault %s (ingestion stopped, startup waiting), even when the ping answers', async (fault) => {
+    setDbFault(fault)
     try {
       const stopped = await request(fetch, { path: '/api/health' })
       expect(stopped.json).toEqual({ web: 'ok', cache: 'ok', db: 'error' })
       // Only the closed value: no reason code of the fault.
-      expect(stopped.text).not.toContain('ingest_commit')
+      expect(stopped.text).not.toContain(fault)
       expect(dbPing).not.toHaveBeenCalled()
     }
     finally {

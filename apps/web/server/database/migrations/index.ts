@@ -14,7 +14,7 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = Object.freeze({
 })
 
 /** Name of the newest migration. The app compares it with the newest applied one at startup (ADR 0025 section 9). */
-export const LATEST_MIGRATION = '0001_ola1_initial'
+export { LATEST_MIGRATION } from './latest.ts'
 
 /** The migrator of the app. Used by migrate.ts and by the integration tests. */
 export function createMigrator<DB>(db: Kysely<DB>): Migrator {

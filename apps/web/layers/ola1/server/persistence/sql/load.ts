@@ -21,7 +21,8 @@ import { restorePresence } from '../../store/seed'
 import type { StoredFinding } from '../../store/store'
 import { Ola1Store, STORE_LIMITS, swapOla1Store } from '../../store/store'
 import type { AuditEntry, Ola1DurableState, ZoneStore } from '../../utils/ola1-data'
-import { AUDIT_MAX, defaultSchedules, emptyDurableState, MAX_ON_DEMAND, replaceDurableState } from '../../utils/ola1-data'
+import { AUDIT_MAX, defaultSchedules, MAX_ON_DEMAND } from '../../utils/ola1-data'
+import { emptyDurableState, replaceDurableState } from '../durable-state'
 import type { Database } from './database'
 import {
   absoluteStoredPath,

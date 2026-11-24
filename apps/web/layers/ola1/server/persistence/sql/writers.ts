@@ -20,7 +20,7 @@ import type { AbortableQueryOptions, Kysely } from 'kysely'
 import type { Database, Insertable, TableName } from './database'
 import type { Maintenance } from '../../../shared/ola1'
 import type { Report } from '../../../shared/ola1-reports'
-import type { KnownUser, StoredFinding, StoredIncident, StoredOutage } from '../../store/store'
+import type { KnownUser, StoredIncident, StoredOutage } from '../../store/store'
 import type { AuditEntry } from '../../utils/ola1-data'
 import { defaultEventRules } from '../../utils/ola1-data'
 import type {
@@ -28,6 +28,7 @@ import type {
   EventRuleSetChange,
   EvidenceRecordChange,
   ExportSequenceChange,
+  FindingAddedChange,
   FindingClosedChange,
   FindingEvidenceChange,
   HealthAddedChange,
@@ -220,7 +221,7 @@ type ZoneChange = ZoneDeliveryChange | ZonesDraftSetChange | ZonesDraftDroppedCh
 
 interface Plan {
   inventories: InventorySetChange[]
-  findings: StoredFinding[]
+  findings: FindingAddedChange[]
   closed: FindingClosedChange[]
   findingEvidence: FindingEvidenceChange[]
   evidenceRecords: EvidenceRecordChange[]
@@ -261,7 +262,7 @@ export function planChanges(changes: readonly Ola1Change[]): Plan {
     switch (change.kind) {
       case 'inventory.set': plan.inventories.push(change)
         break
-      case 'finding.added': plan.findings.push(change.finding)
+      case 'finding.added': plan.findings.push(change)
         break
       case 'finding.closed': plan.closed.push(change)
         break
@@ -360,9 +361,10 @@ async function writeInventory(ctx: Context, change: InventorySetChange): Promise
   await goneZones.execute(ctx.query)
 }
 
-async function writeFindings(ctx: Context, findings: readonly StoredFinding[]): Promise<void> {
-  if (!findings.length) return
-  await writeRows(ctx, 'ola1.finding', ['finding_id'], findings.map(findingRow), 'insert-missing')
+async function writeFindings(ctx: Context, added: readonly FindingAddedChange[]): Promise<void> {
+  if (!added.length) return
+  await writeRows(ctx, 'ola1.finding', ['finding_id'], added.map(a => findingRow(a.finding, a.eventId)), 'insert-missing')
+  const findings = added.map(a => a.finding)
   // The history of the seed carries its decision and its preservation in the finding (`StoredFinding.review`).
   const reviews = findings.flatMap(f => reviewRow(f.id, f.review, 'seed') ?? [])
   await writeRows(ctx, 'ola1.finding_review', ['finding_id'], reviews, 'insert-missing')
@@ -558,7 +560,7 @@ async function bumpCounter(ctx: Context, name: 'finding' | 'incident' | 'export'
 /** The highest number of each counter that the plan uses (0: none). */
 export function countersOf(plan: Pick<Plan, 'findings' | 'incidents' | 'exportSequences'>): { finding: number, incident: number, exports: Map<number, number> } {
   let finding = 0
-  for (const f of plan.findings) finding = Math.max(finding, Number(FINDING_CODE.exec(f.code)?.[1] ?? 0))
+  for (const { finding: f } of plan.findings) finding = Math.max(finding, Number(FINDING_CODE.exec(f.code)?.[1] ?? 0))
   let incident = 0
   for (const i of plan.incidents) incident = Math.max(incident, Number(INCIDENT_ID.exec(i.incident.id)?.[1] ?? 0))
   const exports = new Map<number, number>()

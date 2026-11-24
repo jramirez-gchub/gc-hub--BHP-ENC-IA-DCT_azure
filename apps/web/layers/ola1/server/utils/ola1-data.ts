@@ -1,6 +1,8 @@
-// Data access of the Ola 1 handlers (ADR 0020): the store (server/store) plus the state that users create.
-// Sources (development only): the seed (`NUXT_OLA1_SEED_DIR`) and the live ingestion (`NUXT_OLA1_EDGE_ENABLED`).
-// The user state is per server process and is lost on restart (ADR 0013: no database).
+// Data access of the Ola 1 handlers (ADR 0020, ADR 0025): the store (server/store) plus the state that users create.
+// With a database (`NUXT_DATABASE_*`), both are the read model of SQL Server: the startup loads them
+// (persistence/startup.ts) and every durable change commits first. Without a database (the unit tests), the sources are
+// the seed (`NUXT_OLA1_SEED_DIR`) and the live ingestion (`NUXT_OLA1_EDGE_ENABLED`), and the user state is lost on
+// restart.
 //
 // Persist then apply (persistence/port.ts): a user action builds its changes (`Ola1StateChange`), commits them first
 // and applies them after with `applyStateChange()`, the only function that changes the durable fields of `Ola1State`
@@ -13,6 +15,7 @@
 import type { H3Event } from 'h3'
 import type { InventoryCamera, Inventory } from '@gchub/edge-contract'
 import type { AuthContext } from '~~/server/utils/authz'
+import { dbConfigured } from '~~/server/utils/db'
 import { requestIdOf } from '~~/server/utils/request-id'
 import { logSecurity } from '~~/server/utils/security-log'
 import type { PointScope } from '../../shared/ola1-compute'
@@ -26,7 +29,10 @@ import { edgeModeActive } from '../edge/config'
 import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
 import { ensureSeedLoader } from '../store/loader'
 import type { AuditAddedChange, KnownUserNotedChange, Ola1StateChange } from '../persistence/port'
+import { bindDurableStateReplacer, emptyDurableState } from '../persistence/durable-state'
 import { ingestIdle } from '../persistence/journal'
+import { ola1ReadinessGate } from '../persistence/readiness'
+import { withSharedState } from '../persistence/state-lock'
 import { commitBounded, CommitTimeoutError } from '../persistence/port'
 import type { Ola1Store, StoredFinding } from '../store/store'
 import { ola1Now, ola1Store, onOla1StoreSwapped } from '../store/store'
@@ -95,7 +101,7 @@ export interface Ola1State {
   scopes: Map<string, 'all' | string[]>
   /**
    * Last evidence export id of the local year (ADR 0021): `EXP-<year>-<sequence>`. One counter, no list: the audit
-   * entry `evidence_export` is the record of each export. It is lost on restart like the rest of this state (ADR 0013).
+   * entry `evidence_export` is the record of each export. It is persisted with the audit entry of the export (ADR 0025).
    */
   exportSequence: { year: number, last: number } | null
   /**
@@ -142,50 +148,24 @@ export function mutableCopy<T>(value: DeepReadonly<T>): T {
 
 export const AUDIT_MAX = 5000
 
-function emptyState(): Ola1State {
-  return {
-    reviews: new Map(),
-    extraTrace: new Map(),
-    preserved: new Set(),
-    ptzLocks: new Map(),
-    liveSessions: new Map(),
-    incidents: [],
-    audit: [],
-    listeners: new Set(),
-    streams: new Map(),
-    streamClosers: new Map(),
-    reports: [],
-    schedules: null,
-    scheduleVersions: [],
-    zones: null,
-    rules: null,
-    scopes: new Map(),
-    exportSequence: null,
-    reportDownloads: new Map(),
-    incidentSequence: 0,
-  }
-}
-
-const state: Ola1State = emptyState()
-
 /** The durable fields of the user state, as a load from the database builds them (persistence/sql/load.ts). */
 export type Ola1DurableState = Pick<Ola1State, DurableField>
 
-/** Durable fields with no user data: what a new process has before any change. */
-export function emptyDurableState(): Ola1DurableState {
-  const empty = emptyState()
-  return Object.fromEntries(DURABLE_STATE_FIELDS.map(field => [field, empty[field]])) as Ola1DurableState
+const state: Ola1State = {
+  ...emptyDurableState(),
+  ptzLocks: new Map(),
+  liveSessions: new Map(),
+  listeners: new Set(),
+  streams: new Map(),
+  streamClosers: new Map(),
+  reportDownloads: new Map(),
 }
 
-/**
- * Replaces every durable field of the user state with the ones of a load from the database (startup, or the reload
- * after a failure of the database, ADR 0025 sections 3.4 and 9). The ephemeral fields (locks, live sessions, streams,
- * download budget) stay. Besides `applyStateChange()`, this is the only writer of the durable fields. Call it together
- * with the swap of the store (`swapLoadedOla1`), never alone: the state overlays the records of the store.
- */
-export function replaceDurableState(next: Ola1DurableState): void {
+// The replacement of the durable fields by a load from the database (`replaceDurableState`, persistence/durable-state.ts).
+// Not exported here: this file is a Nitro auto-import folder, and no request handler may replace the state.
+bindDurableStateReplacer((next) => {
   for (const field of DURABLE_STATE_FIELDS) Object.assign(state, { [field]: next[field] })
-}
+})
 
 export function ola1State(): Ola1StateView {
   return state
@@ -201,24 +181,31 @@ export function closeAllStreams(): void {
 // A seed reload swaps the store: the open streams keep the old store and the old scope in their closure. Close them.
 onOla1StoreSwapped(closeAllStreams)
 
-/** True when a data source is configured: the seed (outside production) or the live ingestion. */
+/** True when a data source is configured: the database, the seed (outside production) or the live ingestion. */
 export function ola1SourceAvailable(): boolean {
-  return seedStartDecision(sourceConfig(), { production: isProduction() }).start || edgeModeActive()
+  return dbConfigured() || seedStartDecision(sourceConfig(), { production: isProduction() }).start || edgeModeActive()
 }
 
-/** 503 when no data source is configured. The real source (a database, ADR 0013) does not exist yet. */
+const sourceUnavailable = () => createError({ statusCode: 503, statusMessage: 'Data source not available' })
+
+/** 503 when no data source is configured. */
 export function requireOla1Source(): void {
-  if (!ola1SourceAvailable()) {
-    throw createError({ statusCode: 503, statusMessage: 'Data source not available' })
-  }
+  if (!ola1SourceAvailable()) throw sourceUnavailable()
 }
 
 /**
- * The store. The first call waits (once) for the seed: until it is loaded or the first wait ends
- * (`NUXT_OLA1_SEED_WAIT_SECONDS`). Later calls do not wait.
+ * The store. With a database: 503 until the startup loaded it (persistence/startup.ts); a request that comes while the
+ * startup imports or loads waits for it up to `NUXT_OLA1_SEED_WAIT_SECONDS`, a request during a fault (schema mismatch,
+ * database down at startup) gets 503 at once. Without a database: the first call waits (once) for the seed loader,
+ * until the seed is in memory or its first wait ends. Later calls do not wait.
  */
 export async function ola1Data(): Promise<Ola1Store> {
   requireOla1Source()
+  if (dbConfigured()) {
+    const gate = ola1ReadinessGate()
+    if (!gate || !(await gate.waitReady(sourceConfig().seedWaitSeconds * 1000))) throw sourceUnavailable()
+    return ola1Store()
+  }
   const loader = ensureSeedLoader()
   if (loader) await loader.ready
   return ola1Store()
@@ -574,15 +561,18 @@ async function commitAndApply(changes: readonly Ola1StateChange[], waitIngest: b
   let persisted = false
   try {
     if (waitIngest) await waitForIngest()
-    try {
-      await commitBounded(changes)
-    }
-    catch (error) {
-      if (error instanceof CommitTimeoutError) throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
-      throw error
-    }
-    persisted = true
-    for (const change of changes) applyStateChange(state, change)
+    // From the commit to the apply, no reload from the database swaps the state (persistence/state-lock.ts).
+    await withSharedState(async () => {
+      try {
+        await commitBounded(changes)
+      }
+      catch (error) {
+        if (error instanceof CommitTimeoutError) throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
+        throw error
+      }
+      persisted = true
+      for (const change of changes) applyStateChange(state, change)
+    })
   }
   finally {
     for (const change of changes) if (change.kind === 'audit.added') writeAuditLog(change, persisted)

@@ -1,6 +1,6 @@
 // P9 · Configuración. Zones have a published version and a draft per point. The first version of a point is the
 // zone list of its `inventory` (what the edge applies). Event rules and schedules have defaults in code. Changes are
-// user state: they stay in memory until the server restarts (ADR 0013).
+// user state: SQL Server keeps them and the startup loads them again (ADR 0025).
 import type { AuthContext } from '~~/server/utils/authz'
 import type { UserRef } from '../../shared/ola1'
 import { EVENT_TYPE_LABELS, ZONE_KIND_LABELS } from '../../shared/ola1'

@@ -110,7 +110,11 @@ describe('apply then persist: one commit per ingest message', () => {
 
   it('commits a finding with its evidence record, its manifest, its end and its stored file', async () => {
     const data = findingData({ thumbnail: { sha256: sha(JPEG), bytes: JPEG.byteLength } })
-    expect((await commitsOf('finding', edgeEvent('finding', data))).map(kinds)).toEqual([['finding.added', 'evidence.record']])
+    const opened = edgeEvent('finding', data)
+    const added = await commitsOf('finding', opened)
+    expect(added.map(kinds)).toEqual([['finding.added', 'evidence.record']])
+    // The CloudEvent id goes with the finding (column `event_id`, the idempotency key of a redelivery).
+    expect(added[0]![0]).toMatchObject({ kind: 'finding.added', eventId: opened.id, finding: { id: data.findingId } })
     const now = iso(Date.now())
     const manifest = { findingId: data.findingId, pointId: 'P-01', cameraId: data.cameraId, files: [{ kind: 'thumbnail', sha256: sha(JPEG), bytes: JPEG.byteLength, capturedAt: now, capturedUntil: now }] }
     const commits = await commitsOf('evidence', edgeEvent('evidence', manifest))

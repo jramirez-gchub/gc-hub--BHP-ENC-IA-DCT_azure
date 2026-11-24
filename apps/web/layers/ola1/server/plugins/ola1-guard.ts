@@ -1,11 +1,17 @@
+import { dbConfigured } from '~~/server/utils/db'
 import { edgeConfig } from '../edge/config'
 import { sourceConfig } from '../store/config'
 
 // ADR 0020: the development sources of the Ola 1 data (the seed of the simulator and the live ingestion of the
 // simulated edges) never run in production. The server stops at startup when one of them is set with
 // NODE_ENV=production. There is no flag to allow it. `NUXT_OLA1_MOCK` has no effect since ADR 0020 and is still refused.
+// ADR 0025 section 9: in production the database is the record of the data. The server does not start without its
+// settings (only the names of the variables are in the error, never a value).
 export default defineNitroPlugin(() => {
   if (process.env.NODE_ENV !== 'production') return
+  if (!dbConfigured()) {
+    throw new Error('NUXT_DATABASE_HOST, NUXT_DATABASE_NAME, NUXT_DATABASE_USER and NUXT_DATABASE_PASSWORD are required with NODE_ENV=production (ADR 0025).')
+  }
   const source = sourceConfig()
   if (source.legacyMock) {
     throw new Error('NUXT_OLA1_MOCK=true is not allowed with NODE_ENV=production (ADR 0011, ADR 0020).')

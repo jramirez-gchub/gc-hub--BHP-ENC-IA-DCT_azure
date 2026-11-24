@@ -29,7 +29,8 @@ type EvidenceKind = 'thumbnail' | 'clip'
 
 /** The inventory of a point, and every zone of that point that the store keeps after it (current and still used). */
 export interface InventorySetChange { kind: 'inventory.set', pointId: string, source: DataSource, at: string, data: Inventory, zones: DatasetZone[] }
-export interface FindingAddedChange { kind: 'finding.added', finding: StoredFinding }
+/** `eventId`: id of the CloudEvent of the live `finding` message that opened it (column `event_id`). Null for the seed. */
+export interface FindingAddedChange { kind: 'finding.added', finding: StoredFinding, eventId: string | null }
 /** The end of a live event, reported by the edge. */
 export interface FindingClosedChange { kind: 'finding.closed', findingId: string, closedAt: string }
 /** The evidence fields of a finding after a verified file: boxes, frame, clip length and completeness. */

@@ -147,7 +147,8 @@ describe('round trip: commit -> load = memory', () => {
     const before = liveFinding('P-01', '2027-04-04T02:30:00.000Z')
     expect(ds.addFinding(before)).toBe(true)
     const after = liveFinding('P-01', '2027-04-04T03:30:00.000Z')
-    expect(ds.addFinding(after)).toBe(true)
+    const afterEventId = randomUUID()
+    expect(ds.addFinding(after, afterEventId)).toBe(true)
     // finding.closed, evidence.record (announce, manifest, fetch with render), finding.evidence (stored file).
     expect(ds.closeFinding(after.id, '2027-04-04T03:31:07.123Z')).toBe(true)
     ds.announceEvidence(after.id, ['thumbnail', 'clip'])
@@ -178,6 +179,9 @@ describe('round trip: commit -> load = memory', () => {
     ds.setSnapshotSchedule({ sinceMs: SEED_NOW - 3_600_000, periodMs: 300_000 })
     const kinds = new Set((await commitJournal()).map(c => c.kind))
     expect([...kinds].sort()).toEqual(['bucket.upsert', 'evidence.record', 'finding.added', 'finding.closed', 'finding.evidence', 'health.added', 'inventory.set', 'known-user.noted', 'outage.added', 'outage.closed', 'sample.upsert', 'snapshot.receipt', 'snapshot.schedule', 'snapshot.stored'])
+    // The CloudEvent id of a live finding is stored (`event_id`); a finding without one keeps NULL.
+    const eventIds = await owner.selectFrom('ola1.finding').select(['finding_id', 'event_id']).where('finding_id', 'in', [before.id, after.id]).execute()
+    expect(Object.fromEntries(eventIds.map(r => [String(r.finding_id).toLowerCase(), r.event_id === null ? null : String(r.event_id).toLowerCase()]))).toEqual({ [before.id]: null, [after.id]: afterEventId })
 
     const loaded = await expectWorld()
     // The dropped zone stays a row, marked as no longer in the inventory, and comes back as a known older zone.
@@ -363,7 +367,7 @@ describe('counters (data model 9.3)', () => {
     // A repeated finding with a lower code (a redelivery) changes neither the row nor the counter.
     const findingCounter = await counter('finding', 0)
     const first = ds.findings[0]!
-    await persistence.commit([{ kind: 'finding.added', finding: { ...first, code: 'H-00001' } as StoredFinding }])
+    await persistence.commit([{ kind: 'finding.added', finding: { ...first, code: 'H-00001' } as StoredFinding, eventId: null }])
     expect(await counter('finding', 0)).toBe(findingCounter)
 
     const loaded = await loadOla1(app, { nowMs: SEED_NOW, evidenceDir })

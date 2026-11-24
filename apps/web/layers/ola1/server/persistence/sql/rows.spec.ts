@@ -162,8 +162,8 @@ describe('plan of a commit', () => {
 
   it('keeps the highest number of each counter of the commit', () => {
     const plan = planChanges([
-      { kind: 'finding.added', finding: { ...finding(), code: 'H-00007' } },
-      { kind: 'finding.added', finding: finding() },
+      { kind: 'finding.added', finding: { ...finding(), code: 'H-00007' }, eventId: null },
+      { kind: 'finding.added', finding: finding(), eventId: null },
       { kind: 'export.sequence', year: 2026, last: 4 },
       { kind: 'export.sequence', year: 2026, last: 2 },
       { kind: 'export.sequence', year: 2027, last: 1 },

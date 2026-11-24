@@ -236,6 +236,17 @@ export function resumeIngest(prepare: () => Promise<void>): Promise<void> {
   return step
 }
 
+/**
+ * Runs `task` as one step of the chain, alone: no step runs at the same time, no journal is drained or committed, and
+ * the stop state is not checked. For the startup (persistence/startup.ts): the seed import and the load with its swap
+ * never overlap an ingest step. Never call it inside a step (it would wait for itself).
+ */
+export function runIngestExclusive<T>(task: () => Promise<T>): Promise<T> {
+  const step = tail.then(task)
+  tail = step.then(() => undefined, () => undefined)
+  return step
+}
+
 /** The changes of a machine upload and the function that applies exactly them to the store. */
 export interface CommittedPlan { changes: Ola1Change[], apply: () => void }
 

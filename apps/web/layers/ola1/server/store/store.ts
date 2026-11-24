@@ -1,5 +1,5 @@
-// The in-memory store of the Ola 1 layer (ADR 0020). It is the seam for the future database: ADR 0013 still says
-// "no database", so everything lives in memory and a restart loses it (the seed loads again).
+// The in-memory store of the Ola 1 layer (ADR 0020). It is the read model: SQL Server is the durable record (ADR 0025)
+// and the startup loads this store from it. Without a database (the unit tests) it lives in memory only.
 //
 // Three kinds of data:
 // 1. What the edges send: the development seed (history, loaded once) and the live ingestion (server/edge).
@@ -8,7 +8,7 @@
 // 3. What the views compute from 1 and 2 (server/utils/ola1-*.ts).
 //
 // Rules of this interface:
-// - Views read the fields. Only the methods change them. A database implementation keeps the same methods.
+// - Views read the fields. Only the methods change them.
 // - Apply then persist (persistence/port.ts): every method that changes DURABLE data notes a typed change in the journal
 //   of the store. The caller commits the journal with `drainChanges()` after each edge message, upload or seed file.
 //   Ephemeral data (presence, latest telemetry, PTZ positions, uploads in progress) changes through methods too, but it
@@ -665,7 +665,8 @@ export class Ola1Store {
     return `H-${String(this.#nextCode++).padStart(5, '0')}`
   }
 
-  addFinding(finding: StoredFinding): boolean {
+  /** `eventId`: id of the CloudEvent of a live finding (it goes into the journal only). Null for the seed and a load. */
+  addFinding(finding: StoredFinding, eventId: string | null = null): boolean {
     if (this.#findingsById.has(finding.id)) return this.refuse('finding_duplicate')
     if (!this.#takeSlot('findings', finding.pointId, STORE_LIMITS.findingsPerPoint, STORE_LIMITS.findings, this.#findingsById.size)) return this.refuse('findings_full')
     this.#usedZones.add(finding.zoneId)
@@ -673,7 +674,7 @@ export class Ola1Store {
     this.#findingsById.set(finding.id, finding)
     const n = Number(CODE.exec(finding.code)?.[1] ?? 0)
     if (n >= this.#nextCode) this.#nextCode = n + 1
-    this.noteChange({ kind: 'finding.added', finding: structuredClone(finding) })
+    this.noteChange({ kind: 'finding.added', finding: structuredClone(finding), eventId })
     return true
   }
 
