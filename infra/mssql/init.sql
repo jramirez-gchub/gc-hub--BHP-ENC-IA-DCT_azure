@@ -2,7 +2,8 @@
 -- Passwords come from sqlcmd scripting variables read from the environment: they never appear in the command line.
 -- Safe to run on every `make up`: it creates what is missing and keeps the login passwords in sync with .env.
 -- Privileges:
---   gchub_owner  migrations only: owns schema ola1, may create tables and sequences in it, nothing server-level.
+--   gchub_owner  migrations only: member of db_owner of database gchub (the Kysely migrator needs it for
+--                sp_getapplock @DbPrincipal = 'dbo', ADR 0025 section 6). Nothing server-level. Never given to `web`.
 --   gchub_app    runtime: member of role ola1_app. The migrations grant object permissions to that role.
 --                No DDL rights, not db_owner, not db_ddladmin.
 -- `public` gets nothing extra. Mixed-mode authentication is on by default in the Linux image.
@@ -58,11 +59,13 @@ ALTER USER gchub_owner WITH DEFAULT_SCHEMA = ola1;
 ALTER USER gchub_app WITH DEFAULT_SCHEMA = ola1;
 GO
 
--- Minimum database-level rights of the migrations. Inside schema ola1 the owner has full control already,
--- which covers sequences (SQL Server has no database-level CREATE SEQUENCE permission). Tables need CREATE TABLE.
+-- The migrations run as a member of db_owner of this database only (ADR 0025 section 6): the Kysely migrator takes its
+-- lock with sp_getapplock @DbPrincipal = 'dbo', and it creates its own schema `migration`. The runtime user gets CONNECT
+-- and the role ola1_app, nothing else.
 GRANT CONNECT TO gchub_owner;
 GRANT CONNECT TO gchub_app;
-GRANT CREATE TABLE TO gchub_owner;
+IF IS_ROLEMEMBER(N'db_owner', N'gchub_owner') = 0
+    ALTER ROLE db_owner ADD MEMBER gchub_owner;
 GO
 
 PRINT 'db-init: database gchub ready.';
