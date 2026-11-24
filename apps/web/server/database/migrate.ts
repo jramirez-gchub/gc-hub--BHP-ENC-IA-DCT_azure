@@ -7,7 +7,7 @@
 // Exit code: 0 when the database is at the newest migration, 1 otherwise.
 import { createDatabase, DatabaseSettingsError, readDatabaseSettings } from './connection.ts'
 import type { DatabaseSettings } from './connection.ts'
-import { createMigrator, LATEST_MIGRATION } from './migrations/index.ts'
+import { LATEST_MIGRATION, migrateToLatest } from './migrations/index.ts'
 
 type Level = 'info' | 'error'
 
@@ -38,7 +38,7 @@ async function main(): Promise<number> {
   }
   const db = createDatabase({ ...settings, appName: 'gchub-db-migrate', pool: { min: 0, max: 1 } })
   try {
-    const { error, results } = await createMigrator(db).migrateToLatest()
+    const { error, results } = await migrateToLatest(db)
     for (const result of results ?? []) {
       log(result.status === 'Error' ? 'error' : 'info', 'migration', { migration: result.migrationName, direction: result.direction, status: result.status })
     }

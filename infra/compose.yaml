@@ -90,15 +90,17 @@ services:
   # One-shot: databases gchub and gchub_test (integration tests), logins, users, role and schema (infra/mssql/init.sql
   # and init-db.sql). Idempotent: `make up` runs it every time.
   # It connects as `sa` with a verified TLS connection. Passwords are read from the environment, never from argv.
+  # init-entrypoint.sh refuses a password outside [A-Za-z0-9] before any SQL runs, then execs sqlcmd.
   db-init:
     image: *mssql-image
-    entrypoint: ['/opt/mssql-tools18/bin/sqlcmd', '-S', 'mssql', '-U', 'sa', '-N', '-b', '-i', '/init/init.sql']
+    entrypoint: ['/bin/sh', '/init/init-entrypoint.sh']
     environment:
       SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?}
       MSSQL_OWNER_PASSWORD: ${MSSQL_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
       MSSQL_APP_PASSWORD: ${MSSQL_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
       SSL_CERT_FILE: /tls/ca/ca.crt
     volumes:
+      - ./mssql/init-entrypoint.sh:/init/init-entrypoint.sh:ro
       - ./mssql/init.sql:/init/init.sql:ro
       - ./mssql/init-db.sql:/init/init-db.sql:ro
       - type: volume

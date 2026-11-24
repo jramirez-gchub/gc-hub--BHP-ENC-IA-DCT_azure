@@ -1,10 +1,12 @@
 // ADR 0025 section 6: the runtime login `gchub_app` (role ola1_app) has DML on schema ola1, no DDL, insert only on
-// the audit and the export register, and nothing on schema `migration`.
+// the audit and the export register, and on schema `migration` only SELECT on the table of applied migrations.
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Database } from '../schema'
-import { appDb, appSettings, migrateToLatest, ownerDb, refusal, resetData } from './helpers'
+import { LATEST_MIGRATION } from '../migrations'
+import { appliedMigration, DatabaseNotMigratedError } from '../schema-version'
+import { appDb, appSettings, migrateToLatest, ownerDb, refusal, resetData, wipeTestDatabase } from './helpers'
 import { auditRow, exportRow, findingRow, pointRow, zoneRow } from './rows'
 
 let owner: Kysely<Database>
@@ -94,21 +96,61 @@ describe('runtime login gchub_app', () => {
     expect(remove.message).toMatch(/The DELETE permission was denied on the object 'evidence_export', database 'gchub_test', schema 'ola1'/)
   })
 
-  it('cannot read or change schema migration, and does not even see its tables', async () => {
-    const select = await refusal(sql`SELECT name FROM migration.kysely_migration`.execute(app))
-    expect(select.number).toBe(229)
-    expect(select.message).toMatch(/The SELECT permission was denied on the object 'kysely_migration', database 'gchub_test', schema 'migration'/)
+  it('reads the applied migrations, but cannot change them or read the lock table', async () => {
+    const names = await sql<{ name: string }>`SELECT name FROM migration.kysely_migration`.execute(app)
+    expect(names.rows.map(row => row.name)).toContain(LATEST_MIGRATION)
 
     const insert = await refusal(sql`INSERT INTO migration.kysely_migration (name, timestamp) VALUES (N'9999_probe', N'x')`.execute(app))
     expect(insert.number).toBe(229)
+    expect(insert.message).toMatch(/The INSERT permission was denied on the object 'kysely_migration', database 'gchub_test', schema 'migration'/)
+
+    const update = await refusal(sql`UPDATE migration.kysely_migration SET name = N'9999_probe'`.execute(app))
+    expect(update.number).toBe(229)
+
+    const remove = await refusal(sql`DELETE FROM migration.kysely_migration`.execute(app))
+    expect(remove.number).toBe(229)
 
     const lock = await refusal(sql`SELECT * FROM migration.kysely_migration_lock`.execute(app))
     expect(lock.number).toBe(229)
+    expect(lock.message).toMatch(/The SELECT permission was denied on the object 'kysely_migration_lock', database 'gchub_test', schema 'migration'/)
 
     const { rows } = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.tables WHERE schema_id = SCHEMA_ID(N'migration')`.execute(app)
-    expect(rows[0]?.n).toBe(0)
-    // The owner sees them: the count above is a permission, not an empty schema.
+    expect(rows[0]?.n).toBe(1)
+    // The owner sees both: the count above is a permission, not a missing table.
     const asOwner = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.tables WHERE schema_id = SCHEMA_ID(N'migration')`.execute(owner)
     expect(asOwner.rows[0]?.n).toBe(2)
+  })
+
+  it('keeps the grant after a second migrateToLatest', async () => {
+    await migrateToLatest(owner)
+    expect(await appliedMigration(app)).toBe(LATEST_MIGRATION)
+  })
+})
+
+describe('appliedMigration with the app login', () => {
+  it('returns the newest applied migration after migrating', async () => {
+    expect(await appliedMigration(app)).toBe(LATEST_MIGRATION)
+  })
+
+  it('returns null, without throwing, when the table has no rows', async () => {
+    const { rows } = await sql<{ name: string, timestamp: string }>`SELECT name, timestamp FROM migration.kysely_migration`.execute(owner)
+    await sql`DELETE FROM migration.kysely_migration`.execute(owner)
+    try {
+      expect(await appliedMigration(app)).toBeNull()
+    }
+    finally {
+      for (const row of rows) await sql`INSERT INTO migration.kysely_migration (name, timestamp) VALUES (${row.name}, ${row.timestamp})`.execute(owner)
+    }
+  })
+
+  it('rejects with DatabaseNotMigratedError when the table does not exist', async () => {
+    await wipeTestDatabase(owner)
+    try {
+      await expect(appliedMigration(app)).rejects.toBeInstanceOf(DatabaseNotMigratedError)
+      await expect(appliedMigration(app)).rejects.toThrow(/not migrated/)
+    }
+    finally {
+      await migrateToLatest(owner)
+    }
   })
 })

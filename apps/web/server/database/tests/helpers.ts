@@ -12,7 +12,7 @@ import type { Kysely } from 'kysely'
 import { NO_MIGRATIONS } from 'kysely/migration'
 import { createDatabase, readDatabaseSettings } from '../connection'
 import type { DatabaseSettings } from '../connection'
-import { createMigrator, MIGRATION_TABLE_SCHEMA } from '../migrations'
+import { createMigrator, MIGRATION_TABLE_SCHEMA, migrateToLatest as migrateOwner } from '../migrations'
 import type { Database, TableName } from '../schema'
 import { TABLE_COLUMNS } from '../schema'
 
@@ -102,7 +102,7 @@ export async function wipeTestDatabase(owner: Kysely<Database>): Promise<void> {
 /** Applies every pending migration. Throws on failure. */
 export async function migrateToLatest(owner: Kysely<Database>): Promise<void> {
   await assertConnectedToTestDatabase(owner)
-  const { error } = await createMigrator(owner).migrateToLatest()
+  const { error } = await migrateOwner(owner)
   if (error !== undefined) throw error
 }
 

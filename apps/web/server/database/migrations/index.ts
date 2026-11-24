@@ -1,7 +1,8 @@
 // Static list of the migrations (ADR 0025 section 8): no directory scan at run time. Kysely runs them in the
 // alphanumeric order of their names. Add a new migration here, with the next number, in the same change.
 import { Migrator } from 'kysely/migration'
-import type { Migration } from 'kysely/migration'
+import type { Migration, MigrationResultSet } from 'kysely/migration'
+import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import * as m0001 from './0001_ola1_initial.ts'
 
@@ -22,4 +23,22 @@ export function createMigrator<DB>(db: Kysely<DB>): Migrator {
     provider: { getMigrations: async () => ({ ...MIGRATIONS }) },
     migrationTableSchema: MIGRATION_TABLE_SCHEMA,
   })
+}
+
+/**
+ * Applies every pending migration, then lets the app role read the list of applied migrations. Use it instead of
+ * `createMigrator(db).migrateToLatest()` (the CLI and the tests do).
+ *
+ * Why here and not in migration 0001: the grant must also reach a database that already applied 0001, and the
+ * migrator creates `migration.kysely_migration` itself (before any migration runs), so the grant has to be repeatable.
+ * It is one idempotent statement, run by the owner. Only that table, only SELECT: the app role gets nothing on
+ * `kysely_migration_lock` and cannot write (ADR 0025 section 9). It runs only when the migrations succeeded, because
+ * the role `ola1_app` is created by migration 0001.
+ */
+export async function migrateToLatest<DB>(db: Kysely<DB>): Promise<MigrationResultSet> {
+  const result = await createMigrator(db).migrateToLatest()
+  if (result.error === undefined) {
+    await sql`GRANT SELECT ON OBJECT::migration.kysely_migration TO ola1_app`.execute(db)
+  }
+  return result
 }
