@@ -16,16 +16,17 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0010](0010-desarrollo-en-docker.md) | Entorno de desarrollo completo en Docker con hot reload (`make dev`) | Aceptada |
 | [0011](0011-ola1-datos-simulados-y-modo-mock.md) | Datos simulados y modo mock para los dashboards de la Ola 1 | Reemplazado por 0020 |
 | [0012](0012-retiro-proyectos-y-analisis-ia.md) | Retiro de los módulos Proyectos y Análisis IA | Aceptada |
-| [0013](0013-retiro-postgresql-y-servicio-ia.md) | Retiro de PostgreSQL y del servicio de IA | Aceptada |
+| [0013](0013-retiro-postgresql-y-servicio-ia.md) | Retiro de PostgreSQL y del servicio de IA | Aceptada. Su "Pendiente" de base de datos lo resuelve 0025 |
 | [0014](0014-tests-de-handlers-con-vitest.md) | Tests de handlers con Vitest y h3 | Aceptada |
 | [0016](0016-simulador-en-el-monorepositorio.md) | Simulador de cámaras y borde en el monorepositorio (`apps/simulator`, solo desarrollo) | Aceptada |
 | [0017](0017-renderizador-propio-en-typescript.md) | Renderizador propio por software en TypeScript | Aceptada |
 | [0018](0018-protocolo-borde-nube.md) | Protocolo entre el borde y la nube: MQTT 5 con mTLS, comandos firmados y evidencia por HTTPS | Aceptada para el simulador. Contrato en borrador v0.2 (ADR 0020); pendiente de BHP Technology para producción |
 | [0019](0019-video-en-vivo-por-webrtc-y-rele.md) | Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados (modo `sim`) | Propuesta |
-| [0020](0020-fuente-unica-de-datos-y-almacen.md) | El mundo simulado como única fuente de datos de la aplicación, con almacén y semilla de desarrollo | Aceptada |
-| [0021](0021-exportacion-de-evidencia-con-marca-de-agua.md) | Exportación de evidencia con marca de agua generada en el navegador | Aceptada |
+| [0020](0020-fuente-unica-de-datos-y-almacen.md) | El mundo simulado como única fuente de datos de la aplicación, con almacén y semilla de desarrollo | Aceptada. Modificada por 0025 |
+| [0021](0021-exportacion-de-evidencia-con-marca-de-agua.md) | Exportación de evidencia con marca de agua generada en el navegador | Aceptada. Modificada por 0025 |
 | [0022](0022-reportes-pdf-y-xlsx-propios.md) | Reportes PDF y XLSX de P8 con generadores propios, sin dependencias | Aceptada |
 | [0023](0023-cuerpo-de-error-y-correlacion.md) | Cuerpo de error genérico, ID de correlación y sesión sin cookie para peticiones anónimas | Aceptada |
 | [0024](0024-camaras-por-rol.md) | Cámaras por rol (panorámica y PTZ) y contrato v2 | Propuesta |
+| [0025](0025-sql-server-con-kysely-y-almacen-de-lectura.md) | SQL Server como registro durable, Kysely como acceso a datos y el almacén en memoria como modelo de lectura | Aceptada |
 
 Nota: el número 0015 no está en este índice. Lo usó un ADR sobre videos sintéticos en la rama `feat/ola1-videos-sinteticos`, que se eliminó el 2026-11-13 sin fusionar (decisión del usuario). Desde el ADR 0020 la aplicación no usa videos pregrabados: el simulador dibuja la evidencia. El PR #4 (`feat/ola1-contrato-borde`, commit `3fecba0`) también usó el número 0015, para un contrato de datos borde-torre. Ese PR nunca llegó a `main`. El ADR 0024 lo reemplaza.
