@@ -6,8 +6,9 @@
 // Two write rules:
 // 1. Edge data (seed and live ingestion): the store APPLIES first and notes the change in its journal
 //    (`Ola1Store.drainChanges()`); the caller then commits the journal (edge/runtime.ts, persistence/journal.ts).
-// 2. User actions: the handler COMMITS first and applies after (`commitChanges()` in utils/ola1-data.ts). A failed commit
-//    changes nothing in memory. An action and its audit entry go in the same commit.
+// 2. User actions: the handler COMMITS first and applies after (`runAction()` and `commitChanges()` in
+//    utils/ola1-data.ts). A failed commit changes nothing in memory. An action and its audit entry go in the same commit.
+// Every commit is bounded (`commitBounded`, `COMMIT_TIMEOUT_MS`): a hung database never blocks a queue or the chain.
 //
 // Durable vs ephemeral (plan section 2.2): presence, latest telemetry, PTZ positions, PTZ locks, live sessions, SSE,
 // pending commands and quotas are NOT changes: they stay in memory only.
@@ -161,12 +162,20 @@ export type Ola1ChangeKind = Ola1Change['kind']
 
 // ---------------------------------------------------------------- the port
 
+export interface Ola1CommitOptions {
+  /**
+   * Aborts when the caller stops waiting (`COMMIT_TIMEOUT_MS`, `commitBounded`). The implementation should then stop
+   * the unit and roll it back. The caller ignores any later result.
+   */
+  signal?: AbortSignal
+}
+
 export interface Ola1Persistence {
   /**
    * Writes every change as one unit (one transaction later), in order. Rejects when nothing was written. An empty list
    * resolves without work.
    */
-  commit: (changes: readonly Ola1Change[]) => Promise<void>
+  commit: (changes: readonly Ola1Change[], options?: Ola1CommitOptions) => Promise<void>
 }
 
 /** Keeps nothing (no database, ADR 0013). The default. */
@@ -174,38 +183,59 @@ export const nullPersistence: Ola1Persistence = {
   commit: async () => undefined,
 }
 
-export interface RecordingPersistence extends Ola1Persistence {
-  /** One entry per successful `commit` call, with a copy of its list. */
-  readonly commits: Ola1Change[][]
-  /** True: the next calls reject (nothing is recorded). */
-  fail: boolean
-  /** Every committed change, in order. */
-  changes: () => Ola1Change[]
-}
-
-/** Test helper: keeps what was committed in memory, and can be told to fail. It has no access to the store or the state. */
-export function recordingPersistence(): RecordingPersistence {
-  const commits: Ola1Change[][] = []
-  const persistence: RecordingPersistence = {
-    commits,
-    fail: false,
-    commit: async (changes) => {
-      if (persistence.fail) throw new Error('persistence_failed')
-      if (changes.length) commits.push([...changes])
-    },
-    changes: () => commits.flat(),
-  }
-  return persistence
-}
-
 let current: Ola1Persistence = nullPersistence
+
+/** Longest wait for one commit. Then the caller gets `CommitTimeoutError` (a user action answers 503). */
+export const COMMIT_TIMEOUT_MS = 10_000
+
+/** The commit did not settle in `COMMIT_TIMEOUT_MS`. Its outcome is unknown. */
+export class CommitTimeoutError extends Error {
+  constructor() {
+    super('persistence_timeout')
+    this.name = 'CommitTimeoutError'
+  }
+}
+
+/**
+ * Commits with the persistence of this process, and waits at most `COMMIT_TIMEOUT_MS`. Every caller uses it, so a hung
+ * commit never blocks a queue or the ingest chain.
+ * On the timeout it aborts the signal of the commit (`Ola1CommitOptions`) and rejects with `CommitTimeoutError`. The commit itself may still settle
+ * later: its result is dropped, and the caller never applies a change after a rejection (persist then apply).
+ * Consequence in the database (for the SQL implementation): a unit that commits after the timeout is in the database
+ * but not in memory, and the client got an error (503) for it. The SQL implementation must cancel the request and roll
+ * the transaction back when the signal aborts. If the database committed anyway, the memory does not have the change
+ * until it loads from the database again, and a retry of the client writes a second row (each request makes new ids).
+ */
+export async function commitBounded(changes: readonly Ola1Change[]): Promise<void> {
+  if (!changes.length) return
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      abort.abort()
+      reject(new CommitTimeoutError())
+    }, COMMIT_TIMEOUT_MS)
+    timer.unref?.()
+  })
+  const persistence = current
+  // A synchronous throw of the implementation becomes a rejection.
+  const commit = (async () => persistence.commit(changes, { signal: abort.signal }))()
+  // A late rejection after the timeout is not an unhandled rejection.
+  commit.catch(() => undefined)
+  try {
+    await Promise.race([commit, timeout])
+  }
+  finally {
+    clearTimeout(timer)
+  }
+}
 
 /** The persistence of this server process. */
 export function ola1Persistence(): Ola1Persistence {
   return current
 }
 
-/** Sets the persistence (the SQL implementation at boot, a recording one in tests). `null` goes back to `nullPersistence`. */
+/** Sets the persistence (the SQL implementation at boot, a test double in tests). `null` goes back to `nullPersistence`. */
 export function setOla1Persistence(next: Ola1Persistence | null): void {
   current = next ?? nullPersistence
 }

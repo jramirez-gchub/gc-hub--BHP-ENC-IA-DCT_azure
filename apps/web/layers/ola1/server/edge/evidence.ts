@@ -137,6 +137,24 @@ export async function pruneEvidenceFiles(dir: string, inUse: ReadonlySet<string>
   return result
 }
 
+/**
+ * Deletes a verified file that no record uses (its commit failed), under the lock of its name, and takes its bytes out
+ * of the quota (and out of the fetched budget). A missing file changes nothing.
+ */
+export async function discardEvidenceFile(file: string): Promise<void> {
+  await withNameLock(file, async () => {
+    const info = await stat(file).catch(() => null)
+    if (!info) return
+    await rm(file, { force: true })
+    usage.stored = Math.max(0, usage.stored - info.size)
+    const fetched = fetchedFiles.get(file)
+    if (fetched) {
+      fetchedFiles.delete(file)
+      usage.fetched = Math.max(0, usage.fetched - fetched.bytes)
+    }
+  })
+}
+
 /** Temp file of an upload in progress: `.<uuid>.part`. */
 const PART_FILE = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.part$/
 /** Files that this module writes: the evidence of a finding, and the last snapshot of a camera. */

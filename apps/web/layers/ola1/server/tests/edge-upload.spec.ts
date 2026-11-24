@@ -17,7 +17,7 @@ import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, iso, startTestIngestion, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { frozenBundle, resetOla1State, resetOla1Store } from './state'
+import { frozenBundle, resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 const P03_ONLY: TestUser = { sub: 'u-test-p03-only', name: 'Usuario de prueba P-03', roles: ['analyst'] }
@@ -47,7 +47,7 @@ afterAll(async () => {
 beforeEach(async () => {
   resetOla1State()
   ds = await resetOla1Store(null)
-  ola1State().scopes.set(P03_ONLY.sub, ['P-03'])
+  writableOla1State().scopes.set(P03_ONLY.sub, ['P-03'])
   for (const name of await readdir(evidenceDir)) await rm(`${evidenceDir}/${name}`, { force: true })
 })
 

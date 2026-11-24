@@ -226,7 +226,7 @@ describe('known users', () => {
   it(`when ${STORE_LIMITS.users} users are known, a new session user replaces the least recently seen user that is not kept`, () => {
     const ds = new Ola1Store()
     ds.noteUser({ sub: 'seed-actor', name: 'Actor', initials: 'A' }, ['analyst'], null, { seed: true })
-    ds.seedScopes.set('u-1', ['P-01'])
+    ds.setSeedScope('u-1', ['P-01'])
     for (let i = 1; i < STORE_LIMITS.users; i++) ds.noteUser(user(i), ['viewer'], new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString())
     expect(ds.knownUsers.size).toBe(STORE_LIMITS.users)
     const pinned = new Set(['u-2'])

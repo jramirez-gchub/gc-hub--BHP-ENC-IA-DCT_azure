@@ -17,8 +17,8 @@ export default defineEventHandler(async (event) => {
   await getValidatedQuery(event, noQuerySchema.parse)
   const { id, kind } = await getValidatedRouterParams(event, evidenceParamsSchema.parse)
   const { finding } = await findingInScope(id, auth, event)
-  const result = await ensureEvidence(finding, kind, userRef(auth))
-  if (result.requested) await audit(event, auth, 'evidence_request', { kind: 'finding', id, code: finding.code }, kind)
+  // A new command to the edge leaves only after its audit entry committed (SEG-04).
+  const result = await ensureEvidence(finding, kind, userRef(auth), { beforeRequest: () => audit(event, auth, 'evidence_request', { kind: 'finding', id, code: finding.code }, kind) })
   const file = result.file
   if (result.state !== 'ready' || !file) {
     setResponseStatus(event, result.status === 200 ? 202 : result.status)

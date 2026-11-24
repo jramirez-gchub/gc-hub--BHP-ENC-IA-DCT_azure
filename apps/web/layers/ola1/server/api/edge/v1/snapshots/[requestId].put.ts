@@ -4,7 +4,7 @@ import { requireEdgeUploader } from '../../../../edge/auth'
 import { edgeConfig } from '../../../../edge/config'
 import { bodyChunks, edgeUploadHeadersSchema, storeVerified, UploadError } from '../../../../edge/evidence'
 import { edgeLog, planLiveSnapshot } from '../../../../edge/live'
-import { consumeSnapshotExpectation, snapshotExpectation } from '../../../../edge/snapshots'
+import { consumeSnapshotExpectation, restoreSnapshotExpectation, snapshotExpectation } from '../../../../edge/snapshots'
 import { logSecurity } from '~~/server/utils/security-log'
 import { persistThenApply } from '../../../../persistence/journal'
 import { ola1Store } from '../../../../store/store'
@@ -16,7 +16,8 @@ const paramsSchema = z.strictObject({ requestId: z.string().regex(/^[0-9a-f]{8}-
  * The manifest is the response of the signed `snapshot` command: size and SHA-256 must match it.
  * 404 while the response is not applied yet (the edge retries) and for an unknown or expired request.
  * Persist then apply: the verified file is committed first (in the ingest chain), then set in the store. A failed commit
- * answers 503 and changes nothing in memory.
+ * answers 503, changes nothing in memory and gives the expectation back: the retry of the edge is accepted. The file
+ * on disk keeps the new bytes (the name of the camera is fixed; the store still points to the same name).
  */
 export default defineEventHandler(async (event) => {
   requireEdgeUploader(event)
@@ -40,7 +41,7 @@ export default defineEventHandler(async (event) => {
     logSecurity(event, 'edge_snapshot_rejected', { ...where, reason: sha256 !== expected.sha256 ? 'hash_differs_from_response' : 'size_differs_from_response' })
     throw createError({ statusCode: 422, statusMessage: 'Unprocessable content' })
   }
-  // One upload per response: a second one gets 404.
+  // One upload per response: a second one gets 404 (until a failed commit gives the expectation back).
   consumeSnapshotExpectation(requestId)
   let file: string
   try {
@@ -64,6 +65,7 @@ export default defineEventHandler(async (event) => {
     await persistThenApply(async () => ola1Store(), ds => planLiveSnapshot(ds, expected.cameraId, file, expected.capturedWallMs))
   }
   catch {
+    restoreSnapshotExpectation(requestId, expected)
     edgeLog('edge_message_failed', { reason: 'persist_error', ...where })
     throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
   }

@@ -13,13 +13,15 @@ import type { EvidenceStatus, FindingDetail } from '../../shared/ola1'
 import { EVIDENCE_REASONS, evidenceFlightCount, FETCHES_PER_DAY, FETCHES_PER_MINUTE, REJECTED_MS, takeFetchBudget, UPLOAD_WAIT_MS } from '../edge/evidence-fetch'
 import { markStored, registerFetchedEvidence, uploadTarget } from '../edge/live'
 import type { EdgeIngestion } from '../edge/runtime'
+import { setOla1Persistence } from '../persistence/port'
 import { applySeedBundle } from '../store/seed'
 import { Ola1Store, swapOla1Store } from '../store/store'
 import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker, PublishedMessage } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, startTestIngestion, stateData, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { frozenBundle, resetOla1State, resetOla1Store } from './state'
+import { recordingPersistence } from './persistence-doubles'
+import { frozenBundle, resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array.from({ length: 400 }, (_, i) => (i * 7) % 256), 0xFF, 0xD9])
@@ -104,7 +106,7 @@ afterAll(async () => {
 beforeEach(async () => {
   ds = await resetOla1Store(null)
   resetOla1State()
-  ola1State().scopes.set(P03_ONLY.sub, ['P-03'])
+  writableOla1State().scopes.set(P03_ONLY.sub, ['P-03'])
   behavior = okAnswer
   uploads = true
   verdicts = []
@@ -138,6 +140,20 @@ describe('evidence on demand', () => {
     const audit = ola1State().audit.filter(e => e.target?.id === f.id).map(e => e.action)
     expect(audit).toEqual(expect.arrayContaining(['evidence_request', 'evidence_view_image']))
     expect(audit.filter(a => a === 'evidence_request')).toHaveLength(1)
+  })
+
+  it('sends no evidence.fetch when the entry of the request does not commit, and asks again later', async () => {
+    const f = historyFinding()
+    const persistence = recordingPersistence()
+    setOla1Persistence(persistence)
+    persistence.fail = true
+    expect((await status(f.id)).status).toBe(500)
+    expect(fetches()).toHaveLength(0)
+    expect(evidenceFlightCount()).toBe(0)
+    persistence.fail = false
+    expect((await status(f.id)).status).toBe(200)
+    expect(fetches()).toHaveLength(1)
+    expect(persistence.changes().filter(c => c.kind === 'audit.added' && c.entry.action === 'evidence_request')).toHaveLength(1)
   })
 
   it('sends the command once for concurrent requests of the same file (single flight)', async () => {

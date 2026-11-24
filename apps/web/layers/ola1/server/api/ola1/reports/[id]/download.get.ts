@@ -1,6 +1,6 @@
 import { requirePermission } from '~~/server/utils/authz'
 import { reportDownloadQuerySchema, reportIdParamsSchema } from '../../../../../shared/ola1-reports'
-import { audit, logScopeDenied, ola1Data, pointScope } from '../../../../utils/ola1-data'
+import { audit, auditDenied, logScopeDenied, ola1Data, pointScope } from '../../../../utils/ola1-data'
 import { reportContent } from '../../../../utils/ola1-report-content'
 import { reportPdf } from '../../../../utils/ola1-report-pdf'
 import { reportXlsx } from '../../../../utils/ola1-report-xlsx'
@@ -19,10 +19,11 @@ export default defineEventHandler(async (event) => {
   const ds = await ola1Data()
   const full = hasFullAccess(pointScope(ds, auth))
   const report = full ? allReports(ds).find(r => r.id === id) : undefined
-  // A download refused by the point scope leaves an audit entry too.
+  // A download refused by the point scope leaves a security event and an audit entry. The security event comes first,
+  // and the 404 does not depend on the commit of the audit entry.
   if (!full) {
-    await audit(event, auth, 'report_download', { kind: 'report', id }, format, 'denied')
     logScopeDenied(event, auth, 'full_scope')
+    await auditDenied(event, auth, 'report_download', { kind: 'report', id }, format)
   }
   if (!report || !report.generatedAt || !report.formats.includes(format) || format === 'mp4') {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })

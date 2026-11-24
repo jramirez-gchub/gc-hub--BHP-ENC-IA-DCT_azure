@@ -6,7 +6,7 @@
 // before the row of the finding that the chain applied a moment ago.
 import type { Ola1Store } from '../store/store'
 import type { Ola1Change } from './port'
-import { ola1Persistence } from './port'
+import { commitBounded } from './port'
 
 /** Same line shape as `edgeLog` (edge/live.ts). Not imported from there: edge/live.ts depends on the user state module. */
 function log(action: string, data: Record<string, string | number | boolean | null | undefined>): void {
@@ -21,12 +21,15 @@ export function onIngestCommitFailure(changes: readonly Ola1Change[]): void {
   log('edge_message_failed', { reason: 'persist_error', changes: changes.length })
 }
 
-/** Drains the journal of `ds` and commits it. False when the commit failed (the failure hook ran). Never throws. */
+/**
+ * Drains the journal of `ds` and commits it. False when the commit failed or timed out (the failure hook ran; the
+ * memory keeps the applied change). Never throws.
+ */
 export async function commitJournal(ds: Ola1Store): Promise<boolean> {
   const changes = ds.drainChanges()
   if (!changes.length) return true
   try {
-    await ola1Persistence().commit(changes)
+    await commitBounded(changes)
     return true
   }
   catch {
@@ -63,13 +66,14 @@ export interface CommittedPlan { changes: Ola1Change[], apply: () => void }
  * Persist then apply for a machine upload (evidence and snapshot files over HTTPS): one step of the chain, so it is
  * ordered with every other edge write (a full record upsert never overtakes another one). `plan` builds the changes
  * from the store of now (null: nothing to do). The commit runs first; only after it the step applies the plan without
- * journaling. A failed commit rejects the promise with its error and the memory stays as it was.
+ * journaling. A failed commit rejects the promise with its error and the memory stays as it was. A commit over
+ * `COMMIT_TIMEOUT_MS` rejects with `CommitTimeoutError` and the step never applies it, also when it ends later.
  */
 export function persistThenApply(dataset: () => Promise<Ola1Store>, plan: (ds: Ola1Store) => CommittedPlan | null): Promise<boolean> {
   return enqueueIngest(dataset, async (ds) => {
     const next = plan(ds)
     if (!next) return false
-    await ola1Persistence().commit(next.changes)
+    await commitBounded(next.changes)
     ds.applyCommitted(next.apply)
     return true
   })

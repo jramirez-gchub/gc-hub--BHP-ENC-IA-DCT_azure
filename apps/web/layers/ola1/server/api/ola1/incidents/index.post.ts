@@ -2,11 +2,14 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { Incident } from '../../../../shared/ola1'
 import { INCIDENT_COMPONENT_LABELS, incidentCreateSchema } from '../../../../shared/ola1'
-import { auditChange, commitChanges, nextIncidentId, pointInScope } from '../../../utils/ola1-data'
+import { auditChange, nextIncidentId, pointInScope, requirePointInScopeNow, runAction } from '../../../utils/ola1-data'
 
 const SLA = { responseMinutes: 60, resolutionMinutes: 480 } // TBD-18 proposal
 
-/** Registers a technical incident (OPS-11). Persist then apply: the incident and its audit entry commit together. */
+/**
+ * Registers a technical incident (OPS-11). Persist then apply: the incident and its audit entry commit together. No
+ * queue (nothing conflicts: the id is given out at once); the point scope is checked again right before the commit.
+ */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-incidents:write')
   await getValidatedQuery(event, noQuerySchema.parse)
@@ -37,10 +40,13 @@ export default defineEventHandler(async (event) => {
     slaBreached: false,
     slaAtRisk: false,
   }
-  await commitChanges([
-    { kind: 'incident.added', incident, healthKey: null },
-    auditChange(event, auth, 'incident_create', { kind: 'incident', id: incident.id }),
-  ])
+  await runAction(null, async (commit) => {
+    await requirePointInScopeNow(ds, auth, body.pointId, event, `point:${body.pointId}`)
+    await commit([
+      { kind: 'incident.added', incident, healthKey: null },
+      auditChange(event, auth, 'incident_create', { kind: 'incident', id: incident.id }),
+    ])
+  })
   setResponseStatus(event, 201)
   return incident
 })
