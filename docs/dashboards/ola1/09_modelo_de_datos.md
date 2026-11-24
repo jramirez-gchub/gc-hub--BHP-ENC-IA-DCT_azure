@@ -64,9 +64,10 @@ La memoria asigna el número de `H-`, `INC-` y `EXP-<año>-`. La API del almacé
 Regla construida:
 
 1. Cada commit sube la fila de `counter` al número más alto que usa, en la misma transacción. Nunca la baja.
-2. La carga restaura los contadores de la memoria desde la tabla.
+2. La carga restaura los contadores de la memoria: cada contador es el máximo entre su fila válida y el ID más alto presente en su tabla (`finding.code`, `incident.incident_id`, `evidence_export.sequence`). Una fila de contador atrasada o rechazada no repite un número.
 3. Las restricciones únicas (`uq_finding_code`, `pk_incident`, `uq_evidence_export_year_sequence`) son la red de seguridad. Un choque falla el commit.
 4. La migración inserta las filas `finding` e `incident`. La aplicación inserta la fila `export` de un año en la primera exportación de ese año.
+5. Un commit puede vencer en el cliente y confirmarse en el servidor. Después de un commit fallido de una exportación o de una publicación de zonas, el intento siguiente lee primero el valor guardado (la fila `ola1.counter` del año, o la versión más alta del punto). Si la lectura falla, responde 503.
 
 ### 1.6 Datos de personas (PR-1)
 
@@ -79,7 +80,7 @@ Regla construida:
 
 - Ventana: 62 días hacia atrás desde "ahora", como `MAX_HISTORY_DAYS` de `ola1-reports.ts`.
 - Cada colección respeta `STORE_LIMITS` (`server/store/store.ts`). Si una tabla tiene más filas que el límite, el cargador toma las más nuevas por punto.
-- Cada fila pasa por un esquema Zod antes de entrar al almacén. Una fila inválida se salta. La carga escribe 1 línea de log por tabla con el conteo (`load_rows_invalid`), sin valores, y cuenta las filas saltadas.
+- Cada fila de cada tabla pasa por un decodificador Zod antes de entrar al almacén, también `user_scope`, `user_scope_point`, `point_zone_state`, `camera_snapshot`, `snapshot_receipt` y `counter`. Una fila inválida se salta. La carga escribe 1 línea de log por tabla con el conteo (`load_rows_invalid`), sin valores, y cuenta las filas saltadas.
 - La carga reconstruye las colecciones derivadas:
   - `points` y los mapas de zonas, desde el inventario (`setInventory`).
   - Los baldes de observaciones (`mergeObservations`).
@@ -90,6 +91,7 @@ Regla construida:
 - `latestTelemetry` es efímera. Después de un reinicio, la tarjeta de borde de P1 muestra "Sin datos" hasta la próxima telemetría.
 - Las programaciones de reportes cargan la versión más nueva de cada tipo (sección 8.7).
 - La carga no escribe en la base de datos y no anota cambios en el diario.
+- Un bloqueo compartido y exclusivo (`state-lock.ts`) evita que una recarga desde la base se mezcle con el commit y la aplicación de una acción de una persona.
 
 ### 1.8 Estrategia de escritura
 
@@ -109,7 +111,7 @@ Cada inserción de varias filas se corta a 2.000 parámetros (`PARAMETER_BUDGET`
 | `finding` | `finding_id` | `insert-missing`. |
 | `finding` (cierre) | `finding_id` | `closed` actualiza `closed_at` solo si es NULL. |
 | `finding_evidence` | `(finding_id, kind)` | `upsert`. Borra los tipos que el registro ya no nombra. |
-| `finding_review` | `finding_id` | Gana la primera. La misma decisión otra vez no hace nada. Otra decisión distinta es un error de conflicto. |
+| `finding_review` | `finding_id` | Gana la primera. La misma decisión otra vez no hace nada. Otra decisión distinta es un conflicto de escritura (`Ola1WriteConflictError`, un error de datos). |
 | `finding_preservation` | `finding_id` | Igual que `finding_review`. |
 | `finding_trace` | `(finding_id, step, at, label, actor_kind, actor_sub)` | `insert-missing`. |
 | `observation_period` | `(zone_id, period_start)` | `upsert`. |
@@ -119,10 +121,10 @@ Cada inserción de varias filas se corta a 2.000 parámetros (`PARAMETER_BUDGET`
 | `incident` | `incident_id` | `insert-missing`. Un cambio de estado actualiza `status` y `resolved_at`. |
 | `maintenance` | `maintenance_id` | `insert-missing`. |
 | `audit_entry` | `audit_id` | Solo inserta. Nunca escribe otra vez una entrada. |
-| `evidence_export` | `export_id` | Solo inserta. |
+| `evidence_export` | `export_id` | Solo inserta. Una fila idéntica no hace nada. Otro contenido con el mismo ID es un conflicto de escritura. |
 | `app_user` | `sub` | `upsert`. |
 | `user_scope`, `user_scope_point` | `(sub, source)` | Borra las filas de puntos del alcance, hace `upsert` de la fila padre e inserta los puntos. |
-| `zone_version` | `(point_id, version)` | `insert-missing`. Borra las versiones que pasan el límite. |
+| `zone_version` | `(point_id, version)` | `insert-missing`. Una fila idéntica no hace nada. Otro contenido con la misma versión es un conflicto de escritura. Borra las versiones que pasan el límite. |
 | `zone_draft` | `point_id` | `upsert`. Publicar o descartar borra la fila. |
 | `point_zone_state` | `point_id` | `upsert`. |
 | `event_rule` | `rule_id` | `upsert`. El primer cambio escribe antes la lista completa del catálogo. |
@@ -282,7 +284,7 @@ Propósito: cada hallazgo (`StoredFinding`). La decisión, la preservación y la
 | `live_captured_at_edge` | `datetime2(3)` | Sí | Solo `live`: hora original del borde si hubo desfase. |
 | `live_clock_skew_seconds` | `int` | Sí | Solo `live`: desfase del reloj. |
 | `live_zone_source` | `nvarchar(16)` BIN2 | Sí | Solo `live`: `event`, `default` o `unknown_zone`. |
-| `event_id` | `uniqueidentifier` | Sí | ID del CloudEvent que creó el hallazgo. Pendiente: hoy `writers.ts` escribe NULL (el cambio `finding.added` no lleva el ID). |
+| `event_id` | `uniqueidentifier` | Sí | ID del CloudEvent que creó el hallazgo. Un hallazgo en vivo lo guarda. Un hallazgo de la semilla guarda NULL. |
 | `source` | `nvarchar(8)` | No | `seed` o `live`. |
 
 - Clave primaria: `finding_id` (no agrupada). Índice agrupado: `(point_id, captured_at)`.
@@ -314,6 +316,8 @@ Propósito: el estado de la foto y del clip de un hallazgo (`EvidenceRecord`). L
 - Clave primaria: `(finding_id, kind)`. Clave foránea: `finding_id` → `finding`.
 - Carga: si `stored_path` no existe en disco, el cargador deja el archivo como "no almacenado". El archivo se pide otra vez al borde con `evidence.fetch` (ADR 0020).
 - `uploading` es efímero y no se guarda.
+- Limpieza de la carpeta de evidencia: la limpieza del arranque y la poda después de una carga borran solo los archivos `.part` y los archivos que ni la memoria ni una fila de `finding_evidence` o `camera_snapshot` referencian. La evidencia preservada fuera de la ventana de 62 días se conserva (DAT-05). Si la base de datos no se puede leer, la limpieza del arranque borra solo los archivos `.part` y la poda no borra nada.
+- Los archivos referenciados fuera de la ventana siguen en la cuota de evidencia. La carpeta crece hasta que exista la purga de retención, un trabajo futuro con auditoría (DAT-06).
 - `stored_path` es relativa: un cambio de la carpeta no rompe las filas. El cargador une la carpeta y la ruta, y rechaza una ruta que sale de la carpeta.
 
 ### 4.3 `ola1.finding_review`
@@ -536,9 +540,8 @@ Propósito: la auditoría (PR-4, SEG-04, DAT-11). Solo inserción: `ola1_app` ti
 - Índices: `(at)`, `(user_sub, at)`, `(action, at)`, `(target_kind, target_id)`.
 - Regla de "denegado": hoy `audit()` guarda 1 sola entrada `denied` por usuario, acción y minuto. La base de datos sigue la misma regla: solo inserta cuando la memoria inserta. La línea de log se escribe siempre.
 - La entrada de auditoría va en la misma transacción que la acción.
-- Carga: `source = 'seed'` entra en `seedAudit` (límite 20.000). `source = 'user'` entra en `Ola1State.audit`: las 5.000 más nuevas (`AUDIT_MAX`).
-
-- Diferencia aceptada: el anillo en memoria saca primero las vistas de evidencia y las entradas `denied` (`trimAudit`). La carga toma las 5.000 más nuevas. Con más de 5.000 entradas, P9 muestra otra selección después de un reinicio. La base de datos guarda todas las entradas. La paridad solo se prueba con menos de 5.000 entradas. La página de auditoría paginada desde SQL queda pendiente (ADR 0025).
+- Carga: `source = 'seed'` entra en `seedAudit` (límite 20.000). `source = 'user'` entra en `Ola1State.audit` con la misma prioridad que el anillo en memoria (`auditRingOf`): la entrada más nueva, después las entradas conservadas, después las `denied`, después las vistas de evidencia, hasta `AUDIT_MAX` (5.000). Una vista de evidencia no saca un cambio de configuración más antiguo.
+- La base de datos guarda todas las entradas. La página de auditoría paginada por SQL queda pendiente (ADR 0025).
 - El nombre del IdP no tiene límite de Zod en vivo. El mapeo corta el nombre a 120 caracteres en todas las columnas `*_name`.
 
 ### 7.2 `ola1.evidence_export`
@@ -561,7 +564,7 @@ Propósito: el registro de cada exportación de evidencia (ADR 0021). Solo inser
 
 - Clave primaria: `export_id`. Único: `(local_year, sequence)`.
 - Claves foráneas: `finding_id` → `finding`, `audit_id` → `audit_entry.audit_id`.
-- Carga: no carga una colección. La tabla `counter` da el número siguiente.
+- Carga: no carga una colección. El contador de exportaciones es el máximo entre la fila de `counter` y la `sequence` más alta del año (sección 1.5).
 
 ## 8. Usuarios y configuración
 
@@ -766,7 +769,7 @@ Propósito: los contadores de códigos legibles (sección 1.5).
 - Clave primaria: `(name, scope_year)`.
 - Uso: la memoria asigna el número (sección 1.5). Cada commit sube `last_value` al número más alto que usa, en la misma transacción, y nunca lo baja. Las restricciones únicas detectan un choque.
 - Filas iniciales: la migración inserta `finding` e `incident` con `scope_year = 0` y `last_value = 0`. La aplicación inserta la fila `export` de un año en la primera exportación de ese año.
-- Carga: la carga restaura los contadores de la memoria desde la tabla (`finding`, `incident` y el año más nuevo de `export`).
+- Carga: la carga restaura los contadores de la memoria (`finding`, `incident` y el año más nuevo de `export`). Cada uno es el máximo entre su fila válida y el ID más alto de su tabla (sección 1.5).
 
 ### 9.4 `ola1.seed_import`
 
@@ -783,7 +786,10 @@ Propósito: registrar la importación única de la semilla de desarrollo (ADR 00
 | `imported_at` | `datetime2(3)` | No | Hora de la importación. |
 
 - Clave primaria: `import_id`. Con una fila, la aplicación no importa otra semilla.
-- La importación confirma el diario por partes, de hasta 5.000 cambios por transacción. La fila de `seed_import` va en la última transacción: una fila significa que toda la semilla entró. Una importación interrumpida se repite sin duplicar datos.
+- La importación es 1 transacción para todo el paquete, con la fila de `seed_import` escrita al final. Tiene su propio límite de tiempo, `SEED_IMPORT_TIMEOUT_MS` (10 min). Una fila significa que toda la semilla entró. Una importación que falla, vence o se interrumpe no deja ninguna fila de la semilla: el arranque siguiente importa desde cero.
+- Una base con filas de semilla y sin fila `seed_import` es una importación parcial del código anterior. El arranque se detiene en la fase terminal con la falla `seed_import_partial` (`/api/health` informa `db: error`, los handlers de datos responden 503) y escribe 1 línea de log que dice que se ejecute `make reset`.
+- Un paquete en disco distinto del importado se ignora con la línea de log `seed_bundle_ignored`. Con base de datos no existe la recarga de la semilla cada 30 s.
+- Medido el 2026-11-24 con la semilla real del simulador: 2.913 hallazgos y 10.518 cambios en 1 transacción. La importación tardó 19,9 s y la carga 0,585 s (10.513 filas). La semilla congelada de los tests (10.425 cambios) tarda de 6 s a 8 s.
 - Carga: entra en `ds.seed` (`SeedInfo`). Así `dataAsOf` y la marca `simulated` no cambian.
 - En producción la tabla queda vacía.
 
