@@ -172,12 +172,26 @@ export interface Ola1CommitOptions {
   signal?: AbortSignal
 }
 
+/** A sequence that a user action numbers in memory and the database stores (`Ola1Persistence.storedSequence`). */
+export type Ola1Sequence = { kind: 'export', year: number } | { kind: 'zone-version', pointId: string }
+
 export interface Ola1Persistence {
   /**
    * Writes every change as one unit (one transaction later), in order. Rejects when nothing was written. An empty list
    * resolves without work.
    */
   commit: (changes: readonly Ola1Change[], options?: Ola1CommitOptions) => Promise<void>
+  /**
+   * The highest number of a sequence that the durable store holds: the export counter of a local year, or the newest
+   * zone version of a point (0: none). A caller reads it after a commit with an unknown outcome, before it numbers the
+   * next attempt (the commit may be in the database and not in memory). Absent: the store keeps nothing durable.
+   */
+  storedSequence?: (sequence: Ola1Sequence, options?: Ola1CommitOptions) => Promise<number>
+  /**
+   * Absolute paths of every evidence and snapshot file that a durable row references, with no time window (a preserved
+   * finding older than the load window keeps its file, DAT-05). Absent: only the memory knows the files in use.
+   */
+  referencedFiles?: (options?: Ola1CommitOptions) => Promise<ReadonlySet<string>>
 }
 
 /** Keeps nothing (no database, ADR 0013). The default. */
@@ -207,6 +221,8 @@ export class CommitTimeoutError extends Error {
  * but not in memory, and the client got an error (503) for it. The SQL implementation must cancel the request and roll
  * the transaction back when the signal aborts. If the database committed anyway, the memory does not have the change
  * until it loads from the database again, and a retry of the client writes a second row (each request makes new ids).
+ * A numbered row (an export id, a zone version) is the exception: after a failed commit the caller reads the stored
+ * number (`storedSequence`) before its next attempt, and the writer refuses a known number with other content.
  */
 export async function commitBounded(changes: readonly Ola1Change[]): Promise<void> {
   if (!changes.length) return
@@ -226,6 +242,31 @@ export async function commitBounded(changes: readonly Ola1Change[]): Promise<voi
   commit.catch(() => undefined)
   try {
     await Promise.race([commit, timeout])
+  }
+  finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Runs a read of the persistence of this process and waits at most `COMMIT_TIMEOUT_MS`, like `commitBounded`. On the
+ * timeout it aborts the signal of the read and rejects with `CommitTimeoutError`.
+ */
+export async function readBounded<T>(read: (persistence: Ola1Persistence, options: Ola1CommitOptions) => Promise<T>): Promise<T> {
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      abort.abort()
+      reject(new CommitTimeoutError())
+    }, COMMIT_TIMEOUT_MS)
+    timer.unref?.()
+  })
+  const persistence = current
+  const pending = (async () => read(persistence, { signal: abort.signal }))()
+  pending.catch(() => undefined)
+  try {
+    return await Promise.race([pending, timeout])
   }
   finally {
     clearTimeout(timer)

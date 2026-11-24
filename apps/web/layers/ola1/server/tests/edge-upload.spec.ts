@@ -1,7 +1,7 @@
 // Tests of the machine endpoint PUT /api/edge/v1/evidence/:findingId/:kind (live ingestion, 04_contrato_api.md §8).
 // The edge authenticates with a bearer token, not with a user session.
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authFor, createHandlerApp, request } from '~~/server/tests/harness'
@@ -9,7 +9,9 @@ import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { FindingDetail } from '../../shared/ola1'
 import { EVIDENCE_REASONS } from '../edge/evidence-fetch'
-import { evidenceUsage, onFetchedEvidenceEvicted, reconcileEvidenceDir, storeEvidence, storeVerified, touchEvidenceFile, UploadError } from '../edge/evidence'
+import { EVIDENCE_FILE, evidenceUsage, onFetchedEvidenceEvicted, pruneEvidenceFiles, reconcileDecision, reconcileEvidenceDir, SNAPSHOT_FILE, storeEvidence, storeVerified, touchEvidenceFile, UploadError } from '../edge/evidence'
+import { evidenceFilesInUse } from '../edge/live'
+import { setOla1Persistence } from '../persistence/port'
 import type { EdgeIngestion } from '../edge/runtime'
 import { applySeedBundle } from '../store/seed'
 import { Ola1Store, swapOla1Store } from '../store/store'
@@ -389,6 +391,46 @@ describe('quota and cleanup of the evidence folder', () => {
     expect(await readdir(`${evidenceDir}/snapshots`)).toEqual([])
     expect(evidenceUsage().stored).toBe(result.storedBytes)
     await rm(`${evidenceDir}/snapshots`, { recursive: true })
+  })
+
+  it('decides per file: a temp file goes, a file of this module goes only when nothing references it, unknown references keep it', () => {
+    const id = crypto.randomUUID()
+    const file = `/evidence/${id}.thumbnail.jpg`
+    expect(reconcileDecision(`.${crypto.randomUUID()}.part`, `/evidence/x.part`, EVIDENCE_FILE, new Set())).toBe('part')
+    expect(reconcileDecision(`.${crypto.randomUUID()}.part`, `/evidence/x.part`, EVIDENCE_FILE, null)).toBe('part')
+    expect(reconcileDecision(`${id}.thumbnail.jpg`, file, EVIDENCE_FILE, new Set())).toBe('orphan')
+    // Referenced by a row of the database (a preserved finding older than the load window): kept.
+    expect(reconcileDecision(`${id}.thumbnail.jpg`, file, EVIDENCE_FILE, new Set([file]))).toBe('keep')
+    // The database could not say which files it references: no file of this module goes.
+    expect(reconcileDecision(`${id}.thumbnail.jpg`, file, EVIDENCE_FILE, null)).toBe('keep')
+    expect(reconcileDecision('notes.txt', '/evidence/notes.txt', EVIDENCE_FILE, new Set())).toBe('keep')
+    expect(reconcileDecision('P-01-TOP.jpg', '/evidence/snapshots/P-01-TOP.jpg', SNAPSHOT_FILE, new Set())).toBe('orphan')
+  })
+
+  it('keeps every file that a durable row references, and deletes only the temp files when the references are unknown', async () => {
+    const real = await realpath(evidenceDir)
+    const referenced = crypto.randomUUID()
+    const lost = crypto.randomUUID()
+    await writeFile(`${evidenceDir}/${referenced}.clip.mp4`, MP4)
+    await writeFile(`${evidenceDir}/${lost}.clip.mp4`, MP4)
+    await writeFile(`${evidenceDir}/.${crypto.randomUUID()}.part`, MP4)
+    // The persistence references a file that no finding in memory uses (outside the load window).
+    setOla1Persistence({ commit: async () => undefined, referencedFiles: async () => new Set([`${real}/${referenced}.clip.mp4`]) })
+    const inUse = await evidenceFilesInUse(ds)
+    expect(inUse?.has(`${real}/${referenced}.clip.mp4`)).toBe(true)
+    expect(await reconcileEvidenceDir(evidenceDir, inUse)).toMatchObject({ removedParts: 1, removedOrphans: 1 })
+    expect((await readdir(evidenceDir)).sort()).toEqual([`${referenced}.clip.mp4`])
+    // The prune after a store swap keeps it too.
+    expect(await pruneEvidenceFiles(evidenceDir, inUse, Date.now() + 60_000)).toEqual({ removed: 0, bytes: 0 })
+
+    // The persistence fails: the references are unknown, only temp files go, the prune deletes nothing.
+    setOla1Persistence({ commit: async () => undefined, referencedFiles: async () => Promise.reject(new Error('down')) })
+    expect(await evidenceFilesInUse(ds)).toBeNull()
+    await writeFile(`${evidenceDir}/${lost}.clip.mp4`, MP4)
+    await writeFile(`${evidenceDir}/.${crypto.randomUUID()}.part`, MP4)
+    expect(await reconcileEvidenceDir(evidenceDir, null)).toMatchObject({ removedParts: 1, removedOrphans: 0 })
+    expect(await pruneEvidenceFiles(evidenceDir, null, Date.now() + 60_000)).toEqual({ removed: 0, bytes: 0 })
+    expect((await readdir(evidenceDir)).sort()).toEqual([`${lost}.clip.mp4`, `${referenced}.clip.mp4`].sort())
   })
 })
 

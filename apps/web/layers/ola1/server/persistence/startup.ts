@@ -10,7 +10,11 @@
 //                    still be running.
 //   db_error         the database cannot be read (connection, login, a failed import or load): same as above.
 //   seed_waiting     development only, no seed imported yet: waits for the complete bundle of the simulator.
-//   seeding          imports the seed ONCE (`importSeedBundle`), in one exclusive step of the ingest chain.
+//   seed_partial     development only: the database has seed rows and no `seed_import` row (an import of the old
+//                    code that stopped half way). Health `db: error`, data handlers 503, one log line that says to run
+//                    `make reset`. Terminal: the app never imports on top of it.
+//   seeding          imports the seed ONCE (`importSeedBundle`, one transaction), in one exclusive step of the ingest
+//                    chain. A failed import leaves nothing: the next attempt imports the bundle on disk from zero.
 //   loading          `loadOla1` then `swapLoadedOla1`, in one exclusive step of the ingest chain.
 //   ready            the gate opens; the ingestion may connect to the broker. Terminal.
 //   stopped          the server stops. Terminal.
@@ -37,10 +41,10 @@ import { withExclusiveState } from './state-lock'
 import type { Ola1Loaded } from './sql/load'
 import { loadOla1, swapLoadedOla1 } from './sql/load'
 import type { SeedImportOutcome } from './sql/seed-import'
-import { importSeedBundle, seedImported } from './sql/seed-import'
+import { importSeedBundle, seedImported, seedPartiallyImported } from './sql/seed-import'
 import { SqlPersistence } from './sql/sql-persistence'
 
-export type Ola1StartupPhase = 'starting' | 'schema_mismatch' | 'db_error' | 'seed_waiting' | 'seeding' | 'loading' | 'ready' | 'stopped'
+export type Ola1StartupPhase = 'starting' | 'schema_mismatch' | 'db_error' | 'seed_waiting' | 'seed_partial' | 'seeding' | 'loading' | 'ready' | 'stopped'
 
 export interface Ola1StartupOptions {
   /** The database of the app (the app login). Called once per attempt. */
@@ -56,8 +60,10 @@ export interface Ola1StartupOptions {
   // The functions of each step. The tests inject doubles; the defaults are the real ones.
   checkSchema?: (db: Kysely<Database>) => Promise<SchemaCheck>
   isSeedImported?: (db: Kysely<Database>) => Promise<boolean>
+  /** True when the database holds a seed import that stopped half way (read only when no seed is imported). */
+  isSeedPartial?: (db: Kysely<Database>) => Promise<boolean>
   waitForBundle?: (dir: string, options: { waitMs: number, retryMs?: number, sleep?: (ms: number) => Promise<void>, stopped: () => boolean }) => Promise<SeedBundle | null>
-  importSeed?: (db: Kysely<Database>, bundle: SeedBundle, options: { evidenceDir: string | null }) => Promise<SeedImportOutcome>
+  importSeed?: (db: Kysely<Database>, bundle: SeedBundle, options: { evidenceDir: string | null, signal?: AbortSignal }) => Promise<SeedImportOutcome>
   load?: (db: Kysely<Database>, options: { nowMs: number, evidenceDir: string | null }) => Promise<Ola1Loaded>
   swap?: (loaded: Ola1Loaded) => void
   install?: (persistence: Ola1Persistence) => void
@@ -125,6 +131,7 @@ export function startOla1Startup(options: Ola1StartupOptions): Ola1Startup {
   const now = options.now ?? ola1Now
   const checkSchema = options.checkSchema ?? (database => checkSchemaVersion(database))
   const isSeedImported = options.isSeedImported ?? seedImported
+  const isSeedPartial = options.isSeedPartial ?? seedPartiallyImported
   const waitForBundle = options.waitForBundle ?? waitForSeedBundle
   const importSeed = options.importSeed ?? importSeedBundle
   const load = options.load ?? loadOla1
@@ -135,6 +142,10 @@ export function startOla1Startup(options: Ola1StartupOptions): Ola1Startup {
 
   let phase: Ola1StartupPhase = 'starting'
   let stopped = false
+  /** Aborts an import in progress when the server stops (it rolls back). */
+  const stopping = new AbortController()
+  /** Set when the startup must end without data (a partial seed import): no retry. */
+  let halted = false
   let resolveReady!: (ready: boolean) => void
   const ready = new Promise<boolean>(resolve => (resolveReady = resolve))
   /** The fault that the last log line reported (one line per change, not per retry). */
@@ -171,13 +182,21 @@ export function startOla1Startup(options: Ola1StartupOptions): Ola1Startup {
     install(new SqlPersistence(database, { evidenceDir }))
     let imported = false
     if (options.seed && !(await isSeedImported(database))) {
+      if (await isSeedPartial(database)) {
+        // Seed rows of an import that stopped half way (old code, one transaction per chunk): never import on top.
+        phase = 'seed_partial'
+        setDbFault('seed_import_partial')
+        halted = true
+        log('seed_import_partial', { hint: 'the database holds a seed import that stopped half way: run make reset (it deletes the database volume) and start again' })
+        return false
+      }
       phase = 'seed_waiting'
       const seed = options.seed
       const bundle = await waitForBundle(seed.dir, { waitMs: seed.waitMs, retryMs: seed.retryMs, sleep, stopped: () => stopped })
       if (!bundle) return false
       phase = 'seeding'
       const started = performance.now()
-      const outcome = await runIngestExclusive(() => importSeed(database, bundle, { evidenceDir }))
+      const outcome = await runIngestExclusive(() => importSeed(database, bundle, { evidenceDir, signal: stopping.signal }))
       imported = true
       log('seed_imported', {
         findings: outcome.result.counts.findings?.loaded ?? 0,
@@ -208,6 +227,10 @@ export function startOla1Startup(options: Ola1StartupOptions): Ola1Startup {
       catch (error) {
         fault('db_error', 'startup_failed', { phase, ...errorCode(error) })
       }
+      if (halted) {
+        resolveReady(false)
+        return
+      }
       if (stopped) break
       await sleep(startupBackoff(n))
     }
@@ -227,7 +250,7 @@ export function startOla1Startup(options: Ola1StartupOptions): Ola1Startup {
     ready,
     waitReady: async (ms) => {
       if (phase === 'ready') return true
-      if (phase === 'schema_mismatch' || phase === 'db_error' || phase === 'stopped') return false
+      if (phase === 'schema_mismatch' || phase === 'db_error' || phase === 'seed_partial' || phase === 'stopped') return false
       let timer: ReturnType<typeof setTimeout> | undefined
       const timeout = new Promise<boolean>((resolve) => {
         timer = setTimeout(() => resolve(false), ms)
@@ -246,6 +269,7 @@ export function startOla1Startup(options: Ola1StartupOptions): Ola1Startup {
     stop: () => {
       if (stopped) return
       stopped = true
+      stopping.abort()
       if (phase !== 'ready') {
         phase = 'stopped'
         resolveReady(false)

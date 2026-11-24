@@ -3,7 +3,8 @@
 // (parity.db.spec.ts, persistence-sql.db.spec.ts, server/database/tests). Covered here:
 // - a schema mismatch keeps the data closed (health fault, 503) and retries until the migration appears;
 // - a database error at startup is retried, and logs a code, never a message;
-// - the seed is imported once; a later bundle on disk is ignored with one log line;
+// - the seed is imported once; a later bundle on disk is ignored with one log line; a database with a seed import that
+//   stopped half way (old code) stops the startup with a fault and a line that says to run `make reset`;
 // - the import and the load run alone in the ingest chain (no ingest step runs at the same time);
 // - the reload of the ingestion after a database failure is the load of the startup.
 import { rm } from 'node:fs/promises'
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { buildTopic } from '@gchub/edge-contract'
 import type { Kysely } from 'kysely'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dbFault } from '~~/server/database/health'
+import { dbFault, setDbFault } from '~~/server/database/health'
 import type { Database } from '~~/server/database/schema'
 import type { SchemaCheck } from '~~/server/database/schema-version'
 import { EXPECTED_MIGRATION } from '~~/server/database/schema-version'
@@ -76,7 +77,7 @@ const ok: SchemaCheck = { ok: true, migration: EXPECTED_MIGRATION }
 const lines = (action: string) => vi.mocked(console.info).mock.calls.map(c => String(c[0])).filter(l => l.includes(`"action":"${action}"`))
 
 function start(options: Partial<Ola1StartupOptions>): Ola1Startup {
-  startup = startOla1Startup({ database: () => fakeDb, seed: null, evidenceDir: null, checkSchema: async () => ok, load: loadedSeed, install: () => undefined, ...options })
+  startup = startOla1Startup({ database: () => fakeDb, seed: null, evidenceDir: null, checkSchema: async () => ok, load: loadedSeed, install: () => undefined, isSeedPartial: async () => false, ...options })
   return startup
 }
 
@@ -100,6 +101,7 @@ afterEach(async () => {
   startup?.stop()
   startup = undefined
   setOla1ReadinessGate(null)
+  setDbFault(null)
   await ingestIdle()
   resetIngestPolicy()
   setOla1Persistence(null)
@@ -234,7 +236,7 @@ describe('seed import (development)', () => {
     expect(ignored[0]).not.toContain(SEED_DIR)
   })
 
-  it('imports again after a failed import (the writers are idempotent), and loads only after the import', async () => {
+  it('imports again after a failed import (it left nothing in the database), and loads only after the import', async () => {
     const clock = manualSleep()
     const bundle = await frozenBundle()
     const order: string[] = []
@@ -260,6 +262,55 @@ describe('seed import (development)', () => {
     await clock.next()
     expect(await startup!.ready).toBe(true)
     expect(order).toEqual(['import', 'import', 'load'])
+  })
+
+  it('stops for good on a seed import that stopped half way: no import, no load, a fault and one line with the fix', async () => {
+    const clock = manualSleep()
+    const waitForBundle = vi.fn()
+    const importSeed = vi.fn()
+    const load = vi.fn(loadedSeed)
+    const install = vi.fn()
+    start({ sleep: clock.sleep, seed: { dir: SEED_DIR, waitMs: 100 }, isSeedImported: async () => false, isSeedPartial: async () => true, waitForBundle, importSeed, load, install })
+    expect(await startup!.ready).toBe(false)
+    expect(startup!.phase()).toBe('seed_partial')
+    expect(dbFault()).toBe('seed_import_partial')
+    expect(await startup!.waitReady(5000)).toBe(false)
+    expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/summary' })).status).toBe(503)
+    expect(waitForBundle).not.toHaveBeenCalled()
+    expect(importSeed).not.toHaveBeenCalled()
+    expect(load).not.toHaveBeenCalled()
+    // No retry: the backoff never runs.
+    expect(clock.delays).toEqual([])
+    const [line, ...more] = lines('seed_import_partial')
+    expect(more).toEqual([])
+    expect(line).toContain('make reset')
+    expect(line).not.toContain(SEED_DIR)
+  })
+
+  it('gives the import a signal that the stop of the server aborts', async () => {
+    let signal: AbortSignal | undefined
+    let release!: () => void
+    const held = new Promise<void>(resolve => (release = resolve))
+    const bundle = await frozenBundle()
+    start({
+      seed: { dir: SEED_DIR, waitMs: 100 },
+      isSeedImported: async () => false,
+      waitForBundle: async () => bundle,
+      importSeed: async (_db, _bundle, options) => {
+        signal = options.signal
+        await held
+        throw new Error('aborted')
+      },
+    })
+    await vi.waitFor(() => expect(startup!.phase()).toBe('seeding'))
+    expect(signal?.aborted).toBe(false)
+    startup!.stop()
+    expect(signal?.aborted).toBe(true)
+    release()
+    expect(await startup!.ready).toBe(false)
+    // The attempt ends (its error is logged) and no other attempt follows.
+    await vi.waitFor(() => expect(lines('db_startup_failed')).toHaveLength(1))
+    expect(startup!.phase()).toBe('stopped')
   })
 
   it('never waits for a bundle without a seed folder (production): it only loads', async () => {

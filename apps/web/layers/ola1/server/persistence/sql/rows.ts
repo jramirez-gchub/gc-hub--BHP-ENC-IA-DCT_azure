@@ -9,7 +9,7 @@
 // - A JSON column is `JSON.stringify` of the validated object. Reading it parses and validates it with Zod.
 // - Every read decoder returns null for a row that fails its schema. The loader counts and logs it, never crashes.
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { inventorySchema } from '@gchub/edge-contract'
+import { cameraIdSchema, inventorySchema, pointIdSchema } from '@gchub/edge-contract'
 import { sql } from 'kysely'
 import type { RawBuilder } from 'kysely'
 import type { Health, Inventory, Observations } from '@gchub/edge-contract'
@@ -1158,3 +1158,42 @@ export const seedImportDecoder = z.object({
   counts: jsonOf(z.record(z.string(), z.strictObject({ loaded: z.number().int(), invalid: z.number().int() }))),
   imported_at: date,
 }).transform(r => ({ nowMs: r.seed_now.getTime(), generatedAtMs: r.generated_at.getTime(), seed: r.seed, windowDays: r.window_days, loadedAtMs: r.imported_at.getTime(), counts: r.counts }))
+
+const scopeSource = z.enum(['seed', 'user'])
+
+export const userScopeDecoder = z.object({
+  sub: text.min(1),
+  source: scopeSource,
+  all_points: z.boolean(),
+}).transform(r => ({ sub: r.sub, source: r.source, allPoints: r.all_points }))
+
+export const userScopePointDecoder = z.object({
+  sub: text.min(1),
+  source: scopeSource,
+  point_id: pointIdSchema,
+}).transform(r => ({ sub: r.sub, source: r.source, pointId: r.point_id }))
+
+export const pointZoneStateDecoder = z.object({
+  point_id: pointIdSchema,
+  delivery: z.enum(['delivered', 'pending_delivery']),
+}).transform(r => ({ pointId: r.point_id, delivery: r.delivery }))
+
+export const cameraSnapshotDecoder = z.object({
+  camera_id: cameraIdSchema,
+  stored_path: text.min(1),
+  captured_at: iso,
+}).transform(r => ({ cameraId: r.camera_id, storedPath: r.stored_path, capturedAt: r.captured_at }))
+
+export const snapshotReceiptDecoder = z.object({
+  camera_id: cameraIdSchema,
+  received_at: date,
+}).transform(r => ({ cameraId: r.camera_id, atMs: r.received_at.getTime() }))
+
+/** A `bigint` value (the driver gives a decimal string): a safe integer, 0 or more. */
+const counterValue = z.union([z.string().regex(/^\d{1,15}$/), z.number()]).transform(Number).pipe(z.number().int().min(0).max(Number.MAX_SAFE_INTEGER))
+
+export const counterDecoder = z.object({
+  name: z.enum(['finding', 'incident', 'export']),
+  scope_year: z.number().int().min(0).max(9999),
+  last_value: counterValue,
+}).transform(r => ({ name: r.name, year: r.scope_year, last: r.last_value }))

@@ -8,6 +8,7 @@ import type { Incident, TraceEntry } from '../../shared/ola1'
 import { EVENT_TYPE_LABELS, INCIDENT_COMPONENT_LABELS } from '../../shared/ola1'
 import { applyMachineChange, nextIncidentId, ola1State, publish } from '../utils/ola1-data'
 import type { CommittedPlan } from '../persistence/journal'
+import { readBounded } from '../persistence/port'
 import { pointStatus } from '../store/status'
 import type { EvidenceExpectation, Ola1Store, PointPresence, StoredFinding, StoredOutage } from '../store/store'
 import { ola1Now, STORE_LIMITS } from '../store/store'
@@ -521,6 +522,25 @@ export function liveFilesInUse(ds: Ola1Store): Set<string> {
   }
   for (const shot of ds.snapshots.values()) files.add(shot.file)
   return files
+}
+
+/**
+ * The files that the clean-ups of the evidence folder must keep: the files of the store (`liveFilesInUse`) and every
+ * file that a durable row references (`Ola1Persistence.referencedFiles`, with no time window: a preserved finding older
+ * than the load window keeps its file). Null when the persistence cannot answer: the clean-up then deletes no file
+ * that may be referenced.
+ */
+export async function evidenceFilesInUse(ds: Ola1Store): Promise<Set<string> | null> {
+  const files = liveFilesInUse(ds)
+  try {
+    const referenced = await readBounded(async (persistence, options) => (persistence.referencedFiles ? persistence.referencedFiles(options) : new Set<string>()))
+    for (const file of referenced) files.add(file)
+    return files
+  }
+  catch {
+    edgeLog('edge_evidence_references_unavailable', { reason: 'persistence_read_failed' })
+    return null
+  }
 }
 
 export { formatFindingCode }

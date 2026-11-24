@@ -9,6 +9,9 @@
 // ONE writer process (ADR 0025 section 2.3) and every write of that process runs one commit at a time per kind of data
 // (the ingest chain is serial, the user actions are queued per object); the primary keys and unique indexes stay the
 // safety net: a second writer would get a key violation and a rollback, never a duplicate.
+// Rows whose key is a number that the memory gives out (an export id, a zone version) and the first-wins rows (a
+// decision, a preservation) are compared instead: the same row again is a no-op, another row with the same key is an
+// `Ola1WriteConflictError` (the number was used by a commit that the memory does not know).
 //
 // Ordering inside a commit: the plan keeps the order of the changes of each kind. Two kinds that touch the same row
 // run in the order of the phases below (an `added` always before its `closed` or `updated`); the zone changes, which
@@ -432,8 +435,34 @@ async function writeIncidents(ctx: Context, plan: Plan): Promise<void> {
 /** Insert only (`DENY UPDATE, DELETE`): an entry whose id exists is never written again. The export register goes with it. */
 async function writeAudit(ctx: Context, entries: Plan['audit']): Promise<void> {
   await writeRows(ctx, 'ola1.audit_entry', ['audit_id'], entries.map(e => auditRow(e.entry, e.source)), 'insert-missing')
-  const exports = entries.flatMap(e => (e.source === 'user' ? exportRow(e.entry) ?? [] : []))
-  await writeRows(ctx, 'ola1.evidence_export', ['export_id'], exports, 'insert-missing')
+  await writeExports(ctx, entries.flatMap(e => (e.source === 'user' ? exportRow(e.entry) ?? [] : [])))
+}
+
+/**
+ * The export register (insert only). An export id is given once: a row with the same id and the same audit entry,
+ * verification code and finding is a retried commit (no-op); a row with other content is a conflict. It happens when a
+ * commit timed out on the client but committed on the server, and the memory numbered the next export with the same id.
+ */
+async function writeExports(ctx: Context, rows: readonly Insertable<'ola1.evidence_export'>[]): Promise<void> {
+  const byId = new Map<string, Insertable<'ola1.evidence_export'>>()
+  for (const row of rows) if (!byId.has(row.export_id)) byId.set(row.export_id, row)
+  for (const row of byId.values()) {
+    const known = await ctx.db.selectFrom('ola1.evidence_export').select(['audit_id', 'verification_code', 'finding_id']).where('export_id', '=', row.export_id).executeTakeFirst(ctx.query)
+    if (!known) await ctx.db.insertInto('ola1.evidence_export').values(row).execute(ctx.query)
+    else if (keyText([known.audit_id, known.verification_code, known.finding_id]) !== keyText([row.audit_id, row.verification_code, row.finding_id])) throw new Ola1WriteConflictError('evidence_export')
+  }
+}
+
+/**
+ * Zone versions of a publication (insert only per point and version). The same version again with the same zones,
+ * author and publication time is a retried commit (no-op); other content is a conflict (see `writeExports`).
+ */
+async function writeZoneVersions(ctx: Context, rows: readonly Insertable<'ola1.zone_version'>[]): Promise<void> {
+  for (const row of rows) {
+    const known = await ctx.db.selectFrom('ola1.zone_version').select(['zones', 'by_sub', 'published_at']).where('point_id', '=', row.point_id).where('version', '=', row.version).executeTakeFirst(ctx.query)
+    if (!known) await ctx.db.insertInto('ola1.zone_version').values(row).execute(ctx.query)
+    else if (keyText([known.zones, known.by_sub, known.published_at]) !== keyText([row.zones ?? null, row.by_sub, row.published_at ?? null])) throw new Ola1WriteConflictError('zone_version')
+  }
 }
 
 /** A scope is the scope row and its point rows. `user` and `seed` keep separate rows (`pointScope()` order). */
@@ -495,7 +524,7 @@ async function writeZones(ctx: Context, changes: readonly ZoneChange[]): Promise
           ...(change.baseline ? [zoneVersionRow(change.baseline.version, change.baseline.zones, 'system')] : []),
           zoneVersionRow(change.version, change.zones, 'user'),
         ]
-        await writeRows(ctx, 'ola1.zone_version', ['point_id', 'version'], versions, 'insert-missing')
+        await writeZoneVersions(ctx, versions)
         if (change.droppedVersions.length) {
           await db.deleteFrom('ola1.zone_version').where('point_id', '=', change.pointId).where('version', 'in', change.droppedVersions).execute(ctx.query)
         }

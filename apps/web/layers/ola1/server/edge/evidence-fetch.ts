@@ -32,7 +32,7 @@ import type { CommandIssuer } from './commands'
 import { edgeConfig, edgeModeActive } from './config'
 import type { EvidenceKind } from './live'
 import { onFetchedEvidenceEvicted, pruneEvidenceFiles, touchEvidenceFile } from './evidence'
-import { edgeLog, liveFilesInUse, MAX_THUMBNAIL_BYTES, registerFetchedEvidence, storedEvidenceFile } from './live'
+import { edgeLog, evidenceFilesInUse, MAX_THUMBNAIL_BYTES, registerFetchedEvidence, storedEvidenceFile } from './live'
 
 /** Longest wait of one request for the file. The browser asks again after `EVIDENCE_RETRY_AFTER_SECONDS`. */
 export const EVIDENCE_WAIT_MS = 3000
@@ -134,7 +134,9 @@ onOla1StoreSwapped(() => {
   forgetFlights()
   if (!edgeModeActive()) return
   const since = Date.now()
-  void pruneEvidenceFiles(edgeConfig().evidenceDir, liveFilesInUse(ola1Store()), since)
+  // With a database, a file that a row references stays (a finding older than the load window, DAT-05).
+  void evidenceFilesInUse(ola1Store())
+    .then(inUse => pruneEvidenceFiles(edgeConfig().evidenceDir, inUse, since))
     .then(result => edgeLog('edge_evidence_pruned', { files: result.removed, bytes: result.bytes }))
     .catch(() => undefined)
 })

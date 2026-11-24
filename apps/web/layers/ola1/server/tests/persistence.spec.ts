@@ -3,7 +3,9 @@
 //   journal of the store is empty after each step. The seed load journals every durable record and drains as it goes.
 // - Persist then apply: a converted handler commits its action and its audit entry in one call. A failed commit answers
 //   500 (503 for a machine upload) and leaves the memory as it was.
-// - Incident ids never repeat (deletions, reload, failed commits).
+// - Incident ids never repeat (deletions, reload, failed commits). An export id or a zone version of a commit that
+//   reached the database but failed for the client is never given again (`storedSequenceFloor`).
+// - The load keeps the same audit entries as the ring of a running process (`auditRingOf`).
 // - The audit log line of every attempt (also a failed commit), the commit timeout, the keyed queues of the user
 //   actions, their bound, the single wait for the ingest chain and the scope check inside the queue.
 import { createHash } from 'node:crypto'
@@ -20,12 +22,13 @@ import type { ZonesResponse } from '../../shared/ola1-config'
 import { evidenceFileName, evidenceUsage } from '../edge/evidence'
 import type { EdgeIngestion } from '../edge/runtime'
 import { enqueueIngest, ingestStopped, resetIngestPolicy, setIngestRetryPolicy } from '../persistence/journal'
-import type { Ola1Change, Ola1ChangeKind } from '../persistence/port'
-import { COMMIT_TIMEOUT_MS, setOla1Persistence } from '../persistence/port'
+import type { Ola1Change, Ola1ChangeKind, Ola1Sequence } from '../persistence/port'
+import { COMMIT_TIMEOUT_MS, ola1Persistence, setOla1Persistence } from '../persistence/port'
 import { applySeedBundle, SEED_DRAIN_RECORDS } from '../store/seed'
 import type { Ola1Store } from '../store/store'
 import { KNOWN_USER_SEEN_STEP_MS, Ola1Store as Store, setOla1Clock } from '../store/store'
-import { commitChanges, INGEST_WAIT_MS, MAX_QUEUED_PER_KEY, ola1State } from '../utils/ola1-data'
+import type { AuditEntry } from '../utils/ola1-data'
+import { applyStateChange, AUDIT_MAX, auditRingOf, commitChanges, INGEST_WAIT_MS, MAX_QUEUED_PER_KEY, ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { FINDING_P01_PENDING, HANDLER_CASES, REPORT, USERS } from './handlers.cases'
@@ -354,6 +357,149 @@ describe('incident ids', () => {
     ds = await resetOla1Store(null)
     const fourth = (await create()).json as { id: string }
     expect(numberOf(fourth.id)).toBeGreaterThan(numberOf(third.id))
+  })
+})
+
+describe('numbered commits with an unknown outcome (export ids, zone versions)', () => {
+  const numbered = (changes: readonly Ola1Change[]) => changes.some(c => c.kind === 'export.sequence' || c.kind === 'zones.published')
+
+  /**
+   * The recording double plus the stored numbers of its commits. After `lose()`, the next numbered commit is recorded
+   * (the database has it) and then rejects (the client never got the answer).
+   */
+  function lostAnswers() {
+    let lose = false
+    const reads: Ola1Sequence[] = []
+    const stored = (sequence: Ola1Sequence) => Math.max(0, ...persistence.changes().flatMap((c) => {
+      if (sequence.kind === 'export') return c.kind === 'export.sequence' && c.year === sequence.year ? [c.last] : []
+      return c.kind === 'zones.published' && c.pointId === sequence.pointId ? [c.version.version, ...(c.baseline ? [c.baseline.version.version] : [])] : []
+    }))
+    setOla1Persistence({
+      commit: async (changes, options) => {
+        await persistence.commit(changes, options)
+        if (lose && numbered(changes)) {
+          lose = false
+          throw new Error('connection_lost_after_commit')
+        }
+      },
+      storedSequence: async (sequence) => {
+        reads.push(sequence)
+        return stored(sequence)
+      },
+    })
+    return { lose: () => (lose = true), reads }
+  }
+  const sequenceOf = (exportId: string) => Number(/-(\d+)$/.exec(exportId)?.[1])
+
+  it('gives the next export id after an export that committed in the database but failed for the client', async () => {
+    const db = lostAnswers()
+    const exportFinding = () => request(fetch, { as: USERS.admin, method: 'POST', path: fill('/api/ola1/findings/:id/export', { id: FINDING_P01_PENDING }), body: { reason: 'Investigación de prueba.' } })
+    const first = await exportFinding()
+    expect(first.status).toBe(200)
+    db.lose()
+    expect((await exportFinding()).status).toBe(500)
+    expect(db.reads).toEqual([])
+    // The retry reads the stored counter first: the id of the lost answer is never given again.
+    const retry = await exportFinding()
+    expect(retry.status).toBe(200)
+    const exportIds = persistence.changes().flatMap(c => (c.kind === 'audit.added' && c.entry.target?.exportId ? [c.entry.target.exportId] : []))
+    expect(exportIds.map(sequenceOf)).toEqual([1, 2, 3])
+    expect(sequenceOf((retry.json as { exportId: string }).exportId)).toBe(3)
+    expect(db.reads).toHaveLength(1)
+    expect(db.reads[0]).toMatchObject({ kind: 'export' })
+    // The sequence is sure again: the next export reads nothing.
+    expect(sequenceOf(((await exportFinding()).json as { exportId: string }).exportId)).toBe(4)
+    expect(db.reads).toHaveLength(1)
+  })
+
+  it('answers 503 and keeps the sequence unsure when the stored number cannot be read', async () => {
+    const db = lostAnswers()
+    const exportFinding = () => request(fetch, { as: USERS.admin, method: 'POST', path: fill('/api/ola1/findings/:id/export', { id: FINDING_P01_PENDING }), body: { reason: 'Investigación de prueba.' } })
+    db.lose()
+    expect((await exportFinding()).status).toBe(500)
+    const commit = ola1Persistence().commit
+    setOla1Persistence({ commit, storedSequence: async () => Promise.reject(new Error('down')) })
+    expect((await exportFinding()).status).toBe(503)
+    lostAnswers()
+    expect(sequenceOf(((await exportFinding()).json as { exportId: string }).exportId)).toBe(2)
+  })
+
+  it('gives the next zone version after a publication that committed in the database but failed for the client', async () => {
+    const db = lostAnswers()
+    const ZONE = { name: 'Berma Norte', kind: 'monitoring', polygon: [[-40, 20], [-10, 22], [-8, -5], [-38, -6]], activeEventTypeIds: ['no_helmet'], schedule: 'always' }
+    expect((await request(fetch, { as: USERS.admin, method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: ZONE })).status).toBe(200)
+    const publish = () => request(fetch, { as: USERS.admin, method: 'POST', path: '/api/ola1/zones/publish', body: { pointId: 'P-02', reason: 'Publicación de prueba.' } })
+    db.lose()
+    expect((await publish()).status).toBe(500)
+    const lost = persistence.changes().filter(c => c.kind === 'zones.published') as Extract<Ola1Change, { kind: 'zones.published' }>[]
+    expect(lost.map(c => c.version.version)).toEqual([3])
+    // The memory still has the draft and no stored version; the retry publishes the next free number.
+    const retry = await publish()
+    expect(retry.status).toBe(200)
+    expect((retry.json as { publishedVersion: number }).publishedVersion).toBe(4)
+    expect(db.reads).toEqual([{ kind: 'zone-version', pointId: 'P-02' }])
+    // The baseline of the retry is the same row as the lost one (a no-op for the database).
+    const published = persistence.changes().filter(c => c.kind === 'zones.published') as Extract<Ola1Change, { kind: 'zones.published' }>[]
+    expect(published.map(c => c.version.version)).toEqual([3, 4])
+    expect(published[1]!.baseline).toEqual(published[0]!.baseline)
+  })
+})
+
+describe('the audit ring after a load (`auditRingOf`)', () => {
+  /** A fixed pseudo-random sequence (a test must give the same entries at every run). */
+  function random(seed: number) {
+    let x = seed
+    return () => {
+      x = (x * 1_103_515_245 + 12_345) % 2_147_483_648
+      return x / 2_147_483_648
+    }
+  }
+  /** `count` entries, one per second, oldest first, with the shares of views and denied entries. */
+  function history(seed: number, count: number, shares: { view: number, denied: number }): AuditEntry[] {
+    const next = random(seed)
+    return Array.from({ length: count }, (_, i): AuditEntry => {
+      const r = next()
+      const kind = r < shares.view ? 'view' : r < shares.view + shares.denied ? 'denied' : 'kept'
+      const sub = `u-${Math.floor(next() * 5)}`
+      return {
+        id: `a-${seed}-${i}`,
+        at: new Date(Date.UTC(2026, 10, 1) + i * 1000).toISOString(),
+        action: kind === 'view' ? (next() < 0.5 ? 'evidence_view_image' : 'evidence_request') : kind === 'denied' ? 'report_download' : 'zone_publish',
+        user: { sub, name: sub, initials: 'U' },
+        role: 'admin',
+        target: null,
+        reason: null,
+        result: kind === 'denied' ? 'denied' : 'ok',
+      }
+    })
+  }
+  /** The ring of a process that saw every entry (`applyStateChange`), newest first. */
+  function ringOf(entries: readonly AuditEntry[]): AuditEntry[] {
+    const target = { audit: [] as AuditEntry[] } as unknown as Parameters<typeof applyStateChange>[0]
+    for (const entry of entries) applyStateChange(target, { kind: 'audit.added', entry })
+    return target.audit
+  }
+
+  it.each([
+    { name: 'mostly views', seed: 7, count: 7000, shares: { view: 0.7, denied: 0.1 } },
+    { name: 'mostly configuration changes', seed: 11, count: 6500, shares: { view: 0.1, denied: 0.05 } },
+    { name: 'many denied entries', seed: 13, count: 6000, shares: { view: 0.2, denied: 0.6 } },
+    { name: 'fewer entries than the ring', seed: 17, count: 1200, shares: { view: 0.5, denied: 0.2 } },
+  ])('keeps the same entries as the ring: $name', ({ seed, count, shares }) => {
+    const entries = history(seed, count, shares)
+    const ring = ringOf(entries)
+    expect(auditRingOf([...entries].reverse())).toEqual(ring)
+    expect(ring.length).toBeLessThanOrEqual(AUDIT_MAX)
+  })
+
+  it('keeps older configuration changes when more than AUDIT_MAX evidence views follow them', () => {
+    const changes = history(3, 5, { view: 0, denied: 0 })
+    const views = history(5, AUDIT_MAX + 200, { view: 1, denied: 0 })
+    const all = [...changes, ...views]
+    const kept = auditRingOf([...all].reverse())
+    expect(kept).toHaveLength(AUDIT_MAX)
+    for (const change of changes) expect(kept).toContainEqual(change)
+    expect(kept).toEqual(ringOf(all))
   })
 })
 

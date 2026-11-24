@@ -333,7 +333,8 @@ describe('insert-only audit through the port', () => {
     const source = await readFile(fileURLToPath(new URL('../persistence/sql/writers.ts', import.meta.url)), 'utf8')
     expect(source).not.toMatch(/(updateTable|deleteFrom)\(\s*'ola1\.(audit_entry|evidence_export)'/)
     expect(source).toMatch(/writeRows\(ctx, 'ola1\.audit_entry', \['audit_id'\], [^\n]*'insert-missing'\)/)
-    expect(source).toMatch(/writeRows\(ctx, 'ola1\.evidence_export', \['export_id'\], [^\n]*'insert-missing'\)/)
+    // The export register is compared, then inserted when missing (`writeExports`): never updated.
+    expect(source).toMatch(/ctx\.db\.insertInto\('ola1\.evidence_export'\)/)
   })
 
   it('never rewrites an audit entry, and a repeated refused request writes once', async () => {
@@ -381,7 +382,7 @@ describe('counters (data model 9.3)', () => {
 
 // Last: a new import rewrites the seed rows of the known users, so the memory and the database differ after it.
 describe('seed import again', () => {
-  it('imports the seed again without a duplicate or an error (an import that stopped half way completes)', async () => {
+  it('imports the seed again without a duplicate or an error (every writer is idempotent)', async () => {
     const before = { audit: await countOf('ola1.audit_entry'), findings: await countOf('ola1.finding'), health: await countOf('ola1.health_event'), reviews: await countOf('ola1.finding_review') }
     await importSeedBundle(app, await frozenBundle())
     expect({ audit: await countOf('ola1.audit_entry'), findings: await countOf('ola1.finding'), health: await countOf('ola1.health_event'), reviews: await countOf('ola1.finding_review') }).toEqual(before)

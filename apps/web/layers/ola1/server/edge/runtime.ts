@@ -10,7 +10,7 @@ import type { EdgeConfig } from './config'
 import { reconcileEvidenceDir } from './evidence'
 import type { Ingestor } from './ingest'
 import { createIngestor } from './ingest'
-import { edgeLog, ingestStats, liveFilesInUse, refreshPresence } from './live'
+import { edgeLog, evidenceFilesInUse, ingestStats, refreshPresence } from './live'
 import type { RelayFetch } from './cloud'
 import { setEdgeCloud } from './cloud'
 import { EdgeCommander } from './commands'
@@ -66,9 +66,9 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   try {
     const [ca, cert, key] = await Promise.all([readPem(config.caFile), readPem(config.certFile), readPem(config.keyFile)])
     tls = { ca, cert, key }
-    // Temp files of interrupted uploads and files that no finding of the store uses: deleted. Sets the quota use. With
-    // a database the plugin starts the ingestion after the load, so the store here is the loaded one.
-    const cleaned = await reconcileEvidenceDir(config.evidenceDir, liveFilesInUse(await options.dataset()))
+    // Temp files of interrupted uploads, and files that neither the store nor a row of the database references:
+    // deleted. Sets the quota use. With a database the plugin starts the ingestion after the load.
+    const cleaned = await reconcileEvidenceDir(config.evidenceDir, await evidenceFilesInUse(await options.dataset()))
     if (cleaned.removedParts || cleaned.removedOrphans) edgeLog('edge_evidence_dir_cleaned', { removedParts: cleaned.removedParts, removedOrphans: cleaned.removedOrphans })
   }
   catch {

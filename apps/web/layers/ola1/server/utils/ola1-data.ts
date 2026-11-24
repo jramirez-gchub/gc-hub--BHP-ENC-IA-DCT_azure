@@ -28,12 +28,12 @@ import { EVENT_TYPE_CATALOG } from '../../shared/ola1-catalog'
 import { edgeModeActive } from '../edge/config'
 import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
 import { ensureSeedLoader } from '../store/loader'
-import type { AuditAddedChange, KnownUserNotedChange, Ola1StateChange } from '../persistence/port'
+import type { AuditAddedChange, KnownUserNotedChange, Ola1Sequence, Ola1StateChange } from '../persistence/port'
 import { bindDurableStateReplacer, emptyDurableState } from '../persistence/durable-state'
 import { ingestIdle } from '../persistence/journal'
 import { ola1ReadinessGate } from '../persistence/readiness'
 import { withSharedState } from '../persistence/state-lock'
-import { commitBounded, CommitTimeoutError } from '../persistence/port'
+import { commitBounded, CommitTimeoutError, readBounded } from '../persistence/port'
 import type { Ola1Store, StoredFinding } from '../store/store'
 import { ola1Now, ola1Store, onOla1StoreSwapped } from '../store/store'
 
@@ -165,6 +165,8 @@ const state: Ola1State = {
 // Not exported here: this file is a Nitro auto-import folder, and no request handler may replace the state.
 bindDurableStateReplacer((next) => {
   for (const field of DURABLE_STATE_FIELDS) Object.assign(state, { [field]: next[field] })
+  // The memory has every number of the database again.
+  unsureSequences.clear()
 })
 
 export function ola1State(): Ola1StateView {
@@ -345,7 +347,23 @@ function persistKnownUser(ds: Ola1Store, sub: string): void {
 
 /** Minute of an ISO time (`2026-11-13T19:02`): one "denied" entry per user, action and minute stays in the ring. */
 const minuteOf = (iso: string) => iso.slice(0, 16)
-const isEvidenceView = (e: AuditEntry) => e.action.startsWith('evidence_view') || e.action === 'evidence_request'
+
+/**
+ * The evidence views and evidence requests of the audit: an action that starts with `prefix`, or one of `actions`.
+ * The one definition of the class: the ring (`auditRingClass`) and the load from the database (persistence/sql/load.ts)
+ * both use it.
+ */
+export const AUDIT_EVIDENCE_VIEWS = { prefix: 'evidence_view', actions: ['evidence_request'] } as const
+
+/**
+ * Class of an entry of the audit ring, in the order the entries leave it (`trimAudit`): `view` first, then `denied`,
+ * then `kept` (configuration changes, exports and every other entry).
+ */
+export type AuditRingClass = 'view' | 'denied' | 'kept'
+export function auditRingClass(e: Pick<AuditEntry, 'action' | 'result'>): AuditRingClass {
+  if (e.action.startsWith(AUDIT_EVIDENCE_VIEWS.prefix) || (AUDIT_EVIDENCE_VIEWS.actions as readonly string[]).includes(e.action)) return 'view'
+  return e.result === 'denied' ? 'denied' : 'kept'
+}
 
 /** The "denied" entry of the same user, action and minute that the ring already has, if any. */
 function repeatedDenied(target: Ola1State, entry: AuditEntry): AuditEntry | undefined {
@@ -368,10 +386,41 @@ function trimAudit(target: Ola1State): void {
     const index = target.audit.findLastIndex(match)
     return index > 0 ? index : -1
   }
-  const oldestView = oldest(isEvidenceView)
-  const oldestDenied = oldestView > 0 ? -1 : oldest(e => e.result === 'denied')
+  const oldestView = oldest(e => auditRingClass(e) === 'view')
+  const oldestDenied = oldestView > 0 ? -1 : oldest(e => auditRingClass(e) === 'denied')
   const index = oldestView > 0 ? oldestView : oldestDenied > 0 ? oldestDenied : target.audit.length - 1
   target.audit.splice(index, 1)
+}
+
+/**
+ * The entries that the ring keeps from a history (newest first): what `applyStateChange` leaves after it added every
+ * entry of the history, oldest first. The newest entry stays; then the newest `kept` entries, then the newest
+ * `denied` ones, then the newest views, up to `AUDIT_MAX` in all; a "denied" entry of the same user, action and minute
+ * as an older one is dropped. The load from the database uses it (persistence/sql/load.ts). Returns newest first.
+ */
+export function auditRingOf(history: readonly AuditEntry[]): AuditEntry[] {
+  const seen = new Set<string>()
+  const unique: AuditEntry[] = []
+  for (let i = history.length - 1; i >= 0; i--) {
+    const e = history[i]!
+    if (e.result === 'denied') {
+      const key = `${e.action}\u0001${e.user.sub}\u0001${minuteOf(e.at)}`
+      if (seen.has(key)) continue
+      seen.add(key)
+    }
+    unique.push(e)
+  }
+  unique.reverse()
+  const [newest, ...rest] = unique
+  if (!newest) return []
+  const keep = new Set<AuditEntry>([newest])
+  for (const ringClass of ['kept', 'denied', 'view'] as const) {
+    for (const e of rest) {
+      if (keep.size >= AUDIT_MAX) break
+      if (auditRingClass(e) === ringClass) keep.add(e)
+    }
+  }
+  return unique.filter(e => keep.has(e))
 }
 
 const MAX_TRACE_PER_FINDING = 200
@@ -746,14 +795,54 @@ export function nextIncidentId(ds: Ola1Store): string {
  * export of a new local year. `build` gets the id and returns the changes of the export (trace and audit) and its
  * result: they commit in one unit with the new sequence value. `build` runs inside the queue: it checks the point scope
  * of now first (`requirePointInScopeNow`). Exports run one at a time (key `evidence-export`), so two exports never get
- * the same id, and a failed commit leaves the sequence as it was (no gap).
+ * the same id, and a failed commit leaves the sequence as it was (no gap). After a failed commit the next export reads
+ * the stored counter first (`storedSequenceFloor`): a commit that timed out but committed keeps its id.
  */
 export function commitExport<T>(nowMs: number, build: (exportId: string) => Promise<{ changes: Ola1StateChange[], result: T }>): Promise<T> {
   return runAction('evidence-export', async (commit) => {
     const year = localYear(nowMs)
-    const last = (state.exportSequence?.year === year ? state.exportSequence.last : 0) + 1
+    const stored = await storedSequenceFloor({ kind: 'export', year })
+    const last = Math.max(state.exportSequence?.year === year ? state.exportSequence.last : 0, stored) + 1
     const { changes, result } = await build(formatExportId(year, last))
-    await commit([{ kind: 'export.sequence', year, last }, ...changes])
+    await commitNumbered({ kind: 'export', year }, commit, [{ kind: 'export.sequence', year, last }, ...changes])
     return result
   })
+}
+
+/**
+ * Sequences whose last numbered commit failed (`commitNumbered`). The outcome of a failed commit can be unknown: a
+ * commit that timed out on the client may have committed on the server, and then the database has a number that the
+ * memory does not have. A load from the database clears the list.
+ */
+const unsureSequences = new Set<string>()
+const sequenceKey = (sequence: Ola1Sequence) => (sequence.kind === 'export' ? `export:${sequence.year}` : `zone-version:${sequence.pointId}`)
+
+/**
+ * The highest stored number of a sequence whose last commit failed (0 for a sure sequence, or without a durable
+ * store). The next number is one more than this and the number of the memory. Call it inside the queue of the
+ * sequence, before the number is given. 503 when the database cannot answer: the sequence stays unsure.
+ */
+export async function storedSequenceFloor(sequence: Ola1Sequence): Promise<number> {
+  const key = sequenceKey(sequence)
+  if (!unsureSequences.has(key)) return 0
+  let stored: number
+  try {
+    stored = await readBounded(async (persistence, options) => (persistence.storedSequence ? persistence.storedSequence(sequence, options) : 0))
+  }
+  catch {
+    throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
+  }
+  unsureSequences.delete(key)
+  return stored
+}
+
+/** Commits the changes of a numbered action. A failure marks the sequence unsure (`storedSequenceFloor`) and propagates. */
+export async function commitNumbered(sequence: Ola1Sequence, commit: CommitNow, changes: readonly Ola1StateChange[]): Promise<void> {
+  try {
+    await commit(changes)
+  }
+  catch (error) {
+    unsureSequences.add(sequenceKey(sequence))
+    throw error
+  }
 }

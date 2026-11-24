@@ -3,16 +3,18 @@
 //
 // Rules:
 // - Window: 62 days back from `nowMs` (`LOAD_HISTORY_DAYS`, the history of the reports). Every collection keeps its
-//   bound (`STORE_LIMITS` and the bounds of the user state), newest rows first when a table has more.
+//   bound (`STORE_LIMITS` and the bounds of the user state), newest rows first when a table has more. The user audit
+//   follows the policy of the ring instead (`auditRingOf`): evidence views never push out a configuration change.
 // - Nothing is journaled: the store is filled inside `applyCommitted`, the state is built apart and never committed.
 // - Every row passes its Zod decoder (rows.ts). A row that fails is skipped and counted; the load writes one log line
 //   per table with the count (never a value) and never crashes.
 // - What is derived and not stored is rebuilt: points and zone lists (`setInventory`), hour buckets
 //   (`mergeObservations`), the presence of each point (`restorePresence`, the open automatic incidents by health key),
-//   the counters of the memory (finding code, incident number, export sequence), the known users.
+//   the counters of the memory (finding code, incident number, export sequence: the highest of the counter row and of
+//   the ids in the tables, so a refused or late counter row never gives a number again), the known users.
 // - An evidence or snapshot file that is missing on disk (or whose path leaves the folder) loads as "not stored".
 import { lstat } from 'node:fs/promises'
-import type { Kysely } from 'kysely'
+import type { ExpressionBuilder, Kysely } from 'kysely'
 import type { z } from 'zod'
 import type { Incident, TraceEntry } from '../../../shared/ola1'
 import type { Zone, ZoneDelivery, ZoneVersion } from '../../../shared/ola1-config'
@@ -20,8 +22,8 @@ import type { ReportSchedule } from '../../../shared/ola1-reports'
 import { restorePresence } from '../../store/seed'
 import type { StoredFinding } from '../../store/store'
 import { Ola1Store, STORE_LIMITS, swapOla1Store } from '../../store/store'
-import type { AuditEntry, Ola1DurableState, ZoneStore } from '../../utils/ola1-data'
-import { AUDIT_MAX, defaultSchedules, MAX_ON_DEMAND } from '../../utils/ola1-data'
+import type { AuditEntry, AuditRingClass, Ola1DurableState, ZoneStore } from '../../utils/ola1-data'
+import { AUDIT_EVIDENCE_VIEWS, AUDIT_MAX, auditRingOf, defaultSchedules, MAX_ON_DEMAND } from '../../utils/ola1-data'
 import { emptyDurableState, replaceDurableState } from '../durable-state'
 import type { Database } from './database'
 import {
@@ -29,6 +31,8 @@ import {
   atParam,
   appUserDecoder,
   auditDecoder,
+  cameraSnapshotDecoder,
+  counterDecoder,
   evidenceDecoder,
   evidenceRecordOf,
   eventRuleDecoder,
@@ -39,6 +43,7 @@ import {
   observationDecoder,
   outageDecoder,
   pointDecoder,
+  pointZoneStateDecoder,
   preservationDecoder,
   reportDecoder,
   reviewDecoder,
@@ -46,9 +51,11 @@ import {
   scheduleVersionDecoder,
   seedAuditOf,
   seedImportDecoder,
+  snapshotReceiptDecoder,
   stateIncidentOf,
-  toIso,
   traceDecoder,
+  userScopeDecoder,
+  userScopePointDecoder,
   zoneDecoder,
   zoneDraftDecoder,
   zoneVersionDecoder,
@@ -116,7 +123,48 @@ function decodeAll<T>(report: LoadReport, table: string, rows: readonly unknown[
   return out
 }
 
-const codeNumber = (code: string) => Number(/^H-(\d{1,6})$/.exec(code)?.[1] ?? 0)
+const FINDING_CODE = /^H-(\d{1,6})$/
+const INCIDENT_ID = /^INC-(\d{1,9})$/
+const codeNumber = (code: string) => Number(FINDING_CODE.exec(code)?.[1] ?? 0)
+
+/** SQL `LIKE` pattern of a prefix: the wildcards `%`, `_` and `[` are literal (`[x]`). */
+const likePrefix = (prefix: string) => `${prefix.replace(/[%_[]/g, c => `[${c}]`)}%`
+
+/**
+ * The user audit that the ring keeps (`auditRingOf`, the policy of `trimAudit`): the newest entry, then the newest
+ * `kept` entries, then the newest `denied` ones, then the newest evidence views, up to `AUDIT_MAX`. One query per class
+ * (newest first, at most the room that is left), so about 5000 views never push out an older configuration change.
+ * The SQL filter of each class comes from `AUDIT_EVIDENCE_VIEWS`; `auditRingOf` classifies the rows again in code.
+ */
+async function loadUserAudit(db: Kysely<Database>, report: LoadReport): Promise<AuditEntry[]> {
+  const user = () => db.selectFrom('ola1.audit_entry').selectAll().where('source', '=', 'user')
+  const viewFilter = (eb: ExpressionBuilder<Database, 'ola1.audit_entry'>) => eb.or([eb('action', 'like', likePrefix(AUDIT_EVIDENCE_VIEWS.prefix)), eb('action', 'in', [...AUDIT_EVIDENCE_VIEWS.actions])])
+  const classQuery: Record<AuditRingClass, () => ReturnType<typeof user>> = {
+    kept: () => user().where(eb => eb.not(viewFilter(eb))).where('result', '<>', 'denied'),
+    denied: () => user().where(eb => eb.not(viewFilter(eb))).where('result', '=', 'denied'),
+    view: () => user().where(viewFilter),
+  }
+  const rows = new Map<string, { seq: number, entry: AuditEntry }>()
+  const add = (found: readonly { audit_seq: string }[]) => {
+    for (const row of found) {
+      const parsed = auditDecoder.safeParse(row)
+      if (parsed.success) rows.set(parsed.data.entry.id, { seq: Number(row.audit_seq), entry: parsed.data.entry })
+      else report.invalid.audit_entry = (report.invalid.audit_entry ?? 0) + 1
+    }
+  }
+  add(await user().orderBy('audit_seq', 'desc').top(1).execute())
+  for (const ringClass of ['kept', 'denied', 'view'] as const) {
+    // The newest entry may be of this class too: one row more than the room.
+    const room = AUDIT_MAX - rows.size + 1
+    if (room <= 1) break
+    add(await classQuery[ringClass]().orderBy('audit_seq', 'desc').top(room).execute())
+  }
+  const history = [...rows.values()].sort((a, b) => b.seq - a.seq).map(r => r.entry)
+  return auditRingOf(history)
+}
+
+/** The highest number of an id in a list (`INC-0042`, `H-00042`): 0 when none matches. */
+const highestOf = (ids: readonly string[], pattern: RegExp) => ids.reduce((top, id) => Math.max(top, Number(pattern.exec(id)?.[1] ?? 0)), 0)
 
 /** Checks the stored files of the load, a few at a time. */
 async function existingFiles(files: readonly string[], exists: (file: string) => Promise<boolean>): Promise<Set<string>> {
@@ -196,10 +244,11 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
   const stateIncidents = decodeAll(report, 'incident', await db.selectFrom('ola1.incident').selectAll().where('source', '<>', 'seed').orderBy('opened_at', 'desc').orderBy('incident_id', 'desc').top(MAX_STATE_INCIDENTS).execute(), incidentDecoder)
   // Seed audit in insertion order (the seed inserts it newest first); user audit newest first.
   const seedAudit = decodeAll(report, 'audit_entry', await db.selectFrom('ola1.audit_entry').selectAll().where('source', '=', 'seed').orderBy('audit_seq').top(STORE_LIMITS.seedAudit).execute(), auditDecoder)
-  const userAudit = decodeAll(report, 'audit_entry', await db.selectFrom('ola1.audit_entry').selectAll().where('source', '=', 'user').orderBy('audit_seq', 'desc').top(AUDIT_MAX).execute(), auditDecoder)
+  const userAudit = await loadUserAudit(db, report)
 
-  const scopeRows = await db.selectFrom('ola1.user_scope').selectAll().orderBy('sub').execute()
-  const scopePoints = await db.selectFrom('ola1.user_scope_point').selectAll().orderBy('point_id').execute()
+  const scopeRows = decodeAll(report, 'user_scope', await db.selectFrom('ola1.user_scope').selectAll().orderBy('sub').execute(), userScopeDecoder)
+  const scopePoints = decodeAll(report, 'user_scope_point', await db.selectFrom('ola1.user_scope_point').selectAll().orderBy('point_id').execute(), userScopePointDecoder)
+  const scopeOf = (s: { sub: string, source: 'seed' | 'user', allPoints: boolean }): 'all' | string[] => (s.allPoints ? 'all' : scopePoints.filter(p => p.sub === s.sub && p.source === s.source).map(p => p.pointId))
   // Known users: the actors of the seed, the users with a scope, then the most recent ones, up to the bound.
   const scoped = new Set(scopeRows.map(s => s.sub))
   const userRows = await db.selectFrom('ola1.app_user').selectAll().orderBy('last_seen_at', 'desc').orderBy('sub').execute()
@@ -212,20 +261,28 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
 
   const zoneVersions = decodeAll(report, 'zone_version', await db.selectFrom('ola1.zone_version').selectAll().orderBy('point_id').orderBy('version', 'desc').execute(), zoneVersionDecoder)
   const zoneDrafts = decodeAll(report, 'zone_draft', await db.selectFrom('ola1.zone_draft').selectAll().orderBy('point_id').execute(), zoneDraftDecoder)
-  const deliveries = await db.selectFrom('ola1.point_zone_state').select(['point_id', 'delivery']).orderBy('point_id').execute()
+  const deliveries = decodeAll(report, 'point_zone_state', await db.selectFrom('ola1.point_zone_state').select(['point_id', 'delivery']).orderBy('point_id').execute(), pointZoneStateDecoder)
   const rules = decodeAll(report, 'event_rule', await db.selectFrom('ola1.event_rule').selectAll().orderBy('position').execute(), eventRuleDecoder)
   const scheduleVersions = decodeAll(report, 'report_schedule_version', await db.selectFrom('ola1.report_schedule_version').selectAll().orderBy('version_id').execute(), scheduleVersionDecoder)
   const reports = decodeAll(report, 'report_request', await db.selectFrom('ola1.report_request').selectAll().orderBy('requested_at', 'desc').orderBy('report_id', 'desc').top(MAX_ON_DEMAND).execute(), reportDecoder)
-  const snapshots = await db.selectFrom('ola1.camera_snapshot').selectAll().orderBy('camera_id').execute()
-  const receipts = await db.selectFrom('ola1.snapshot_receipt').select(['camera_id', 'received_at']).where('received_at', '>=', atParam(new Date(options.nowMs - RECEIPT_KEEP_MS).toISOString())).orderBy('received_at').execute()
-  const counters = await db.selectFrom('ola1.counter').selectAll().execute()
+  const snapshots = decodeAll(report, 'camera_snapshot', await db.selectFrom('ola1.camera_snapshot').selectAll().orderBy('camera_id').execute(), cameraSnapshotDecoder)
+  const receipts = decodeAll(report, 'snapshot_receipt', await db.selectFrom('ola1.snapshot_receipt').select(['camera_id', 'received_at']).where('received_at', '>=', atParam(new Date(options.nowMs - RECEIPT_KEEP_MS).toISOString())).orderBy('received_at').execute(), snapshotReceiptDecoder)
+  const counters = decodeAll(report, 'counter', await db.selectFrom('ola1.counter').selectAll().execute(), counterDecoder)
+  // The highest number that the rows use, per counter: a counter row behind it (or refused by its decoder) never gives a
+  // number again. Ids are padded to a minimum width: the longest one, then the highest text, is the highest number.
+  const topId = async (table: 'ola1.finding' | 'ola1.incident', column: 'code' | 'incident_id') => (await db.selectFrom(table).select(column)
+    .orderBy(eb => eb.fn('len', [column]), 'desc').orderBy(column, 'desc').top(1).execute()).map(r => String((r as Record<string, unknown>)[column]))
+  const usedFinding = highestOf(await topId('ola1.finding', 'code'), FINDING_CODE)
+  const usedIncident = highestOf(await topId('ola1.incident', 'incident_id'), INCIDENT_ID)
+  const usedExports = (await db.selectFrom('ola1.evidence_export').select(['local_year', eb => eb.fn.max<number>('sequence').as('top')]).groupBy('local_year').execute())
+    .map(r => ({ year: Number(r.local_year), last: Number(r.top) })).filter(e => Number.isSafeInteger(e.year) && Number.isSafeInteger(e.last) && e.last > 0)
   const seedRows = decodeAll(report, 'seed_import', await db.selectFrom('ola1.seed_import').selectAll().execute(), seedImportDecoder)
 
   // ---------------------------------------------------------------- files on disk
   const candidates: string[] = []
   const pathOf = (stored: string) => (evidenceDir ? absoluteStoredPath(evidenceDir, stored) : null)
   for (const r of evidenceRows) if (r.stored_path !== null) candidates.push(pathOf(r.stored_path) ?? '')
-  for (const s of snapshots) candidates.push(pathOf(s.stored_path) ?? '')
+  for (const s of snapshots) candidates.push(pathOf(s.storedPath) ?? '')
   const onDisk = await existingFiles(candidates.filter(Boolean), exists)
 
   // ---------------------------------------------------------------- store (no journal)
@@ -235,7 +292,7 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
   for (const r of evidenceRows) evidenceByFinding.set(r.finding_id, [...(evidenceByFinding.get(r.finding_id) ?? []), r])
   const seedReview = new Map(reviews.filter(r => r.source === 'seed').map(r => [r.findingId, r.review]))
   const seedPreservation = new Map(preservations.filter(p => p.source === 'seed').map(p => [p.findingId, p.preservation]))
-  const countersBy = (name: string) => counters.filter(c => c.name === name).map(c => ({ year: c.scope_year, last: Number(c.last_value) }))
+  const countersBy = (name: 'finding' | 'incident' | 'export') => counters.filter(c => c.name === name)
 
   store.applyCommitted(() => {
     for (const p of points) if (store.setInventory(p.data, p.source, p.atMs)) count('point', 1)
@@ -271,23 +328,19 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
     for (const i of seedIncidents) if (store.addSeedIncident(i.incident)) count('incident', 1)
     for (const m of maintenance) if (store.addMaintenance(m)) count('maintenance', 1)
     for (const a of seedAudit) if (store.addSeedAudit(seedAuditOf(a.entry))) count('audit_entry', 1)
-    for (const s of scopeRows) {
-      if (s.source !== 'seed') continue
-      store.setSeedScope(s.sub, s.all_points ? 'all' : scopePoints.filter(p => p.sub === s.sub && p.source === 'seed').map(p => p.point_id))
-    }
+    for (const s of scopeRows) if (s.source === 'seed') store.setSeedScope(s.sub, scopeOf(s))
     for (const u of users) {
       if (store.noteUser({ sub: u.sub, name: u.name, initials: u.initials }, u.roles, u.lastSeenAt, { seed: u.seed })) count('app_user', 1)
     }
     for (const s of snapshots) {
-      const file = pathOf(s.stored_path)
-      if (file && onDisk.has(file)) store.setSnapshot(s.camera_id, file, toIso(s.captured_at))
+      const file = pathOf(s.storedPath)
+      if (file && onDisk.has(file)) store.setSnapshot(s.cameraId, file, s.capturedAt)
       else report.missingFiles++
     }
-    for (const r of receipts) store.addSnapshotReceipt(r.camera_id, r.received_at.getTime())
+    for (const r of receipts) store.addSnapshotReceipt(r.cameraId, r.atMs)
     const seed = seedRows[0]
     if (seed) store.setSeedInfo(seed)
-    const finding = countersBy('finding')[0]
-    if (finding) store.restoreFindingCode(finding.last)
+    store.restoreFindingCode(Math.max(usedFinding, ...countersBy('finding').map(c => c.last)))
     // Ephemeral presence, rebuilt as the seed load does (last signal, open outage).
     restorePresence(store, seed?.nowMs ?? null)
     // An open automatic incident is resolved by a later `ok` of its health key (edge/live.ts).
@@ -306,11 +359,8 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
   for (const [findingId, list] of extraTrace) durable.extraTrace.set(findingId, list.slice(-MAX_TRACE_PER_FINDING))
   const pointName = (pointId: string) => store.inventory.get(pointId)?.data.name ?? null
   durable.incidents = stateIncidents.map((i): Incident => stateIncidentOf(i.incident, pointName(i.incident.pointId)))
-  durable.audit = userAudit.map((a): AuditEntry => a.entry)
-  for (const s of scopeRows) {
-    if (s.source !== 'user') continue
-    durable.scopes.set(s.sub, s.all_points ? 'all' : scopePoints.filter(p => p.sub === s.sub && p.source === 'user').map(p => p.point_id))
-  }
+  durable.audit = userAudit
+  for (const s of scopeRows) if (s.source === 'user') durable.scopes.set(s.sub, scopeOf(s))
   durable.reports = reports
   if (scheduleVersions.length) {
     // The schedule of a type is its newest saved version (`report-schedule.set` replaces it in the list of the code).
@@ -321,9 +371,12 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
   }
   if (rules.length) durable.rules = rules
   if (zoneVersions.length || zoneDrafts.length || deliveries.length) durable.zones = zoneStoreOf(zoneVersions, zoneDrafts, deliveries)
-  const exports = countersBy('export').filter(e => e.last > 0).sort((a, b) => b.year - a.year)[0]
-  durable.exportSequence = exports ? { year: exports.year, last: exports.last } : null
-  durable.incidentSequence = countersBy('incident')[0]?.last ?? 0
+  // The newest year with an export, and its highest number (counter row or register row).
+  const exportYears = new Map<number, number>()
+  for (const e of [...countersBy('export'), ...usedExports]) if (e.last > 0) exportYears.set(e.year, Math.max(exportYears.get(e.year) ?? 0, e.last))
+  const newestYear = Math.max(-1, ...exportYears.keys())
+  durable.exportSequence = newestYear >= 0 ? { year: newestYear, last: exportYears.get(newestYear)! } : null
+  durable.incidentSequence = Math.max(usedIncident, ...countersBy('incident').map(c => c.last))
   count('incident', durable.incidents.length)
 
   report.durationMs = Math.round(performance.now() - started)
@@ -335,7 +388,7 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
 function zoneStoreOf(
   versions: readonly { version: ZoneVersion, zones: Zone[] | null }[],
   drafts: readonly { pointId: string, zones: Zone[], by: { sub: string, name: string, initials: string } | null }[],
-  deliveries: readonly { point_id: string, delivery: string }[],
+  deliveries: readonly { pointId: string, delivery: ZoneDelivery }[],
 ): ZoneStore {
   const zones: ZoneStore = { published: new Map(), drafts: new Map(), versions: new Map(), snapshots: new Map(), delivery: new Map(), draftBy: new Map() }
   // Versions come newest first per point: the history of the memory, and the first one is the published one.
@@ -351,9 +404,7 @@ function zoneStoreOf(
     zones.drafts.set(d.pointId, d.zones)
     if (d.by) zones.draftBy.set(d.pointId, d.by)
   }
-  for (const d of deliveries) {
-    if (d.delivery === 'delivered' || d.delivery === 'pending_delivery') zones.delivery.set(d.point_id, d.delivery satisfies ZoneDelivery)
-  }
+  for (const d of deliveries) zones.delivery.set(d.pointId, d.delivery)
   return zones
 }
 
