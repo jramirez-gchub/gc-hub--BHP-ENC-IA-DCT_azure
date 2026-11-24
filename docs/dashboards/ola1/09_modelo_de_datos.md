@@ -108,7 +108,7 @@ El contrato v2 cambia los ID de cámara (`P-01-TOP` pasa a `P-01-PAN-1`) y el ca
 | 28 | `counter` | `#nextCode`, `exportSequence`, ID de incidente | personas, ingesta, semilla |
 | 29 | `seed_import` | `seed` (`SeedInfo`) | importación |
 
-El esquema `migration` tiene las tablas del migrador de Kysely. `gchub_app` no tiene permisos sobre él.
+El esquema `migration` tiene las tablas del migrador de Kysely. `gchub_app` solo puede leer `migration.kysely_migration` (ADR 0025, sección 6).
 
 ## 3. Inventario
 

@@ -85,22 +85,28 @@ Comprobado en el código de `mqtt` 5.16.1 (`node_modules/mqtt/build/lib/handlers
 
 | Identidad | Contenedor | Permisos |
 | --- | --- | --- |
-| `gchub_owner` | Solo `db-migrate` | Miembro de `db_owner` de la base `gchub`. Ejecuta las migraciones. |
-| `gchub_app` | Solo `web` | Miembro del rol `ola1_app`. Sin DDL. |
-| `sa` | Solo `mssql` y `db-init` (desarrollo) | Crea la base de datos, los logins, los usuarios, el rol `ola1_app` y las membresías. |
+| `gchub_owner` | `db-migrate` (lo usa) y `db-init` (crea el login y sincroniza su contraseña) | Miembro de `db_owner` de la base `gchub`. Ejecuta las migraciones. |
+| `gchub_app` | `web` (lo usa) y `db-init` (crea el login) | Miembro del rol `ola1_app`. Sin DDL. |
+| `gchub_test_owner` y `gchub_test_app` | `db-test` (los usa) y `db-init` (los crea) | Los mismos permisos, solo en la base de pruebas `gchub_test`. No tienen usuario en `gchub`. |
+| `sa` | Solo `mssql` y `db-init` (desarrollo) | Crea las bases de datos, los logins, los usuarios, el rol `ola1_app` y las membresías. |
+
+La base `gchub_test` es solo para los tests de integración (`make test-db`). Sus logins son distintos de los logins de `gchub`: un test que borra datos no puede abrir la base de desarrollo. `gchub_owner` y `gchub_app` no tienen usuario en `gchub_test`.
 
 `db-init` (desarrollo) hace estos pasos, en orden:
 
-1. Crea la base de datos `gchub` con la intercalación `Latin1_General_100_CI_AS_SC_UTF8`. En Azure, la IaC fija la intercalación.
-2. Crea los logins y los usuarios `gchub_owner` y `gchub_app`.
-3. Agrega `gchub_owner` al rol `db_owner` de la base `gchub`.
-4. Crea el rol `ola1_app` si no existe y agrega `gchub_app` a ese rol. La membresía necesita el rol antes de la primera migración.
+1. Crea las bases de datos `gchub` y `gchub_test` con la intercalación `Latin1_General_100_CI_AS_SC_UTF8`. En Azure, la IaC fija la intercalación.
+2. Crea los logins y los usuarios de cada base. Antes de ejecutar SQL, rechaza una contraseña con caracteres fuera de letras y dígitos.
+3. Agrega el login propietario de cada base al rol `db_owner` de esa base.
+4. Crea el rol `ola1_app` si no existe y agrega a ese rol el login de la aplicación de cada base. La membresía necesita el rol antes de la primera migración.
 
 Rol `ola1_app`: la primera migración lo crea solo si no existe. La migración es la dueña de todo `GRANT` y todo `DENY`:
 
 - `SELECT`, `INSERT`, `UPDATE` y `DELETE` sobre el esquema `ola1`.
 - `DENY UPDATE, DELETE` sobre `ola1.audit_entry` y `ola1.evidence_export`. La auditoría es solo de inserción. Un `DENY` de objeto gana sobre un `GRANT` de esquema.
-- Ningún permiso sobre el esquema `migration`.
+- `SELECT` sobre `migration.kysely_migration`, y ningún otro permiso sobre el esquema `migration`. `web` lee esa tabla al arrancar para comprobar la versión del esquema (sección 9). El comando de migración aplica este `GRANT` después de cada ejecución correcta, porque el migrador crea su tabla antes de la primera migración.
+- Ningún permiso sobre `migration.kysely_migration_lock`.
+
+Regla para una tabla nueva: el `GRANT` es de esquema, así que una tabla nueva queda con DML completo. Un test de integración compara los permisos reales de cada tabla con una matriz declarada (DML completo o solo inserción). Una tabla sin clasificar hace fallar el test.
 
 Motivo de `db_owner` para `gchub_owner`: el migrador de Kysely toma un bloqueo con `sp_getapplock @DbPrincipal = 'dbo'` (`mssql-adapter.js`). La documentación de `sp_getapplock` exige que el llamador sea miembro de ese principal, de `dbo` o de `db_owner`. `db_owner` es un rol de la base de datos, no del servidor.
 
