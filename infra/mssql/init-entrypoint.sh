@@ -21,4 +21,15 @@ check MSSQL_APP_PASSWORD
 check MSSQL_TEST_OWNER_PASSWORD
 check MSSQL_TEST_APP_PASSWORD
 
-exec /opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -N -b -i /init/init.sql
+# The server can accept logins while a database is still in recovery (Msg 904), also after its healthcheck passed.
+# init.sql is idempotent, so run it again: at most 10 attempts, 3 s apart. The last error stays in the output.
+attempt=1
+until /opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -N -b -i /init/init.sql; do
+  if [ "$attempt" -ge 10 ]; then
+    echo "db-init: init.sql failed $attempt times. See the SQL Server error above." >&2
+    exit 1
+  fi
+  echo "db-init: init.sql failed (attempt $attempt of 10). Retrying in 3 s." >&2
+  attempt=$((attempt + 1))
+  sleep 3
+done
