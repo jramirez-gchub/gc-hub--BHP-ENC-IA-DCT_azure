@@ -2,7 +2,7 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { zoneRestoreSchema } from '../../../../shared/ola1-config'
 import { restoreVersion, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope, userRef } from '../../../utils/ola1-data'
+import { auditChange, pointInScope, userRef } from '../../../utils/ola1-data'
 
 /**
  * Copies an old version to the draft (P9-4 "Ver historial"). The point changes only after "Publicar".
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   await getValidatedQuery(event, noQuerySchema.parse)
   const { pointId, version } = await readValidatedBody(event, zoneRestoreSchema.parse)
   const { ds } = await pointInScope(pointId, auth, event)
-  if (!restoreVersion(ds, pointId, version, userRef(auth))) throw createError({ statusCode: 409, statusMessage: 'Version cannot be restored' })
-  audit(event, auth, 'zone_restore', { kind: 'zone_version', id: `${pointId}:v${version}` })
+  // Persist then apply: the draft and its audit entry commit together.
+  if (!await restoreVersion(ds, pointId, version, userRef(auth), () => auditChange(event, auth, 'zone_restore', { kind: 'zone_version', id: `${pointId}:v${version}` }))) throw createError({ statusCode: 409, statusMessage: 'Version cannot be restored' })
   return zonesView(ds, pointId)
 })

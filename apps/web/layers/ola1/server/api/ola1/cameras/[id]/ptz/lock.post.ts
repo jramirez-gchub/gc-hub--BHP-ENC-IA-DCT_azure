@@ -23,17 +23,17 @@ export default defineEventHandler(async (event) => {
   if (edgeModeActive()) {
     const live = liveCameraState(ds, camera.cameraId)
     if (!live.available) {
-      audit(event, auth, 'ptz_lock', { kind: 'camera', id }, null, 'denied')
+      await audit(event, auth, 'ptz_lock', { kind: 'camera', id }, null, 'denied')
       throw createError({ statusCode: 409, statusMessage: 'Camera not available', data: { reason: live.reason } })
     }
   }
   let state
   try {
     state = takeLock(ds, camera, auth)
-    audit(event, auth, 'ptz_lock', { kind: 'camera', id })
+    await audit(event, auth, 'ptz_lock', { kind: 'camera', id })
   }
   catch (error) {
-    audit(event, auth, 'ptz_lock', { kind: 'camera', id }, null, 'denied')
+    await audit(event, auth, 'ptz_lock', { kind: 'camera', id }, null, 'denied')
     throw error
   }
   if (isEdgePoint(camera.cameraId.slice(0, 4)) && liveCameraState(ds, camera.cameraId).available) {

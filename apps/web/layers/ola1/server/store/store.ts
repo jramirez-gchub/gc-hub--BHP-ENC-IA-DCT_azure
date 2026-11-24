@@ -9,11 +9,16 @@
 //
 // Rules of this interface:
 // - Views read the fields. Only the methods change them. A database implementation keeps the same methods.
+// - Apply then persist (persistence/port.ts): every method that changes DURABLE data notes a typed change in the journal
+//   of the store. The caller commits the journal with `drainChanges()` after each edge message, upload or seed file.
+//   Ephemeral data (presence, latest telemetry, PTZ positions, uploads in progress) changes through methods too, but it
+//   is never journaled.
 // - Every collection has a bound (`STORE_LIMITS`). Over the bound a write is refused and counted (`refused`), never
 //   grown without limit. A collection that the edges feed has a bound PER POINT, and the global bound is the number of
 //   points times that bound: a bad edge of one point can fill only the share of its own point.
 // - Times are real (ms since the epoch). The clock is injectable (`setOla1Clock`): the tests use the `now` of the
 //   frozen seed bundle.
+import { randomUUID } from 'node:crypto'
 import type { EdgeState, Health, Inventory, Observations, Telemetry } from '@gchub/edge-contract'
 import type {
   DatasetBucket,
@@ -27,6 +32,7 @@ import { HOUR, shiftOf } from '../../shared/ola1-compute'
 import type { Incident, Maintenance, PointStatus, TelemetrySample, UserRef } from '../../shared/ola1'
 import { ZONE_KIND_LABELS } from '../../shared/ola1'
 import { EVENT_TYPE_CATALOG } from '../../shared/ola1-catalog'
+import type { EvidenceRecordChange, Ola1Change, Ola1StoreChange } from '../persistence/port'
 
 /**
  * Bounds of every collection (documented in docs/dashboards/ola1/04_contrato_api.md §8). They cover 60 days of
@@ -64,7 +70,26 @@ export const STORE_LIMITS = {
    */
   zonesPerPoint: 100,
   zones: 2_000,
+  /**
+   * Changes that wait in the journal for a commit. Every path drains the journal after its work (an edge message, an
+   * upload, a timer, one seed file or 10 000 seed records), so it stays far below this bound. Over it the oldest change
+   * is dropped and counted (`journal_overflow`): a missing drain is a bug, never a reason to grow without limit.
+   */
+  journal: 100_000,
 } as const
+
+/** A known user is written again when its last visit is older than this (and on any other material change). */
+export const KNOWN_USER_SEEN_STEP_MS = 5 * 60_000
+
+/** A snapshot receipt is kept 2 days, at most this many per camera (P4, IND-24). */
+const RECEIPT_KEEP_MS = 2 * 24 * 3_600_000
+const RECEIPT_MAX = 6000
+
+/** Evidence fields of a finding after a verified upload (the `finding.evidence` change). */
+export type FindingEvidenceResult = Extract<Ola1StoreChange, { kind: 'finding.evidence' }>
+
+/** Presence fields that the ingestion and the seed set (ephemeral: never journaled). */
+export type PresencePatch = Partial<Pick<PointPresence, 'live' | 'connected' | 'lastSignalMs' | 'stateTimeMs' | 'state' | 'queuedEvents' | 'published' | 'openOutage'>>
 
 /** A live observation period may replace the same period only this long after its start (a retry or a correction). */
 export const LIVE_REPLACE_WINDOW_MS = 2 * 3_600_000
@@ -87,8 +112,16 @@ export interface StoredFinding extends DatasetFinding {
 }
 
 export interface StoredOutage extends DatasetOutage {
+  /**
+   * Stable id of the outage (the key of its row in a later database). A derived outage gets a random UUID; a seed
+   * outage gets a UUID derived from its seed line (`seedOutageId`), so a new import of the same line has the same id.
+   */
+  id: string
   source: 'seed' | 'derived'
 }
+
+/** An outage to add: the store gives it a random id when it has none. */
+export type NewOutage = Omit<StoredOutage, 'id'> & { id?: string }
 
 export interface StoredBucket extends DatasetBucket {
   /** Periods merged into this hour, by start (ms). The same period twice replaces itself: no double count. */
@@ -262,6 +295,59 @@ export class Ola1Store {
     return false
   }
 
+  // ---------------------------------------------------------------- journal of durable changes
+  readonly #journal: Ola1Change[] = []
+  #committed = 0
+
+  /**
+   * Notes one durable change for the next commit. The methods of this store call it; the live ingestion calls it for
+   * the user state that a machine changes inside an edge message (automatic incidents, zone delivery), so that change
+   * commits with its message.
+   */
+  noteChange(change: Ola1Change): void {
+    if (this.#committed > 0) return
+    if (this.#journal.length >= STORE_LIMITS.journal) {
+      this.#journal.shift()
+      this.refuse('journal_overflow')
+    }
+    this.#journal.push(change)
+  }
+
+  /** Returns the noted changes in order and empties the journal. */
+  drainChanges(): Ola1Change[] {
+    return this.#journal.splice(0, this.#journal.length)
+  }
+
+  /** Changes that wait for a commit (tests and checks). */
+  get pendingChanges(): number {
+    return this.#journal.length
+  }
+
+  /**
+   * Persist then apply (machine uploads): runs `apply` without journaling, because its changes are already committed.
+   * `apply` is synchronous, so no other write can slip in while the journal is off.
+   */
+  applyCommitted(apply: () => void): void {
+    this.#committed++
+    try {
+      apply()
+    }
+    finally {
+      this.#committed--
+    }
+  }
+
+  // ---------------------------------------------------------------- meta
+  /** A live message arrived at `receivedMs`. Ephemeral: the newest live time comes back with the next message. */
+  noteLiveData(receivedMs: number): void {
+    if (this.liveDataAsOf === null || receivedMs > this.liveDataAsOf) this.liveDataAsOf = receivedMs
+  }
+
+  setSeedInfo(info: SeedInfo): void {
+    this.seed = info
+    this.noteChange({ kind: 'seed.info', now: iso(info.nowMs), windowDays: info.windowDays, loadedAt: iso(info.loadedAtMs), counts: Object.fromEntries(Object.entries(info.counts).map(([k, v]) => [k, { ...v }])) })
+  }
+
   /** Count of one per-point collection. */
   countOf(collection: 'findings' | 'buckets' | 'outages', pointId: string): number {
     return this.#perPoint[collection].get(pointId) ?? 0
@@ -314,6 +400,8 @@ export class Ola1Store {
       })
     }
     this.#rebuildPoints()
+    const zones = [...this.zonesById.values()].filter(z => z.pointId === data.pointId).map(z => structuredClone(z))
+    this.noteChange({ kind: 'inventory.set', pointId: data.pointId, source, at: iso(atMs), data: structuredClone(data), zones })
     return true
   }
 
@@ -360,6 +448,7 @@ export class Ola1Store {
     return !!inv && inv.activatedAt !== null && inv.activation !== 'not_activated'
   }
 
+  /** Presence of a point (created on first use). Read it here; change it only with the presence methods below. */
   presenceOf(pointId: string): PointPresence {
     let p = this.presence.get(pointId)
     if (!p) {
@@ -367,6 +456,57 @@ export class Ola1Store {
       this.presence.set(pointId, p)
     }
     return p
+  }
+
+  // ---------------------------------------------------------------- presence (ephemeral: never journaled)
+  updatePresence(pointId: string, patch: PresencePatch): PointPresence {
+    return Object.assign(this.presenceOf(pointId), patch)
+  }
+
+  setCameraOnline(pointId: string, cameraId: string, online: boolean): void {
+    this.presenceOf(pointId).cameras.set(cameraId, online)
+  }
+
+  /** Latest health of one component or camera (`key`: `component:cameraId`). */
+  setPresenceHealth(pointId: string, key: string, health: Health): void {
+    this.presenceOf(pointId).health.set(key, health)
+  }
+
+  /** The open automatic incident of a health key, or null when it is resolved. */
+  setHealthIncident(pointId: string, key: string, incidentId: string | null): void {
+    const incidents = this.presenceOf(pointId).incidents
+    if (incidentId === null) incidents.delete(key)
+    else incidents.set(key, incidentId)
+  }
+
+  setLatestTelemetry(pointId: string, data: Telemetry, atMs: number): void {
+    this.latestTelemetry.set(pointId, { data, atMs })
+  }
+
+  setPtzPosition(cameraId: string, position: { panDeg: number, tiltDeg: number, zoom: number }): void {
+    this.ptzPositions.set(cameraId, position)
+  }
+
+  // ---------------------------------------------------------------- snapshots
+  /** The newest verified snapshot file of a camera. */
+  setSnapshot(cameraId: string, file: string, at: string): void {
+    this.snapshots.set(cameraId, { file, at })
+    this.noteChange({ kind: 'snapshot.stored', cameraId, file, at })
+  }
+
+  /** Counts a received snapshot (P4, IND-24). It keeps the last 2 days, at most 6000 per camera. */
+  addSnapshotReceipt(cameraId: string, nowMs: number): void {
+    const list = this.snapshotReceipts.get(cameraId) ?? []
+    list.push(nowMs)
+    while (list.length > RECEIPT_MAX || (list[0] !== undefined && list[0] < nowMs - RECEIPT_KEEP_MS)) list.shift()
+    this.snapshotReceipts.set(cameraId, list)
+    this.noteChange({ kind: 'snapshot.receipt', cameraId, at: iso(nowMs) })
+  }
+
+  /** The snapshot scheduler started: from `sinceMs` the app expects one snapshot per camera every `periodMs`. */
+  setSnapshotSchedule(schedule: { sinceMs: number, periodMs: number }): void {
+    this.snapshotSchedule = { ...schedule }
+    this.noteChange({ kind: 'snapshot.schedule', since: iso(schedule.sinceMs), periodMs: schedule.periodMs })
   }
 
   // ---------------------------------------------------------------- findings
@@ -383,9 +523,20 @@ export class Ola1Store {
     this.findingsById.set(finding.id, finding)
     const n = Number(CODE.exec(finding.code)?.[1] ?? 0)
     if (n >= this.#nextCode) this.#nextCode = n + 1
+    this.noteChange({ kind: 'finding.added', finding: structuredClone(finding) })
     return true
   }
 
+  /** The end of a live event. False when the finding is unknown or already closed. */
+  closeFinding(findingId: string, closedAt: string): boolean {
+    const finding = this.findingsById.get(findingId)
+    if (!finding || finding.closedAt !== null) return false
+    finding.closedAt = closedAt
+    this.noteChange({ kind: 'finding.closed', findingId, closedAt })
+    return true
+  }
+
+  /** Evidence record of a finding (created on first use). Read it here; change it only with the evidence methods below. */
   evidenceOf(findingId: string): EvidenceRecord {
     let e = this.evidence.get(findingId)
     if (!e) {
@@ -393,6 +544,95 @@ export class Ola1Store {
       this.evidence.set(findingId, e)
     }
     return e
+  }
+
+  #evidenceChange(findingId: string): EvidenceRecordChange {
+    const e = this.evidenceOf(findingId)
+    return { kind: 'evidence.record', findingId, announced: [...e.announced], expected: { ...e.expected }, stored: { ...e.stored } }
+  }
+
+  /** Kinds that a finding announced in its descriptor. */
+  announceEvidence(findingId: string, kinds: readonly ('thumbnail' | 'clip')[]): void {
+    if (!kinds.length) return
+    const e = this.evidenceOf(findingId)
+    for (const kind of kinds) e.announced.add(kind)
+    this.noteChange(this.#evidenceChange(findingId))
+  }
+
+  /**
+   * The file that an upload of `kind` must match (a manifest or an `evidence.fetch` response). False when the kind is
+   * already stored: a stored file is final. A manifest also announces the kind.
+   */
+  expectEvidence(findingId: string, kind: 'thumbnail' | 'clip', expectation: EvidenceExpectation): boolean {
+    const e = this.evidenceOf(findingId)
+    if (e.stored[kind]) return false
+    e.expected[kind] = expectation
+    if (expectation.source === 'manifest') e.announced.add(kind)
+    this.noteChange(this.#evidenceChange(findingId))
+    return true
+  }
+
+  /**
+   * A verified upload. `expected` is the expectation that the file matched. A file of `evidence.fetch` brings the boxes,
+   * the frame and the clip length of its own render, in the same step (see `markStored` in edge/live.ts). `finding`
+   * must be the record of this store (`findingsById`), never a copy.
+   */
+  markEvidenceStored(finding: StoredFinding, kind: 'thumbnail' | 'clip', file: string, at: string, expected: EvidenceExpectation): void {
+    const [record, result] = this.evidenceStoredChanges(finding, kind, file, at, expected)
+    const evidence = this.evidenceOf(finding.id)
+    evidence.stored[kind] = record.stored[kind]
+    evidence.expected[kind] = expected
+    finding.evidence = result.evidence
+    finding.frame = result.frame
+    this.noteChange(this.#evidenceChange(finding.id))
+    this.noteChange({ ...result, evidence: structuredClone(result.evidence) })
+  }
+
+  /**
+   * The changes of a verified upload, WITHOUT applying them: the record of the finding with the stored file, and the
+   * evidence fields of the finding after it. `markEvidenceStored` applies exactly these values. A machine upload
+   * commits them first (persist then apply).
+   */
+  evidenceStoredChanges(finding: StoredFinding, kind: 'thumbnail' | 'clip', file: string, at: string, expected: EvidenceExpectation): [EvidenceRecordChange, FindingEvidenceResult] {
+    const record = this.#evidenceChange(finding.id)
+    record.stored[kind] = { file, at }
+    // The expectation of a stored kind is the one its file matched (a later response may have replaced it meanwhile):
+    // an idempotent repeat of the stored file is checked against its own hash.
+    record.expected[kind] = expected
+    const evidence = { ...finding.evidence }
+    let frame = finding.frame
+    if (expected.source === 'fetch') {
+      if (kind === 'clip' && expected.durationMs) evidence.clipSeconds = Math.round(expected.durationMs / 1000)
+      const render = expected.render
+      if (render && (kind === 'thumbnail' || evidence.boxes.length === 0)) {
+        evidence.boxes = render.boxes
+        frame = render.frame
+      }
+    }
+    if (finding.source === 'live') evidence.complete = record.announced.every(k => record.stored[k] !== undefined)
+    return [record, { kind: 'finding.evidence', findingId: finding.id, evidence, frame }]
+  }
+
+  /** A stored file left the folder (budget of fetched files). Only when it is still the stored file of that kind. */
+  forgetStoredEvidence(findingId: string, kind: 'thumbnail' | 'clip', file: string): boolean {
+    const e = this.evidence.get(findingId)
+    if (e?.stored[kind]?.file !== file) return false
+    if (kind === 'clip') delete e.stored.clip
+    else delete e.stored.thumbnail
+    this.noteChange(this.#evidenceChange(findingId))
+    return true
+  }
+
+  /** Marks an upload in progress (ephemeral). False when one is already in progress for that kind. */
+  beginEvidenceUpload(findingId: string, kind: 'thumbnail' | 'clip'): boolean {
+    const e = this.evidenceOf(findingId)
+    if (e.uploading.has(kind)) return false
+    e.uploading.add(kind)
+    return true
+  }
+
+  endEvidenceUpload(findingId: string, kind: 'thumbnail' | 'clip'): void {
+    this.evidence.get(findingId)?.uploading.delete(kind)
   }
 
   // ---------------------------------------------------------------- observations
@@ -460,6 +700,13 @@ export class Ola1Store {
       }
     }
     Object.assign(bucket, { observations, compliant, noHelmet, noVest, dataGap: gap })
+    this.noteChange({
+      kind: 'bucket.upsert',
+      pointId: o.pointId,
+      zoneId: o.zoneId,
+      hourStart: bucket.hourStart,
+      period: { start: iso(startMs), end: iso(endMs), observations: o.observations, compliant: o.compliant, noHelmet: o.noHelmet, noVest: o.noVest, dataGap: o.dataGap, condition: o.condition, source },
+    })
     return replaced ? 'replaced' : 'merged'
   }
 
@@ -470,17 +717,31 @@ export class Ola1Store {
   }
 
   // ---------------------------------------------------------------- outages, health, telemetry
-  addOutage(outage: StoredOutage): boolean {
+  /** Adds an outage. It gets a random id when it has none (the same object: the caller may keep it as the open outage). */
+  addOutage(outage: NewOutage): boolean {
     if (!this.#takeSlot('outages', outage.pointId, STORE_LIMITS.outagesPerPoint, STORE_LIMITS.outages, this.outages.length)) return this.refuse('outages_full')
-    this.outages.push(outage)
+    outage.id ??= randomUUID()
+    const stored = outage as StoredOutage
+    this.outages.push(stored)
+    this.noteChange({ kind: 'outage.added', outage: { ...stored } })
     return true
   }
 
-  addHealth(h: StoredHealth): void {
+  /** Sets the end of an open outage of this store. False when it is not open. */
+  closeOutage(outage: StoredOutage, end: string): boolean {
+    if (outage.end !== null) return false
+    outage.end = end
+    this.noteChange({ kind: 'outage.closed', outageId: outage.id, pointId: outage.pointId, end })
+    return true
+  }
+
+  /** `eventId`: id of the CloudEvent of a live health message (the key of a later database). Null for the seed. */
+  addHealth(h: StoredHealth, eventId: string | null = null): void {
     const list = this.healthLog.get(h.pointId) ?? []
     list.push(h)
     if (list.length > STORE_LIMITS.healthPerPoint) list.splice(0, list.length - STORE_LIMITS.healthPerPoint)
     this.healthLog.set(h.pointId, list)
+    this.noteChange({ kind: 'health.added', eventId, health: { ...h } })
   }
 
   /** Adds a telemetry sample in time order. One sample per minute: a newer one in the same minute replaces it. */
@@ -488,29 +749,41 @@ export class Ola1Store {
     const list = this.samples.get(pointId) ?? []
     const at = Date.parse(sample.at)
     const last = list.at(-1)
+    let kept = true
     if (last && Math.floor(Date.parse(last.at) / 60_000) === Math.floor(at / 60_000)) list[list.length - 1] = sample
     else if (!last || Date.parse(last.at) < at) list.push(sample)
+    else kept = false
     if (list.length > STORE_LIMITS.samplesPerPoint) list.splice(0, list.length - STORE_LIMITS.samplesPerPoint)
     this.samples.set(pointId, list)
+    if (kept) this.noteChange({ kind: 'sample.upsert', pointId, sample: { ...sample } })
   }
 
   // ---------------------------------------------------------------- history of users
   addSeedIncident(incident: StoredIncident): boolean {
     if (this.incidents.length >= STORE_LIMITS.seedIncidents) return this.refuse('incidents_full')
     this.incidents.push(incident)
+    this.noteChange({ kind: 'seed.incident.added', incident: structuredClone(incident) })
     return true
   }
 
   addMaintenance(m: Maintenance): boolean {
     if (this.maintenance.length >= STORE_LIMITS.maintenance) return this.refuse('maintenance_full')
     this.maintenance.push(m)
+    this.noteChange({ kind: 'maintenance.added', maintenance: { ...m } })
     return true
   }
 
   addSeedAudit(entry: StoredAudit): boolean {
     if (this.seedAudit.length >= STORE_LIMITS.seedAudit) return this.refuse('audit_full')
     this.seedAudit.push(entry)
+    this.noteChange({ kind: 'seed.audit.added', entry: structuredClone(entry) })
     return true
+  }
+
+  /** Initial development scope of a user (`scopes.ndjson` of the seed, points already checked). */
+  setSeedScope(sub: string, scope: 'all' | string[]): void {
+    this.seedScopes.set(sub, scope)
+    this.noteChange({ kind: 'seed.scope.set', sub, scope: scope === 'all' ? 'all' : [...scope] })
   }
 
   /**
@@ -518,22 +791,43 @@ export class Ola1Store {
    * When the list is full, a new user takes the place of the user seen least recently that is not an actor of the seed,
    * has no initial scope of the seed and is not `pinned` (a user with a scope set in P9). Refused only when every user
    * is kept.
+   *
+   * Returns true when something material changed: a new user, another name, other roles, the seed mark, or a last visit
+   * older than `KNOWN_USER_SEEN_STEP_MS`. Only a material change is journaled (`known-user.noted`), and only with
+   * `journal` (default true). A request path passes `journal: false` and commits the change by itself (`pointScope()`).
    */
-  noteUser(user: UserRef, roles: string[] | null, seenAt: string | null, options: { seed?: boolean, pinned?: (sub: string) => boolean } = {}): void {
+  noteUser(user: UserRef, roles: string[] | null, seenAt: string | null, options: { seed?: boolean, pinned?: (sub: string) => boolean, journal?: boolean } = {}): boolean {
     const known = this.knownUsers.get(user.sub)
     if (!known && this.knownUsers.size >= STORE_LIMITS.users && !this.#evictUser(options.pinned)) {
       this.refuse('users_full')
-      return
+      return false
     }
-    this.knownUsers.set(user.sub, {
+    const next: KnownUser = {
       sub: user.sub,
       name: user.name,
       initials: user.initials,
       roles: roles ?? known?.roles ?? [],
       lastSeenAt: seenAt ?? known?.lastSeenAt ?? null,
       seed: (known?.seed ?? false) || options.seed === true,
-    })
+    }
+    this.knownUsers.set(user.sub, next)
+    // The last visit that went out as a change: a user who comes back every minute is written every 5 min, not never.
+    const noted = this.#notedSeen.get(user.sub)
+    const seenMs = next.lastSeenAt === null ? null : Date.parse(next.lastSeenAt)
+    const material = !known
+      || known.name !== next.name
+      || known.initials !== next.initials
+      || known.seed !== next.seed
+      || known.roles.join(',') !== next.roles.join(',')
+      || (seenMs !== null && (noted === undefined || seenMs - noted >= KNOWN_USER_SEEN_STEP_MS))
+    if (!material) return false
+    if (seenMs !== null) this.#notedSeen.set(user.sub, seenMs)
+    if (options.journal !== false) this.noteChange({ kind: 'known-user.noted', user: { ...next, roles: [...next.roles] } })
+    return true
   }
+
+  /** Last visit (ms) of each known user that went out as a `known-user.noted` change. Same keys as `knownUsers`. */
+  readonly #notedSeen = new Map<string, number>()
 
   #evictUser(pinned?: (sub: string) => boolean): boolean {
     let oldest: KnownUser | null = null
@@ -543,6 +837,7 @@ export class Ola1Store {
     }
     if (!oldest) return false
     this.knownUsers.delete(oldest.sub)
+    this.#notedSeen.delete(oldest.sub)
     this.evictedUsers++
     return true
   }

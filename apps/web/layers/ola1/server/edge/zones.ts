@@ -5,7 +5,8 @@
 import type { CfgAck, CloudEvent, ZonesConfig } from '@gchub/edge-contract'
 import { buildTopic, CLOUD_SOURCE, cfgZonesEventSchema, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
 import type { Ola1Store } from '../store/store'
-import { publishedZones, zoneStore } from '../utils/ola1-config'
+import { pointZoneState, publishedZones } from '../utils/ola1-config'
+import { applyMachineChange } from '../utils/ola1-data'
 import { edgeCloud } from './cloud'
 import { edgeLog } from './live'
 
@@ -13,8 +14,7 @@ let seq = 0
 
 /** The `cfg/zones` event of the published version of a point. Validated with the contract. */
 export function zonesConfigEvent(ds: Ola1Store, pointId: string): CloudEvent<ZonesConfig> | null {
-  const store = zoneStore(ds)
-  const version = store.versions.get(pointId)?.[0]
+  const version = pointZoneState(ds, pointId).versions[0]
   if (!version) return null
   const event = makeEvent<ZonesConfig>({
     type: MESSAGE_TYPES.cfgZones,
@@ -53,27 +53,28 @@ export async function deliverZones(ds: Ola1Store, pointId: string): Promise<bool
 
 /** After a (re)connect of the app: send again every version that the edge has not confirmed. */
 export async function redeliverPendingZones(ds: Ola1Store): Promise<void> {
-  const store = zoneStore(ds)
   for (const [pointId, presence] of ds.presence) {
     if (!presence.live) continue
-    if (store.delivery.get(pointId) === 'pending_delivery') await deliverZones(ds, pointId)
+    if (pointZoneState(ds, pointId).delivery === 'pending_delivery') await deliverZones(ds, pointId)
   }
 }
 
 /** `cfg/ack` of an edge. `applied` for the published version marks it `delivered`. */
 export function applyCfgAck(ds: Ola1Store, pointId: string, ack: CfgAck): 'delivered' | 'ignored' {
   if (ack.kind !== 'zones') return 'ignored'
-  const store = zoneStore(ds)
-  const versions = store.versions.get(pointId) ?? []
+  // Reading never stores the zones of a point: a point without a publication reads its first version from the inventory.
+  const state = pointZoneState(ds, pointId)
+  const versions = state.versions
   const current = versions[0]
   if (ack.status !== 'applied') {
     edgeLog('edge_zones_refused', { pointId, version: ack.version, status: ack.status })
     return 'ignored'
   }
   const entry = versions.find(v => v.version === ack.version)
-  if (entry) entry.status = 'delivered'
-  if (!current || current.version !== ack.version) return 'ignored'
-  store.delivery.set(pointId, 'delivered')
+  const isCurrent = current !== undefined && current.version === ack.version
+  // A change of the user state inside an edge message: applied now and committed with the message (journal).
+  if (entry && state.stored) applyMachineChange(ds, { kind: 'zone.delivery', pointId, version: ack.version, versionStatus: 'delivered', delivery: isCurrent ? 'delivered' : null })
+  if (!isCurrent) return 'ignored'
   edgeLog('edge_zones_delivered', { pointId, version: ack.version })
   return 'delivered'
 }

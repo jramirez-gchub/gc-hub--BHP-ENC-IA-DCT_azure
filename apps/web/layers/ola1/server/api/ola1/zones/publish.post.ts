@@ -2,7 +2,7 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { zonePublishSchema } from '../../../../shared/ola1-config'
 import { publishZones, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-data'
+import { auditChange, pointInScope } from '../../../utils/ola1-data'
 import { isEdgePoint } from '../../../edge/cloud'
 import { deliverZones } from '../../../edge/zones'
 
@@ -16,9 +16,9 @@ export default defineEventHandler(async (event) => {
   await getValidatedQuery(event, noQuerySchema.parse)
   const { pointId, reason } = await readValidatedBody(event, zonePublishSchema.parse)
   const { ds } = await pointInScope(pointId, auth, event)
-  const version = publishZones(ds, auth, pointId, reason)
+  // Persist then apply: the publication and its audit entry commit together.
+  const version = await publishZones(ds, auth, pointId, reason, published => auditChange(event, auth, 'zone_publish', { kind: 'zone_version', id: `${pointId}:v${published.version}` }, reason))
   if (!version) throw createError({ statusCode: 409, statusMessage: 'No changes to publish' })
-  audit(event, auth, 'zone_publish', { kind: 'zone_version', id: `${pointId}:v${version.version}` }, reason)
   // Sim mode: the retained cfg/zones goes to the edge. The cfg/ack moves the version to "delivered".
   if (isEdgePoint(pointId)) await deliverZones(ds, pointId)
   return zonesView(ds, pointId)

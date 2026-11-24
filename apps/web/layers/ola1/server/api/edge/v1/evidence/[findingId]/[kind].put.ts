@@ -3,8 +3,9 @@ import { requireEdgeUploader } from '../../../../../edge/auth'
 import { edgeConfig } from '../../../../../edge/config'
 import { bodyChunks, EVIDENCE_CONTENT_TYPES, edgeEvidenceParamsSchema, edgeUploadHeadersSchema, storeEvidence, UploadError } from '../../../../../edge/evidence'
 import { notifyEvidenceRejected, notifyEvidenceStored } from '../../../../../edge/evidence-fetch'
-import { edgeLog, markStored, uploadTarget } from '../../../../../edge/live'
+import { edgeLog, planMarkStored, uploadTarget } from '../../../../../edge/live'
 import { logSecurity } from '~~/server/utils/security-log'
+import { persistThenApply } from '../../../../../persistence/journal'
 import { ola1Store } from '../../../../../store/store'
 
 /**
@@ -13,6 +14,8 @@ import { ola1Store } from '../../../../../store/store'
  * `evidence.fetch` command (evidence on demand). 404 for an unknown finding, another point or no expectation yet:
  * the edge retries later. A refused file (size, hash, quota) ends the wait of the viewers: the evidence status answers
  * 409 with the reason instead of `pending` (notifyEvidenceRejected).
+ * Persist then apply: the verified file is committed first (in the ingest chain), then marked in the store. A failed
+ * commit answers 503 and changes nothing in memory: the edge sends the file again.
  */
 export default defineEventHandler(async (event) => {
   requireEdgeUploader(event)
@@ -32,16 +35,16 @@ export default defineEventHandler(async (event) => {
   const ds = ola1Store()
   const target = uploadTarget(ds, findingId, pointId, kind)
   if (!target) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { finding, expected } = target
-  const evidence = ds.evidenceOf(findingId)
+  const { expected } = target
+  const evidence = ds.evidence.get(findingId)
   const where = { findingId, kind, pointId }
 
-  if (evidence.stored[kind]) {
+  if (evidence?.stored[kind]) {
     // Idempotent repeat of the same file: 200. Another file for a stored kind: 409.
     if (sha256 !== expected.sha256) throw createError({ statusCode: 409, statusMessage: 'Conflict' })
     return { findingId, kind, status: 'complete' }
   }
-  if (evidence.uploading.has(kind)) throw createError({ statusCode: 409, statusMessage: 'Conflict' })
+  if (evidence?.uploading.has(kind)) throw createError({ statusCode: 409, statusMessage: 'Conflict' })
   if (contentLength > expected.bytes) {
     notifyEvidenceRejected(findingId, kind, 'integrity')
     throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
@@ -52,32 +55,47 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 422, statusMessage: 'Unprocessable content' })
   }
 
-  evidence.uploading.add(kind)
-  try {
-    // A file of `evidence.fetch` can be rendered again: it uses its own budget and may leave the folder later.
-    const file = await storeEvidence(bodyChunks(event), { dir: edgeConfig().evidenceDir, findingId, kind, expected, fetched: expected.source === 'fetch' })
-    // The boxes of the render go with the expectation this file matched, in the same step as the file.
-    markStored(ds, finding, kind, file, expected)
-  }
-  catch (error) {
-    if (!(error instanceof UploadError)) throw error
-    if (error.reason === 'too_large') {
+  // Stores the verified file, then commits it and marks it in the store (persist then apply).
+  const storeAndCommit = async (): Promise<void> => {
+    let file: string
+    try {
+      // A file of `evidence.fetch` can be rendered again: it uses its own budget and may leave the folder later.
+      file = await storeEvidence(bodyChunks(event), { dir: edgeConfig().evidenceDir, findingId, kind, expected, fetched: expected.source === 'fetch' })
+    }
+    catch (error) {
+      if (!(error instanceof UploadError)) throw error
+      if (error.reason === 'too_large') {
+        notifyEvidenceRejected(findingId, kind, 'integrity')
+        throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+      }
+      if (error.reason === 'quota_exceeded') {
+        logSecurity(event, 'edge_storage_quota_exceeded', where)
+        notifyEvidenceRejected(findingId, kind, 'no_space')
+        throw createError({ statusCode: 507, statusMessage: 'Insufficient storage' })
+      }
+      // Evidence altered on the way or on the edge: a security event (02_propuesta §6).
+      logSecurity(event, 'edge_evidence_rejected', { ...where, reason: error.reason })
       notifyEvidenceRejected(findingId, kind, 'integrity')
-      throw createError({ statusCode: 413, statusMessage: 'Payload too large' })
+      throw createError({ statusCode: 422, statusMessage: 'Unprocessable content' })
     }
-    if (error.reason === 'quota_exceeded') {
-      logSecurity(event, 'edge_storage_quota_exceeded', where)
-      notifyEvidenceRejected(findingId, kind, 'no_space')
-      throw createError({ statusCode: 507, statusMessage: 'Insufficient storage' })
+    try {
+      // The boxes of the render go with the expectation this file matched, in the same step as the file.
+      await persistThenApply(async () => ds, d => planMarkStored(d, findingId, kind, file, expected))
     }
-    // Evidence altered on the way or on the edge: a security event (02_propuesta §6).
-    logSecurity(event, 'edge_evidence_rejected', { ...where, reason: error.reason })
-    notifyEvidenceRejected(findingId, kind, 'integrity')
-    throw createError({ statusCode: 422, statusMessage: 'Unprocessable content' })
+    catch {
+      edgeLog('edge_message_failed', { reason: 'persist_error', ...where })
+      throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
+    }
+  }
+
+  ds.beginEvidenceUpload(findingId, kind)
+  try {
+    await storeAndCommit()
   }
   finally {
-    evidence.uploading.delete(kind)
+    ds.endEvidenceUpload(findingId, kind)
   }
+
   notifyEvidenceStored(findingId, kind)
   edgeLog('edge_evidence_stored', where)
   setResponseStatus(event, 201)

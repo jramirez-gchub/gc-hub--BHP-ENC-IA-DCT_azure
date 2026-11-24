@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const report = full ? allReports(ds).find(r => r.id === id) : undefined
   // A download refused by the point scope leaves an audit entry too.
   if (!full) {
-    audit(event, auth, 'report_download', { kind: 'report', id }, format, 'denied')
+    await audit(event, auth, 'report_download', { kind: 'report', id }, format, 'denied')
     logScopeDenied(event, auth, 'full_scope')
   }
   if (!report || !report.generatedAt || !report.formats.includes(format) || format === 'mp4') {
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   }
   const content = reportContent(ds, report)
   const file = format === 'pdf' ? reportPdf(content) : reportXlsx(content)
-  audit(event, auth, 'report_download', { kind: 'report', id: report.id }, format)
+  await audit(event, auth, 'report_download', { kind: 'report', id: report.id }, format)
   setResponseHeaders(event, {
     'Content-Type': format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     // The id matches REPORT_ID ([A-Z0-9-]): safe in the header.

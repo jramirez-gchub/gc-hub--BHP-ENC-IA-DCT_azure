@@ -10,6 +10,6 @@ export default defineEventHandler(async (event) => {
   const ds = await ola1Data()
   requireFullScope(ds, auth, event)
   // One entry per opening of the log (first page), not per page or filter change.
-  if (query.page === 1 && !query.action && !query.user && !query.result) audit(event, auth, 'audit_view', { kind: 'audit', id: 'log' })
+  if (query.page === 1 && !query.action && !query.user && !query.result) await audit(event, auth, 'audit_view', { kind: 'audit', id: 'log' })
   return auditPage(ds, query)
 })

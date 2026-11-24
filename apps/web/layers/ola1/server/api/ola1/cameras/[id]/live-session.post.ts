@@ -32,7 +32,7 @@ export default defineEventHandler(async (event): Promise<LiveSession> => {
   }
   const sessionId = crypto.randomUUID()
   const expiresAt = Date.now() + edgeConfig().liveSessionSeconds * 1000
-  audit(event, auth, 'live_session_start', { kind: 'camera', id })
+  await audit(event, auth, 'live_session_start', { kind: 'camera', id })
   sessions.set(sessionId, { cameraId: id, sub: auth.user.sub, expiresAt, transport: 'webrtc' })
   try {
     await openVideoSession({
@@ -49,7 +49,7 @@ export default defineEventHandler(async (event): Promise<LiveSession> => {
   }
   catch (error) {
     sessions.delete(sessionId)
-    audit(event, auth, 'live_session_end', { kind: 'camera', id }, 'El borde no inició el video', 'denied')
+    await audit(event, auth, 'live_session_end', { kind: 'camera', id }, 'El borde no inició el video', 'denied')
     throw error
   }
   return { sessionId, streamUrl: `/api/ola1/cameras/${id}/live/whep?session=${sessionId}`, expiresAt: new Date(expiresAt).toISOString(), transport: 'webrtc' }

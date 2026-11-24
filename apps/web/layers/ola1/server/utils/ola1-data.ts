@@ -1,6 +1,11 @@
 // Data access of the Ola 1 handlers (ADR 0020): the store (server/store) plus the state that users create.
 // Sources (development only): the seed (`NUXT_OLA1_SEED_DIR`) and the live ingestion (`NUXT_OLA1_EDGE_ENABLED`).
 // The user state is per server process and is lost on restart (ADR 0013: no database).
+//
+// Persist then apply (persistence/port.ts): a user action builds its changes (`Ola1StateChange`), and
+// `commitChanges()` commits them first and applies them after with `applyStateChange()`, the only function that changes
+// the durable fields of `Ola1State`. A failed commit applies nothing and the error reaches the handler (generic 500).
+// An action and its audit entry go in one `commitChanges()` call (`auditChange()` builds the audit change).
 import type { H3Event } from 'h3'
 import type { InventoryCamera, Inventory } from '@gchub/edge-contract'
 import type { AuthContext } from '~~/server/utils/authz'
@@ -11,9 +16,14 @@ import type { Envelope, FindingReview, Incident, StreamEvent, TraceEntry, UserRe
 import { formatExportId, localYear } from '../../shared/ola1-evidence'
 import type { EventRule, ZoneDelivery, Zone, ZoneVersion } from '../../shared/ola1-config'
 import type { Report, ReportSchedule } from '../../shared/ola1-reports'
+import { DEFAULT_REPORT_SCHEDULES } from '../../shared/ola1-reports'
+import { EVENT_TYPE_CATALOG } from '../../shared/ola1-catalog'
 import { edgeModeActive } from '../edge/config'
 import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
 import { ensureSeedLoader } from '../store/loader'
+import type { AuditAddedChange, KnownUserNotedChange, Ola1StateChange } from '../persistence/port'
+import { ingestIdle } from '../persistence/journal'
+import { ola1Persistence } from '../persistence/port'
 import type { Ola1Store, StoredFinding } from '../store/store'
 import { ola1Now, ola1Store, onOla1StoreSwapped } from '../store/store'
 
@@ -70,7 +80,7 @@ export interface Ola1State {
    * start at or after `since`: a past report keeps the schedule it was generated with. At most 100 versions.
    */
   scheduleVersions: { since: number, schedule: ReportSchedule }[]
-  /** Zone drafts, published versions and history after the first read (P9). */
+  /** Zone drafts, publications and history of the points that have a change (P9). A point without one has none: it reads from the inventory. */
   zones: ZoneStore | null
   /** Event rules after the first change (P9). Defaults in shared/ola1-catalog.ts. */
   rules: EventRule[] | null
@@ -89,6 +99,11 @@ export interface Ola1State {
    * download: the budget limits the work per user. At most `MAX_DOWNLOAD_USERS` users (ola1-reports.ts).
    */
   reportDownloads: Map<string, number[]>
+  /**
+   * Highest incident number given out (`INC-NNNN`). An allocation counter, not a durable field: it only grows, so an id
+   * is never given twice, also after a failed commit, a seed reload or a reset of the incidents (`nextIncidentId`).
+   */
+  incidentSequence: number
 }
 
 export const AUDIT_MAX = 5000
@@ -113,6 +128,7 @@ function emptyState(): Ola1State {
     scopes: new Map(),
     exportSequence: null,
     reportDownloads: new Map(),
+    incidentSequence: 0,
   }
 }
 
@@ -194,7 +210,9 @@ export function seedScopeWithin(seedScope: PointScope, policy: PointScope): Poin
  * The text of an audit line never gives a scope. It also records the user as a known user of P9 (name and IdP roles).
  */
 export function pointScope(ds: Ola1Store, auth: AuthContext): PointScope {
-  ds.noteUser(userRef(auth), auth.user.roles, new Date(ola1Now()).toISOString(), { pinned: sub => state.scopes.has(sub) })
+  if (ds.noteUser(userRef(auth), auth.user.roles, new Date(ola1Now()).toISOString(), { pinned: sub => state.scopes.has(sub), journal: false })) {
+    persistKnownUser(ds, auth.user.sub)
+  }
   const own = state.scopes.get(auth.user.sub)
   if (own) return own
   const policy = defaultPointScope()
@@ -272,9 +290,29 @@ export async function cameraInScope(id: string, auth: AuthContext, event?: H3Eve
   return { ds, inventory, camera }
 }
 
+/**
+ * Best-effort write of a known user after a material change (`noteUser`). The request never waits for it and never
+ * fails because of it: a lost write only delays the "last seen" of P9 until the next material change.
+ */
+function persistKnownUser(ds: Ola1Store, sub: string): void {
+  const user = ds.knownUsers.get(sub)
+  if (!user) return
+  const change: KnownUserNotedChange = { kind: 'known-user.noted', user: { ...user, roles: [...user.roles] } }
+  void ola1Persistence().commit([change]).catch(() => {
+    console.info(JSON.stringify({ type: 'ola1_persistence', action: 'known_user_not_saved', at: new Date().toISOString() }))
+  })
+}
+
 /** Minute of an ISO time (`2026-11-13T19:02`): one "denied" entry per user, action and minute stays in the ring. */
 const minuteOf = (iso: string) => iso.slice(0, 16)
 const isEvidenceView = (e: AuditEntry) => e.action.startsWith('evidence_view') || e.action === 'evidence_request'
+
+/** The "denied" entry of the same user, action and minute that the ring already has, if any. */
+function repeatedDenied(target: Ola1State, entry: AuditEntry): AuditEntry | undefined {
+  if (entry.result !== 'denied') return undefined
+  const minute = minuteOf(entry.at)
+  return target.audit.find(e => e.result === 'denied' && e.action === entry.action && e.user.sub === entry.user.sub && minuteOf(e.at) === minute)
+}
 
 /**
  * Makes room in the ring (newest first) for one entry. Order of the entries that leave first, oldest first:
@@ -283,73 +321,288 @@ const isEvidenceView = (e: AuditEntry) => e.action.startsWith('evidence_view') |
  * 3. Any entry. So views and refused requests never push out a configuration change while there are others.
  * The new entry itself never leaves: a class that has only the new entry falls to the next rule.
  */
-function trimAudit(): void {
-  if (state.audit.length <= AUDIT_MAX) return
+function trimAudit(target: Ola1State): void {
+  if (target.audit.length <= AUDIT_MAX) return
   // Index 0 is the new entry: it never leaves at once, also when it is the only view or the only "denied" entry.
   const oldest = (match: (e: AuditEntry) => boolean) => {
-    const index = state.audit.findLastIndex(match)
+    const index = target.audit.findLastIndex(match)
     return index > 0 ? index : -1
   }
   const oldestView = oldest(isEvidenceView)
   const oldestDenied = oldestView > 0 ? -1 : oldest(e => e.result === 'denied')
-  const index = oldestView > 0 ? oldestView : oldestDenied > 0 ? oldestDenied : state.audit.length - 1
-  state.audit.splice(index, 1)
+  const index = oldestView > 0 ? oldestView : oldestDenied > 0 ? oldestDenied : target.audit.length - 1
+  target.audit.splice(index, 1)
+}
+
+const MAX_TRACE_PER_FINDING = 200
+/** Zone versions kept per point (the newest). */
+export const MAX_VERSIONS_PER_POINT = 100
+/** On-demand reports kept in the state (P8). */
+export const MAX_ON_DEMAND = 50
+
+const copySchedule = (s: ReportSchedule): ReportSchedule => ({ ...s, recipients: [...s.recipients] })
+/** The schedules of the code, a copy. */
+export const defaultSchedules = (): ReportSchedule[] => DEFAULT_REPORT_SCHEDULES.map(copySchedule)
+/** The event rules of the catalog in code, a copy (the state keeps its own after the first change). */
+export const defaultEventRules = (): EventRule[] => EVENT_TYPE_CATALOG.map(r => ({ id: r.id, label: r.label, severity: r.severity, rule: r.rule, minConfidence: r.minConfidence, active: r.active, requirementIds: [...r.requirementIds], ...(r.params ? { params: { ...r.params } } : {}) }))
+
+/** The durable zone state, created by the first change that needs it (a read never creates it). */
+function zoneState(target: Ola1State): ZoneStore {
+  return (target.zones ??= { published: new Map(), drafts: new Map(), versions: new Map(), snapshots: new Map(), delivery: new Map(), draftBy: new Map() })
 }
 
 /**
- * Audit entry (PR-4). Kept in memory and written as a structured log line without personal data. `at`: the time of the
- * entry when the caller needs the same value elsewhere (an export signs it). Every call writes the log line. The ring
- * keeps one "denied" entry per user, action and minute: a repeated refused request cannot push out other entries.
+ * The ONLY function that changes the durable fields of `Ola1State`. It applies one change that is already committed
+ * (`commitChanges`), or a change of a machine inside an edge message (`applyMachineChange`). It owns the bounds of the
+ * state: the audit ring (`AUDIT_MAX`, one "denied" entry per user, action and minute) and the trace per finding.
  */
-export function audit(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null, result: AuditEntry['result'] = 'ok', at: string = new Date(ola1Now()).toISOString()) {
-  const entry: AuditEntry = {
-    id: crypto.randomUUID(),
-    at,
-    action,
-    user: userRef(auth),
-    role: auth.user.roles.join(','),
-    target,
-    reason,
-    result,
+export function applyStateChange(target: Ola1State, change: Ola1StateChange): void {
+  switch (change.kind) {
+    case 'review.set':
+      target.reviews.set(change.findingId, change.review)
+      return
+    case 'trace.added': {
+      const list = target.extraTrace.get(change.findingId) ?? []
+      list.push(change.entry)
+      if (list.length > MAX_TRACE_PER_FINDING) list.splice(0, list.length - MAX_TRACE_PER_FINDING)
+      target.extraTrace.set(change.findingId, list)
+      return
+    }
+    case 'preserved.added':
+      target.preserved.add(change.findingId)
+      return
+    case 'incident.added':
+      target.incidents.unshift(change.incident)
+      return
+    case 'incident.updated': {
+      const incident = target.incidents.find(i => i.id === change.incidentId)
+      if (incident) Object.assign(incident, { status: change.status, resolvedAt: change.resolvedAt })
+      return
+    }
+    case 'audit.added':
+      // A repeated refused request keeps one entry in the ring (the log line is written for every request).
+      if (repeatedDenied(target, change.entry)) return
+      target.audit.unshift(change.entry)
+      trimAudit(target)
+      return
+    case 'scope.set':
+      target.scopes.set(change.sub, change.scope === 'all' ? 'all' : [...change.scope])
+      return
+    case 'export.sequence':
+      target.exportSequence = { year: change.year, last: change.last }
+      return
+    case 'zone.delivery': {
+      const zones = target.zones
+      if (!zones) return
+      const entry = zones.versions.get(change.pointId)?.find(v => v.version === change.version)
+      if (entry) entry.status = change.versionStatus
+      if (change.delivery !== null) zones.delivery.set(change.pointId, change.delivery)
+      return
+    }
+    case 'zones.draft.set': {
+      const zones = zoneState(target)
+      zones.drafts.set(change.pointId, structuredClone(change.zones))
+      if (change.draftBy) zones.draftBy.set(change.pointId, structuredClone(change.draftBy))
+      else zones.draftBy.delete(change.pointId)
+      return
+    }
+    case 'zones.draft.dropped': {
+      const zones = zoneState(target)
+      zones.drafts.delete(change.pointId)
+      zones.draftBy.delete(change.pointId)
+      return
+    }
+    case 'zones.published': {
+      const zones = zoneState(target)
+      const { pointId } = change
+      const snapshotKey = (version: number) => `${pointId}:${version}`
+      if (change.baseline) {
+        zones.snapshots.set(snapshotKey(change.baseline.version.version), structuredClone(change.baseline.zones))
+        zones.versions.set(pointId, [structuredClone(change.baseline.version)])
+      }
+      zones.published.set(pointId, structuredClone(change.zones))
+      zones.snapshots.set(snapshotKey(change.version.version), structuredClone(change.zones))
+      zones.delivery.set(pointId, change.delivery)
+      const history = [structuredClone(change.version), ...(zones.versions.get(pointId) ?? [])]
+      // Keep the newest versions. The zones of a dropped version are dropped too.
+      for (const old of history.splice(MAX_VERSIONS_PER_POINT)) zones.snapshots.delete(snapshotKey(old.version))
+      zones.versions.set(pointId, history)
+      zones.drafts.delete(pointId)
+      zones.draftBy.delete(pointId)
+      return
+    }
+    case 'event-rule.set': {
+      const rules = (target.rules ??= defaultEventRules())
+      const rule = structuredClone(change.rule)
+      const index = rules.findIndex(r => r.id === rule.id)
+      if (index >= 0) rules[index] = rule
+      else rules.push(rule)
+      return
+    }
+    case 'report-schedule.set': {
+      const schedule = copySchedule(change.schedule)
+      target.schedules = (target.schedules ?? defaultSchedules()).map(s => (s.type === schedule.type ? schedule : s))
+      const since = Date.parse(change.since)
+      const gone = (v: { since: number, schedule: ReportSchedule }) => change.removed.some(r => r.type === v.schedule.type && Date.parse(r.since) === v.since)
+      target.scheduleVersions = target.scheduleVersions.filter(v => !gone(v))
+      target.scheduleVersions.push({ since, schedule: copySchedule(schedule) })
+      return
+    }
+    case 'report.added':
+      target.reports.unshift(structuredClone(change.report))
+      // The newest on-demand reports stay (the handler refuses a new one at the limit, this is the last guard).
+      if (target.reports.length > MAX_ON_DEMAND) target.reports.length = MAX_ON_DEMAND
+      return
   }
-  const minute = minuteOf(at)
-  const repeated = result === 'denied'
-    ? state.audit.find(e => e.result === 'denied' && e.action === action && e.user.sub === auth.user.sub && minuteOf(e.at) === minute)
-    : undefined
-  if (!repeated) {
-    state.audit.unshift(entry)
-    trimAudit()
-  }
+}
+
+/**
+ * A change of the user state that a machine makes inside an edge message (an automatic incident, a zone delivery). It
+ * applies now, like the rest of the message, and goes into the journal of the store: it commits with its message.
+ */
+export function applyMachineChange(ds: Ola1Store, change: Ola1StateChange): void {
+  applyStateChange(state, change)
+  ds.noteChange(structuredClone(change))
+}
+
+/** Log context of an audit change (request id and path), kept apart so that the change stays plain data. */
+const auditLogContext = new WeakMap<AuditAddedChange, { requestId: string | undefined, path: string }>()
+
+function writeAuditLog(change: AuditAddedChange): void {
+  const context = auditLogContext.get(change)
+  auditLogContext.delete(change)
+  const { entry } = change
   console.info(JSON.stringify({
     type: 'audit',
-    action,
-    requestId: requestIdOf(event),
-    sub: auth.user.sub,
-    target: target ? `${target.kind}:${target.id}` : undefined,
-    exportId: target?.exportId,
-    result,
-    path: getRequestURL(event).pathname,
+    action: entry.action,
+    requestId: context?.requestId,
+    sub: entry.user.sub,
+    target: entry.target ? `${entry.target.kind}:${entry.target.id}` : undefined,
+    exportId: entry.target?.exportId,
+    result: entry.result,
+    path: context?.path,
     at: entry.at,
   }))
-  return repeated ?? entry
+}
+
+/** Longest wait of a user action for the ingest chain before its commit. Then 503: the client tries again. */
+export const INGEST_WAIT_MS = 5000
+
+/**
+ * Waits until the ingest chain committed every edge message queued so far (persistence/journal.ts): a decision never
+ * commits before the row of a finding that the chain applied a moment ago. Never call it inside an ingest step: the
+ * step would wait for itself (503 after `INGEST_WAIT_MS`).
+ */
+async function waitForIngest(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), INGEST_WAIT_MS)
+    timer.unref?.()
+  })
+  const outcome = await Promise.race([ingestIdle().then(() => 'idle' as const), timeout])
+  clearTimeout(timer)
+  if (outcome === 'timeout') throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
+}
+
+/**
+ * Commits the changes as one unit, then applies them in order. It waits first for the ingest chain (`waitForIngest`).
+ * Nothing is applied when the commit fails: the error propagates (the handler answers a generic 500). The log line of
+ * each audit change is written after the commit.
+ */
+export async function commitChanges(changes: readonly Ola1StateChange[]): Promise<void> {
+  if (!changes.length) return
+  await waitForIngest()
+  await ola1Persistence().commit(changes)
+  for (const change of changes) applyStateChange(state, change)
+  for (const change of changes) if (change.kind === 'audit.added') writeAuditLog(change)
+}
+
+/**
+ * The audit change of an action (PR-4), not committed yet: a handler puts it in the same `commitChanges()` call as the
+ * action. `at`: the time of the entry when the caller needs the same value elsewhere (an export signs it).
+ */
+export function auditChange(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null, result: AuditEntry['result'] = 'ok', at: string = new Date(ola1Now()).toISOString()): AuditAddedChange {
+  const change: AuditAddedChange = {
+    kind: 'audit.added',
+    entry: {
+      id: crypto.randomUUID(),
+      at,
+      action,
+      user: userRef(auth),
+      role: auth.user.roles.join(','),
+      target,
+      reason,
+      result,
+    },
+  }
+  auditLogContext.set(change, { requestId: requestIdOf(event), path: getRequestURL(event).pathname })
+  return change
+}
+
+/**
+ * Audit entry (PR-4) of an action that changes nothing else: committed, then kept in the ring and written as a
+ * structured log line without personal data. Every call writes the log line. The ring keeps one "denied" entry per
+ * user, action and minute: a repeated refused request is not committed again and cannot push out other entries.
+ */
+export async function audit(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null, result: AuditEntry['result'] = 'ok', at: string = new Date(ola1Now()).toISOString()): Promise<AuditEntry> {
+  const change = auditChange(event, auth, action, target, reason, result, at)
+  const repeated = repeatedDenied(state, change.entry)
+  if (repeated) {
+    writeAuditLog(change)
+    return repeated
+  }
+  await commitChanges([change])
+  return change.entry
 }
 
 export function publish(event: StreamEvent) {
   for (const listener of state.listeners) listener(event)
 }
 
-/** Next evidence export id (ADR 0021). The sequence restarts on the first export of a new local year. */
-export function nextExportId(nowMs: number): string {
-  const year = localYear(nowMs)
-  const last = state.exportSequence?.year === year ? state.exportSequence.last : 0
-  state.exportSequence = { year, last: last + 1 }
-  return formatExportId(year, last + 1)
+const INCIDENT_ID = /^INC-(\d{1,9})$/
+const incidentNumber = (id: string) => Number(INCIDENT_ID.exec(id)?.[1] ?? 0)
+
+/**
+ * Next incident id (`INC-NNNN`): one more than the highest number of the seed incidents, the user state and every id
+ * given out before. It never repeats an id, also when an incident leaves the memory or a commit fails (that number is
+ * skipped). Synchronous: two requests at the same time get two ids.
+ */
+export function nextIncidentId(ds: Ola1Store): string {
+  let top = state.incidentSequence
+  for (const i of ds.incidents) top = Math.max(top, incidentNumber(i.id))
+  for (const i of state.incidents) top = Math.max(top, incidentNumber(i.id))
+  state.incidentSequence = top + 1
+  return `INC-${String(top + 1).padStart(4, '0')}`
 }
 
-const MAX_TRACE_PER_FINDING = 200
-export function addTrace(id: string, entry: TraceEntry) {
-  const list = state.extraTrace.get(id) ?? []
-  list.push(entry)
-  if (list.length > MAX_TRACE_PER_FINDING) list.splice(0, list.length - MAX_TRACE_PER_FINDING)
-  state.extraTrace.set(id, list)
+let exportTail: Promise<unknown> = Promise.resolve()
+
+/**
+ * Commits an evidence export (ADR 0021) with the next export id of the local year. The sequence restarts on the first
+ * export of a new local year. `build` gets the id and returns the changes of the export (trace and audit) and its
+ * result: they commit in one unit with the new sequence value. Exports run one at a time, so two exports never get the
+ * same id, and a failed commit leaves the sequence as it was (no gap).
+ */
+export function commitExport<T>(nowMs: number, build: (exportId: string) => { changes: Ola1StateChange[], result: T }): Promise<T> {
+  const run = exportTail.then(async () => {
+    const year = localYear(nowMs)
+    const last = (state.exportSequence?.year === year ? state.exportSequence.last : 0) + 1
+    const { changes, result } = build(formatExportId(year, last))
+    await commitChanges([{ kind: 'export.sequence', year, last }, ...changes])
+    return result
+  })
+  exportTail = run.catch(() => undefined)
+  return run
+}
+
+let decisionTail: Promise<unknown> = Promise.resolve()
+
+/**
+ * Runs a check and its commit one at a time (a first-wins rule: one decision or one preservation per finding). Without
+ * it, two requests could both pass the check while the first commit is still on its way.
+ */
+export function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = decisionTail.then(task)
+  decisionTail = run.catch(() => undefined)
+  return run
 }

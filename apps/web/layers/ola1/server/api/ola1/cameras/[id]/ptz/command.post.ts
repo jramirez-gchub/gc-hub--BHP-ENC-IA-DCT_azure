@@ -29,9 +29,9 @@ export default defineEventHandler(async (event): Promise<PtzState> => {
   }
   catch (error) {
     // The refused move is in the audit log too (PR-4).
-    audit(event, auth, `ptz_${command.action}`, { kind: 'camera', id }, null, 'denied')
+    await audit(event, auth, `ptz_${command.action}`, { kind: 'camera', id }, null, 'denied')
     throw error
   }
-  audit(event, auth, `ptz_${command.action}`, { kind: 'camera', id })
+  await audit(event, auth, `ptz_${command.action}`, { kind: 'camera', id })
   return ptzState(ds, camera)
 })

@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import type { KeyObject } from 'node:crypto'
 import { cloudSubscriptionFilters, MAX_MESSAGE_BYTES, privateKeyFromPem } from '@gchub/edge-contract'
+import { enqueueIngest, ingestIdle } from '../persistence/journal'
 import type { Ola1Store } from '../store/store'
 import type { EdgeConfig } from './config'
 import { reconcileEvidenceDir } from './evidence'
@@ -95,7 +96,8 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
       applyCfgAck(ds, pointId, ack)
     },
   })
-  let chain: Promise<unknown> = Promise.resolve()
+  // Every message is one step of the ingest chain (persistence/journal.ts): applied in arrival order, then its journal
+  // is committed in the same step. A failed commit goes to `onIngestCommitFailure` (the single hook of that policy).
   let queued = 0
   let queuedBytes = 0
   const dropped = createLogThrottle((action, data) => edgeLog(action, data), options.now)
@@ -107,8 +109,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     }
     queued++
     queuedBytes += bytes
-    chain = chain
-      .then(() => ingestor.handle(topic, payload))
+    void enqueueIngest(options.dataset, () => ingestor.handle(topic, payload))
       .catch(() => edgeLog('edge_message_failed', { reason: 'apply_error' }))
       .finally(() => {
         queued--
@@ -144,13 +145,14 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   if (options.timers !== false && config.snapshotSeconds > 0 && privateKey) {
     snapshotTimer = setInterval(() => void snapshots.tick().catch(() => undefined), config.snapshotSeconds * 1000)
     snapshotTimer.unref?.()
-    void options.dataset().then((ds) => { ds.snapshotSchedule = { sinceMs: Date.now(), periodMs: config.snapshotSeconds * 1000 } }).catch(() => undefined)
+    void enqueueIngest(options.dataset, ds => ds.setSnapshotSchedule({ sinceMs: Date.now(), periodMs: config.snapshotSeconds * 1000 })).catch(() => undefined)
   }
   edgeLog('edge_ingestion_started', { heartbeatSeconds: config.heartbeatSeconds, commands: privateKey !== null, snapshotSeconds: config.snapshotSeconds })
 
   const now = options.now ?? Date.now
   const presence = setInterval(() => {
-    void options.dataset().then(ds => refreshPresence(ds, now())).catch(() => undefined)
+    // Through the chain: a derived outage that the check opens or closes commits like a message.
+    void enqueueIngest(options.dataset, ds => refreshPresence(ds, now())).catch(() => undefined)
     ingestor.flushLogs()
     dropped.flush()
   }, Math.min(5000, config.heartbeatSeconds * 500))
@@ -160,9 +162,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     ingestor,
     commander,
     snapshotTick: () => snapshots.tick(),
-    idle: async () => {
-      await chain
-    },
+    idle: () => ingestIdle(),
     stop: async () => {
       clearInterval(presence)
       clearInterval(snapshotTimer)

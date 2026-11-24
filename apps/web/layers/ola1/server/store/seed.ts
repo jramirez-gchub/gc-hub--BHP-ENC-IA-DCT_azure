@@ -16,6 +16,10 @@
 // - Authorization never comes from the history: a seed audit line is only text (marked `source: 'seed'`). The only
 //   seed source of a point scope is `scopes.ndjson`, checked against the inventory (see `pointScope()`).
 // - The history does not pass through the live ingestion: a late message would distort the latency of KPI-15.
+// - The store journals every durable change of the seed (persistence/port.ts). The loader drains the journal after each
+//   file and every `SEED_DRAIN_RECORDS` records and hands it to `onChanges` (default: dropped). A later task commits it
+//   to import the seed into the database.
+import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { open, realpath } from 'node:fs/promises'
@@ -26,6 +30,7 @@ import type { UserRef } from '../../shared/ola1'
 import { PUBLISH_DEADLINE_SECONDS } from '../../shared/ola1'
 import { shiftOf } from '../../shared/ola1-compute'
 import { chooseZone, normalizeBoxes, telemetrySample } from '../edge/map'
+import type { Ola1Change } from '../persistence/port'
 import type { StoredFinding } from './store'
 import { Ola1Store } from './store'
 
@@ -36,6 +41,21 @@ type SeedManifest = seed.SeedManifest
 export const SLICE_MS = 8
 /** Size of one read of a seed file. */
 const CHUNK_BYTES = 64 * 1024
+/** The loader drains the journal of the store at least every this many records (and after each file). */
+export const SEED_DRAIN_RECORDS = 10_000
+
+/** Receives the journal of a seed load, in order (one call per drain). The default drops it. */
+export type SeedChangesSink = (changes: Ola1Change[]) => void | Promise<void>
+const dropChanges: SeedChangesSink = () => undefined
+
+/**
+ * Stable id of a seed outage: a UUID-shaped SHA-256 of its line (point, start, end, cause, note). The same line of a
+ * new import gets the same id. Not a secret and not a security use: only a key.
+ */
+export function seedOutageId(o: { pointId: string, start: string, end: string | null, cause: string, note: string }): string {
+  const hex = createHash('sha256').update(JSON.stringify([o.pointId, o.start, o.end, o.cause, o.note])).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((Number.parseInt(hex.slice(16, 18), 16) & 0x3F) | 0x80).toString(16)}${hex.slice(18, 20)}-${hex.slice(20, 32)}`
+}
 
 /** Structured log line of the seed import. Never put a value of a record, a path or a token in `data`. */
 export function seedLog(action: string, data: Record<string, string | number | boolean | null | undefined> = {}): void {
@@ -370,6 +390,8 @@ interface ApplyContext {
   /** `now` of the manifest: the end of the history. */
   nowMs: number
   skip: (key: SeedKey) => void
+  /** Hands the journal to the sink when it has `SEED_DRAIN_RECORDS` changes (`force`: always). */
+  drain: (force?: boolean) => Promise<void>
 }
 
 /** Same rule as PUT /users/:sub/scope: only points of the inventory. A scope line is applied once per user. */
@@ -381,7 +403,7 @@ function applyScopes(ctx: ApplyContext, records: seed.SeedScope[]): void {
       ctx.skip('scopes')
       continue
     }
-    store.seedScopes.set(line.sub, line.pointScope === 'all' ? 'all' : [...points].sort())
+    store.setSeedScope(line.sub, line.pointScope === 'all' ? 'all' : [...points].sort())
   }
 }
 
@@ -406,10 +428,9 @@ async function applyRecords(ctx: ApplyContext, key: SeedKey, records: RecordsOf[
           skip('findings')
           continue
         }
-        const evidence = store.evidenceOf(mapped.id)
-        if (f.evidence.thumbnail) evidence.announced.add('thumbnail')
-        if (f.evidence.clip) evidence.announced.add('clip')
+        store.announceEvidence(mapped.id, [...(f.evidence.thumbnail ? ['thumbnail' as const] : []), ...(f.evidence.clip ? ['clip' as const] : [])])
         if (f.review.decidedBy) store.noteUser(userOf(f.review.decidedBy), null, null, { seed: true })
+        await ctx.drain()
       }
       return
     }
@@ -422,11 +443,12 @@ async function applyRecords(ctx: ApplyContext, key: SeedKey, records: RecordsOf[
           const outcome = store.mergeObservations(o, { source: 'seed' })
           if (outcome === 'full' || outcome === 'overlap' || outcome === 'stale') skip('observations')
         }
+        await ctx.drain()
       }
       return
     case 'outages':
       for (const o of records as seed.SeedOutage[]) {
-        if (!store.knowsPoint(o.pointId) || !store.addOutage({ ...o, source: 'seed' })) skip('outages')
+        if (!store.knowsPoint(o.pointId) || !store.addOutage({ ...o, id: seedOutageId(o), source: 'seed' })) skip('outages')
       }
       return
     case 'telemetry': {
@@ -439,7 +461,8 @@ async function applyRecords(ctx: ApplyContext, key: SeedKey, records: RecordsOf[
         }
         const { pointId, ...data } = t
         store.addSample(pointId, telemetrySample(data, parse(t.observedAt)))
-        store.latestTelemetry.set(pointId, { data, atMs: parse(t.observedAt) })
+        store.setLatestTelemetry(pointId, data, parse(t.observedAt))
+        await ctx.drain()
       }
       return
     }
@@ -452,9 +475,9 @@ async function applyRecords(ctx: ApplyContext, key: SeedKey, records: RecordsOf[
         }
         const { pointId, ...data } = h
         store.addHealth({ ...data, pointId, source: 'seed' })
-        const presence = store.presenceOf(pointId)
-        presence.health.set(`${h.component}:${h.cameraId ?? ''}`, data)
-        if (h.cameraId !== null) presence.cameras.set(h.cameraId, h.status !== 'down')
+        store.setPresenceHealth(pointId, `${h.component}:${h.cameraId ?? ''}`, data)
+        if (h.cameraId !== null) store.setCameraOnline(pointId, h.cameraId, h.status !== 'down')
+        await ctx.drain()
       }
       return
     }
@@ -490,6 +513,7 @@ async function applyRecords(ctx: ApplyContext, key: SeedKey, records: RecordsOf[
       for (const a of audit.reverse()) {
         await pacer.tick()
         if (!store.addSeedAudit({ ...a, user: userOf(a.user), source: 'seed' })) skip('audit')
+        await ctx.drain()
       }
       return
     }
@@ -498,12 +522,17 @@ async function applyRecords(ctx: ApplyContext, key: SeedKey, records: RecordsOf[
   }
 }
 
-function contextFor(store: Ola1Store, counts: SeedImportResult['counts'], manifest: SeedManifest): ApplyContext {
+function contextFor(store: Ola1Store, counts: SeedImportResult['counts'], manifest: SeedManifest, onChanges: SeedChangesSink): ApplyContext {
   return {
     store,
     counts,
     pacer: new Pacer(),
     nowMs: parse(manifest.now),
+    drain: async (force = false) => {
+      if (!force && store.pendingChanges < SEED_DRAIN_RECORDS) return
+      const changes = store.drainChanges()
+      if (changes.length) await onChanges(changes)
+    },
     skip: (key) => {
       const entry = counts[key]
       if (entry) {
@@ -519,20 +548,21 @@ function finishSeed(store: Ola1Store, manifest: SeedManifest, counts: SeedImport
   const nowMs = parse(manifest.now)
   for (const point of store.points) {
     if (!point.activatedAt || point.inventoryActivation === 'not_activated') continue
-    const presence = store.presenceOf(point.id)
-    if (presence.live) continue
+    if (store.presenceOf(point.id).live) continue
     const open = store.outages.find(o => o.pointId === point.id && o.end === null && o.cause !== 'maintenance')
     const lastSample = store.samples.get(point.id)?.at(-1)
-    presence.lastSignalMs = open ? parse(open.start) : Math.max(lastSample ? parse(lastSample.at) : 0, Math.min(nowMs, store.now))
-    presence.connected = !open
-    presence.openOutage = open ?? null
+    store.updatePresence(point.id, {
+      lastSignalMs: open ? parse(open.start) : Math.max(lastSample ? parse(lastSample.at) : 0, Math.min(nowMs, store.now)),
+      connected: !open,
+      openOutage: open ?? null,
+    })
   }
-  store.seed = {
+  store.setSeedInfo({
     nowMs,
     windowDays: manifest.windowDays,
     loadedAtMs: Date.now(),
     counts: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, { loaded: v.loaded, invalid: v.invalid }])),
-  }
+  })
   return { manifest, counts }
 }
 
@@ -541,11 +571,16 @@ function finishSeed(store: Ola1Store, manifest: SeedManifest, counts: SeedImport
  * (same finding id, a newer live inventory) is kept. A record of an unknown point or zone is counted as invalid.
  * It yields to the event loop every `SLICE_MS`.
  */
-export async function applySeedBundle(store: Ola1Store, bundle: SeedBundle): Promise<SeedImportResult> {
+export async function applySeedBundle(store: Ola1Store, bundle: SeedBundle, onChanges: SeedChangesSink = dropChanges): Promise<SeedImportResult> {
   const counts: SeedImportResult['counts'] = Object.fromEntries(Object.entries(bundle.counts).map(([k, v]) => [k, { ...v }]))
-  const ctx = contextFor(store, counts, bundle.manifest)
-  for (const spec of seed.seedFiles) await applyRecords(ctx, spec.key, bundle.records[spec.key] ?? [])
-  return finishSeed(store, bundle.manifest, counts)
+  const ctx = contextFor(store, counts, bundle.manifest, onChanges)
+  for (const spec of seed.seedFiles) {
+    await applyRecords(ctx, spec.key, bundle.records[spec.key] ?? [])
+    await ctx.drain(true)
+  }
+  const result = finishSeed(store, bundle.manifest, counts)
+  await ctx.drain(true)
+  return result
 }
 
 /**
@@ -553,17 +588,20 @@ export async function applySeedBundle(store: Ola1Store, bundle: SeedBundle): Pro
  * Memory peak of a reload: the current store (it serves requests until the swap) + the new store + the records of the
  * largest file (`observations`, at most 64 MiB of text). The new store copies nothing from the current one.
  */
-export async function buildSeedStore(folder: string, manifest: SeedManifest): Promise<{ store: Ola1Store, result: SeedImportResult }> {
+export async function buildSeedStore(folder: string, manifest: SeedManifest, onChanges: SeedChangesSink = dropChanges): Promise<{ store: Ola1Store, result: SeedImportResult }> {
   const dir = await realpath(folder)
   const store = new Ola1Store()
   const counts: SeedImportResult['counts'] = {}
-  const ctx = contextFor(store, counts, manifest)
+  const ctx = contextFor(store, counts, manifest, onChanges)
   for (const spec of seed.seedFiles) {
     const res = await readSeedFile<unknown>(dir, spec, ctx.pacer)
     counts[spec.key] = countsOf(spec, res)
     await applyRecords(ctx, spec.key, res.records as RecordsOf[SeedKey])
+    await ctx.drain(true)
   }
-  return { store, result: finishSeed(store, manifest, counts) }
+  const result = finishSeed(store, manifest, counts)
+  await ctx.drain(true)
+  return { store, result }
 }
 
 export interface SeedLoaderOptions {
