@@ -3,7 +3,7 @@
 - Estado: Aceptada
 - Fecha: 2026-11-24
 - Resuelve: el "Pendiente" de [0013](0013-retiro-postgresql-y-servicio-ia.md) (motor, driver, roles y migraciones).
-- Modifica: [0020](0020-fuente-unica-de-datos-y-almacen.md) (la semilla se importa 1 vez; se retira la recarga cada 30 s), [0021](0021-exportacion-de-evidencia-con-marca-de-agua.md) (la secuencia y el registro de exportación pasan a la base de datos).
+- Modifica: [0018](0018-protocolo-borde-nube.md) (la sesión de la nube dura 3.600 s), [0020](0020-fuente-unica-de-datos-y-almacen.md) (la semilla se importa 1 vez; se retira la recarga cada 30 s), [0021](0021-exportacion-de-evidencia-con-marca-de-agua.md) (la secuencia y el registro de exportación pasan a la base de datos).
 - Modelo de datos: [`docs/dashboards/ola1/09_modelo_de_datos.md`](../dashboards/ola1/09_modelo_de_datos.md).
 
 ## Contexto
@@ -49,14 +49,27 @@ Comprobaciones del 2026-11-24:
 2. **Subidas HTTPS del borde** (evidencia y snapshots): siguen la regla 1. El servidor verifica el archivo, confirma la fila y después marca el archivo en memoria. Si la transacción falla, responde 503 y el borde reintenta.
 3. **Ingesta MQTT y temporizadores** (presencia, cortes calculados): el almacén aplica el cambio en memoria como hoy y lo anota en un diario de cambios. La cadena de ingesta es serie (`edge/runtime.ts`). Después de cada mensaje, la cadena vacía el diario (`drainChanges()`) y lo confirma en 1 transacción. Las escrituras del temporizador de presencia pasan por la misma cadena.
 4. **Falla de la base de datos en la ingesta**:
-   1. La cadena reintenta la transacción con espera exponencial (1 s, 2 s, 4 s).
-   2. Si la falla continúa, la ingesta se detiene: no confirma el mensaje MQTT (sección 4) y cierra la conexión con el broker.
-   3. `/api/health` informa `db: error`.
-   4. Cuando la base de datos responde otra vez, la aplicación recarga el almacén desde la base de datos (`swapOla1Store`) y después conecta otra vez con el broker. El broker entrega otra vez los mensajes sin confirmar.
-   5. Mientras dura la falla, las lecturas usan la memoria. La memoria puede tener 1 mensaje que la base de datos no tiene. La recarga del paso 4 lo quita.
-5. **Idempotencia**: una entrega repetida no duplica datos. Cada tabla que la ingesta llena tiene una clave natural (hallazgo por `id`, observación por zona y período, telemetría por punto y minuto, salud por ID de CloudEvent). El detalle está en el modelo de datos.
-6. **Códigos legibles**: `H-`, `INC-` y `EXP-<año>-` salen de la tabla `ola1.counter`, dentro de la transacción. No se usan objetos `SEQUENCE`: reiniciar un `SEQUENCE` cada año es DDL, y un `SEQUENCE` entrega números fuera de la transacción (modelo de datos, sección 1.5).
-7. **Acción de una persona sobre un dato de la ingesta**: la ingesta aplica primero en memoria. Una persona puede ver un hallazgo que la base de datos aún no tiene. Por eso, antes de su transacción, la acción de una persona espera que la cadena de ingesta quede sin trabajo (`idle()`). La espera tiene un límite. Si el límite vence, el handler responde 503 y la memoria no cambia. No hay reintentos.
+   1. Todo commit tiene un límite de 10 s (`COMMIT_TIMEOUT_MS`). Si vence, el commit falla con `CommitTimeoutError` y se cancela.
+   2. Si el error es transitorio (límite de tiempo, red, deadlock, error desconocido), la cadena reintenta la transacción con espera exponencial (1 s, 2 s, 4 s). Las escrituras son idempotentes.
+   3. Si el último reintento falla, la ingesta se detiene. La cadena no confirma el mensaje MQTT (sección 4) y cierra la conexión con el broker. Los pasos siguientes de la cadena se rechazan en el acto.
+   4. `/api/health` informa `db: error`.
+   5. Una sonda revisa la base de datos con espera exponencial de 1 s hasta 30 s. Cuando la base responde, la aplicación recarga el almacén desde la base (`swapOla1Store`), reanuda la cadena y conecta otra vez con el broker. El broker entrega otra vez los mensajes sin confirmar.
+   6. Mientras dura la falla, las lecturas usan la memoria. La memoria puede tener 1 mensaje que la base de datos no tiene. La recarga del paso 5 lo quita.
+   7. **Cuarentena**: si el error es de datos, el mismo mensaje falla igual en cada intento. La lista cerrada de números de error de SQL Server está en `commit-failure.ts` (515, 547, 2601, 2627, 2628, 8152, 241, 242, 245, 8114, 8115, 220, 8134).
+   8. Un mensaje con error de datos no se reintenta y no detiene la ingesta. La cadena escribe 1 línea de log `edge_message_quarantined` con el número de error y el ID del CloudEvent. Después confirma el mensaje, recarga la memoria y sigue.
+   9. Los errores de permisos (229 y 230) y todo otro error no listado no son de datos: tomarían en cuarentena todos los mensajes. Siguen la vía transitoria. El tope del paso 10 termina un mensaje que nunca se confirma.
+   10. Un mensaje que estaba en curso en 3 detenciones seguidas (`MAX_STOPS_PER_MESSAGE`) también pasa a cuarentena. El conteo vuelve a cero cuando un mensaje se confirma.
+5. **Idempotencia**: una entrega repetida no duplica datos. Cada tabla que la ingesta llena tiene una clave natural (hallazgo por `finding_id`, observación por zona y período, telemetría por punto y minuto, salud por ID de CloudEvent). El detalle está en el modelo de datos, sección 1.8.
+6. **Códigos legibles**: la memoria asigna el número de `H-`, `INC-` y `EXP-<año>-`. La API del almacén es síncrona y hay 1 instancia de `web`. Cada commit sube la fila de `ola1.counter` al número más alto que usa, en la misma transacción, y nunca la baja. La carga restaura los contadores de la memoria desde la tabla. Las restricciones únicas (`finding.code`, `incident_id`, `(local_year, sequence)`) son la red de seguridad. La migración inserta las filas `finding` e `incident`. La aplicación inserta la fila `export` de un año en la primera exportación de ese año. No se usan objetos `SEQUENCE`: reiniciar un `SEQUENCE` cada año es DDL (modelo de datos, sección 1.5).
+7. **Acción de una persona sobre un dato de la ingesta**: la ingesta aplica primero en memoria. Una persona puede ver un hallazgo que la base de datos aún no tiene. Por eso, antes de su transacción, la acción de una persona espera que la cadena de ingesta quede sin trabajo (`idle()`). La espera dura como máximo 5 s (`INGEST_WAIT_MS`). Si el límite vence, el handler responde 503 y la memoria no cambia. No hay reintentos.
+8. **Colas de acciones de personas** (`runAction`):
+   1. Cada clave tiene su cola: `finding:<id>`, `zones:<pointId>`, `scope:<sub>`, y 1 cola para reglas, 1 para programaciones, 1 para reportes y 1 para exportaciones.
+   2. Cada cola ejecuta 1 acción a la vez. Las colas de claves distintas no se esperan.
+   3. Cada clave admite como máximo 20 acciones en espera (`MAX_QUEUED_PER_KEY`). La siguiente recibe 429.
+   4. Una acción que revisa el alcance por punto lo revisa otra vez dentro de la cola, justo antes de su commit.
+   5. Las colas globales (reglas, programaciones, reportes, exportaciones) no tienen cuota por usuario (ver "Pendiente").
+9. **Auditoría antes del efecto**: para los comandos PTZ, el video en vivo y los pedidos de evidencia, la entrada de auditoría se confirma ANTES del efecto. Si el commit falla, el handler no envía nada al borde.
+10. **Línea de log de auditoría**: el servidor escribe siempre la línea de log de cada entrada de auditoría, con el campo `persisted: true` o `persisted: false`. `persisted: false` indica que el commit falló.
 
 ### 4. Confirmación MQTT (PUBACK) después del commit
 
@@ -65,10 +78,13 @@ Comprobado en el código de `mqtt` 5.16.1 (`node_modules/mqtt/build/lib/handlers
 1. Para QoS 1, la librería emite `message` y después llama a `client.handleMessage(packet, callback)`. Envía el PUBACK solo cuando se llama a `callback`. La implementación por defecto llama a `callback` en el acto.
 2. El README de la librería documenta `handleMessage` como método para sobrescribir ("Handle messages with backpressure support, one at a time").
 3. Decisión: `edge/mqtt.ts` sobrescribe `client.handleMessage`. La ingesta del mensaje y el commit ocurren dentro de esa función. `callback` se llama solo después del commit, o después de un rechazo definitivo del mensaje (mensaje inválido, duplicado o sin punto).
-4. La librería procesa 1 paquete a la vez. Mientras `callback` espera, no procesa ningún otro paquete entrante, tampoco el PINGRESP. Con `keepalive` de 30 s, la librería cierra la conexión unos 45 s después (`KeepaliveManager`: ping a los 30 s, corte en el tercer intervalo de 15 s). Esto es el paso 4.2 de la sección 3.
-5. La librería no guarda los mensajes QoS 1 recibidos (`incomingStore` solo se usa con QoS 2). El broker los guarda: con `clean: false` y sesión vigente, MQTT 5 exige que el servidor envíe otra vez cada PUBLISH sin confirmar al reconectar. La sesión dura 3.600 s: `edge/mqtt.ts` sube `sessionExpiryInterval` de 600 s a 3.600 s. Mosquitto guarda la sesión hasta 2 días (`persistent_client_expiration`). Mosquitto guarda como máximo 2.000 mensajes en cola por cliente (`max_queued_messages`, `infra/sim/mosquitto.conf`). Ese límite se mantiene y queda documentado (ver "Pendiente").
+4. La librería procesa 1 paquete a la vez. Mientras `callback` espera, no procesa ningún otro paquete entrante, tampoco el PINGRESP. Con `keepalive` de 30 s, la librería cierra la conexión unos 45 s después (`KeepaliveManager`: ping a los 30 s, corte en el tercer intervalo de 15 s). Esto es el paso 3 del punto 4 de la sección 3.
+5. La librería no guarda los mensajes QoS 1 recibidos (`incomingStore` solo se usa con QoS 2). El broker los guarda: con `clean: false` y sesión vigente, MQTT 5 exige que el servidor envíe otra vez cada PUBLISH sin confirmar al reconectar. La sesión dura 3.600 s (`SESSION_EXPIRY_SECONDS`): `edge/mqtt.ts` sube `sessionExpiryInterval` de 600 s a 3.600 s. Mosquitto guarda la sesión hasta 2 días (`persistent_client_expiration`). Mosquitto guarda como máximo 2.000 mensajes en cola por cliente (`max_queued_messages`, `infra/sim/mosquitto.conf`). Ese límite se mantiene y queda documentado (ver "Pendiente").
 6. Regla de seguridad del cambio: si la conexión cambió mientras el mensaje se procesaba, no se llama a `callback` de la conexión anterior. Un PUBACK con un `messageId` viejo en la conexión nueva confirmaría otro mensaje.
-7. La cola local con descarte (`MAX_QUEUED_MESSAGES`, `edge/runtime.ts`) ya no hace falta: el control de flujo del broker la reemplaza. Hoy un mensaje descartado ya está confirmado y se pierde.
+7. Se retiró la cola local con descarte (`MAX_QUEUED_MESSAGES`). Un mensaje descartado ya estaba confirmado y se perdía. El control de flujo del broker la reemplaza.
+8. `receiveMaximum` es 20 (`RECEIVE_MAXIMUM`): el broker envía como máximo 20 mensajes QoS 1 sin confirmar. Coincide con `max_inflight_messages 20` de Mosquitto.
+9. Los mensajes QoS 0 (telemetría) no tienen control de flujo del broker. Hasta 64 pueden esperar en la cadena de ingesta (`MAX_PENDING_QOS0`), unos 4,2 MiB como máximo. El mensaje 65 retiene al cliente hasta que termine su paso. No se descarta ninguno.
+10. Un mensaje en cuarentena se confirma (sección 3, punto 4): una nueva entrega fallaría igual.
 
 ### 5. Acceso a datos y prohibición por lint
 
@@ -179,9 +195,21 @@ En producción, `web` no inicia sin la configuración de la base de datos (`ola1
 
 1. **Unitarios** (los 494 tests actuales): usan una implementación nula del puerto de persistencia (`Ola1Persistence`). Siguen cargando `fixtures/seed` en memoria. No necesitan SQL Server.
 2. **Falla del puerto**: cada handler de escritura tiene un test. Si el puerto falla, el handler responde 500 y la memoria no cambia.
-3. **Integración** (`*.db.spec.ts`, `vitest.db.config.ts`, `make test-db`, job `web-db` de CI): SQL Server real, imagen fijada por digest.
+3. **Integración** (`*.db.spec.ts`, `vitest.db.config.ts`, `make test-db`, job `web-db` de CI): SQL Server real, imagen fijada por digest. La suite existe y cubre:
+   - Migraciones: aplican desde una base vacía, y la segunda ejecución no cambia nada.
+   - Privilegios, con una matriz de permisos por tabla. Una tabla sin clasificar hace fallar el test.
+   - Esquema igual a los tipos de TypeScript.
+   - Restricciones: claves, únicos, `CHECK` y claves foráneas.
+   - Contadores bajo concurrencia.
+   - Aislamiento de la base de pruebas: sus logins no abren `gchub`.
+   - Ida y vuelta por cada tipo de cambio.
+   - Paridad: semilla → SQL → carga es igual a la memoria, y las vistas coinciden.
+   - Idempotencia: una entrega repetida no duplica datos.
+   - Atomicidad: una falla a mitad de un commit no deja filas.
+   - Auditoría de solo inserción.
+   - Inyección: los valores con comillas y SQL llegan como datos.
 4. **Paridad** (la prueba principal): semilla congelada → importar → cargar. El almacén cargado es igual al almacén que se construye directo desde la semilla.
-5. Los tests de integración cubren también privilegios, idempotencia, atomicidad, contadores concurrentes, inyección y fechas del cambio de hora de Chile (plan, sección 5.2).
+5. Los tests de integración cubren también las fechas del cambio de hora de Chile (plan, sección 5.2).
 
 ## Consecuencias
 
@@ -215,11 +243,16 @@ Negativas:
 - Respaldos y recuperación (ARQ-12): punto de restauración de Azure SQL Database, RPO y RTO.
 - Lecturas por SQL y varias instancias de `web`.
 - Página de auditoría (P9) paginada desde SQL. Hoy muestra las 5.000 entradas más nuevas. La base de datos las guarda todas.
-- Migraciones en el pipeline de despliegue de producción (IaC de Azure). El target `migrate` del Dockerfile ya existe. Falta el pipeline.
+- Migraciones en el pipeline de despliegue de producción (IaC de Azure). El target `migrate` del Dockerfile ya existe. Falta publicar la imagen `migrate` y definir el pipeline.
 - Licencia: el contenedor exige `ACCEPT_EULA=Y`. La edición Developer es solo para desarrollo y pruebas. Nunca se usa en producción.
 - Límite de la cola de Mosquitto: 2.000 mensajes por cliente (`max_queued_messages`). Medir si alcanza para una falla de la base de datos de 3.600 s con 10 puntos. Para el broker de producción, definir el valor con BHP Technology.
-- Límite de la espera de una acción de una persona (sección 3, punto 7): fijar el valor en la Fase 3 y medirlo con `make sim-e2e`.
-- Límite de 2.100 parámetros por petición de SQL Server: la importación de la semilla inserta por lotes de tamaño menor. El valor queda `SIN VERIFICAR` en este ADR. Un test de integración de la Fase 3 lo comprueba.
+- Espera de una acción de una persona (sección 3, punto 7): el valor es 5 s. Medir con `make sim-e2e` si alcanza con la base de datos lenta.
+- Cuarentena: deja solo una línea de log (`edge_message_quarantined`). No hay tabla de mensajes rechazados. Un mensaje en cuarentena se pierde.
+- Mosquitto guarda como máximo 2.000 mensajes en cola mientras la ingesta está detenida. La telemetría QoS 0 de ese período se pierde.
+- Las colas globales (reglas, programaciones, reportes, exportaciones) no tienen cuota por usuario. Una persona puede llenar los 20 lugares de una cola.
+- Publicar la imagen `migrate`.
+- La ejecución real del job `web-db` en CI aún no se vio.
+- Rendimiento con un historial completo de 60 días: no se midió. Con la semilla congelada, la importación de 10.425 cambios tarda de 3 s a 14 s y la carga tarda unos 0,5 s.
 
 ## Relación con otros ADR
 

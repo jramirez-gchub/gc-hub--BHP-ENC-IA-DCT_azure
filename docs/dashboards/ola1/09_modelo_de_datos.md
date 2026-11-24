@@ -17,7 +17,7 @@ Este documento define las tablas del esquema SQL `ola1`. Es el borrador de respu
 | Identificador de la aplicación | `uniqueidentifier` | Hallazgo, corte, entrada de auditoría en vivo. |
 | Código legible | `nvarchar(n)` | `P-01`, `Z-P01-ACC`, `P-01-PTZ-2`, `H-00001`, `INC-0001`, `EXP-2026-000123`. |
 | Texto | `nvarchar(n)` | `n` sale del límite de Zod. Cada columna cita su límite. Nunca `varchar` (ADR 0025, sección 5.4). |
-| Enumeración | `nvarchar(n)` | Sin `CHECK` de valores. Zod valida al escribir y al leer. Ver 1.4. |
+| Enumeración | `nvarchar(n)` | Sin `CHECK` de valores. Zod valida al escribir y al leer. Ver 1.4. La excepción es `source` (1.3). |
 | Número decimal | `float` | Igual que `number` de JavaScript: la ida y vuelta es exacta. |
 | Contador | `int` o `bigint` | |
 | Booleano | `bit` | |
@@ -31,7 +31,7 @@ Este documento define las tablas del esquema SQL `ola1`. Es el borrador de respu
 
 ### 1.3 Columna `source` (DAT-02)
 
-Cada tabla con datos tiene `source nvarchar(8) NOT NULL`. Valores:
+Cada tabla con datos tiene `source nvarchar(8) NOT NULL`, con la intercalación BIN2. Cada columna `source` tiene un `CHECK` con los valores de la tabla de abajo (`ck_<tabla>_source`). Los valores son de la plataforma, no del contrato del borde. Las otras enumeraciones no tienen `CHECK`. Valores:
 
 | Valor | Significado |
 | --- | --- |
@@ -55,11 +55,18 @@ El contrato v2 cambia los ID de cámara (`P-01-TOP` pasa a `P-01-PAN-1`) y el ca
 
 ### 1.5 Códigos legibles
 
-`H-`, `INC-` y `EXP-<año>-` salen de la tabla `ola1.counter`, no de objetos `SEQUENCE`. Motivos:
+La memoria asigna el número de `H-`, `INC-` y `EXP-<año>-`. La API del almacén es síncrona y hay 1 instancia de `web`. La tabla `ola1.counter` guarda el número más alto usado. No se usan objetos `SEQUENCE`. Motivos:
 
 - `EXP-` empieza en 1 cada año local (ADR 0021). Reiniciar un `SEQUENCE` necesita `ALTER SEQUENCE`, que es DDL. `gchub_app` no tiene DDL.
-- Un `SEQUENCE` entrega números fuera de la transacción: un rollback deja un hueco. Un contador en una tabla se confirma con la transacción. Así un código de exportación sin fila de auditoría no existe.
+- Un `SEQUENCE` entrega números fuera de la transacción: un rollback deja un hueco. Una fila de `counter` se sube dentro de la transacción del commit.
 - La importación de la semilla deja el contador en el valor más alto de la semilla, sin DDL.
+
+Regla construida:
+
+1. Cada commit sube la fila de `counter` al número más alto que usa, en la misma transacción. Nunca la baja.
+2. La carga restaura los contadores de la memoria desde la tabla.
+3. Las restricciones únicas (`uq_finding_code`, `pk_incident`, `uq_evidence_export_year_sequence`) son la red de seguridad. Un choque falla el commit.
+4. La migración inserta las filas `finding` e `incident`. La aplicación inserta la fila `export` de un año en la primera exportación de ese año.
 
 ### 1.6 Datos de personas (PR-1)
 
@@ -72,7 +79,66 @@ El contrato v2 cambia los ID de cámara (`P-01-TOP` pasa a `P-01-PAN-1`) y el ca
 
 - Ventana: 62 días hacia atrás desde "ahora", como `MAX_HISTORY_DAYS` de `ola1-reports.ts`.
 - Cada colección respeta `STORE_LIMITS` (`server/store/store.ts`). Si una tabla tiene más filas que el límite, el cargador toma las más nuevas por punto.
-- Cada fila pasa por un esquema Zod antes de entrar al almacén. Una fila inválida se cuenta y se registra (sin valores) y no entra.
+- Cada fila pasa por un esquema Zod antes de entrar al almacén. Una fila inválida se salta. La carga escribe 1 línea de log por tabla con el conteo (`load_rows_invalid`), sin valores, y cuenta las filas saltadas.
+- La carga reconstruye las colecciones derivadas:
+  - `points` y los mapas de zonas, desde el inventario (`setInventory`).
+  - Los baldes de observaciones (`mergeObservations`).
+  - `presence.incidents`, desde los incidentes automáticos abiertos, por `health_key` (`restorePresence`).
+  - Los contadores de la memoria (sección 1.5).
+  - Los usuarios conocidos.
+- Un registro de evidencia cuyo archivo falta en disco, queda fuera de la carpeta o es un enlace simbólico se carga como "no almacenado". La carga cuenta estos archivos y escribe 1 línea `load_files_missing`.
+- `latestTelemetry` es efímera. Después de un reinicio, la tarjeta de borde de P1 muestra "Sin datos" hasta la próxima telemetría.
+- Las programaciones de reportes cargan la versión más nueva de cada tipo (sección 8.7).
+- La carga no escribe en la base de datos y no anota cambios en el diario.
+
+### 1.8 Estrategia de escritura
+
+No se usa `MERGE`: tiene riesgos conocidos de carrera y de triggers en SQL Server. Cada escritor hace esto, dentro de la transacción del commit:
+
+1. Selecciona las claves naturales del lote que ya existen.
+2. Actualiza las filas que existen (`upsert`) o las deja como están (`insert-missing`).
+3. Inserta las filas que faltan, con inserciones de varias filas.
+
+Cada inserción de varias filas se corta a 2.000 parámetros (`PARAMETER_BUDGET`). SQL Server acepta 2.100 por petición. La clave primaria y los índices únicos son la red de seguridad: un segundo escritor recibe un error de clave y un rollback, nunca un duplicado.
+
+| Tabla | Clave natural | Regla |
+| --- | --- | --- |
+| `point` | `point_id` | Actualiza. Un inventario `seed` no reemplaza uno `live`. |
+| `camera` | `camera_id` | `upsert`. Las cámaras que el inventario ya no tiene quedan con `in_inventory = 0`. |
+| `zone` | `zone_id` | `upsert`. Las zonas que el inventario ya no tiene quedan con `in_inventory = 0`. |
+| `finding` | `finding_id` | `insert-missing`. |
+| `finding` (cierre) | `finding_id` | `closed` actualiza `closed_at` solo si es NULL. |
+| `finding_evidence` | `(finding_id, kind)` | `upsert`. Borra los tipos que el registro ya no nombra. |
+| `finding_review` | `finding_id` | Gana la primera. La misma decisión otra vez no hace nada. Otra decisión distinta es un error de conflicto. |
+| `finding_preservation` | `finding_id` | Igual que `finding_review`. |
+| `finding_trace` | `(finding_id, step, at, label, actor_kind, actor_sub)` | `insert-missing`. |
+| `observation_period` | `(zone_id, period_start)` | `upsert`. |
+| `outage` | `outage_id` | `insert-missing`. El cierre actualiza `end_at` solo si es NULL. |
+| `health_event` | `event_id` | `insert-missing`. Sin `event_id` (semilla): `(point_id, component, camera_id, observed_at, status, source)`. |
+| `telemetry_sample` | `(point_id, minute_start)` | `upsert`. |
+| `incident` | `incident_id` | `insert-missing`. Un cambio de estado actualiza `status` y `resolved_at`. |
+| `maintenance` | `maintenance_id` | `insert-missing`. |
+| `audit_entry` | `audit_id` | Solo inserta. Nunca escribe otra vez una entrada. |
+| `evidence_export` | `export_id` | Solo inserta. |
+| `app_user` | `sub` | `upsert`. |
+| `user_scope`, `user_scope_point` | `(sub, source)` | Borra las filas de puntos del alcance, hace `upsert` de la fila padre e inserta los puntos. |
+| `zone_version` | `(point_id, version)` | `insert-missing`. Borra las versiones que pasan el límite. |
+| `zone_draft` | `point_id` | `upsert`. Publicar o descartar borra la fila. |
+| `point_zone_state` | `point_id` | `upsert`. |
+| `event_rule` | `rule_id` | `upsert`. El primer cambio escribe antes la lista completa del catálogo. |
+| `report_schedule_version` | `(report_type, since)` | `upsert`. Antes borra las versiones que reemplaza. |
+| `report_request` | `report_id` | `insert-missing`. |
+| `camera_snapshot` | `camera_id` | `upsert`. |
+| `snapshot_receipt` | `(camera_id, received_at)` | `insert-missing`. |
+| `counter` | `(name, scope_year)` | Sube el valor, nunca lo baja (sección 1.5). |
+| `seed_import` | `import_id` | `insert-missing`. |
+
+### 1.9 Nombres de restricciones y migración
+
+- Cada restricción tiene nombre: `pk_` (clave primaria), `uq_` (único), `fk_` (clave foránea), `ck_` (`CHECK`), `ux_` (índice único), `ix_` (índice) y `cx_` (índice agrupado).
+- `finding.code` y `audit_entry.audit_id` son restricciones `UNIQUE` (`uq_finding_code`, `uq_audit_entry_audit_id`).
+- La migración `0001_ola1_initial` crea el esquema `ola1` si falta, sin `AUTHORIZATION`. Crea el rol `ola1_app` si falta.
+- `down` borra las tablas y revoca el `GRANT` del esquema. Mantiene el esquema y el rol: `db-init` puede haberlos creado.
 
 ## 2. Lista de tablas
 
@@ -131,7 +197,7 @@ Propósito: el inventario vigente de cada punto (mensaje `inventory`, contrato v
 | `source` | `nvarchar(8)` | No | `seed` o `live`. |
 
 - Clave primaria: `point_id`.
-- Idempotencia: `MERGE` por `point_id`. Un inventario `live` reemplaza uno `seed`. Uno `seed` nunca reemplaza uno `live` (regla de `setInventory`).
+- Idempotencia: `UPDATE` o `INSERT` por `point_id` (sección 1.8). Un inventario `live` reemplaza uno `seed`. Uno `seed` nunca reemplaza uno `live` (regla de `setInventory`).
 - Carga: `inventory_doc` se valida con `inventorySchema` y entra con `setInventory(data, source, at)`. Las columnas sueltas sirven para una lectura futura por SQL.
 - Límite: `STORE_LIMITS.points` (20).
 
@@ -216,7 +282,7 @@ Propósito: cada hallazgo (`StoredFinding`). La decisión, la preservación y la
 | `live_captured_at_edge` | `datetime2(3)` | Sí | Solo `live`: hora original del borde si hubo desfase. |
 | `live_clock_skew_seconds` | `int` | Sí | Solo `live`: desfase del reloj. |
 | `live_zone_source` | `nvarchar(16)` BIN2 | Sí | Solo `live`: `event`, `default` o `unknown_zone`. |
-| `event_id` | `uniqueidentifier` | Sí | ID del CloudEvent que creó el hallazgo. Nulo en la semilla. |
+| `event_id` | `uniqueidentifier` | Sí | ID del CloudEvent que creó el hallazgo. Pendiente: hoy `writers.ts` escribe NULL (el cambio `finding.added` no lleva el ID). |
 | `source` | `nvarchar(8)` | No | `seed` o `live`. |
 
 - Clave primaria: `finding_id` (no agrupada). Índice agrupado: `(point_id, captured_at)`.
@@ -339,7 +405,7 @@ Propósito: cada corte de un punto (`StoredOutage`).
 
 | Columna | Tipo | Nulo | Significado |
 | --- | --- | --- | --- |
-| `outage_id` | `uniqueidentifier` | No | ID nuevo. Hoy el almacén no tiene ID: la Fase 2 lo agrega. |
+| `outage_id` | `uniqueidentifier` | No | ID del corte. El almacén lo asigna. En la semilla se deriva de su línea: una importación nueva de la misma línea da el mismo ID. |
 | `point_id` | `nvarchar(8)` BIN2 | No | Punto. |
 | `start_at` | `datetime2(3)` | No | Inicio. |
 | `end_at` | `datetime2(3)` | Sí | Fin. Nulo si sigue abierto. |
@@ -367,7 +433,7 @@ Propósito: cada cambio de salud de un componente (`StoredHealth`).
 | `observed_at` | `datetime2(3)` | No | Hora observada, acotada a la recepción. |
 | `source` | `nvarchar(8)` | No | `seed` o `live`. |
 
-- Clave primaria: `health_id`. Único: `event_id` con filtro `WHERE event_id IS NOT NULL`. Hoy la salud no tiene clave: una entrega repetida después de un reinicio la duplicaría.
+- Clave primaria: `health_id`. Único: `event_id` con filtro `WHERE event_id IS NOT NULL`. Una entrega repetida con el mismo `event_id` no inserta. La semilla no tiene `event_id`: su clave es la línea completa (sección 1.8).
 - Índice: `(point_id, observed_at)`.
 - Carga: `addHealth()`, las 2.000 más nuevas por punto (`healthPerPoint`). El cargador rehace `presence.health` con la última fila de cada componente.
 
@@ -554,6 +620,7 @@ Propósito: cada versión publicada de las zonas de un punto (`ZoneStore.version
 | `published_at` | `datetime2(3)` | Sí | Hora de publicación. |
 | `by_sub`, `by_name`, `by_initials` | `nvarchar(128)`, `nvarchar(120)`, `nvarchar(4)` | No | Persona, o el usuario de sistema para la versión 1. |
 | `reason` | `nvarchar(500)` | Sí | Motivo (`zonePublishSchema.reason`, 500). |
+| `status` | `nvarchar(20)` BIN2 | Sí | Estado de la versión (`ZoneVersion.status`). Un `cfg/ack` del borde lo actualiza. |
 | `changes` | `nvarchar(max)` | No | Lista de cambios legibles. `ISJSON`. |
 | `zones` | `nvarchar(max)` | Sí | Zonas de la versión. `ISJSON`. Nulo si la versión no se puede restaurar. |
 | `source` | `nvarchar(8)` | No | `system` (versión 1 desde el inventario) o `user`. |
@@ -572,7 +639,7 @@ Propósito: el borrador de zonas de un punto.
 | --- | --- | --- | --- |
 | `point_id` | `nvarchar(8)` BIN2 | No | Punto. |
 | `zones` | `nvarchar(max)` | No | Zonas del borrador. `ISJSON`. Máximo 40 zonas (`MAX_ZONES_PER_POINT`). |
-| `by_sub`, `by_name`, `by_initials` | `nvarchar(128)`, `nvarchar(120)`, `nvarchar(4)` | No | Última persona que cambió el borrador (D-TD-04). |
+| `by_sub`, `by_name`, `by_initials` | `nvarchar(128)`, `nvarchar(120)`, `nvarchar(4)` | Sí | Última persona que cambió el borrador (D-TD-04). Nulo si el borrador no tiene autor. |
 | `updated_at` | `datetime2(3)` | No | Hora del cambio. |
 | `source` | `nvarchar(8)` | No | `user`. |
 
@@ -697,9 +764,9 @@ Propósito: los contadores de códigos legibles (sección 1.5).
 | `last_value` | `bigint` | No | Último valor entregado. |
 
 - Clave primaria: `(name, scope_year)`.
-- Uso en una acción de una persona: `UPDATE ... SET last_value = last_value + 1 OUTPUT inserted.last_value` dentro de la transacción de la acción. La fila se bloquea hasta el commit: 2 exportaciones simultáneas no reciben el mismo número.
-- Uso en la ingesta: el código `H-` se asigna en memoria (`nextCode()`), porque la ingesta aplica primero en memoria. La transacción del diario sube `last_value` al valor usado. El índice único de `finding.code` detecta un choque.
-- Carga: `#nextCode` del almacén toma `last_value + 1` de `finding`.
+- Uso: la memoria asigna el número (sección 1.5). Cada commit sube `last_value` al número más alto que usa, en la misma transacción, y nunca lo baja. Las restricciones únicas detectan un choque.
+- Filas iniciales: la migración inserta `finding` e `incident` con `scope_year = 0` y `last_value = 0`. La aplicación inserta la fila `export` de un año en la primera exportación de ese año.
+- Carga: la carga restaura los contadores de la memoria desde la tabla (`finding`, `incident` y el año más nuevo de `export`).
 
 ### 9.4 `ola1.seed_import`
 
@@ -716,6 +783,7 @@ Propósito: registrar la importación única de la semilla de desarrollo (ADR 00
 | `imported_at` | `datetime2(3)` | No | Hora de la importación. |
 
 - Clave primaria: `import_id`. Con una fila, la aplicación no importa otra semilla.
+- La importación confirma el diario por partes, de hasta 5.000 cambios por transacción. La fila de `seed_import` va en la última transacción: una fila significa que toda la semilla entró. Una importación interrumpida se repite sin duplicar datos.
 - Carga: entra en `ds.seed` (`SeedInfo`). Así `dataAsOf` y la marca `simulated` no cambian.
 - En producción la tabla queda vacía.
 
