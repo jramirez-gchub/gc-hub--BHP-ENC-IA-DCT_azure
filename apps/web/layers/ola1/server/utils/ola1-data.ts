@@ -168,6 +168,25 @@ function emptyState(): Ola1State {
 
 const state: Ola1State = emptyState()
 
+/** The durable fields of the user state, as a load from the database builds them (persistence/sql/load.ts). */
+export type Ola1DurableState = Pick<Ola1State, DurableField>
+
+/** Durable fields with no user data: what a new process has before any change. */
+export function emptyDurableState(): Ola1DurableState {
+  const empty = emptyState()
+  return Object.fromEntries(DURABLE_STATE_FIELDS.map(field => [field, empty[field]])) as Ola1DurableState
+}
+
+/**
+ * Replaces every durable field of the user state with the ones of a load from the database (startup, or the reload
+ * after a failure of the database, ADR 0025 sections 3.4 and 9). The ephemeral fields (locks, live sessions, streams,
+ * download budget) stay. Besides `applyStateChange()`, this is the only writer of the durable fields. Call it together
+ * with the swap of the store (`swapLoadedOla1`), never alone: the state overlays the records of the store.
+ */
+export function replaceDurableState(next: Ola1DurableState): void {
+  for (const field of DURABLE_STATE_FIELDS) Object.assign(state, { [field]: next[field] })
+}
+
 export function ola1State(): Ola1StateView {
   return state
 }

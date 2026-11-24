@@ -543,22 +543,33 @@ function contextFor(store: Ola1Store, counts: SeedImportResult['counts'], manife
   }
 }
 
-/** Presence at the end of the history (last signal and open outage of each activated point), then the seed info. */
-function finishSeed(store: Ola1Store, manifest: SeedManifest, counts: SeedImportResult['counts']): SeedImportResult {
-  const nowMs = parse(manifest.now)
+/**
+ * Presence at the end of the stored history (ephemeral, rebuilt): the last signal and the open outage of each activated
+ * point without a live edge yet. `endMs`: the end of the history (the `now` of the seed), or null when the store has no
+ * seed: then the last signal is the newest telemetry sample. Used by the seed load and by a load from the database.
+ */
+export function restorePresence(store: Ola1Store, endMs: number | null): void {
   for (const point of store.points) {
     if (!point.activatedAt || point.inventoryActivation === 'not_activated') continue
     if (store.presenceOf(point.id).live) continue
     const open = store.outages.find(o => o.pointId === point.id && o.end === null && o.cause !== 'maintenance')
     const lastSample = store.samples.get(point.id)?.at(-1)
     store.updatePresence(point.id, {
-      lastSignalMs: open ? parse(open.start) : Math.max(lastSample ? parse(lastSample.at) : 0, Math.min(nowMs, store.now)),
+      lastSignalMs: open ? parse(open.start) : Math.max(lastSample ? parse(lastSample.at) : 0, endMs === null ? 0 : Math.min(endMs, store.now)),
       connected: !open,
       openOutage: open ?? null,
     })
   }
+}
+
+/** Presence at the end of the history (last signal and open outage of each activated point), then the seed info. */
+function finishSeed(store: Ola1Store, manifest: SeedManifest, counts: SeedImportResult['counts']): SeedImportResult {
+  const nowMs = parse(manifest.now)
+  restorePresence(store, nowMs)
   store.setSeedInfo({
     nowMs,
+    generatedAtMs: parse(manifest.generatedAt),
+    seed: manifest.seed,
     windowDays: manifest.windowDays,
     loadedAtMs: Date.now(),
     counts: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, { loaded: v.loaded, invalid: v.invalid }])),

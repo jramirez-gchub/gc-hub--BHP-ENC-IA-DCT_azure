@@ -19,9 +19,10 @@ export default defineEventHandler(async (event) => {
     await requirePointInScopeNow(ds, auth, found.pointId, event, `finding:${id}`)
     const finding = currentFinding(ds.findingsById.get(id) ?? found)
     if (finding.preserved) throw createError({ statusCode: 409, statusMessage: 'Evidence already preserved' })
+    const at = new Date(ds.now).toISOString()
     await commit([
-      { kind: 'preserved.added', findingId: id },
-      { kind: 'trace.added', findingId: id, entry: { step: 'preserved', label: `Evidencia preservada · ${PRESERVE_REASON_LABELS[reason]}`, at: new Date(ds.now).toISOString(), actor: { kind: 'user', ...userRef(auth) }, detail: { reason } } },
+      { kind: 'preserved.added', findingId: id, reason, at, by: userRef(auth) },
+      { kind: 'trace.added', findingId: id, entry: { step: 'preserved', label: `Evidencia preservada · ${PRESERVE_REASON_LABELS[reason]}`, at, actor: { kind: 'user', ...userRef(auth) }, detail: { reason } } },
       auditChange(event, auth, 'evidence_preserve', { kind: 'finding', id, code: finding.code }, reason),
     ])
     return finding

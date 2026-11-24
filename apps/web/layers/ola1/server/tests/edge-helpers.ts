@@ -1,14 +1,17 @@
 // Test helpers of the live ingestion: configuration, a fake broker and I2 messages built with the contract.
 // Only *.spec.ts files import this module. It never reaches a build (tests folder).
+import { EventEmitter } from 'node:events'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildTopic, edgeSource, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
+import { buildTopic, edgeSource, makeEvent, MESSAGE_TYPES, TOPIC_SPECS } from '@gchub/edge-contract'
 import type { CloudEvent, TopicKind } from '@gchub/edge-contract'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { RelayFetch } from '../edge/cloud'
-import type { BrokerConnector, BrokerHandlers, PublishOptions } from '../edge/mqtt'
-import type { EdgeIngestion } from '../edge/runtime'
+import type { IPublishPacket } from 'mqtt'
+import type { AckClient, BrokerConnector, BrokerHandlers, PublishOptions } from '../edge/mqtt'
+import { acknowledgeAfterIngest } from '../edge/mqtt'
+import type { EdgeIngestion, EdgeIngestionOptions } from '../edge/runtime'
 import { startEdgeIngestion } from '../edge/runtime'
 import { ola1Store } from '../store/store'
 
@@ -33,10 +36,25 @@ export async function enableSimMode(): Promise<string> {
 
 export interface PublishedMessage { topic: string, payload: string, options: PublishOptions }
 
+/** A `callback` of `handleMessage` that the client called: a PUBACK for QoS 1, the next packet for QoS 0. */
+export interface FakeAck { messageId: number, qos: 0 | 1, arrivedLink: number, ackLink: number }
+
 export interface FakeBroker {
   connector: BrokerConnector
   handlers: () => BrokerHandlers
+  /** True when the ingestion closed its newest connection. */
   closed: () => boolean
+  /** Connections that the ingestion opened (1 after the start, 1 more after each recovery). */
+  connections: () => number
+  /**
+   * The broker sends a PUBLISH as MQTT.js receives it: the client emits `message`, then calls `handleMessage`, whose
+   * override (`acknowledgeAfterIngest` of edge/mqtt.ts, the real one) decides when its callback runs. Gives the id.
+   */
+  send: (topic: string, payload: string | Buffer, qos?: 0 | 1) => number
+  /** Every callback of `handleMessage`, in call order. */
+  acks: FakeAck[]
+  /** The link drops and the same client connects again (keepalive timeout and reconnect of MQTT.js). */
+  dropLink: () => void
   /** Messages the app published (commands, desired configuration). */
   published: PublishedMessage[]
   /** False: `publish` rejects and `connected()` is false (broker link down). */
@@ -45,23 +63,49 @@ export interface FakeBroker {
   onPublish?: (message: PublishedMessage) => void
 }
 
+type FakeClient = AckClient & EventEmitter
+
+function fakeClient(): FakeClient {
+  const client = new EventEmitter() as FakeClient
+  client.connected = true
+  client.handleMessage = (_packet, callback) => callback()
+  return client
+}
+
 export function fakeBroker(): FakeBroker {
   let handlers: BrokerHandlers | undefined
+  let client: FakeClient | undefined
   let closed = false
+  let connections = 0
+  // Number of the link of now: a new one at each connection and at each drop.
+  let link = 0
+  let messageId = 0
   const broker: FakeBroker = {
     published: [],
     online: true,
+    acks: [],
     connector: (_settings, h) => {
       handlers = h
+      const own = fakeClient()
+      acknowledgeAfterIngest(own, h.onMessage)
+      client = own
+      closed = false
+      connections++
+      link++
       return {
-        connected: () => broker.online,
+        connected: () => broker.online && own.connected,
         publish: async (topic, payload, options) => {
           if (!broker.online) throw new Error('not_connected')
           const message = { topic, payload, options }
           broker.published.push(message)
           queueMicrotask(() => broker.onPublish?.(message))
         },
-        close: async () => { closed = true },
+        close: async () => {
+          if (client === own) closed = true
+          if (!own.connected) return
+          own.connected = false
+          own.emit('close')
+        },
       }
     },
     handlers: () => {
@@ -69,11 +113,31 @@ export function fakeBroker(): FakeBroker {
       return handlers
     },
     closed: () => closed,
+    connections: () => connections,
+    send: (topic, payload, qos = 1) => {
+      if (!client) throw new Error('The ingestion did not connect')
+      const id = ++messageId
+      const body = typeof payload === 'string' ? Buffer.from(payload) : payload
+      const packet: IPublishPacket = { cmd: 'publish', topic, payload: body, qos, messageId: id, dup: false, retain: false }
+      const arrivedLink = link
+      client.emit('message', topic, body, packet)
+      client.handleMessage(packet, () => {
+        broker.acks.push({ messageId: id, qos, arrivedLink, ackLink: link })
+      })
+      return id
+    },
+    dropLink: () => {
+      if (!client) throw new Error('The ingestion did not connect')
+      client.connected = false
+      client.emit('close')
+      link++
+      client.connected = true
+    },
   }
   return broker
 }
 
-export interface TestIngestionOptions {
+export interface TestIngestionOptions extends Pick<EdgeIngestionOptions, 'reloadFromDatabase' | 'probeDatabase' | 'sleep'> {
   now?: () => number
   /** PEM of the command signing key. Without it, commands answer 503. */
   signingKeyPem?: string
@@ -107,6 +171,9 @@ export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() 
     now,
     relayFetch: options.relayFetch,
     timers: false,
+    reloadFromDatabase: options.reloadFromDatabase,
+    probeDatabase: options.probeDatabase,
+    sleep: options.sleep,
   })
   if (!ingestion) throw new Error('The ingestion did not start')
   return ingestion
@@ -129,10 +196,10 @@ export function edgeEvent<T>(kind: TopicKind, data: T, init: { pointId?: string,
   return makeEvent({ type: TYPES[kind] ?? '', source: init.source ?? edgeSource(pointId), data, seq: init.seq ?? ++seq, time: init.time, sentAt: init.sentAt })
 }
 
-/** Publishes an event on the topic of its kind and waits until the ingestion applied it. */
+/** Publishes an event on the topic of its kind (with its QoS, through the ack gate) and waits until the ingestion applied it. */
 export async function deliver(ingestion: EdgeIngestion, broker: FakeBroker, kind: TopicKind, payload: unknown, pointId = 'P-01'): Promise<void> {
   const body = typeof payload === 'string' ? payload : JSON.stringify(payload)
-  broker.handlers().onMessage(buildTopic(pointId, kind), Buffer.from(body))
+  broker.send(buildTopic(pointId, kind), Buffer.from(body), TOPIC_SPECS[kind].qos === 0 ? 0 : 1)
   await ingestion.idle()
 }
 

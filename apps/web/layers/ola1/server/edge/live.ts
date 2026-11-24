@@ -52,10 +52,12 @@ export interface IngestStats {
   invalid: Record<string, number>
   /** Valid messages that the cloud refused, by reason (`source_mismatch`, `unknown_point`, …). */
   rejected: Record<string, number>
+  /** Messages whose commit could never succeed: acknowledged and dropped (persistence/journal.ts, ADR 0025). */
+  quarantined: number
 }
 
 export function emptyStats(): IngestStats {
-  return { received: 0, accepted: 0, duplicates: 0, ignored: 0, gaps: 0, missing: 0, reordered: 0, late: 0, clockSkew: 0, invalid: {}, rejected: {} }
+  return { received: 0, accepted: 0, duplicates: 0, ignored: 0, gaps: 0, missing: 0, reordered: 0, late: 0, clockSkew: 0, invalid: {}, rejected: {}, quarantined: 0 }
 }
 
 const stats: IngestStats = emptyStats()
@@ -391,7 +393,7 @@ function openIncident(ds: Ola1Store, p: PointPresence, h: Health, receivedMs: nu
   ds.setHealthIncident(p.pointId, key, incident.id)
 }
 
-export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs: number, pointId: string): 'applied' | 'unknown_point' {
+export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs: number, pointId: string): 'applied' | 'duplicate' | 'unknown_point' {
   if (!ds.knowsPoint(pointId)) return 'unknown_point'
   const h = event.data
   // The health schema does not tie the camera to a point: check it against the point of the topic.
@@ -399,7 +401,8 @@ export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs
   const p = signal(ds, pointId, receivedMs)
   // The edge clock is not trusted beyond the receive time.
   const observedAt = iso(Math.min(Date.parse(h.observedAt), receivedMs))
-  ds.addHealth({ ...h, observedAt, pointId, source: 'live' }, event.id)
+  // A redelivery of an event that the log holds (a reload from the database reset the dedupe of the ingestor).
+  if (!ds.addHealth({ ...h, observedAt, pointId, source: 'live' }, event.id)) return 'duplicate'
   const key = healthKey(h)
   ds.setPresenceHealth(pointId, key, h)
   if (h.cameraId !== null) ds.setCameraOnline(pointId, h.cameraId, h.status !== 'down')

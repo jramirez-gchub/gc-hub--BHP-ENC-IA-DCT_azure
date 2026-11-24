@@ -61,7 +61,7 @@ export interface SeedIncidentAddedChange { kind: 'seed.incident.added', incident
 export interface SeedAuditAddedChange { kind: 'seed.audit.added', entry: StoredAudit }
 export interface SeedScopeSetChange { kind: 'seed.scope.set', sub: string, scope: 'all' | string[] }
 /** End of the history and counts of the seed that the store holds. */
-export interface SeedInfoChange { kind: 'seed.info', now: string, windowDays: number, loadedAt: string, counts: Record<string, { loaded: number, invalid: number }> }
+export interface SeedInfoChange { kind: 'seed.info', now: string, generatedAt: string, seed: number, windowDays: number, loadedAt: string, counts: Record<string, { loaded: number, invalid: number }> }
 /** A known user (seed actor or user with a session) after a material change. */
 export interface KnownUserNotedChange { kind: 'known-user.noted', user: KnownUser }
 export interface SnapshotReceiptChange { kind: 'snapshot.receipt', cameraId: string, at: string }
@@ -94,7 +94,8 @@ export type Ola1StoreChange
 
 export interface ReviewSetChange { kind: 'review.set', findingId: string, review: FindingReview }
 export interface TraceAddedChange { kind: 'trace.added', findingId: string, entry: TraceEntry }
-export interface PreservedAddedChange { kind: 'preserved.added', findingId: string }
+/** A user preservation (DAT-05): the reason, the time and the user, as the trace step of the same action shows them. */
+export interface PreservedAddedChange { kind: 'preserved.added', findingId: string, reason: string, at: string, by: UserRef }
 /**
  * A user incident (`healthKey: null`) or an automatic incident of live health. `healthKey` is the key of the presence
  * (`component:cameraId`, `healthKey()` of edge/map.ts) that resolves it: a load can rebuild `presence.incidents`.

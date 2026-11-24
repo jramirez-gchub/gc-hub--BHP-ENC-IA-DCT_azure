@@ -19,7 +19,7 @@ import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { ZonesResponse } from '../../shared/ola1-config'
 import { evidenceFileName, evidenceUsage } from '../edge/evidence'
 import type { EdgeIngestion } from '../edge/runtime'
-import { enqueueIngest } from '../persistence/journal'
+import { enqueueIngest, ingestStopped, resetIngestPolicy, setIngestRetryPolicy } from '../persistence/journal'
 import type { Ola1Change, Ola1ChangeKind } from '../persistence/port'
 import { COMMIT_TIMEOUT_MS, setOla1Persistence } from '../persistence/port'
 import { applySeedBundle, SEED_DRAIN_RECORDS } from '../store/seed'
@@ -163,16 +163,27 @@ describe('apply then persist: one commit per ingest message', () => {
     expect(ola1State().zones?.delivery.get('P-01')).toBe('delivered')
   })
 
-  it('keeps an applied message in memory and logs the failed commit (the single failure hook)', async () => {
+  it('keeps an applied message in memory when every retry fails, and stops the chain (the single failure hook)', async () => {
     const log = vi.mocked(console.info)
     log.mockClear()
+    // The retries without real waits. The policy itself is tested in edge-ack.spec.ts.
+    setIngestRetryPolicy({ sleep: async () => undefined })
     persistence.fail = true
     const data = findingData()
-    await deliver(ingestion, broker, 'finding', edgeEvent('finding', data))
-    expect(ds.findingsById.has(data.findingId)).toBe(true)
-    expect(ds.pendingChanges).toBe(0)
-    expect(persistence.commits).toEqual([])
-    expect(log.mock.calls.some(c => String(c[0]).includes('"action":"edge_message_failed"') && String(c[0]).includes('"reason":"persist_error"'))).toBe(true)
+    try {
+      await deliver(ingestion, broker, 'finding', edgeEvent('finding', data))
+      expect(ds.findingsById.has(data.findingId)).toBe(true)
+      expect(ds.pendingChanges).toBe(0)
+      expect(persistence.commits).toEqual([])
+      expect(ingestStopped()).toBe('ingest_commit_failed')
+      expect(log.mock.calls.some(c => String(c[0]).includes('"action":"edge_ingest_stopped"') && String(c[0]).includes('"reason":"ingest_commit_failed"'))).toBe(true)
+    }
+    finally {
+      // The stop closed the broker connection: the next cases get a running chain and a new ingestion.
+      await ingestion.stop()
+      resetIngestPolicy()
+      ingestion = await startTestIngestion(broker)
+    }
   })
 })
 
