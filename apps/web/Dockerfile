@@ -21,6 +21,9 @@ RUN pnpm --filter web exec nuxt prepare
 WORKDIR /repo/apps/web
 EXPOSE 3100
 CMD ["pnpm", "exec", "nuxt", "dev", "--host", "0.0.0.0", "--port", "3100"]
+# Marks the development image. A rebuild leaves the image of before without a tag: `make clean-images` removes only
+# the untagged images that carry this label, never an image of another project. Last instruction: it costs no cache.
+LABEL cl.gchub.dev-image="web"
 
 # ---- Database migrations for the deployment pipeline (ADR 0025 section 8): --target migrate. ----
 # Runs `node server/database/migrate.ts` (Node type stripping) with the owner login, then exits. The image has the

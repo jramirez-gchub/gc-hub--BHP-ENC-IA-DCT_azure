@@ -75,6 +75,7 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 | `make reset` | Detiene los contenedores y borra los volúmenes (PKI, historial, sesiones y base de datos) |
 | `make logs` | Muestra los logs |
 | `make ps` | Muestra el estado de los servicios |
+| `make clean-images` | Borra las imágenes de desarrollo sin etiqueta de este proyecto. `make up`, `make down`, `make reset` y `make test-db` ya lo ejecutan |
 | `make db-migrate` | Aplica las migraciones pendientes a la base `gchub` como `gchub_owner` |
 | `make test-db` | Tests de integración contra SQL Server real. Usan solo la base `gchub_test` |
 | `make sim` | Levanta solo el simulador, sin la aplicación. Sirve para trabajar en el simulador |
