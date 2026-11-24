@@ -2,13 +2,14 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { FindingReview } from '../../../../../shared/ola1'
 import { decisionBodySchema, findingIdParamsSchema } from '../../../../../shared/ola1'
-import { auditChange, commitChanges, currentFinding, findingInScope, oneAtATime, publish, userRef } from '../../../../utils/ola1-data'
+import { auditChange, currentFinding, findingInScope, publish, requirePointInScopeNow, runAction, userRef } from '../../../../utils/ola1-data'
 import { findingDetail } from '../../../../utils/ola1-views'
 
 /**
  * Human decision (RH-1 to RH-3). The first decision wins; a second one gets 409 with the existing review.
- * Persist then apply: the review and its audit entry commit together, one decision at a time (`oneAtATime`), so two
- * requests can never both pass the "pending" check.
+ * Persist then apply: the review and its audit entry commit together, one decision per finding at a time
+ * (`runAction`, key `finding:<id>`), so two requests can never both pass the "pending" check. The point scope is
+ * checked again inside the queue, right before the commit.
  */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-findings:review')
@@ -16,7 +17,8 @@ export default defineEventHandler(async (event) => {
   const { id } = await getValidatedRouterParams(event, findingIdParamsSchema.parse)
   const body = await readValidatedBody(event, decisionBodySchema.parse)
   const { ds, finding: found } = await findingInScope(id, auth, event)
-  const { finding, review } = await oneAtATime(async () => {
+  const { finding, review } = await runAction(`finding:${id}`, async (commit) => {
+    await requirePointInScopeNow(ds, auth, found.pointId, event, `finding:${id}`)
     // The review of now: another decision may have committed while this request waited.
     const finding = currentFinding(ds.findingsById.get(id) ?? found)
     if (finding.review.status !== 'pending') {
@@ -30,7 +32,7 @@ export default defineEventHandler(async (event) => {
       note: body.note ?? null,
       escalatedTo: body.decision === 'escalate' ? body.escalatedTo : null,
     }
-    await commitChanges([
+    await commit([
       { kind: 'review.set', findingId: id, review },
       auditChange(event, auth, `finding_${review.status}`, { kind: 'finding', id, code: finding.code }, review.reason ?? review.escalatedTo),
     ])

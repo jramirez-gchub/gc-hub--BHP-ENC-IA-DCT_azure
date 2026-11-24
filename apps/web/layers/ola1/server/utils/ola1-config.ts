@@ -12,7 +12,8 @@ import { isEdgePoint } from '../edge/cloud'
 import type { Ola1Store } from '../store/store'
 import { ola1Now } from '../store/store'
 import type { Ola1StateChange } from '../persistence/port'
-import { commitChanges, defaultEventRules, defaultPointScope, envelope, MAX_VERSIONS_PER_POINT, ola1State, oneAtATime, pointScope, seedScopeWithin, userRef } from './ola1-data'
+import type { ActionUser, CommitNow } from './ola1-data'
+import { defaultEventRules, defaultPointScope, envelope, MAX_VERSIONS_PER_POINT, mutableCopy, ola1State, pointScope, runAction, seedScopeWithin, userRef } from './ola1-data'
 import { pointOnline } from './ola1-views'
 
 const SYSTEM: UserRef = { sub: 'system', name: 'Configuración inicial', initials: 'CI' }
@@ -56,21 +57,26 @@ export function pointZoneState(ds: Ola1Store, pointId: string): PointZoneState {
   const draft = stored?.drafts.get(pointId)
   const draftBy = stored?.draftBy.get(pointId)
   const published = stored?.published.get(pointId)
+  // Copies: a caller may change what it gets, the state changes only with a committed change.
+  const own = draft && mutableCopy<Zone[]>(draft)
   if (stored && published) {
     return {
-      published,
-      draft,
+      published: mutableCopy<Zone[]>(published),
+      draft: own,
       draftBy,
-      versions: stored.versions.get(pointId) ?? [],
+      versions: mutableCopy<ZoneVersion[]>(stored.versions.get(pointId) ?? []),
       delivery: stored.delivery.get(pointId) ?? 'delivered',
       stored: true,
-      snapshotOf: version => stored.snapshots.get(key(pointId, version)),
+      snapshotOf: (version) => {
+        const zones = stored.snapshots.get(key(pointId, version))
+        return zones && mutableCopy<Zone[]>(zones)
+      },
     }
   }
   const baseline = baselineOf(ds, pointId)
   return {
     published: baseline?.zones ?? [],
-    draft,
+    draft: own,
     draftBy,
     versions: baseline ? [baseline.version] : [],
     delivery: 'delivered',
@@ -119,11 +125,19 @@ function draftChanges(state: PointZoneState, pointId: string, draft: Zone[], by?
   return [{ kind: 'zones.draft.set', pointId, zones: clone(draft), draftBy: by ?? state.draftBy ?? null }]
 }
 
-/** The audit change of an action, built after its result is known (it goes in the same commit). */
-type AuditFor<T = void> = (result: T) => Ola1StateChange
+/**
+ * Runs a zone action of a point in its queue (key `zones:<pointId>`: every action reads the draft it changes). The scope
+ * check of the user (`user.recheck`) is its first step, right before the commit.
+ */
+function zoneAction<T>(pointId: string, user: ActionUser<never> | undefined, task: (commit: CommitNow) => Promise<T>): Promise<T> {
+  return runAction(`zones:${pointId}`, async (commit) => {
+    await user?.recheck()
+    return task(commit)
+  })
+}
 
-/** Commits the changes of a zone action with its audit entry, one action at a time (every action reads the draft it changes). */
-const commitZoneAction = (changes: Ola1StateChange[], audit?: Ola1StateChange) => commitChanges(audit ? [...changes, audit] : changes)
+/** Commits the changes of a zone action with its audit entry (`audit`: the change of `ActionUser.audit`). */
+const commitZoneAction = (commit: CommitNow, changes: Ola1StateChange[], audit?: Ola1StateChange) => commit(audit ? [...changes, audit] : changes)
 
 /**
  * True when every vertex is inside the site plan of the point (`inventory.plan.extent`, the terrain of the point).
@@ -137,15 +151,15 @@ export function polygonInsidePlan(ds: Ola1Store, pointId: string, polygon: reado
 }
 
 /** Saves a zone in the draft of its point. Returns false if the zone does not exist. `by`: the user who saves it. */
-export function saveZone(ds: Ola1Store, zoneId: string, update: ZoneUpdate, by?: UserRef, audit?: AuditFor): Promise<boolean> {
-  return oneAtATime(async () => {
-    const pointId = zonePointId(zoneId)
+export function saveZone(ds: Ola1Store, zoneId: string, update: ZoneUpdate, by?: UserRef, user?: ActionUser): Promise<boolean> {
+  const pointId = zonePointId(zoneId)
+  return zoneAction(pointId, user, async (commit) => {
     const state = pointZoneState(ds, pointId)
     const draft = clone(state.draft ?? state.published)
     const zone = draft.find(z => z.id === zoneId)
     if (!zone) return false
     Object.assign(zone, { ...update, kindLabel: ZONE_KIND_LABELS[update.kind] })
-    await commitZoneAction(draftChanges(state, pointId, draft, by), audit?.())
+    await commitZoneAction(commit, draftChanges(state, pointId, draft, by), user?.audit())
     return true
   })
 }
@@ -153,8 +167,8 @@ export function saveZone(ds: Ola1Store, zoneId: string, update: ZoneUpdate, by?:
 export const MAX_ZONES_PER_POINT = 40
 
 /** New zone in the draft, or null at the limit of zones per point. `by`: the user who creates it. */
-export function createZone(ds: Ola1Store, body: ZoneCreate, by?: UserRef, audit?: AuditFor<Zone>): Promise<Zone | null> {
-  return oneAtATime(async () => {
+export function createZone(ds: Ola1Store, body: ZoneCreate, by?: UserRef, user?: ActionUser<Zone>): Promise<Zone | null> {
+  return zoneAction(body.pointId, user, async (commit) => {
     const state = pointZoneState(ds, body.pointId)
     const draft = clone(state.draft ?? state.published)
     if (draft.length >= MAX_ZONES_PER_POINT) return null
@@ -183,36 +197,36 @@ export function createZone(ds: Ola1Store, body: ZoneCreate, by?: UserRef, audit?
       referenceImageUrl: cameras[0] ? `/api/ola1/cameras/${cameras[0]}/snapshot` : '',
     }
     draft.push(zone)
-    await commitZoneAction(draftChanges(state, body.pointId, draft, by), audit?.(zone))
+    await commitZoneAction(commit, draftChanges(state, body.pointId, draft, by), user?.audit(zone))
     return zone
   })
 }
 
-export function deleteZone(ds: Ola1Store, zoneId: string, by?: UserRef, audit?: AuditFor): Promise<boolean> {
-  return oneAtATime(async () => {
-    const pointId = zonePointId(zoneId)
+export function deleteZone(ds: Ola1Store, zoneId: string, by?: UserRef, user?: ActionUser): Promise<boolean> {
+  const pointId = zonePointId(zoneId)
+  return zoneAction(pointId, user, async (commit) => {
     const state = pointZoneState(ds, pointId)
     const draft = clone(state.draft ?? state.published)
     const index = draft.findIndex(z => z.id === zoneId)
     if (index < 0) return false
     draft.splice(index, 1)
-    await commitZoneAction(draftChanges(state, pointId, draft, by), audit?.())
+    await commitZoneAction(commit, draftChanges(state, pointId, draft, by), user?.audit())
     return true
   })
 }
 
 /** Deletes the draft of a point. False when there is none. */
-export function discardDraft(ds: Ola1Store, pointId: string, audit?: AuditFor): Promise<boolean> {
-  return oneAtATime(async () => {
+export function discardDraft(ds: Ola1Store, pointId: string, user?: ActionUser): Promise<boolean> {
+  return zoneAction(pointId, user, async (commit) => {
     if (!pointZoneState(ds, pointId).draft) return false
-    await commitZoneAction([{ kind: 'zones.draft.dropped', pointId }], audit?.())
+    await commitZoneAction(commit, [{ kind: 'zones.draft.dropped', pointId }], user?.audit())
     return true
   })
 }
 
 /** Publishes the draft as a new version. Null if there is no change to publish. The first publication stores version 1 too. */
-export function publishZones(ds: Ola1Store, auth: AuthContext, pointId: string, reason: string, audit?: AuditFor<ZoneVersion>): Promise<ZoneVersion | null> {
-  return oneAtATime(async () => {
+export function publishZones(ds: Ola1Store, auth: AuthContext, pointId: string, reason: string, user?: ActionUser<ZoneVersion>): Promise<ZoneVersion | null> {
+  return zoneAction(pointId, user, async (commit) => {
     const state = pointZoneState(ds, pointId)
     const draft = state.draft
     const changes = draft ? zoneChanges(state.published, draft) : []
@@ -225,7 +239,7 @@ export function publishZones(ds: Ola1Store, auth: AuthContext, pointId: string, 
     const baseline = state.stored ? null : baselineOf(ds, pointId)
     const history = [entry, ...state.versions]
     const droppedVersions = history.slice(MAX_VERSIONS_PER_POINT).map(v => v.version)
-    await commitZoneAction([{ kind: 'zones.published', pointId, version: entry, zones, delivery, baseline, droppedVersions }], audit?.(entry))
+    await commitZoneAction(commit, [{ kind: 'zones.published', pointId, version: entry, zones, delivery, baseline, droppedVersions }], user?.audit(entry))
     return entry
   })
 }
@@ -234,12 +248,12 @@ export function publishZones(ds: Ola1Store, auth: AuthContext, pointId: string, 
  * Copies the zones of an old version to the draft. False if the server has no snapshot of it, or if it is the
  * published version (the history marks both `restorable: false`). `by`: the user who restores it.
  */
-export function restoreVersion(ds: Ola1Store, pointId: string, version: number, by?: UserRef, audit?: AuditFor): Promise<boolean> {
-  return oneAtATime(async () => {
+export function restoreVersion(ds: Ola1Store, pointId: string, version: number, by?: UserRef, user?: ActionUser): Promise<boolean> {
+  return zoneAction(pointId, user, async (commit) => {
     const state = pointZoneState(ds, pointId)
     const snapshot = state.snapshotOf(version)
     if (!snapshot || version === publishedVersion(state)) return false
-    await commitZoneAction(draftChanges(state, pointId, clone(snapshot), by), audit?.())
+    await commitZoneAction(commit, draftChanges(state, pointId, clone(snapshot), by), user?.audit())
     return true
   })
 }
@@ -255,7 +269,7 @@ export function zoneVersions(ds: Ola1Store, pointId: string, withDraft = true): 
 // ---------------------------------------------------------------- event rules
 /** Event rules: the defaults of the catalog in code, then the changes of P9. A copy: change a rule with `event-rule.set`. */
 export function eventRules(): EventRule[] {
-  return structuredClone(ola1State().rules ?? defaultEventRules())
+  return mutableCopy<EventRule[]>(ola1State().rules ?? defaultEventRules())
 }
 
 /** Id of a new draft rule: one more than the highest `draft_<n>` that exists, so an id is never given twice. */

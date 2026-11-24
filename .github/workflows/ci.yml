@@ -36,6 +36,27 @@ jobs:
       - run: pnpm --filter web test
       - run: pnpm --filter web build
 
+  # Integration tests of the database (ADR 0025 section 11): the same as `make test-db`. The Makefile creates .env with random
+  # passwords (nothing comes from the repository secrets), starts SQL Server 2025 in Docker and runs the suite on gchub_test.
+  web-db:
+    name: web (database tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Database tests (make test-db)
+        run: make test-db
+      # Always runs: stops the containers and removes the volumes (database and certificates).
+      - name: Teardown
+        if: always()
+        run: make reset
 
   # The simulator is development-only. It has no build and no image, so this job runs lint, types and tests.
   workspace-packages:

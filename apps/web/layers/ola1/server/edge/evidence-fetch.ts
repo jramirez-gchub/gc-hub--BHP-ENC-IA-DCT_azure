@@ -97,7 +97,7 @@ export interface EnsureResult {
   /** HTTP status of the answer: 200, 202, 404, 409, 410, 429 or 503. */
   status: 200 | 202 | 404 | 409 | 410 | 429 | 503
   retryAfterSeconds: number | null
-  /** True when this request sent a new command (the handler writes an audit entry). */
+  /** True when this request sent a new command (its audit entry committed before, `beforeRequest`). */
   requested: boolean
   /** Verified file when `ready`, else null. Read from the store of now (after a reload too). */
   file: string | null
@@ -308,17 +308,27 @@ async function runFetch(finding: StoredFinding, kind: EvidenceKind, issuer: Comm
   flights.set(key, { state: 'failed', untilMs: now + FAILED_MS, reason: outcome.kind === 'unavailable' ? EVIDENCE_REASONS.noCloudLink : EVIDENCE_REASONS.failed })
 }
 
+export interface EnsureOptions {
+  /** Longest wait for the file. */
+  waitMs?: number
+  /**
+   * Runs right before a NEW command leaves (the audit entry `evidence_request`, SEG-04). The command leaves only after it
+   * resolved. When it rejects, nothing is sent, the request is forgotten and `ensureEvidence` rejects with its error.
+   */
+  beforeRequest?: () => Promise<unknown>
+}
+
 /**
  * Makes sure the file of a finding is in the cloud, or on its way. Waits at most `waitMs` for it. Never throws for an
  * edge problem: the result carries the state, the HTTP status and a Spanish reason for the UI. The store is read at
  * every step (`ola1Store()`), so a seed reload during the wait never leaves the request on the old store.
  */
-export async function ensureEvidence(finding: StoredFinding, viewKind: EvidenceViewKind, issuer: CommandIssuer, waitMs = EVIDENCE_WAIT_MS): Promise<EnsureResult> {
+export async function ensureEvidence(finding: StoredFinding, viewKind: EvidenceViewKind, issuer: CommandIssuer, options: EnsureOptions = {}): Promise<EnsureResult> {
   const kind = edgeKindOf(viewKind)
-  return complete(await ensureAnswer(finding, kind, issuer, waitMs), finding.id, kind)
+  return complete(await ensureAnswer(finding, kind, issuer, options.waitMs ?? EVIDENCE_WAIT_MS, options.beforeRequest), finding.id, kind)
 }
 
-async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: CommandIssuer, waitMs: number): Promise<Answer> {
+async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: CommandIssuer, waitMs: number, beforeRequest?: () => Promise<unknown>): Promise<Answer> {
   const key = keyOf(finding.id, kind)
   const stored = () => storedEvidenceFile(ola1Store(), finding.id, kind) !== null
   if (stored()) return ready()
@@ -362,11 +372,24 @@ async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: 
     return { state: 'rate_limited', reason: EVIDENCE_REASONS.dailyLimit, status: 429, retryAfterSeconds: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000), requested: false }
   }
 
-  const promise = runFetch(finding, kind, issuer).catch(() => {
-    flights.set(key, { state: 'failed', untilMs: Date.now() + FAILED_MS, reason: EVIDENCE_REASONS.failed })
-  })
-  flights.set(key, { state: 'fetching', promise })
-  edgeLog('edge_evidence_fetch_sent', { pointId: finding.pointId, findingId: finding.id, kind, sub: issuer.sub })
+  // The flight is set at once (no await before it): a second viewer waits for this command instead of sending another
+  // one. The command leaves only after `beforeRequest` resolved.
+  const recorded = Promise.resolve().then(() => beforeRequest?.())
+  const promise = recorded.then(
+    () => {
+      edgeLog('edge_evidence_fetch_sent', { pointId: finding.pointId, findingId: finding.id, kind, sub: issuer.sub })
+      return runFetch(finding, kind, issuer).catch(() => {
+        flights.set(key, { state: 'failed', untilMs: Date.now() + FAILED_MS, reason: EVIDENCE_REASONS.failed })
+      })
+    },
+    () => {
+      // Nothing was sent: forget the request, so the next view asks again.
+      if (flights.get(key) === sent) flights.delete(key)
+    },
+  )
+  const sent: Flight = { state: 'fetching', promise }
+  flights.set(key, sent)
+  await recorded
   await Promise.race([promise, waitStored(key, waitMs)])
   const left = Math.max(0, waitMs - (Date.now() - now))
   if (!stored() && flights.get(key)?.state === 'awaiting_upload' && left > 0) await waitStored(key, left)

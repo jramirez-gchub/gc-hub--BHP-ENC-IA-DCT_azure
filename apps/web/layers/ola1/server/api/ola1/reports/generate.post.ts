@@ -1,7 +1,7 @@
 import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { REPORT_TYPE_LABELS, reportGenerateSchema } from '../../../../shared/ola1-reports'
-import { auditChange, ola1Data, requireFullScope } from '../../../utils/ola1-data'
+import { auditChange, ola1Data, requireFullScope, requireFullScopeNow } from '../../../utils/ola1-data'
 import { onDemandPeriod, requestReport, schedules } from '../../../utils/ola1-reports'
 
 /** "Generar ahora" (P8-4): creates a job for an on-demand report. Types still to be defined answer 409. */
@@ -13,7 +13,10 @@ export default defineEventHandler(async (event) => {
   requireFullScope(ds, auth, event)
   if (schedules().find(s => s.type === type)?.tbdId) throw createError({ statusCode: 409, statusMessage: 'Report type not defined yet' })
   // Persist then apply: the report and its audit entry commit together.
-  const report = await requestReport(type, `${REPORT_TYPE_LABELS[type]} · generado a pedido`, onDemandPeriod(type, ds.now), requested => auditChange(event, auth, 'report_generate', { kind: 'report', id: requested.id }))
+  const report = await requestReport(type, `${REPORT_TYPE_LABELS[type]} · generado a pedido`, onDemandPeriod(type, ds.now), {
+    audit: requested => auditChange(event, auth, 'report_generate', { kind: 'report', id: requested.id }),
+    recheck: () => requireFullScopeNow(ds, auth, event),
+  })
   if (!report) throw createError({ statusCode: 409, statusMessage: 'Too many on-demand reports' })
   setResponseStatus(event, 202)
   return { jobId: `JOB-${report.id}`, reportId: report.id }

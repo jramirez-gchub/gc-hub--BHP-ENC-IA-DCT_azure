@@ -1,11 +1,12 @@
 import { noQuerySchema } from '#shared/http/query'
 import { requireEdgeUploader } from '../../../../../edge/auth'
 import { edgeConfig } from '../../../../../edge/config'
-import { bodyChunks, EVIDENCE_CONTENT_TYPES, edgeEvidenceParamsSchema, edgeUploadHeadersSchema, storeEvidence, UploadError } from '../../../../../edge/evidence'
+import { bodyChunks, discardEvidenceFile, EVIDENCE_CONTENT_TYPES, edgeEvidenceParamsSchema, edgeUploadHeadersSchema, storeEvidence, UploadError } from '../../../../../edge/evidence'
 import { notifyEvidenceRejected, notifyEvidenceStored } from '../../../../../edge/evidence-fetch'
 import { edgeLog, planMarkStored, uploadTarget } from '../../../../../edge/live'
 import { logSecurity } from '~~/server/utils/security-log'
 import { persistThenApply } from '../../../../../persistence/journal'
+import { CommitTimeoutError } from '../../../../../persistence/port'
 import { ola1Store } from '../../../../../store/store'
 
 /**
@@ -15,7 +16,9 @@ import { ola1Store } from '../../../../../store/store'
  * the edge retries later. A refused file (size, hash, quota) ends the wait of the viewers: the evidence status answers
  * 409 with the reason instead of `pending` (notifyEvidenceRejected).
  * Persist then apply: the verified file is committed first (in the ingest chain), then marked in the store. A failed
- * commit answers 503 and changes nothing in memory: the edge sends the file again.
+ * commit answers 503 and changes nothing in memory: the edge sends the file again. The verified file leaves the disk and
+ * the quota, except after a commit timeout: then the database may have the record, so the file stays (a retry
+ * replaces it, and the quota counts the difference; a restart deletes it when no finding uses it).
  */
 export default defineEventHandler(async (event) => {
   requireEdgeUploader(event)
@@ -80,9 +83,10 @@ export default defineEventHandler(async (event) => {
     }
     try {
       // The boxes of the render go with the expectation this file matched, in the same step as the file.
-      await persistThenApply(async () => ds, d => planMarkStored(d, findingId, kind, file, expected))
+      await persistThenApply(async () => ds, store => planMarkStored(store, findingId, kind, file, expected))
     }
-    catch {
+    catch (error) {
+      if (!(error instanceof CommitTimeoutError)) await discardEvidenceFile(file)
       edgeLog('edge_message_failed', { reason: 'persist_error', ...where })
       throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
     }

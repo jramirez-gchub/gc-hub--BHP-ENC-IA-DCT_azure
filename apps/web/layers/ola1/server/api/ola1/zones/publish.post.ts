@@ -2,7 +2,7 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { zonePublishSchema } from '../../../../shared/ola1-config'
 import { publishZones, zonesView } from '../../../utils/ola1-config'
-import { auditChange, pointInScope } from '../../../utils/ola1-data'
+import { auditChange, pointInScope, requirePointInScopeNow } from '../../../utils/ola1-data'
 import { isEdgePoint } from '../../../edge/cloud'
 import { deliverZones } from '../../../edge/zones'
 
@@ -17,7 +17,11 @@ export default defineEventHandler(async (event) => {
   const { pointId, reason } = await readValidatedBody(event, zonePublishSchema.parse)
   const { ds } = await pointInScope(pointId, auth, event)
   // Persist then apply: the publication and its audit entry commit together.
-  const version = await publishZones(ds, auth, pointId, reason, published => auditChange(event, auth, 'zone_publish', { kind: 'zone_version', id: `${pointId}:v${published.version}` }, reason))
+  // The point scope is checked again in the queue of the point, right before the commit.
+  const version = await publishZones(ds, auth, pointId, reason, {
+    audit: published => auditChange(event, auth, 'zone_publish', { kind: 'zone_version', id: `${pointId}:v${published.version}` }, reason),
+    recheck: () => requirePointInScopeNow(ds, auth, pointId, event, `point:${pointId}`),
+  })
   if (!version) throw createError({ statusCode: 409, statusMessage: 'No changes to publish' })
   // Sim mode: the retained cfg/zones goes to the edge. The cfg/ack moves the version to "delivered".
   if (isEdgePoint(pointId)) await deliverZones(ds, pointId)

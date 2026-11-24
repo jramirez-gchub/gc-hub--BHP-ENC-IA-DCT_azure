@@ -87,7 +87,7 @@ export function edgeLog(action: string, data: Record<string, string | number | b
 const iso = (ms: number) => new Date(ms).toISOString()
 
 /** Any valid message of the edge (except the Will) is a signal of life. */
-function signal(ds: Ola1Store, pointId: string, receivedMs: number): PointPresence {
+function signal(ds: Ola1Store, pointId: string, receivedMs: number): Readonly<PointPresence> {
   const p = ds.presenceOf(pointId)
   // A live message proves the link: it ends an outage of the history (P-04) or a Will. A later `state` with
   // `online: false` sets it back.

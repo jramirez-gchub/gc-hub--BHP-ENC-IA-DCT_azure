@@ -509,6 +509,46 @@ type MissingColumns = { [T in TableName]: Exclude<keyof Database[T], (typeof TAB
 /** Compile-time guard: assigning `true` fails while a column is missing from TABLE_COLUMNS. */
 export const TABLE_COLUMNS_COMPLETE: [MissingColumns] extends [never] ? true : false = true
 
+/**
+ * DML that the runtime role ola1_app must have on each table, declared by hand. The migration grants DML on the whole
+ * schema and denies UPDATE and DELETE on the insert-only tables, so a new table is writable unless its migration adds
+ * a DENY. Every table is classified here: a table missing from this object fails the type check, and
+ * tests/privileges.db.spec.ts compares the matrix with HAS_PERMS_BY_NAME as the app login.
+ *   full         SELECT, INSERT, UPDATE and DELETE.
+ *   insert-only  SELECT and INSERT (audit trail and export register: no UPDATE, no DELETE).
+ */
+export const TABLE_PRIVILEGES = {
+  'ola1.point': 'full',
+  'ola1.camera': 'full',
+  'ola1.zone': 'full',
+  'ola1.finding': 'full',
+  'ola1.finding_evidence': 'full',
+  'ola1.finding_review': 'full',
+  'ola1.finding_preservation': 'full',
+  'ola1.finding_trace': 'full',
+  'ola1.observation_period': 'full',
+  'ola1.outage': 'full',
+  'ola1.health_event': 'full',
+  'ola1.telemetry_sample': 'full',
+  'ola1.incident': 'full',
+  'ola1.maintenance': 'full',
+  'ola1.audit_entry': 'insert-only',
+  'ola1.evidence_export': 'insert-only',
+  'ola1.app_user': 'full',
+  'ola1.user_scope': 'full',
+  'ola1.user_scope_point': 'full',
+  'ola1.zone_version': 'full',
+  'ola1.zone_draft': 'full',
+  'ola1.point_zone_state': 'full',
+  'ola1.event_rule': 'full',
+  'ola1.report_schedule_version': 'full',
+  'ola1.report_request': 'full',
+  'ola1.camera_snapshot': 'full',
+  'ola1.snapshot_receipt': 'full',
+  'ola1.counter': 'full',
+  'ola1.seed_import': 'full',
+} as const satisfies { [T in TableName]: 'full' | 'insert-only' }
+
 // Row types: what a select returns, what an insert takes, what an update takes.
 export type Point = Selectable<PointTable>
 export type NewPoint = Insertable<PointTable>

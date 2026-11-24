@@ -24,11 +24,13 @@ const sqlPassword = (length = 32) => {
   return chars.join('')
 }
 // SQL Server (ADR 0025): `sa` is used by the server and by `db-init` only, the owner by the migrations only,
-// the app login by the runtime only.
+// the app login by the runtime only. The test pair belongs to the database gchub_test and works only there.
 const mssqlVariables = () => ({
   MSSQL_SA_PASSWORD: sqlPassword(),
   MSSQL_OWNER_PASSWORD: sqlPassword(),
   MSSQL_APP_PASSWORD: sqlPassword(),
+  MSSQL_TEST_OWNER_PASSWORD: sqlPassword(),
+  MSSQL_TEST_APP_PASSWORD: sqlPassword(),
 })
 const simVariables = () => ({
   SIM_CONTROL_TOKEN: secret(),

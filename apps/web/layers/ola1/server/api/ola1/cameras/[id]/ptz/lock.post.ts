@@ -5,13 +5,16 @@ import { isEdgePoint } from '../../../../../edge/cloud'
 import { edgeModeActive } from '../../../../../edge/config'
 import { edgeLog, liveCameraState } from '../../../../../edge/live'
 import { ptzOnEdge } from '../../../../../edge/ptz'
-import { audit, cameraInScope, userRef } from '../../../../../utils/ola1-data'
+import { audit, auditDenied, cameraInScope, requirePointInScopeNow, userRef } from '../../../../../utils/ola1-data'
 import { ptzState, requirePtz } from '../../../../../utils/ola1-points'
-import { setLockPosition, takeLock } from '../../../../../utils/ola1-ptz'
+import { assertNotLockedByOther, releaseLock, setLockPosition, takeLock } from '../../../../../utils/ola1-ptz'
 
 /**
  * Takes the control of a PTZ camera for 300 s (one user at a time, 423 for another user).
  * With a live edge, a move of 0° reads the real position of the camera (best effort: the contract has no status command).
+ * The audit entry commits BEFORE the lock is taken: a failed commit takes no lock. A lock that another user took while
+ * the entry committed writes a second entry "denied" (423). A lock taken by this request is released if a later step
+ * fails.
  */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-cameras:ptz')
@@ -19,31 +22,52 @@ export default defineEventHandler(async (event) => {
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
   const { ds, camera } = await cameraInScope(id, auth, event)
   requirePtz(camera)
+  const target = { kind: 'camera', id }
   // With the live ingestion, a camera without link or video answers 409 like every PTZ command (04_contrato_api.md §8.5).
   if (edgeModeActive()) {
     const live = liveCameraState(ds, camera.cameraId)
     if (!live.available) {
-      await audit(event, auth, 'ptz_lock', { kind: 'camera', id }, null, 'denied')
+      await auditDenied(event, auth, 'ptz_lock', target)
       throw createError({ statusCode: 409, statusMessage: 'Camera not available', data: { reason: live.reason } })
     }
   }
-  let state
+  /** Writes the entry "denied", then throws the refusal. */
+  const refuse = (error: unknown) => auditDenied(event, auth, 'ptz_lock', target).then(() => Promise.reject(error))
+  // 423 before the entry "ok" when another user holds the camera now.
   try {
-    state = takeLock(ds, camera, auth)
-    await audit(event, auth, 'ptz_lock', { kind: 'camera', id })
+    assertNotLockedByOther(camera, auth)
   }
   catch (error) {
-    await audit(event, auth, 'ptz_lock', { kind: 'camera', id }, null, 'denied')
+    return refuse(error)
+  }
+  await audit(event, auth, 'ptz_lock', target)
+  let renewal: boolean
+  let state
+  try {
+    // The point scope of now: an administrator may have changed it while the entry committed (404).
+    await requirePointInScopeNow(ds, auth, camera.cameraId.slice(0, 4), event, `camera:${id}`)
+    renewal = !!assertNotLockedByOther(camera, auth)
+    state = takeLock(ds, camera, auth)
+  }
+  catch (error) {
+    // Another user took the camera, or the scope changed, while the entry committed.
+    return refuse(error)
+  }
+  try {
+    if (isEdgePoint(camera.cameraId.slice(0, 4)) && liveCameraState(ds, camera.cameraId).available) {
+      try {
+        setLockPosition(camera, auth, await ptzOnEdge(camera.cameraId, { action: 'move', panDelta: 0, tiltDelta: 0 }, userRef(auth)))
+        return ptzState(ds, camera)
+      }
+      catch {
+        edgeLog('edge_ptz_read_failed', { cameraId: camera.cameraId })
+      }
+    }
+    return state
+  }
+  catch (error) {
+    // The answer is an error: a lock that this request took does not stay (a renewal keeps the lock it had).
+    if (!renewal) releaseLock(ds, camera, auth)
     throw error
   }
-  if (isEdgePoint(camera.cameraId.slice(0, 4)) && liveCameraState(ds, camera.cameraId).available) {
-    try {
-      setLockPosition(camera, auth, await ptzOnEdge(camera.cameraId, { action: 'move', panDelta: 0, tiltDelta: 0 }, userRef(auth)))
-      return ptzState(ds, camera)
-    }
-    catch {
-      edgeLog('edge_ptz_read_failed', { cameraId: camera.cameraId })
-    }
-  }
-  return state
 })

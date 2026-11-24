@@ -12,10 +12,19 @@ import { ensureSeedLoader } from '../store/loader'
 import type { SeedBundle } from '../store/seed'
 import { applySeedBundle, readSeedBundle, readSeedManifest } from '../store/seed'
 import { Ola1Store, replaceOla1Store, setOla1Clock } from '../store/store'
+import type { Ola1State } from '../utils/ola1-data'
 import { ola1State } from '../utils/ola1-data'
 import { SEED_DIR, SEED_NOW } from './seed-data'
 
 let bundle: Promise<SeedBundle> | undefined
+
+/**
+ * Tests only: the user state with its mutable type. `ola1State()` gives a read-only view of the durable fields on
+ * purpose (only `applyStateChange()` writes them); a test sets up or clears them through this function.
+ */
+export function writableOla1State(): Ola1State {
+  return ola1State() as Ola1State
+}
 
 /** The validated records of `fixtures/seed`, read once per test file. */
 export function frozenBundle(): Promise<SeedBundle> {
@@ -55,7 +64,7 @@ export async function resetOla1Store(clock: number | null = SEED_NOW): Promise<O
  */
 export function resetOla1State(): void {
   setOla1Persistence(null)
-  const state = ola1State()
+  const state = writableOla1State()
   for (const closers of state.streamClosers.values()) {
     for (const close of closers) close()
   }

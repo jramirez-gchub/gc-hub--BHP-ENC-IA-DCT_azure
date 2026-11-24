@@ -2,10 +2,14 @@
 // Sources (development only): the seed (`NUXT_OLA1_SEED_DIR`) and the live ingestion (`NUXT_OLA1_EDGE_ENABLED`).
 // The user state is per server process and is lost on restart (ADR 0013: no database).
 //
-// Persist then apply (persistence/port.ts): a user action builds its changes (`Ola1StateChange`), and
-// `commitChanges()` commits them first and applies them after with `applyStateChange()`, the only function that changes
-// the durable fields of `Ola1State`. A failed commit applies nothing and the error reaches the handler (generic 500).
-// An action and its audit entry go in one `commitChanges()` call (`auditChange()` builds the audit change).
+// Persist then apply (persistence/port.ts): a user action builds its changes (`Ola1StateChange`), commits them first
+// and applies them after with `applyStateChange()`, the only function that changes the durable fields of `Ola1State`
+// (other files get the read-only `Ola1StateView`). A failed commit applies nothing and the error reaches the handler
+// (generic 500; 503 after `COMMIT_TIMEOUT_MS`). An action and its audit entry go in one commit (`auditChange()` builds
+// the audit change). A check-then-write action runs in the queue of what it conflicts with (`runAction`), and checks
+// the point scope again right before its commit. The audit log line of every attempt is written, also on a failure.
+// A side effect outside the state (a command to the edge, a lock, a live session) happens only after its audit entry
+// committed (`audit()`).
 import type { H3Event } from 'h3'
 import type { InventoryCamera, Inventory } from '@gchub/edge-contract'
 import type { AuthContext } from '~~/server/utils/authz'
@@ -23,7 +27,7 @@ import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
 import { ensureSeedLoader } from '../store/loader'
 import type { AuditAddedChange, KnownUserNotedChange, Ola1StateChange } from '../persistence/port'
 import { ingestIdle } from '../persistence/journal'
-import { ola1Persistence } from '../persistence/port'
+import { commitBounded, CommitTimeoutError } from '../persistence/port'
 import type { Ola1Store, StoredFinding } from '../store/store'
 import { ola1Now, ola1Store, onOla1StoreSwapped } from '../store/store'
 
@@ -106,6 +110,36 @@ export interface Ola1State {
   incidentSequence: number
 }
 
+/** The durable fields of `Ola1State` (persist then apply). Only `applyStateChange()` writes them. */
+export const DURABLE_STATE_FIELDS = [
+  'reviews', 'extraTrace', 'preserved', 'incidents', 'audit', 'reports', 'schedules', 'scheduleVersions', 'zones', 'rules',
+  'scopes', 'exportSequence', 'incidentSequence',
+] as const satisfies readonly (keyof Ola1State)[]
+type DurableField = typeof DURABLE_STATE_FIELDS[number]
+
+/** A deeply read-only view of a value: maps, sets, arrays and plain objects at every level. */
+export type DeepReadonly<T> = T extends (...args: never[]) => unknown ? T
+  : T extends ReadonlyMap<infer K, infer V> ? ReadonlyMap<K, DeepReadonly<V>>
+    : T extends ReadonlySet<infer U> ? ReadonlySet<DeepReadonly<U>>
+      : T extends readonly (infer E)[] ? readonly DeepReadonly<E>[]
+        : T extends object ? { readonly [P in keyof T]: DeepReadonly<T[P]> }
+          : T
+
+/**
+ * What `ola1State()` gives every other file: the durable fields are deeply read-only, so the COMPILER refuses a write
+ * outside this file (an alias, a destructuring, a `!`, a nested field). The ephemeral fields (locks, live sessions,
+ * streams, download budget) stay writable. The mutable `Ola1State` is for this file only.
+ */
+export type Ola1StateView = Omit<Ola1State, DurableField> & { readonly [K in DurableField]: DeepReadonly<Ola1State[K]> }
+
+/**
+ * A deep copy of a read-only value of the state, with its mutable type (name `T` explicitly). A reader that hands a
+ * value of the state to code that may change it uses a copy: the state itself never changes outside this file.
+ */
+export function mutableCopy<T>(value: DeepReadonly<T>): T {
+  return structuredClone(value) as T
+}
+
 export const AUDIT_MAX = 5000
 
 function emptyState(): Ola1State {
@@ -134,7 +168,7 @@ function emptyState(): Ola1State {
 
 const state: Ola1State = emptyState()
 
-export function ola1State(): Ola1State {
+export function ola1State(): Ola1StateView {
   return state
 }
 
@@ -298,7 +332,7 @@ function persistKnownUser(ds: Ola1Store, sub: string): void {
   const user = ds.knownUsers.get(sub)
   if (!user) return
   const change: KnownUserNotedChange = { kind: 'known-user.noted', user: { ...user, roles: [...user.roles] } }
-  void ola1Persistence().commit([change]).catch(() => {
+  void commitBounded([change]).catch(() => {
     console.info(JSON.stringify({ type: 'ola1_persistence', action: 'known_user_not_saved', at: new Date().toISOString() }))
   })
 }
@@ -468,7 +502,12 @@ export function applyMachineChange(ds: Ola1Store, change: Ola1StateChange): void
 /** Log context of an audit change (request id and path), kept apart so that the change stays plain data. */
 const auditLogContext = new WeakMap<AuditAddedChange, { requestId: string | undefined, path: string }>()
 
-function writeAuditLog(change: AuditAddedChange): void {
+/**
+ * The structured log line of an audit change (`type: 'audit'`), written for EVERY attempt, also when its commit failed.
+ * `persisted`: true only when the entry is committed. `repeated`: a refused request that the ring already has for this
+ * user, action and minute (not committed again on purpose).
+ */
+function writeAuditLog(change: AuditAddedChange, persisted: boolean, repeated = false): void {
   const context = auditLogContext.get(change)
   auditLogContext.delete(change)
   const { entry } = change
@@ -480,6 +519,8 @@ function writeAuditLog(change: AuditAddedChange): void {
     target: entry.target ? `${entry.target.kind}:${entry.target.id}` : undefined,
     exportId: entry.target?.exportId,
     result: entry.result,
+    persisted,
+    ...(repeated ? { repeated } : {}),
     path: context?.path,
     at: entry.at,
   }))
@@ -505,21 +546,121 @@ async function waitForIngest(): Promise<void> {
 }
 
 /**
- * Commits the changes as one unit, then applies them in order. It waits first for the ingest chain (`waitForIngest`).
- * Nothing is applied when the commit fails: the error propagates (the handler answers a generic 500). The log line of
- * each audit change is written after the commit.
+ * Commits the changes as one unit (`commitBounded`), then applies them in order. With `waitIngest`, it waits first for
+ * the ingest chain. Nothing is applied when the wait or the commit fails: the error propagates (a timeout answers 503,
+ * another failure a generic 500). The log line of each audit change is written in every case, with `persisted`.
  */
-export async function commitChanges(changes: readonly Ola1StateChange[]): Promise<void> {
+async function commitAndApply(changes: readonly Ola1StateChange[], waitIngest: boolean): Promise<void> {
   if (!changes.length) return
+  let persisted = false
+  try {
+    if (waitIngest) await waitForIngest()
+    try {
+      await commitBounded(changes)
+    }
+    catch (error) {
+      if (error instanceof CommitTimeoutError) throw createError({ statusCode: 503, statusMessage: 'Service unavailable' })
+      throw error
+    }
+    persisted = true
+    for (const change of changes) applyStateChange(state, change)
+  }
+  finally {
+    for (const change of changes) if (change.kind === 'audit.added') writeAuditLog(change, persisted)
+  }
+}
+
+/** Waits for the ingest chain, then commits and applies (`commitAndApply`). For a write that needs no queue. */
+export function commitChanges(changes: readonly Ola1StateChange[]): Promise<void> {
+  return commitAndApply(changes, true)
+}
+
+/** The commit function that `runAction` gives its task: the ingest chain was already waited for. */
+export type CommitNow = (changes: readonly Ola1StateChange[]) => Promise<void>
+const commitNow: CommitNow = changes => commitAndApply(changes, false)
+
+/** Tasks of one key that run or wait (`runAction`). Over it, 429 like the rate limit of the app. */
+export const MAX_QUEUED_PER_KEY = 20
+/** One chain per key; the entry leaves when its last task ends. */
+const queues = new Map<string, { tail: Promise<unknown>, size: number }>()
+
+/**
+ * Runs a user action: a check of the state of now and its commit. It waits once for the ingest chain (503 after
+ * `INGEST_WAIT_MS`), then runs `task` with `commit` (no second wait).
+ * `key`: what conflicts. The tasks of one key run one at a time (first-wins rules: one decision per finding, every zone
+ * action of a point reads the draft it changes, one id per export). Tasks of other keys never wait for them. Keys:
+ * `finding:<id>`, `zones:<pointId>`, `scope:<sub>`, `event-rules`, `report-schedules`, `reports`, `evidence-export`.
+ * `null`: no conflict, no queue. At most `MAX_QUEUED_PER_KEY` tasks per key: the next one gets 429.
+ * A task that checks a point scope checks it again inside the task, right before its commit (`requirePointInScopeNow`).
+ */
+export async function runAction<T>(key: string | null, task: (commit: CommitNow) => Promise<T>): Promise<T> {
   await waitForIngest()
-  await ola1Persistence().commit(changes)
-  for (const change of changes) applyStateChange(state, change)
-  for (const change of changes) if (change.kind === 'audit.added') writeAuditLog(change)
+  if (key === null) return task(commitNow)
+  const queue = queues.get(key) ?? { tail: Promise.resolve(), size: 0 }
+  if (queue.size >= MAX_QUEUED_PER_KEY) throw createError({ statusCode: 429, statusMessage: 'Too many requests' })
+  queue.size++
+  queues.set(key, queue)
+  const run = queue.tail.then(() => task(commitNow))
+  queue.tail = run.catch(() => undefined)
+  try {
+    return await run
+  }
+  finally {
+    if (--queue.size === 0 && queues.get(key) === queue) queues.delete(key)
+  }
 }
 
 /**
- * The audit change of an action (PR-4), not committed yet: a handler puts it in the same `commitChanges()` call as the
- * action. `at`: the time of the entry when the caller needs the same value elsewhere (an export signs it).
+ * The user side of an action that a helper runs in its queue (zones, schedules, report requests): `audit` builds the
+ * audit change from the result (same commit), `recheck` checks the scope of now as the first step of the task
+ * (`requirePointInScopeNow`, `requireFullScopeNow`).
+ */
+export interface ActionUser<T = void> {
+  audit: (result: T) => Ola1StateChange
+  recheck: () => Promise<void>
+}
+
+/** Scope changes (`scope.set`) on their way to the database, per user `sub` (`trackScopeChange`). */
+const scopeChanges = new Map<string, Promise<unknown>>()
+
+/**
+ * Marks the commit of a scope change of `sub` while it runs: a check of the scope of that user waits for it
+ * (`requirePointInScopeNow`), so an action never commits with a scope that an administrator is removing.
+ */
+export async function trackScopeChange(sub: string, commit: Promise<void>): Promise<void> {
+  const pending = commit.catch(() => undefined)
+  scopeChanges.set(sub, pending)
+  try {
+    await commit
+  }
+  finally {
+    if (scopeChanges.get(sub) === pending) scopeChanges.delete(sub)
+  }
+}
+
+/**
+ * The point scope check of `findingInScope` and `pointInScope` again, with the scope of now: inside a `runAction` task,
+ * right before its commit. An administrator may have changed the scope while the request waited. Same rule, same 404,
+ * same security event.
+ */
+export async function requirePointInScopeNow(ds: Ola1Store, auth: AuthContext, pointId: string, event: H3Event, target: string): Promise<void> {
+  await scopeChanges.get(auth.user.sub)
+  const scope = pointScope(ds, auth)
+  if (scope !== 'all' && !scope.includes(pointId)) {
+    logScopeDenied(event, auth, target)
+    throw notFound()
+  }
+}
+
+/** `requireFullScope` again, with the scope of now: inside a `runAction` task, right before its commit (403). */
+export async function requireFullScopeNow(ds: Ola1Store, auth: AuthContext, event: H3Event): Promise<void> {
+  await scopeChanges.get(auth.user.sub)
+  requireFullScope(ds, auth, event)
+}
+
+/**
+ * The audit change of an action (PR-4), not committed yet: a handler puts it in the same commit as the action.
+ * `at`: the time of the entry when the caller needs the same value elsewhere (an export signs it).
  */
 export function auditChange(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null, result: AuditEntry['result'] = 'ok', at: string = new Date(ola1Now()).toISOString()): AuditAddedChange {
   const change: AuditAddedChange = {
@@ -540,19 +681,35 @@ export function auditChange(event: H3Event, auth: AuthContext, action: string, t
 }
 
 /**
- * Audit entry (PR-4) of an action that changes nothing else: committed, then kept in the ring and written as a
- * structured log line without personal data. Every call writes the log line. The ring keeps one "denied" entry per
- * user, action and minute: a repeated refused request is not committed again and cannot push out other entries.
+ * Audit entry (PR-4) of an action that changes nothing else: committed, then kept in the ring. Every call writes the
+ * structured log line, also when the commit fails (`persisted: false`; the error then propagates). The ring keeps one
+ * "denied" entry per user, action and minute: a repeated refused request is not committed again and cannot push out
+ * other entries. A handler with a side effect outside the state (a command to the edge, a lock, a live session) awaits
+ * this call FIRST and acts only after it resolved (SEG-04).
  */
 export async function audit(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null, result: AuditEntry['result'] = 'ok', at: string = new Date(ola1Now()).toISOString()): Promise<AuditEntry> {
   const change = auditChange(event, auth, action, target, reason, result, at)
   const repeated = repeatedDenied(state, change.entry)
   if (repeated) {
-    writeAuditLog(change)
+    writeAuditLog(change, false, true)
     return repeated
   }
   await commitChanges([change])
   return change.entry
+}
+
+/**
+ * Audit entry of a refused request (result "denied"). The refusal must not depend on the commit: when the commit fails,
+ * the log line keeps the attempt (`persisted: false`) and the caller still throws its own refusal (404, 409, 423...).
+ * Call it after the security event of the refusal, if any.
+ */
+export async function auditDenied(event: H3Event, auth: AuthContext, action: string, target: AuditEntry['target'], reason: string | null = null): Promise<void> {
+  try {
+    await audit(event, auth, action, target, reason, 'denied')
+  }
+  catch {
+    // The log line of `audit` was written with `persisted: false`.
+  }
 }
 
 export function publish(event: StreamEvent) {
@@ -575,34 +732,19 @@ export function nextIncidentId(ds: Ola1Store): string {
   return `INC-${String(top + 1).padStart(4, '0')}`
 }
 
-let exportTail: Promise<unknown> = Promise.resolve()
-
 /**
  * Commits an evidence export (ADR 0021) with the next export id of the local year. The sequence restarts on the first
  * export of a new local year. `build` gets the id and returns the changes of the export (trace and audit) and its
- * result: they commit in one unit with the new sequence value. Exports run one at a time, so two exports never get the
- * same id, and a failed commit leaves the sequence as it was (no gap).
+ * result: they commit in one unit with the new sequence value. `build` runs inside the queue: it checks the point scope
+ * of now first (`requirePointInScopeNow`). Exports run one at a time (key `evidence-export`), so two exports never get
+ * the same id, and a failed commit leaves the sequence as it was (no gap).
  */
-export function commitExport<T>(nowMs: number, build: (exportId: string) => { changes: Ola1StateChange[], result: T }): Promise<T> {
-  const run = exportTail.then(async () => {
+export function commitExport<T>(nowMs: number, build: (exportId: string) => Promise<{ changes: Ola1StateChange[], result: T }>): Promise<T> {
+  return runAction('evidence-export', async (commit) => {
     const year = localYear(nowMs)
     const last = (state.exportSequence?.year === year ? state.exportSequence.last : 0) + 1
-    const { changes, result } = build(formatExportId(year, last))
-    await commitChanges([{ kind: 'export.sequence', year, last }, ...changes])
+    const { changes, result } = await build(formatExportId(year, last))
+    await commit([{ kind: 'export.sequence', year, last }, ...changes])
     return result
   })
-  exportTail = run.catch(() => undefined)
-  return run
-}
-
-let decisionTail: Promise<unknown> = Promise.resolve()
-
-/**
- * Runs a check and its commit one at a time (a first-wins rule: one decision or one preservation per finding). Without
- * it, two requests could both pass the check while the first commit is still on its way.
- */
-export function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
-  const run = decisionTail.then(task)
-  decisionTail = run.catch(() => undefined)
-  return run
 }

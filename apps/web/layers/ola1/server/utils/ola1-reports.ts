@@ -11,8 +11,8 @@ import type { Report, ReportDetail, ReportSchedule, ReportsQuery, ReportsRespons
 import { DEFAULT_REPORT_SCHEDULES, REPORT_TYPES, splitScheduleTime } from '../../shared/ola1-reports'
 import type { Ola1Store } from '../store/store'
 import type { Ola1StateChange } from '../persistence/port'
-import type { Ola1State } from './ola1-data'
-import { commitChanges, defaultSchedules, envelope, MAX_ON_DEMAND, ola1State, oneAtATime } from './ola1-data'
+import type { ActionUser, DeepReadonly, Ola1StateView } from './ola1-data'
+import { defaultSchedules, envelope, MAX_ON_DEMAND, mutableCopy, ola1State, runAction } from './ola1-data'
 import { historyStart } from './ola1-points'
 import { periodStats, reportContent } from './ola1-report-content'
 
@@ -43,8 +43,8 @@ export function schedules(): ReportSchedule[] {
  */
 export const MAX_SCHEDULE_VERSIONS = 100
 
-const copySchedule = (s: ReportSchedule): ReportSchedule => ({ ...s, recipients: [...s.recipients] })
-type ScheduleVersion = Ola1State['scheduleVersions'][number]
+const copySchedule = (s: DeepReadonly<ReportSchedule>): ReportSchedule => mutableCopy<ReportSchedule>(s)
+type ScheduleVersion = Ola1StateView['scheduleVersions'][number]
 
 /** Start of the cycle of a type that contains `ms`: local day, week or month. A type without cycles uses the day. */
 function cycleStart(type: ReportType, ms: number): number {
@@ -88,9 +88,11 @@ function usedVersions(ds: Ola1Store, versions: readonly ScheduleVersion[]): Set<
  *    one cycle keep one version.
  * 2. At `MAX_SCHEDULE_VERSIONS`, the oldest version that no listed report uses leaves (see `usedVersions`).
  * Returns false only when every kept version decides a listed report (it cannot happen with the listed history).
+ * One save at a time (key `report-schedules`). `user`: the audit change (same commit) and the scope check of now.
  */
-export function saveSchedule(ds: Ola1Store, update: ScheduleUpdate, sinceMs: number = ds.now, audit?: () => Ola1StateChange): Promise<boolean> {
-  return oneAtATime(async () => {
+export function saveSchedule(ds: Ola1Store, update: ScheduleUpdate, sinceMs: number = ds.now, user?: ActionUser): Promise<boolean> {
+  return runAction('report-schedules', async (commit) => {
+    await user?.recheck()
     const current = schedules()
     const found = current.find(s => s.type === update.type)
     if (!found) return false
@@ -107,7 +109,7 @@ export function saveSchedule(ds: Ola1Store, update: ScheduleUpdate, sinceMs: num
     }
     const next: ReportSchedule = { ...found, time: update.time, language: update.language, recipients: [...update.recipients], publishToSharePoint: update.publishToSharePoint, active: update.active }
     const change: Ola1StateChange = { kind: 'report-schedule.set', since: iso(sinceMs), schedule: next, removed: removed.map(v => ({ type: v.schedule.type, since: iso(v.since) })) }
-    await commitChanges(audit ? [change, audit()] : [change])
+    await commit(user ? [change, user.audit()] : [change])
     return true
   })
 }
@@ -141,8 +143,8 @@ export function takeReportDownload(sub: string, nowMs: number): number | null {
 }
 
 /** The schedule of a type in force for a period that starts at `fromMs`: the newest version saved before it. */
-function scheduleAt(type: ReportType, fromMs: number): ReportSchedule | undefined {
-  let found = DEFAULT_REPORT_SCHEDULES.find(s => s.type === type)
+function scheduleAt(type: ReportType, fromMs: number): DeepReadonly<ReportSchedule> | undefined {
+  let found: DeepReadonly<ReportSchedule> | undefined = DEFAULT_REPORT_SCHEDULES.find(s => s.type === type)
   for (const v of ola1State().scheduleVersions) {
     if (v.schedule.type === type && v.since <= fromMs) found = v.schedule
   }
@@ -254,7 +256,7 @@ function settle(report: Report, wallMs: number): Report {
 
 export function allReports(ds: Ola1Store): Report[] {
   const wall = Date.now()
-  return [...ola1State().reports.map(r => settle(r, wall)), ...scheduledReports(ds)]
+  return [...ola1State().reports.map(r => settle(mutableCopy<Report>(r), wall)), ...scheduledReports(ds)]
 }
 
 export function reportsPage(ds: Ola1Store, q: ReportsQuery, scope: PointScope): ReportsResponse {
@@ -304,11 +306,12 @@ export function onDemandPeriod(type: ReportType, nowMs: number): { from: string,
 }
 
 /**
- * New on-demand report, or null at the limit. `requestedAt` drives the job. `audit` builds the audit change of the
- * action from the report: it commits in the same call.
+ * New on-demand report, or null at the limit. `requestedAt` drives the job. One request at a time (key `reports`: the
+ * limit counts the list). `user`: the audit change built from the report (same commit) and the scope check of now.
  */
-export function requestReport(type: ReportType, label: string, period: { from: string, to: string } | null = null, audit?: (report: Report) => Ola1StateChange): Promise<Report | null> {
-  return oneAtATime(async () => {
+export function requestReport(type: ReportType, label: string, period: { from: string, to: string } | null = null, user?: ActionUser<Report>): Promise<Report | null> {
+  return runAction('reports', async (commit) => {
+    await user?.recheck()
     if (ola1State().reports.length >= MAX_ON_DEMAND) return null
     const now = Date.now()
     const report: Report = {
@@ -326,7 +329,7 @@ export function requestReport(type: ReportType, label: string, period: { from: s
       requestedAt: new Date(now).toISOString(),
     }
     const change: Ola1StateChange = { kind: 'report.added', report }
-    await commitChanges(audit ? [change, audit(report)] : [change])
+    await commit(user ? [change, user.audit(report)] : [change])
     return report
   })
 }

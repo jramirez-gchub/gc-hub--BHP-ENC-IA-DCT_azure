@@ -5,8 +5,8 @@
 // database `gchub` is never touched.
 //
 // Environment (service `db-test` of infra/compose.dev.yaml):
-//   DATABASE_HOST, DATABASE_PORT, DATABASE_NAME (gchub_test), DATABASE_USER (gchub_owner), DATABASE_PASSWORD,
-//   DATABASE_CA_FILE, and DATABASE_APP_USER (gchub_app), DATABASE_APP_PASSWORD for the runtime login.
+//   DATABASE_HOST, DATABASE_PORT, DATABASE_NAME (gchub_test), DATABASE_USER (gchub_test_owner), DATABASE_PASSWORD,
+//   DATABASE_CA_FILE, and DATABASE_APP_USER (gchub_test_app), DATABASE_APP_PASSWORD for the runtime login.
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import { NO_MIGRATIONS } from 'kysely/migration'
@@ -30,7 +30,7 @@ export function ownerSettings(): DatabaseSettings {
   return { ...settings, appName: 'gchub-db-test' }
 }
 
-/** Settings of the runtime login (`gchub_app`, member of ola1_app). Same server, database and CA as the owner. */
+/** Settings of the runtime login (`gchub_test_app`, member of ola1_app). Same server, database and CA as the owner. */
 export function appSettings(): DatabaseSettings {
   const user = (process.env.DATABASE_APP_USER ?? '').trim()
   const password = process.env.DATABASE_APP_PASSWORD ?? ''

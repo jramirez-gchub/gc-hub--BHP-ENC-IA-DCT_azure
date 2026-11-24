@@ -7,7 +7,8 @@ import { audit, cameraInScope, ola1State, userRef } from '../../../../utils/ola1
 /**
  * Ends the live sessions of the user on this camera: the relay reader closes and `live.stop` goes to the edge.
  * Idempotent: 204 also when the user has no session on the camera (none, expired, or of another user). Only a real
- * close writes the audit entry `live_session_end` (D-TC-01).
+ * close writes the audit entry `live_session_end` (D-TC-01). The entry commits BEFORE the close: a failed commit closes
+ * nothing.
  */
 export default defineEventHandler(async (event) => {
   const auth = requirePermission(event, 'ola1-cameras:live')
@@ -15,14 +16,11 @@ export default defineEventHandler(async (event) => {
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
   await cameraInScope(id, auth, event)
   const sessions = ola1State().liveSessions
+  const mine = [...sessions].filter(([, s]) => s.cameraId === id && s.sub === auth.user.sub).map(([key]) => key)
+  if (mine.length) await audit(event, auth, 'live_session_end', { kind: 'camera', id })
   const closing: Promise<void>[] = []
-  for (const [key, s] of sessions) {
-    if (s.cameraId === id && s.sub === auth.user.sub) {
-      sessions.delete(key)
-      closing.push(closeVideoSession(key, 'stopped', userRef(auth)))
-    }
-  }
-  if (closing.length) await audit(event, auth, 'live_session_end', { kind: 'camera', id })
+  // A session that expired or was replaced while the entry committed is already closed.
+  for (const key of mine) if (sessions.delete(key)) closing.push(closeVideoSession(key, 'stopped', userRef(auth)))
   await Promise.all(closing)
   setResponseStatus(event, 204)
   return null

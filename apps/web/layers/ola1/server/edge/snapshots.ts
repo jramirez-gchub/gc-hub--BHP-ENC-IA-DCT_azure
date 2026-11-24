@@ -51,6 +51,13 @@ export function consumeSnapshotExpectation(requestId: string): void {
   expected.delete(requestId)
 }
 
+/** Gives back a consumed expectation (its upload was not committed): the retry of the edge finds it. Not after its expiry. */
+export function restoreSnapshotExpectation(requestId: string, expectation: SnapshotExpectation, nowMs = Date.now()): void {
+  prune(nowMs)
+  if (expectation.untilMs < nowMs || expected.size >= MAX_EXPECTATIONS) return
+  expected.set(requestId, expectation)
+}
+
 /** Sends the snapshot command of one camera and registers the manifest of the response. */
 export async function requestSnapshot(cloud: EdgeCloud, pointId: string, cameraId: string, nowMs = Date.now()): Promise<boolean> {
   if (!CAMERA_ID.test(cameraId) || cameraId.slice(0, 4) !== pointId) return false

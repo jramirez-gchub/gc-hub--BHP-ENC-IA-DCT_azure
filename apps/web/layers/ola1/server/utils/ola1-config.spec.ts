@@ -229,7 +229,8 @@ describe('audit actions', () => {
     const sources = readdirSync(root, { recursive: true, withFileTypes: true })
       .filter(e => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.spec.ts') && !e.parentPath.includes('tests'))
       .map(e => readFileSync(join(e.parentPath, e.name), 'utf8'))
-    const literal = sources.flatMap(text => [...text.matchAll(/audit\(event, auth, '([a-z_.]+)'/g)].map(m => m[1]!))
+    // `audit`, `auditDenied` (refused requests) and `auditChange` (an entry in the commit of its action).
+    const literal = sources.flatMap(text => [...text.matchAll(/audit(?:Denied|Change)?\(event, auth, '([a-z_.]+)'/g)].map(m => m[1]!))
     // Actions built from a template in the handlers.
     const built = ['evidence_view_image', 'evidence_view_clip', 'evidence_view_thumbnail', 'finding_confirmed', 'finding_dismissed', 'finding_escalated', 'ptz_move', 'ptz_zoom', 'ptz_preset', 'ptz_home']
     const seeded = ds.seedAudit.map(e => e.action)

@@ -4,8 +4,12 @@
 // - Persist then apply: a converted handler commits its action and its audit entry in one call. A failed commit answers
 //   500 (503 for a machine upload) and leaves the memory as it was.
 // - Incident ids never repeat (deletions, reload, failed commits).
+// - The audit log line of every attempt (also a failed commit), the commit timeout, the keyed queues of the user
+//   actions, their bound, the single wait for the ingest chain and the scope check inside the queue.
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { edgeSource, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,17 +17,21 @@ import { createHandlerApp, fill, request, routeOf } from '~~/server/tests/harnes
 import type { TestFetch } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
 import type { ZonesResponse } from '../../shared/ola1-config'
+import { evidenceFileName, evidenceUsage } from '../edge/evidence'
 import type { EdgeIngestion } from '../edge/runtime'
-import type { Ola1Change, Ola1ChangeKind, RecordingPersistence } from '../persistence/port'
-import { recordingPersistence, setOla1Persistence } from '../persistence/port'
+import { enqueueIngest } from '../persistence/journal'
+import type { Ola1Change, Ola1ChangeKind } from '../persistence/port'
+import { COMMIT_TIMEOUT_MS, setOla1Persistence } from '../persistence/port'
 import { applySeedBundle, SEED_DRAIN_RECORDS } from '../store/seed'
 import type { Ola1Store } from '../store/store'
 import { KNOWN_USER_SEEN_STEP_MS, Ola1Store as Store, setOla1Clock } from '../store/store'
-import { commitChanges, ola1State } from '../utils/ola1-data'
+import { commitChanges, INGEST_WAIT_MS, MAX_QUEUED_PER_KEY, ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData, TEST_UPLOAD_TOKEN } from './edge-helpers'
-import { FINDING_P01_PENDING, HANDLER_CASES, USERS } from './handlers.cases'
-import { frozenBundle, resetOla1State, resetOla1Store } from './state'
+import { FINDING_P01_PENDING, HANDLER_CASES, REPORT, USERS } from './handlers.cases'
+import type { RecordingPersistence } from './persistence-doubles'
+import { recordingPersistence } from './persistence-doubles'
+import { frozenBundle, resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array.from({ length: 120 }, (_, i) => i % 256), 0xFF, 0xD9])
@@ -59,6 +67,19 @@ beforeEach(async () => {
 })
 
 const kinds = (changes: readonly Ola1Change[]) => changes.map(c => c.kind)
+
+/** Kinds of edge data (`Ola1StoreChange`) and the best-effort known user: never part of a user action. */
+const EDGE_KINDS = new Set<Ola1ChangeKind>([
+  'inventory.set', 'finding.added', 'finding.closed', 'finding.evidence', 'evidence.record', 'bucket.upsert', 'outage.added',
+  'outage.closed', 'health.added', 'sample.upsert', 'maintenance.added', 'seed.incident.added', 'seed.audit.added',
+  'seed.scope.set', 'seed.info', 'known-user.noted', 'snapshot.receipt', 'snapshot.stored', 'snapshot.schedule',
+])
+/**
+ * The commits of user actions. The ingest chain commits in the background at any time (the presence timer of the test
+ * ingestion runs every 5 s and opens the derived outages of the seed points of a new store): a test of a user action
+ * leaves those commits out.
+ */
+const userCommits = () => persistence.commits.filter(c => c.some(change => !EDGE_KINDS.has(change.kind)))
 
 /** Delivers one message and returns the commits it made (one at most). */
 async function commitsOf(kind: Parameters<typeof deliver>[2], payload: unknown, pointId = 'P-01'): Promise<Ola1Change[][]> {
@@ -170,6 +191,19 @@ describe('persist then apply: machine upload of an evidence file', () => {
     return (await fetch(new Request(url, { method: 'PUT', headers, body: new Uint8Array(JPEG) }))).status
   }
 
+  it('deletes the verified file and gives its bytes back to the quota when the commit fails', async () => {
+    const findingId = await liveFindingWithManifest()
+    const stored = evidenceUsage().stored
+    persistence.fail = true
+    expect(await upload(findingId)).toBe(503)
+    expect(existsSync(join(evidenceDir, evidenceFileName(findingId, 'thumbnail')))).toBe(false)
+    expect(evidenceUsage()).toMatchObject({ stored, reserved: 0 })
+    persistence.fail = false
+    expect(await upload(findingId)).toBe(201)
+    expect(existsSync(join(evidenceDir, evidenceFileName(findingId, 'thumbnail')))).toBe(true)
+    expect(evidenceUsage().stored).toBe(stored + JPEG.byteLength)
+  })
+
   it('answers 503 and keeps the memory when the commit fails; the retry commits the record and the finding evidence once', async () => {
     const findingId = await liveFindingWithManifest()
     const before = persistence.commits.length
@@ -257,8 +291,8 @@ describe('persist then apply: converted handlers', () => {
     persistence.fail = false
     const res = await send(file)
     expect(res.status).toBe(HANDLER_CASES.find(r => r.file === file)!.ok.status ?? 200)
-    // `known-user.noted` is a best-effort write of its own (not part of the action).
-    const commits = persistence.commits.filter(c => c.some(change => change.kind !== 'known-user.noted'))
+    // `known-user.noted` is a best-effort write of its own (not part of the action); the ingest chain commits apart.
+    const commits = userCommits()
     expect(commits.map(kinds)).toEqual([expected])
     const audit = commits[0]!.find(c => c.kind === 'audit.added') as Extract<Ola1Change, { kind: 'audit.added' }>
     expect(ola1State().audit[0]).toEqual(audit.entry)
@@ -292,7 +326,7 @@ describe('incident ids', () => {
     const first = (await create()).json as { id: string }
     expect(first.id).toBe(`INC-${String(seedTop + 1).padStart(4, '0')}`)
     // The incidents leave the memory: a new one still gets a higher number.
-    ola1State().incidents = []
+    writableOla1State().incidents = []
     const second = (await create()).json as { id: string }
     expect(numberOf(second.id)).toBeGreaterThan(numberOf(first.id))
     // A failed commit skips its number.
@@ -313,7 +347,7 @@ describe('persist then apply: configuration handlers (zones, event rules, report
   const SCHEDULE = { type: 'daily', time: '06:30', language: 'es', recipients: ['role:hss_bhp', 'role:control_tower'], publishToSharePoint: true, active: true }
   type Call = { method: string, path: string, body?: unknown, status: number }
   const call = (c: Pick<Call, 'method' | 'path' | 'body'>) => request(fetch, { as: USERS.admin, method: c.method, path: c.path, body: c.body })
-  const mapJson = (m: Map<string, unknown> | undefined) => (m ? [...m] : null)
+  const mapJson = (m: ReadonlyMap<string, unknown> | undefined) => (m ? [...m] : null)
 
   /** The durable fields that these handlers change, as plain data. */
   const durableConfig = () => {
@@ -327,7 +361,7 @@ describe('persist then apply: configuration handlers (zones, event rules, report
       audit: s.audit,
     })
   }
-  const actionCommits = () => persistence.commits.filter(c => c.some(change => change.kind !== 'known-user.noted'))
+  const actionCommits = userCommits
 
   const CASES: { name: string, setup: Pick<Call, 'method' | 'path' | 'body'>[], act: Call, kinds: Ola1ChangeKind[] }[] = [
     { name: 'PUT zone', setup: [], act: { method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: ZONE, status: 200 }, kinds: ['zones.draft.set', 'audit.added'] },
@@ -414,10 +448,161 @@ describe('persist then apply: configuration handlers (zones, event rules, report
       clock.mockReturnValue(t0 + 10_000)
       expect(await list()).toMatchObject({ generatedAt: new Date(t0 + 4000).toISOString(), delivery: 'on_time' })
       expect(ola1State().reports[0]).toMatchObject({ id: reportId, generatedAt: null, delivery: 'pending' })
-      expect(actionCommits()).toEqual([])
+      expect(actionCommits().map(kinds)).toEqual([])
     }
     finally {
       clock.mockRestore()
     }
+  })
+})
+
+/** A user action that the tests send: a note, a decision, as one user. */
+const note = (id: string, as = USERS.admin) => request(fetch, { as, method: 'POST', path: `/api/ola1/findings/${id}/notes`, body: { note: 'Nota de prueba de la cola.' } })
+const decide = (id: string, as: typeof USERS[keyof typeof USERS] = USERS.admin) => request(fetch, { as, method: 'POST', path: `/api/ola1/findings/${id}/decision`, body: { decision: 'confirm' } })
+/** Another pending finding of P-01 than `FINDING_P01_PENDING`. */
+const otherPendingP01 = () => ds.findings.find(f => f.pointId === 'P-01' && f.publishedAt && f.review.status === 'pending' && f.id !== FINDING_P01_PENDING)!.id
+const logLines = () => vi.mocked(console.info).mock.calls.map(c => String(c[0]))
+const auditLines = () => logLines().filter(l => l.includes('"type":"audit"')).map(l => JSON.parse(l) as Record<string, unknown>)
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+/** Moves fake timers in steps until `work` ends or `maxMs` of fake time passed. True when it ended. */
+async function advanceUntil(work: Promise<unknown>, maxMs: number, stepMs = 250): Promise<boolean> {
+  let done = false
+  void work.finally(() => { done = true }).catch(() => undefined)
+  for (let t = 0; t < maxMs && !done; t += stepMs) await vi.advanceTimersByTimeAsync(stepMs)
+  return done
+}
+
+describe('the audit log line of every attempt', () => {
+  beforeEach(() => vi.mocked(console.info).mockClear())
+
+  it('writes the line with persisted false when the commit fails, then true when it commits', async () => {
+    persistence.fail = true
+    expect((await decide(FINDING_P01_PENDING)).status).toBe(500)
+    expect(auditLines()).toEqual([expect.objectContaining({ action: 'finding_confirmed', result: 'ok', persisted: false, sub: USERS.admin.sub })])
+    persistence.fail = false
+    expect((await decide(FINDING_P01_PENDING)).status).toBe(200)
+    expect(auditLines().at(-1)).toMatchObject({ action: 'finding_confirmed', persisted: true })
+  })
+
+  it.each([
+    ['preview', `/api/ola1/reports/${REPORT}`, 'report_view'],
+    ['download', `/api/ola1/reports/${REPORT}/download?format=pdf`, 'report_download'],
+  ])('a refused report %s answers 404 and logs the security event first, also when its audit entry does not commit', async (_name, path, action) => {
+    writableOla1State().scopes.set(USERS.admin.sub, ['P-01'])
+    persistence.fail = true
+    const [pathname, search] = path.split('?')
+    const res = await request(fetch, { as: USERS.admin, path: pathname!, query: search ? Object.fromEntries(new URLSearchParams(search)) : undefined })
+    expect(res.status).toBe(404)
+    const lines = logLines()
+    const security = lines.findIndex(l => l.includes('"type":"security"') && l.includes('scope_denied'))
+    const audit = lines.findIndex(l => l.includes('"type":"audit"'))
+    expect(security).toBeGreaterThanOrEqual(0)
+    expect(audit).toBeGreaterThan(security)
+    expect(JSON.parse(lines[audit]!)).toMatchObject({ action, result: 'denied', persisted: false })
+  })
+})
+
+describe('the queues of the user actions', () => {
+  it('runs an action of another finding while the commit of one finding is held', async () => {
+    persistence.hold = 1
+    const held = note(FINDING_P01_PENDING)
+    await vi.waitFor(() => expect(persistence.heldSignals).toHaveLength(1))
+    const other = await Promise.race([decide(otherPendingP01()), sleep(2000).then(() => 'blocked' as const)])
+    expect(other === 'blocked' ? other : other.status).toBe(200)
+    persistence.release()
+    expect((await held).status).toBe(200)
+  })
+
+  it(`answers 429 when ${MAX_QUEUED_PER_KEY} actions of one key run or wait already, and runs the others`, async () => {
+    persistence.hold = 1
+    const held = note(FINDING_P01_PENDING)
+    await vi.waitFor(() => expect(persistence.heldSignals).toHaveLength(1))
+    const waiting = Array.from({ length: MAX_QUEUED_PER_KEY - 1 }, () => note(FINDING_P01_PENDING))
+    await sleep(300)
+    const over = await Promise.race([note(FINDING_P01_PENDING), sleep(2000).then(() => 'queued' as const)])
+    expect(over === 'queued' ? over : over.status).toBe(429)
+    persistence.release()
+    expect((await held).status).toBe(200)
+    expect((await Promise.all(waiting)).map(r => r.status)).toEqual(Array.from({ length: MAX_QUEUED_PER_KEY - 1 }, () => 200))
+  })
+
+  it('answers 503 when the commit does not settle in time, aborts it, and never applies a late success', async () => {
+    vi.mocked(console.info).mockClear()
+    persistence.hold = 1
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let res
+    try {
+      const pending = decide(FINDING_P01_PENDING)
+      expect(await advanceUntil(pending, COMMIT_TIMEOUT_MS + 5000)).toBe(true)
+      res = await pending
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    expect(res.status).toBe(503)
+    expect(persistence.heldSignals[0]?.aborted).toBe(true)
+    expect(auditLines()).toEqual([expect.objectContaining({ action: 'finding_confirmed', persisted: false })])
+    // The commit ends later with success (the database wrote it): the memory never applies it.
+    persistence.release(true)
+    await vi.waitFor(() => expect(persistence.changes().some(c => c.kind === 'review.set')).toBe(true))
+    await sleep(50)
+    expect(ola1State().reviews.has(FINDING_P01_PENDING)).toBe(false)
+    expect(ola1State().audit.some(e => e.action === 'finding_confirmed')).toBe(false)
+    // The queue of the finding is free again.
+    expect((await decide(FINDING_P01_PENDING)).status).toBe(200)
+  })
+
+  it('waits for the ingest chain once, before the queue: blocked actions of one key all answer 503 after one wait', async () => {
+    let open!: () => void
+    const gate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    const step = enqueueIngest(async () => ds, () => gate)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let statuses: number[] | undefined
+    try {
+      const all = Promise.all([note(FINDING_P01_PENDING), note(FINDING_P01_PENDING), note(FINDING_P01_PENDING)])
+      // One wait: the three answer within one `INGEST_WAIT_MS` (and some margin), not three waits in a row.
+      expect(await advanceUntil(all, INGEST_WAIT_MS + 1500)).toBe(true)
+      statuses = (await all).map(r => r.status)
+    }
+    finally {
+      vi.useRealTimers()
+      open()
+      await step
+    }
+    expect(statuses).toEqual([503, 503, 503])
+  })
+})
+
+describe('the point scope is checked again inside the queue', () => {
+  it('answers 404 to an action that waited while an administrator removed the point from the scope', async () => {
+    writableOla1State().scopes.set(USERS.admin.sub, ['P-01', 'P-02'])
+    persistence.hold = 1
+    const held = note(FINDING_P01_PENDING)
+    await vi.waitFor(() => expect(persistence.heldSignals).toHaveLength(1))
+    const waiting = decide(FINDING_P01_PENDING)
+    await sleep(100)
+    await commitChanges([{ kind: 'scope.set', sub: USERS.admin.sub, scope: ['P-02'] }])
+    vi.mocked(console.info).mockClear()
+    persistence.release()
+    expect((await held).status).toBe(200)
+    expect((await waiting).status).toBe(404)
+    expect(ola1State().reviews.has(FINDING_P01_PENDING)).toBe(false)
+    expect(logLines().some(l => l.includes('"type":"security"') && l.includes('scope_denied') && l.includes(`finding:${FINDING_P01_PENDING}`))).toBe(true)
+  })
+
+  it('makes the check wait for a scope change that is still committing', async () => {
+    const user = USERS.scopedAnalyst
+    persistence.hold = 1
+    const change = request(fetch, { as: USERS.admin, method: 'PUT', path: `/api/ola1/users/${user.sub}/scope`, body: { pointScope: ['P-02'] } })
+    await vi.waitFor(() => expect(persistence.heldSignals).toHaveLength(1))
+    const decision = decide(FINDING_P01_PENDING, user)
+    await sleep(100)
+    persistence.release()
+    expect((await change).status).toBe(200)
+    expect((await decision).status).toBe(404)
+    expect(ola1State().reviews.has(FINDING_P01_PENDING)).toBe(false)
   })
 })

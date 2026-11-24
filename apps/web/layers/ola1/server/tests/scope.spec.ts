@@ -15,7 +15,7 @@ import { Ola1Store as Store, replaceOla1Store, swapOla1Store } from '../store/st
 import { ola1State, publish } from '../utils/ola1-data'
 import { REPORT, SCOPED_POINTS, USERS } from './handlers.cases'
 import { seedMonths } from './seed-data'
-import { frozenBundle, resetOla1State, resetOla1Store } from './state'
+import { frozenBundle, resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 
@@ -83,7 +83,7 @@ beforeEach(async () => {
   scopedOnly = new Store()
   await applySeedBundle(scopedOnly, onlyScopedPoints(await frozenBundle()))
   resetOla1State()
-  ola1State().scopes.set(USERS.scopedAdmin.sub, [...SCOPED_POINTS])
+  writableOla1State().scopes.set(USERS.scopedAdmin.sub, [...SCOPED_POINTS])
 })
 
 afterEach(() => {
@@ -162,7 +162,7 @@ describe('initial scopes of the seed', () => {
 
   it('never widens the default policy: with the default "no point", a seed scope gives nothing', async () => {
     testRuntimeConfig.ola1.defaultScope = ''
-    full.seedScopes.set('u-test-seed-all', 'all')
+    full.setSeedScope('u-test-seed-all', 'all')
     const seedAll: TestUser = { sub: 'u-test-seed-all', name: 'Usuario de prueba con alcance de semilla', roles: ['analyst'] }
     for (const user of [USERS.scopedAnalyst, seedAll]) {
       expect((await get(user, '/api/ola1/points/P-01')).status).toBe(404)

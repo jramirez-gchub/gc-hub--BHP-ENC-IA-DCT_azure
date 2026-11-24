@@ -46,7 +46,7 @@ export function storeTestFile(target: { findingId: string } | { cameraId: string
   writeFileSync(file, JPEG)
   const ds = ola1Store()
   if ('findingId' in target) ds.evidenceOf(target.findingId).stored.thumbnail = { file, at: new Date(ds.now).toISOString() }
-  else ds.snapshots.set(target.cameraId, { file, at: new Date(ds.now).toISOString() })
+  else ds.setSnapshot(target.cameraId, file, new Date(ds.now).toISOString())
   return file
 }
 const ZONE = { name: 'Z-Berma Norte', kind: 'monitoring', polygon: [[-40, 20], [-10, 22], [-8, -5], [-38, -6]], activeEventTypeIds: ['no_helmet', 'no_vest'], schedule: 'always' }
