@@ -25,7 +25,7 @@ docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
 docs/requerimientos/ Requerimientos de la Ola 1 y matriz de trazabilidad
 fixtures/seed/       Semilla congelada del historial (fecha fija). Solo la usan los tests de la aplicación
-scripts/             Generador de .env, smoke test (smoke-test.sh) y prueba de extremo a extremo (sim-e2e.sh)
+scripts/             Generador de .env, smoke test (smoke-test.sh) y pruebas de extremo a extremo (db-e2e.sh, sim-e2e.sh)
 Makefile             Comandos de desarrollo (make dev: la aplicación y el mundo simulado)
 AGENTS.md            Reglas para agentes y personas. apps/web/AGENTS.md agrega las reglas de Nuxt
 CONTRIBUTING.md      Guía para contribuir: flujo, tamaño de los pull requests, evidencia y revisión
@@ -61,8 +61,9 @@ La primera construcción de las imágenes tarda varios minutos. La descarga de l
 2. Construye las imágenes de desarrollo.
 3. Levanta 13 servicios: Valkey, SQL Server, el IdP, el mundo simulado (4 puntos con vida y 6 sin activar) y Nuxt. Cuatro servicios terminan al cumplir su tarea: `mssql-tls`, `pki`, `db-init` y `db-migrate`.
 4. `mssql-tls` crea la CA de desarrollo. `db-init` crea las bases `gchub` y `gchub_test` y sus logins. `db-migrate` aplica las migraciones como `gchub_owner`.
-5. El simulador escribe un historial de 1 mes en el volumen `sim-seed`. Nuxt importa ese historial a la base de datos 1 sola vez, solo en desarrollo (ADR 0025). Después carga el almacén desde la base.
-6. Copia cada cambio de código al contenedor de Nuxt y del simulador (hot reload).
+5. El simulador escribe un historial de 1 mes en el volumen `sim-seed`. Nuxt comprueba que la base tiene la última migración. Después espera el paquete completo e importa el historial en 1 transacción, 1 sola vez y solo en desarrollo (ADR 0025). La importación tarda unos 20 s.
+6. Nuxt carga el almacén desde la base. Cuando termina, abre sus endpoints de datos y conecta la ingesta en vivo con el broker. Hasta ese momento, los endpoints de datos responden 503.
+7. Copia cada cambio de código al contenedor de Nuxt y del simulador (hot reload).
 
 No existe un modo de la aplicación sin el mundo simulado. Para detener todo, presiona Ctrl+C o ejecuta `make down`. Los volúmenes se conservan, también el de la base de datos (`mssqldata`).
 
@@ -78,6 +79,8 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 | `make test-db` | Tests de integración contra SQL Server real. Usan solo la base `gchub_test` |
 | `make sim` | Levanta solo el simulador, sin la aplicación. Sirve para trabajar en el simulador |
 | `make smoke` | Smoke test de seguridad y de datos. Necesita `make up` |
+| `make db-e2e` | Prueba que el estado de las personas sobrevive a un reinicio de `web` (59 comprobaciones, unos 3 min). Necesita `make up` |
+| `make db-e2e FAILURE_DRILL=1` | Lo anterior y una falla de la base: detiene `mssql` unos 60 s durante la ingesta (unos 8 min). Necesita `make up OBSERVATION_PERIOD=60` |
 | `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 15 min). Necesita `make up OBSERVATION_PERIOD=60` |
 
 `make up OBSERVATION_PERIOD=60` fija en 60 s el período de observación EPP del simulador (por defecto 300 s). Usa la variable `OBSERVATION_PERIOD` con cualquier comando que levante el stack.
@@ -128,12 +131,15 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | `pnpm --filter simulator test` | Tests del simulador. Para `lint` y `typecheck`, cambia el comando |
 | `pnpm --filter @gchub/edge-contract test` | Tests del contrato borde–nube. Para `lint` y `typecheck`, cambia el comando |
 | `make smoke` o `./scripts/smoke-test.sh` | Flujo completo con el mundo simulado: OIDC, permisos, CSRF, alcance por punto (IDOR), Ola 1, evidencia bajo demanda, revocación de sesión y rate limit |
+| `make db-e2e` o `./scripts/db-e2e.sh` | Persistencia: decisión, preservación, incidente, alcance, zonas y exportación sobreviven a un reinicio de `web`, y el registro de auditoría no tiene ruta de escritura. Con `FAILURE_DRILL=1` (`--failure-drill` en el script) detiene `mssql` durante la ingesta |
 | `make sim-e2e` o `./scripts/sim-e2e.sh .env` | Fallas del simulador (a a g), recuadros contra la verdad-terreno (h) y origen del dato entre puntos (i) |
 
 - `pnpm lint`, `pnpm typecheck` y `pnpm test` necesitan Node en el equipo y `pnpm install --frozen-lockfile`.
 - Sin Node en el equipo, ejecuta las mismas pruebas dentro del contenedor, con `make dev` en marcha: `docker exec gchub-web-1 pnpm test`. Cambia `test` por `lint` o `typecheck`.
 - El smoke test y la prueba de extremo a extremo necesitan `bash`, `curl` y `python3` en el equipo, y el stack en marcha (`make up`).
 - PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
+- PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`. El script restaura solo el alcance del usuario de prueba.
+- `make db-e2e` necesita `bash`, `curl`, `python3` y `docker compose`. Con `FAILURE_DRILL=1` necesita hallazgos en vivo: ejecuta `make up OBSERVATION_PERIOD=60` antes.
 
 ## Problemas comunes
 
@@ -145,8 +151,9 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | Un cambio no llega al contenedor | `make dev` sincroniza `app`, `layers`, `server`, `shared`, `nuxt.config.ts` y `fixtures/seed`. Para otro archivo, ejecuta `make dev` otra vez. |
 | Las decisiones o las zonas publicadas desaparecen | Ejecutaste `make reset`: borra el volumen de la base de datos. Un reinicio de Nuxt no las borra. |
 | `mssql` no queda sano o se cierra | SQL Server necesita unos 2.560 MiB de memoria y una CPU `amd64`. Libera memoria en Docker y revisa `make logs`. |
-| `/api/health` informa `db: error` | La base de datos no responde, el esquema no coincide con la última migración o la ingesta está detenida por una falla. Ejecuta `make ps` y `make db-migrate`. |
-| La aplicación muestra "sin datos" o responde 503 | El simulador no terminó de escribir la semilla. Espera hasta 60 s o ejecuta `make ps` y `make logs`. |
+| `/api/health` informa `db: error` | La base de datos no responde, el esquema no coincide con la última migración, la ingesta está detenida por una falla o la importación de la semilla quedó parcial. Ejecuta `make ps` y `make logs`. Si el log dice `db_schema_mismatch`, ejecuta `make db-migrate`. Si dice `seed_import_partial`, sigue la fila siguiente. |
+| El log dice `seed_import_partial` y los endpoints de datos responden 503 | La base tiene filas de una semilla importada a medias por una versión anterior del código. La aplicación no importa encima. Ejecuta `make reset` (borra los volúmenes, también la base) y después `make dev`. |
+| La aplicación muestra "sin datos" o responde 503 | La aplicación espera la semilla o la carga desde la base. Espera hasta 60 s (`NUXT_OLA1_SEED_WAIT_SECONDS`) o ejecuta `make ps` y `make logs`. Si el log dice `db_startup_failed` o `db_schema_mismatch`, revisa la fila de `db: error`. |
 | El navegador no abre `idp.localhost` | Usa Chrome, Edge o Firefox (ADR 0010). |
 | `pnpm setup:env` dice ".env already exists" | El archivo ya existe. Bórralo solo si necesitas secretos nuevos. |
 

@@ -124,6 +124,8 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Aplicar las migraciones pendientes a la base `gchub` | `make db-migrate` |
 | Tests de integración de la base de datos (SQL Server real, base `gchub_test`) | `make test-db` |
 | Smoke test end-to-end (stack en marcha con `make up`) | `make smoke` o `./scripts/smoke-test.sh` |
+| Prueba de persistencia: el estado de las personas sobrevive a un reinicio de `web` (stack en marcha con `make up`; unos 3 min) | `make db-e2e` |
+| Lo anterior y una falla de la base de datos: detiene `mssql` unos 60 s durante la ingesta (necesita `make up OBSERVATION_PERIOD=60`; unos 8 min) | `make db-e2e FAILURE_DRILL=1` |
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Levantar solo el simulador, para trabajar en él | `make sim` |
 | Prueba de fallas, recuadros y origen del dato (extremo a extremo) | `make sim-e2e` (necesita `make up OBSERVATION_PERIOD=60`; unos 15 min) |
@@ -137,6 +139,7 @@ Si la tarea toca el esquema o la persistencia, ejecuta también `make test-db`.
 - `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
 - El smoke test necesita `bash`, `curl` y `python3`.
 - PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
+- PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`.
 - PRECAUCIÓN: un cambio en `apps/web/package.json` o en `pnpm-lock.yaml` reconstruye el contenedor `web` de `make dev`.
 
 ---
@@ -393,7 +396,7 @@ Un cambio funciona solo si una verificación real lo demuestra. La evidencia deb
 | Pantalla o componente | Captura de pantalla. Si cambia una pantalla existente, captura de antes y de después |
 | Flujo con varios pasos en la interfaz | Grabación corta (GIF o MP4, menos de 30 s) |
 | Datos simulados o contrato de API | Diff de `fixtures/ola1` y test del esquema |
-| Esquema de la base de datos o persistencia | Lo de "Endpoint o lógica de servidor" y la salida de `make test-db` en verde |
+| Esquema de la base de datos o persistencia | Lo de "Endpoint o lógica de servidor", la salida de `make test-db` en verde y la salida de `make db-e2e` (con `FAILURE_DRILL=1` si el cambio toca la política de falla de la ingesta) |
 | CI, contenedores o dependencias | Enlace a la ejecución del workflow en verde |
 | Documentación | Enlaces y rutas comprobados |
 

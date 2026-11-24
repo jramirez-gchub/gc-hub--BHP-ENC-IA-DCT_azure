@@ -1,7 +1,8 @@
 // Persistence port of the Ola 1 layer (plan of the SQL Server integration, section 2.1). The in-memory store stays the
 // read model. Every DURABLE change goes through one typed record (`Ola1Change`), and `Ola1Persistence.commit` writes a
-// list of them as one unit (one transaction in the SQL implementation). This folder has no database code: the default
-// implementation keeps nothing (`nullPersistence`), as before (ADR 0013).
+// list of them as one unit (one transaction in the SQL implementation, `sql/`). This file has no database code: the
+// null persistence (`nullPersistence`) keeps nothing and is the default when no database is configured (the unit
+// tests), ADR 0025.
 //
 // Two write rules:
 // 1. Edge data (seed and live ingestion): the store APPLIES first and notes the change in its journal
@@ -177,8 +178,8 @@ export type Ola1Sequence = { kind: 'export', year: number } | { kind: 'zone-vers
 
 export interface Ola1Persistence {
   /**
-   * Writes every change as one unit (one transaction later), in order. Rejects when nothing was written. An empty list
-   * resolves without work.
+   * Writes every change as one unit (one transaction in the SQL implementation), in order. Rejects when nothing was
+   * written. An empty list resolves without work.
    */
   commit: (changes: readonly Ola1Change[], options?: Ola1CommitOptions) => Promise<void>
   /**
@@ -194,7 +195,7 @@ export interface Ola1Persistence {
   referencedFiles?: (options?: Ola1CommitOptions) => Promise<ReadonlySet<string>>
 }
 
-/** Keeps nothing (no database, ADR 0013). The default. */
+/** Keeps nothing. The default when no database is configured (the unit tests), ADR 0025. */
 export const nullPersistence: Ola1Persistence = {
   commit: async () => undefined,
 }

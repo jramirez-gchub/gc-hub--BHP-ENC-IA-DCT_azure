@@ -65,6 +65,6 @@ Opciones para el PDF:
 ## Relación con otros ADR
 
 - ADR 0006: cuarentena y reglas de pnpm. Esta decisión no agrega dependencias.
-- ADR 0013: sin base de datos. El contenido se calcula del almacén en cada descarga.
+- ADR 0013 y ADR 0025: el contenido se calcula del almacén en memoria en cada descarga. SQL Server es el registro durable de ese estado.
 - ADR 0020: almacén y semilla. El reporte lee el almacén, nunca archivos de ejemplo.
 - ADR 0021: la exportación de evidencia usa el navegador. El reporte usa el servidor.
