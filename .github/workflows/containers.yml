@@ -22,6 +22,12 @@ jobs:
           - image: web
             context: .
             file: apps/web/Dockerfile
+            target: runtime
+          # One-shot image of the database migrations (ADR 0025). It is not published: it has no deploy yet.
+          - image: web-migrate
+            context: .
+            file: apps/web/Dockerfile
+            target: migrate
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
@@ -34,7 +40,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
-          target: runtime
+          target: ${{ matrix.target }}
           load: true
           tags: gchub-${{ matrix.image }}:ci
       - name: Vulnerability scan (fails on high or critical)

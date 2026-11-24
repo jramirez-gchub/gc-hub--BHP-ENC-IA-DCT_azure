@@ -1,9 +1,10 @@
-// ADR 0025 section 6: the runtime login `gchub_app` (role ola1_app) has DML on schema ola1, no DDL, insert only on
+// ADR 0025 section 6: the runtime login of the test database (`gchub_test_app`, role ola1_app) has DML on schema ola1, no DDL, insert only on
 // the audit and the export register, and on schema `migration` only SELECT on the table of applied migrations.
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Database } from '../schema'
+import type { Database, TableName } from '../schema'
+import { TABLE_COLUMNS, TABLE_PRIVILEGES } from '../schema'
 import { LATEST_MIGRATION } from '../migrations'
 import { appliedMigration, DatabaseNotMigratedError } from '../schema-version'
 import { appDb, appSettings, migrateToLatest, ownerDb, refusal, resetData, wipeTestDatabase } from './helpers'
@@ -27,7 +28,7 @@ afterAll(async () => {
   await owner?.destroy()
 })
 
-describe('runtime login gchub_app', () => {
+describe('runtime login gchub_test_app', () => {
   it('is the app login, not a member of db_owner, without the CREATE TABLE permission', async () => {
     const { rows } = await sql<{ login: string, isOwner: number, ddl: number }>`SELECT SUSER_SNAME() AS login, IS_ROLEMEMBER(N'db_owner') AS isOwner, HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE TABLE') AS ddl`.execute(app)
     expect(rows[0]).toEqual({ login: appSettings().user, isOwner: 0, ddl: 0 })
@@ -49,6 +50,20 @@ describe('runtime login gchub_app', () => {
     expect(schema.message).toMatch(/User does not have permission to perform this action/)
     const { rows } = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.schemas WHERE name = N'probe'`.execute(owner)
     expect(rows[0]?.n).toBe(0)
+  })
+
+  it('has on every table the DML declared in TABLE_PRIVILEGES', async () => {
+    const tables = Object.keys(TABLE_COLUMNS) as TableName[]
+    expect(Object.keys(TABLE_PRIVILEGES).sort(), 'every table is classified in the matrix').toEqual([...tables].sort())
+    const expected = { full: { SELECT: 1, INSERT: 1, UPDATE: 1, DELETE: 1 }, 'insert-only': { SELECT: 1, INSERT: 1, UPDATE: 0, DELETE: 0 } }
+    const actual: Record<string, Record<string, number>> = {}
+    for (const table of tables) {
+      const { rows } = await sql<{ s: number, i: number, u: number, d: number }>`SELECT HAS_PERMS_BY_NAME(${table}, N'OBJECT', N'SELECT') AS s, HAS_PERMS_BY_NAME(${table}, N'OBJECT', N'INSERT') AS i, HAS_PERMS_BY_NAME(${table}, N'OBJECT', N'UPDATE') AS u, HAS_PERMS_BY_NAME(${table}, N'OBJECT', N'DELETE') AS d`.execute(app)
+      const row = rows[0]
+      actual[table] = { SELECT: row?.s ?? -1, INSERT: row?.i ?? -1, UPDATE: row?.u ?? -1, DELETE: row?.d ?? -1 }
+    }
+    const declared = Object.fromEntries(tables.map(table => [table, expected[TABLE_PRIVILEGES[table]]]))
+    expect(actual).toEqual(declared)
   })
 
   it('runs normal DML on schema ola1', async () => {

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Entrypoint of the `db-init` service. Runs before any SQL.
-# init.sql puts MSSQL_OWNER_PASSWORD and MSSQL_APP_PASSWORD inside single-quoted T-SQL strings (sqlcmd variables).
+# init.sql puts the four login passwords (owner, app, test owner, test app) inside single-quoted T-SQL strings (sqlcmd variables).
 # A character outside [A-Za-z0-9] (a quote, for example) would break the string or inject SQL, so refuse here.
 # The message names the variable only, never its value. The passwords stay in the environment, not in argv.
 set -eu
@@ -18,5 +18,7 @@ check() {
 
 check MSSQL_OWNER_PASSWORD
 check MSSQL_APP_PASSWORD
+check MSSQL_TEST_OWNER_PASSWORD
+check MSSQL_TEST_APP_PASSWORD
 
 exec /opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -N -b -i /init/init.sql

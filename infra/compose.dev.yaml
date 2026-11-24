@@ -89,8 +89,9 @@ services:
 
   # One-shot: integration tests of the database (`make test-db`, ADR 0025 section 11). Profile `test`: `make up` and
   # `make dev` never start it. It uses the database gchub_test (created by db-init), never gchub: the tests wipe it, and
-  # every destructive helper refuses another database name. It gets the owner login (migrations, cleanup) and the app
-  # login (privilege tests). Development only.
+  # every destructive helper refuses another database name. It gets the test owner login (migrations, cleanup) and the
+  # test app login (privilege tests). Those logins have no user in gchub, and the dev logins have none in gchub_test.
+  # It never gets the passwords of the dev logins. Development only.
   db-test:
     image: gchub/web:dev
     build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
@@ -100,10 +101,10 @@ services:
       DATABASE_HOST: mssql
       DATABASE_PORT: "1433"
       DATABASE_NAME: gchub_test
-      DATABASE_USER: gchub_owner
-      DATABASE_PASSWORD: ${MSSQL_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
-      DATABASE_APP_USER: gchub_app
-      DATABASE_APP_PASSWORD: ${MSSQL_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_USER: gchub_test_owner
+      DATABASE_PASSWORD: ${MSSQL_TEST_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_APP_USER: gchub_test_app
+      DATABASE_APP_PASSWORD: ${MSSQL_TEST_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
       DATABASE_CA_FILE: /mssql-tls/ca.crt
     volumes:
       # Only the public CA certificate.
