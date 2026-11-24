@@ -10,9 +10,9 @@ import { DAY, HOUR, localDayStart, localHourOn, localParts, MINUTE, pct } from '
 import type { Report, ReportDetail, ReportSchedule, ReportsQuery, ReportsResponse, ReportType, ScheduleUpdate } from '../../shared/ola1-reports'
 import { DEFAULT_REPORT_SCHEDULES, REPORT_TYPES, splitScheduleTime } from '../../shared/ola1-reports'
 import type { Ola1Store } from '../store/store'
-import { ola1Now } from '../store/store'
+import type { Ola1StateChange } from '../persistence/port'
 import type { Ola1State } from './ola1-data'
-import { envelope, ola1State } from './ola1-data'
+import { commitChanges, defaultSchedules, envelope, MAX_ON_DEMAND, ola1State, oneAtATime } from './ola1-data'
 import { historyStart } from './ola1-points'
 import { periodStats, reportContent } from './ola1-report-content'
 
@@ -34,7 +34,7 @@ function localDate(ms: number): string {
 
 export function schedules(): ReportSchedule[] {
   const state = ola1State()
-  return state.schedules ?? DEFAULT_REPORT_SCHEDULES.map(s => ({ ...s, recipients: [...s.recipients] }))
+  return state.schedules?.map(copySchedule) ?? defaultSchedules()
 }
 
 /**
@@ -89,24 +89,27 @@ function usedVersions(ds: Ola1Store, versions: readonly ScheduleVersion[]): Set<
  * 2. At `MAX_SCHEDULE_VERSIONS`, the oldest version that no listed report uses leaves (see `usedVersions`).
  * Returns false only when every kept version decides a listed report (it cannot happen with the listed history).
  */
-export function saveSchedule(ds: Ola1Store, update: ScheduleUpdate, sinceMs: number = ds.now): boolean {
-  const state = ola1State()
-  const current = schedules()
-  const index = current.findIndex(s => s.type === update.type)
-  if (index < 0) return false
-  const versions = state.scheduleVersions
-  const newest = versions.findLastIndex(v => v.schedule.type === update.type)
-  if (newest >= 0 && sameCycle(update.type, versions[newest]!.since, sinceMs)) versions.splice(newest, 1)
-  else if (versions.length >= MAX_SCHEDULE_VERSIONS) {
-    const used = usedVersions(ds, versions)
-    const unused = versions.findIndex(v => !used.has(v))
-    if (unused < 0) return false
-    versions.splice(unused, 1)
-  }
-  const next: ReportSchedule = { ...current[index]!, time: update.time, language: update.language, recipients: [...update.recipients], publishToSharePoint: update.publishToSharePoint, active: update.active }
-  state.schedules = current.map((s, i) => (i === index ? next : copySchedule(s)))
-  versions.push({ since: sinceMs, schedule: copySchedule(next) })
-  return true
+export function saveSchedule(ds: Ola1Store, update: ScheduleUpdate, sinceMs: number = ds.now, audit?: () => Ola1StateChange): Promise<boolean> {
+  return oneAtATime(async () => {
+    const current = schedules()
+    const found = current.find(s => s.type === update.type)
+    if (!found) return false
+    // The decision about the version list is made on a copy: the state changes only after the commit.
+    const versions = [...ola1State().scheduleVersions]
+    const removed: ScheduleVersion[] = []
+    const newest = versions.findLastIndex(v => v.schedule.type === update.type)
+    if (newest >= 0 && sameCycle(update.type, versions[newest]!.since, sinceMs)) removed.push(...versions.splice(newest, 1))
+    else if (versions.length >= MAX_SCHEDULE_VERSIONS) {
+      const used = usedVersions(ds, versions)
+      const unused = versions.findIndex(v => !used.has(v))
+      if (unused < 0) return false
+      removed.push(...versions.splice(unused, 1))
+    }
+    const next: ReportSchedule = { ...found, time: update.time, language: update.language, recipients: [...update.recipients], publishToSharePoint: update.publishToSharePoint, active: update.active }
+    const change: Ola1StateChange = { kind: 'report-schedule.set', since: iso(sinceMs), schedule: next, removed: removed.map(v => ({ type: v.schedule.type, since: iso(v.since) })) }
+    await commitChanges(audit ? [change, audit()] : [change])
+    return true
+  })
 }
 
 /** Report downloads per user and minute (P8-2). Each download builds the PDF or the XLSX file on the server. */
@@ -239,17 +242,19 @@ function scheduledReports(ds: Ola1Store): Report[] {
   return reports.sort((a, b) => (b.dueAt ?? '').localeCompare(a.dueAt ?? ''))
 }
 
-/** Marks an on-demand report as generated when its job ends. */
+/**
+ * An on-demand report is generated when its job ends. This is derived from the request time on every read: the stored
+ * report keeps `generatedAt: null` (nothing is written when the job ends).
+ */
 function settle(report: Report, wallMs: number): Report {
   if (!report.onDemand || report.generatedAt || !report.requestedAt) return report
-  const requested = Date.parse(report.requestedAt)
-  return wallMs - requested >= JOB_SECONDS * 1000 ? { ...report, generatedAt: iso(ola1Now()), delivery: 'on_time' } : report
+  const ready = Date.parse(report.requestedAt) + JOB_SECONDS * 1000
+  return wallMs >= ready ? { ...report, generatedAt: iso(ready), delivery: 'on_time' } : report
 }
 
 export function allReports(ds: Ola1Store): Report[] {
-  const state = ola1State()
-  state.reports = state.reports.map(r => settle(r, Date.now()))
-  return [...state.reports, ...scheduledReports(ds)]
+  const wall = Date.now()
+  return [...ola1State().reports.map(r => settle(r, wall)), ...scheduledReports(ds)]
 }
 
 export function reportsPage(ds: Ola1Store, q: ReportsQuery, scope: PointScope): ReportsResponse {
@@ -285,7 +290,6 @@ export function reportDetail(ds: Ola1Store, report: Report): ReportDetail {
   }
 }
 
-const MAX_ON_DEMAND = 50
 let requestCounter = 0
 
 /**
@@ -299,24 +303,30 @@ export function onDemandPeriod(type: ReportType, nowMs: number): { from: string,
   return { from: iso(from), to: iso(Math.max(from, nowMs)) }
 }
 
-/** New on-demand report in state, or null at the limit. `requestedAt` drives the job. */
-export function requestReport(type: ReportType, label: string, period: { from: string, to: string } | null = null): Report | null {
-  if (ola1State().reports.length >= MAX_ON_DEMAND) return null
-  const now = Date.now()
-  const report: Report = {
-    id: `RPT-X-${type.slice(0, 1).toUpperCase()}-${now.toString(36).toUpperCase()}-${(requestCounter++ % 1296).toString(36).toUpperCase()}`,
-    type,
-    label,
-    periodFrom: period?.from ?? null,
-    periodTo: period?.to ?? null,
-    generatedAt: null,
-    dueAt: null,
-    delivery: 'pending',
-    languages: ['es'],
-    formats: ['pdf', 'xlsx'],
-    onDemand: true,
-    requestedAt: new Date(now).toISOString(),
-  }
-  ola1State().reports.unshift(report)
-  return report
+/**
+ * New on-demand report, or null at the limit. `requestedAt` drives the job. `audit` builds the audit change of the
+ * action from the report: it commits in the same call.
+ */
+export function requestReport(type: ReportType, label: string, period: { from: string, to: string } | null = null, audit?: (report: Report) => Ola1StateChange): Promise<Report | null> {
+  return oneAtATime(async () => {
+    if (ola1State().reports.length >= MAX_ON_DEMAND) return null
+    const now = Date.now()
+    const report: Report = {
+      id: `RPT-X-${type.slice(0, 1).toUpperCase()}-${now.toString(36).toUpperCase()}-${(requestCounter++ % 1296).toString(36).toUpperCase()}`,
+      type,
+      label,
+      periodFrom: period?.from ?? null,
+      periodTo: period?.to ?? null,
+      generatedAt: null,
+      dueAt: null,
+      delivery: 'pending',
+      languages: ['es'],
+      formats: ['pdf', 'xlsx'],
+      onDemand: true,
+      requestedAt: new Date(now).toISOString(),
+    }
+    const change: Ola1StateChange = { kind: 'report.added', report }
+    await commitChanges(audit ? [change, audit(report)] : [change])
+    return report
+  })
 }

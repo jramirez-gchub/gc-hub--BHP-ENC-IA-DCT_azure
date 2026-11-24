@@ -107,21 +107,36 @@ export interface ExportSequenceChange { kind: 'export.sequence', year: number, l
 /** Delivery of a zone version to the edge (`cfg/ack`). `versionStatus` is the new status of `version` in the history. */
 export interface ZoneDeliveryChange { kind: 'zone.delivery', pointId: string, version: number, versionStatus: ZoneVersion['status'], delivery: ZoneDelivery | null }
 
-// Placeholders for the next task (T5): zones, event rules, report schedules and on-demand reports still change
-// `Ola1State` directly (utils/ola1-config.ts, utils/ola1-reports.ts). `applyStateChange` refuses them until then.
-/** The whole zone state of one point after a change (draft, published version, history and snapshots). */
-export interface ZonesPointSetChange {
-  kind: 'zones.point.set'
+/**
+ * The draft of a point after a user change (a save, a create, a delete or a restore): the whole draft, and the user
+ * who last changed it. A point with no stored publication keeps its draft here: version 1 is stored at the first
+ * publication (`zones.published`).
+ */
+export interface ZonesDraftSetChange { kind: 'zones.draft.set', pointId: string, zones: Zone[], draftBy: UserRef | null }
+/** The draft of a point is gone: discarded, or equal to the published version again. */
+export interface ZonesDraftDroppedChange { kind: 'zones.draft.dropped', pointId: string }
+/**
+ * A publication: the new version `version` with its zones (also the snapshot), the delivery state, and the version
+ * rows that the history bound dropped (`droppedVersions`, snapshots included). The draft of the point goes away.
+ * `baseline`: only at the first publication of a point: the version 1 (zones of the inventory), stored with it.
+ */
+export interface ZonesPublishedChange {
+  kind: 'zones.published'
   pointId: string
-  published: Zone[]
-  draft: Zone[] | null
-  draftBy: UserRef | null
-  versions: ZoneVersion[]
-  snapshots: { version: number, zones: Zone[] }[]
-  delivery: ZoneDelivery | null
+  version: ZoneVersion
+  zones: Zone[]
+  delivery: ZoneDelivery
+  baseline: { version: ZoneVersion, zones: Zone[] } | null
+  droppedVersions: number[]
 }
+/** Create or update of one event rule (upsert by id). The row is the whole rule. */
 export interface EventRuleSetChange { kind: 'event-rule.set', rule: EventRule }
-export interface ReportScheduleSetChange { kind: 'report-schedule.set', since: string, schedule: ReportSchedule }
+/**
+ * Saves the schedule of one type: the schedule row (upsert by type) and a new version row, valid from `since`
+ * (ISO-8601 UTC). `removed`: version rows (type and `since`) that the save replaced or that the version bound dropped.
+ */
+export interface ReportScheduleSetChange { kind: 'report-schedule.set', since: string, schedule: ReportSchedule, removed: { type: ReportSchedule['type'], since: string }[] }
+/** A report requested with "Generar ahora". It is stored as requested: "generated" is derived from the time. */
 export interface ReportAddedChange { kind: 'report.added', report: Report }
 
 export type Ola1StateChange
@@ -134,7 +149,9 @@ export type Ola1StateChange
     | ScopeSetChange
     | ExportSequenceChange
     | ZoneDeliveryChange
-    | ZonesPointSetChange
+    | ZonesDraftSetChange
+    | ZonesDraftDroppedChange
+    | ZonesPublishedChange
     | EventRuleSetChange
     | ReportScheduleSetChange
     | ReportAddedChange

@@ -19,7 +19,7 @@ import { recordingPersistence, setOla1Persistence } from '../persistence/port'
 import { applySeedBundle, SEED_DRAIN_RECORDS } from '../store/seed'
 import type { Ola1Store } from '../store/store'
 import { KNOWN_USER_SEEN_STEP_MS, Ola1Store as Store, setOla1Clock } from '../store/store'
-import { ola1State } from '../utils/ola1-data'
+import { commitChanges, ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { FINDING_P01_PENDING, HANDLER_CASES, USERS } from './handlers.cases'
@@ -305,5 +305,119 @@ describe('incident ids', () => {
     ds = await resetOla1Store(null)
     const fourth = (await create()).json as { id: string }
     expect(numberOf(fourth.id)).toBeGreaterThan(numberOf(third.id))
+  })
+})
+
+describe('persist then apply: configuration handlers (zones, event rules, report schedules, reports)', () => {
+  const ZONE = { name: 'Z-Berma Norte', kind: 'monitoring', polygon: [[-40, 20], [-10, 22], [-8, -5], [-38, -6]], activeEventTypeIds: ['no_helmet', 'no_vest'], schedule: 'always' }
+  const SCHEDULE = { type: 'daily', time: '06:30', language: 'es', recipients: ['role:hss_bhp', 'role:control_tower'], publishToSharePoint: true, active: true }
+  type Call = { method: string, path: string, body?: unknown, status: number }
+  const call = (c: Pick<Call, 'method' | 'path' | 'body'>) => request(fetch, { as: USERS.admin, method: c.method, path: c.path, body: c.body })
+  const mapJson = (m: Map<string, unknown> | undefined) => (m ? [...m] : null)
+
+  /** The durable fields that these handlers change, as plain data. */
+  const durableConfig = () => {
+    const s = ola1State()
+    return JSON.stringify({
+      zones: s.zones && { published: mapJson(s.zones.published), drafts: mapJson(s.zones.drafts), versions: mapJson(s.zones.versions), snapshots: mapJson(s.zones.snapshots), delivery: mapJson(s.zones.delivery), draftBy: mapJson(s.zones.draftBy) },
+      rules: s.rules,
+      schedules: s.schedules,
+      scheduleVersions: s.scheduleVersions,
+      reports: s.reports,
+      audit: s.audit,
+    })
+  }
+  const actionCommits = () => persistence.commits.filter(c => c.some(change => change.kind !== 'known-user.noted'))
+
+  const CASES: { name: string, setup: Pick<Call, 'method' | 'path' | 'body'>[], act: Call, kinds: Ola1ChangeKind[] }[] = [
+    { name: 'PUT zone', setup: [], act: { method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: ZONE, status: 200 }, kinds: ['zones.draft.set', 'audit.added'] },
+    { name: 'POST zone', setup: [], act: { method: 'POST', path: '/api/ola1/zones', body: { ...ZONE, pointId: 'P-02' }, status: 201 }, kinds: ['zones.draft.set', 'audit.added'] },
+    { name: 'DELETE zone', setup: [], act: { method: 'DELETE', path: '/api/ola1/zones/Z-P02-BER', status: 200 }, kinds: ['zones.draft.set', 'audit.added'] },
+    { name: 'discard draft', setup: [{ method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: ZONE }], act: { method: 'POST', path: '/api/ola1/zones/discard', body: { pointId: 'P-02' }, status: 200 }, kinds: ['zones.draft.dropped', 'audit.added'] },
+    { name: 'publish zones', setup: [{ method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: ZONE }], act: { method: 'POST', path: '/api/ola1/zones/publish', body: { pointId: 'P-02', reason: 'Publicación de prueba.' }, status: 200 }, kinds: ['zones.published', 'audit.added'] },
+    {
+      name: 'restore zones',
+      setup: [{ method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: ZONE }, { method: 'POST', path: '/api/ola1/zones/publish', body: { pointId: 'P-02', reason: 'Publicación de prueba.' } }],
+      act: { method: 'POST', path: '/api/ola1/zones/restore', body: { pointId: 'P-02', version: 2 }, status: 200 },
+      kinds: ['zones.draft.set', 'audit.added'],
+    },
+    { name: 'PUT event rule', setup: [], act: { method: 'PUT', path: '/api/ola1/event-rules', body: { id: 'no_helmet', severity: 'critical', minConfidence: 0.85, active: true }, status: 200 }, kinds: ['event-rule.set', 'audit.added'] },
+    { name: 'POST event rule', setup: [], act: { method: 'POST', path: '/api/ola1/event-rules', body: { label: 'Sin arnés en altura', severity: 'critical', rule: 'Persona sin arnés sobre 1,8 m de altura' }, status: 201 }, kinds: ['event-rule.set', 'audit.added'] },
+    { name: 'PUT report schedule', setup: [], act: { method: 'PUT', path: '/api/ola1/report-schedules', body: SCHEDULE, status: 200 }, kinds: ['report-schedule.set', 'audit.added'] },
+    { name: 'generate report', setup: [], act: { method: 'POST', path: '/api/ola1/reports/generate', body: { type: 'weekly' }, status: 202 }, kinds: ['report.added', 'audit.added'] },
+  ]
+
+  it.each(CASES)('$name: a failed commit answers 500 and changes nothing; a good one commits the action and its audit entry once', async ({ setup, act, kinds: expected }) => {
+    for (const step of setup) expect((await call(step)).status).toBeLessThan(300)
+    persistence.commits.length = 0
+    const before = durableConfig()
+    persistence.fail = true
+    expect((await call(act)).status).toBe(500)
+    expect(durableConfig()).toBe(before)
+    persistence.fail = false
+    expect((await call(act)).status).toBe(act.status)
+    expect(actionCommits().map(kinds)).toEqual([expected])
+    const audit = actionCommits()[0]!.find(c => c.kind === 'audit.added') as Extract<Ola1Change, { kind: 'audit.added' }>
+    expect(ola1State().audit[0]).toEqual(audit.entry)
+    expect(durableConfig()).not.toBe(before)
+  })
+
+  it('stores version 1 of a point with its first publication only, and not again with the next one', async () => {
+    const published = async (reason: string) => {
+      expect((await call({ method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: { ...ZONE, name: reason } })).status).toBe(200)
+      expect((await call({ method: 'POST', path: '/api/ola1/zones/publish', body: { pointId: 'P-02', reason } })).status).toBe(200)
+      return persistence.changes().filter(c => c.kind === 'zones.published').at(-1) as Extract<Ola1Change, { kind: 'zones.published' }>
+    }
+    const first = await published('Primera publicación')
+    expect(first.baseline).toMatchObject({ version: { version: 2, by: { sub: 'system' }, status: 'delivered' } })
+    expect(first.baseline!.zones.length).toBeGreaterThan(0)
+    expect(first).toMatchObject({ version: { version: 3 }, droppedVersions: [] })
+    expect(ola1State().zones?.versions.get('P-02')?.map(v => v.version)).toEqual([3, 2])
+    expect((await published('Segunda publicación')).baseline).toBeNull()
+    expect(ola1State().zones?.versions.get('P-02')?.map(v => v.version)).toEqual([4, 3, 2])
+  })
+
+  it('commits nothing and stores nothing when zones, rules, schedules and reports are only read', async () => {
+    const reads = ['/api/ola1/zones?pointId=P-01', '/api/ola1/zones/versions?pointId=P-01', '/api/ola1/event-rules', '/api/ola1/report-schedules', '/api/ola1/reports']
+    for (const path of reads) expect((await call({ method: 'GET', path })).status, path).toBe(200)
+    expect(ola1State().zones).toBeNull()
+    expect(ola1State().rules).toBeNull()
+    expect(ola1State().schedules).toBeNull()
+    expect(actionCommits()).toEqual([])
+  })
+
+  it('does not store the zones of a point for the cfg/ack of its first version', async () => {
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
+    const version = (await call({ method: 'GET', path: '/api/ola1/zones?pointId=P-01' })).json as ZonesResponse
+    const ack = makeEvent({ type: MESSAGE_TYPES.cfgAck, source: edgeSource('P-01'), seq: ++ackSeq, data: { kind: 'zones', version: version.publishedVersion, appliedAt: iso(Date.now()), status: 'applied' } })
+    expect(await commitsOf('cfg_ack', ack)).toEqual([])
+    expect(ola1State().zones).toBeNull()
+  })
+
+  it('names a new draft rule one above the highest draft_<n> suffix, also when a smaller number is free', async () => {
+    const rule = { label: 'Regla de prueba', severity: 'critical' as const, rule: 'Regla de prueba larga', minConfidence: 0.8, active: false, requirementIds: [], draft: true }
+    await commitChanges([{ kind: 'event-rule.set', rule: { id: 'draft_7', ...rule } }, { kind: 'event-rule.set', rule: { id: 'draft_2', ...rule } }])
+    const created = await call({ method: 'POST', path: '/api/ola1/event-rules', body: { label: 'Otra regla', severity: 'critical', rule: 'Persona sin arnés sobre 1,8 m de altura' } })
+    expect(created.status).toBe(201)
+    expect((created.json as { items: { id: string }[] }).items.map(r => r.id).filter(id => id.startsWith('draft_'))).toEqual(['draft_7', 'draft_2', 'draft_8'])
+  })
+
+  it('derives "generated" from the request time when a report is read, without a write', async () => {
+    // A fixed clock: the job takes 4 s, and a slow machine must not end it before the first read.
+    const t0 = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(t0)
+    try {
+      const { reportId } = (await call({ method: 'POST', path: '/api/ola1/reports/generate', body: { type: 'weekly' } })).json as { reportId: string }
+      persistence.commits.length = 0
+      const list = async () => ((await call({ method: 'GET', path: '/api/ola1/reports' })).json as { items: { id: string, generatedAt: string | null, delivery: string }[] }).items.find(r => r.id === reportId)!
+      expect(await list()).toMatchObject({ generatedAt: null, delivery: 'pending' })
+      clock.mockReturnValue(t0 + 10_000)
+      expect(await list()).toMatchObject({ generatedAt: new Date(t0 + 4000).toISOString(), delivery: 'on_time' })
+      expect(ola1State().reports[0]).toMatchObject({ id: reportId, generatedAt: null, delivery: 'pending' })
+      expect(actionCommits()).toEqual([])
+    }
+    finally {
+      clock.mockRestore()
+    }
   })
 })

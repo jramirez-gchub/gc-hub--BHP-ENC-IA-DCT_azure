@@ -16,6 +16,8 @@ import type { Envelope, FindingReview, Incident, StreamEvent, TraceEntry, UserRe
 import { formatExportId, localYear } from '../../shared/ola1-evidence'
 import type { EventRule, ZoneDelivery, Zone, ZoneVersion } from '../../shared/ola1-config'
 import type { Report, ReportSchedule } from '../../shared/ola1-reports'
+import { DEFAULT_REPORT_SCHEDULES } from '../../shared/ola1-reports'
+import { EVENT_TYPE_CATALOG } from '../../shared/ola1-catalog'
 import { edgeModeActive } from '../edge/config'
 import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
 import { ensureSeedLoader } from '../store/loader'
@@ -78,7 +80,7 @@ export interface Ola1State {
    * start at or after `since`: a past report keeps the schedule it was generated with. At most 100 versions.
    */
   scheduleVersions: { since: number, schedule: ReportSchedule }[]
-  /** Zone drafts, published versions and history after the first read (P9). */
+  /** Zone drafts, publications and history of the points that have a change (P9). A point without one has none: it reads from the inventory. */
   zones: ZoneStore | null
   /** Event rules after the first change (P9). Defaults in shared/ola1-catalog.ts. */
   rules: EventRule[] | null
@@ -333,6 +335,21 @@ function trimAudit(target: Ola1State): void {
 }
 
 const MAX_TRACE_PER_FINDING = 200
+/** Zone versions kept per point (the newest). */
+export const MAX_VERSIONS_PER_POINT = 100
+/** On-demand reports kept in the state (P8). */
+export const MAX_ON_DEMAND = 50
+
+const copySchedule = (s: ReportSchedule): ReportSchedule => ({ ...s, recipients: [...s.recipients] })
+/** The schedules of the code, a copy. */
+export const defaultSchedules = (): ReportSchedule[] => DEFAULT_REPORT_SCHEDULES.map(copySchedule)
+/** The event rules of the catalog in code, a copy (the state keeps its own after the first change). */
+export const defaultEventRules = (): EventRule[] => EVENT_TYPE_CATALOG.map(r => ({ id: r.id, label: r.label, severity: r.severity, rule: r.rule, minConfidence: r.minConfidence, active: r.active, requirementIds: [...r.requirementIds], ...(r.params ? { params: { ...r.params } } : {}) }))
+
+/** The durable zone state, created by the first change that needs it (a read never creates it). */
+function zoneState(target: Ola1State): ZoneStore {
+  return (target.zones ??= { published: new Map(), drafts: new Map(), versions: new Map(), snapshots: new Map(), delivery: new Map(), draftBy: new Map() })
+}
 
 /**
  * The ONLY function that changes the durable fields of `Ola1State`. It applies one change that is already committed
@@ -382,13 +399,60 @@ export function applyStateChange(target: Ola1State, change: Ola1StateChange): vo
       if (change.delivery !== null) zones.delivery.set(change.pointId, change.delivery)
       return
     }
-    case 'zones.point.set':
-    case 'event-rule.set':
-    case 'report-schedule.set':
+    case 'zones.draft.set': {
+      const zones = zoneState(target)
+      zones.drafts.set(change.pointId, structuredClone(change.zones))
+      if (change.draftBy) zones.draftBy.set(change.pointId, structuredClone(change.draftBy))
+      else zones.draftBy.delete(change.pointId)
+      return
+    }
+    case 'zones.draft.dropped': {
+      const zones = zoneState(target)
+      zones.drafts.delete(change.pointId)
+      zones.draftBy.delete(change.pointId)
+      return
+    }
+    case 'zones.published': {
+      const zones = zoneState(target)
+      const { pointId } = change
+      const snapshotKey = (version: number) => `${pointId}:${version}`
+      if (change.baseline) {
+        zones.snapshots.set(snapshotKey(change.baseline.version.version), structuredClone(change.baseline.zones))
+        zones.versions.set(pointId, [structuredClone(change.baseline.version)])
+      }
+      zones.published.set(pointId, structuredClone(change.zones))
+      zones.snapshots.set(snapshotKey(change.version.version), structuredClone(change.zones))
+      zones.delivery.set(pointId, change.delivery)
+      const history = [structuredClone(change.version), ...(zones.versions.get(pointId) ?? [])]
+      // Keep the newest versions. The zones of a dropped version are dropped too.
+      for (const old of history.splice(MAX_VERSIONS_PER_POINT)) zones.snapshots.delete(snapshotKey(old.version))
+      zones.versions.set(pointId, history)
+      zones.drafts.delete(pointId)
+      zones.draftBy.delete(pointId)
+      return
+    }
+    case 'event-rule.set': {
+      const rules = (target.rules ??= defaultEventRules())
+      const rule = structuredClone(change.rule)
+      const index = rules.findIndex(r => r.id === rule.id)
+      if (index >= 0) rules[index] = rule
+      else rules.push(rule)
+      return
+    }
+    case 'report-schedule.set': {
+      const schedule = copySchedule(change.schedule)
+      target.schedules = (target.schedules ?? defaultSchedules()).map(s => (s.type === schedule.type ? schedule : s))
+      const since = Date.parse(change.since)
+      const gone = (v: { since: number, schedule: ReportSchedule }) => change.removed.some(r => r.type === v.schedule.type && Date.parse(r.since) === v.since)
+      target.scheduleVersions = target.scheduleVersions.filter(v => !gone(v))
+      target.scheduleVersions.push({ since, schedule: copySchedule(schedule) })
+      return
+    }
     case 'report.added':
-      // T5: zones, event rules, report schedules and reports still change the state directly (ola1-config.ts,
-      // ola1-reports.ts). A commit of these kinds before that task is a programming error.
-      throw new Error(`State change not supported yet: ${change.kind}`)
+      target.reports.unshift(structuredClone(change.report))
+      // The newest on-demand reports stay (the handler refuses a new one at the limit, this is the last guard).
+      if (target.reports.length > MAX_ON_DEMAND) target.reports.length = MAX_ON_DEMAND
+      return
   }
 }
 

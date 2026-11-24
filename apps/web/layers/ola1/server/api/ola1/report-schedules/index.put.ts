@@ -2,7 +2,7 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import type { SchedulesResponse } from '../../../../shared/ola1-reports'
 import { scheduleUpdateSchema } from '../../../../shared/ola1-reports'
-import { audit, envelope, ola1Data, requireFullScope } from '../../../utils/ola1-data'
+import { auditChange, envelope, ola1Data, requireFullScope } from '../../../utils/ola1-data'
 import { saveSchedule, schedules } from '../../../utils/ola1-reports'
 
 /**
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event): Promise<SchedulesResponse> => {
   const current = schedules().find(s => s.type === body.type)
   if (!current) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   if (current.tbdId) throw createError({ statusCode: 409, statusMessage: 'Report type not defined yet' })
-  if (!saveSchedule(ds, body)) throw createError({ statusCode: 409, statusMessage: 'Too many schedule changes' })
-  await audit(event, auth, 'report_schedule_update', { kind: 'report_schedule', id: body.type })
+  // Persist then apply: the schedule and its audit entry commit together.
+  if (!await saveSchedule(ds, body, ds.now, () => auditChange(event, auth, 'report_schedule_update', { kind: 'report_schedule', id: body.type }))) throw createError({ statusCode: 409, statusMessage: 'Too many schedule changes' })
   return { ...envelope(ds), items: schedules() }
 })
