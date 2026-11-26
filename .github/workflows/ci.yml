@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 2
       - name: Test the selection rules
         run: sh .github/scripts/ci-changes.test.sh
-      # The changed paths are untrusted input: they go to the script through a pipe, never into a command line.
+      # The changed paths are untrusted input: the script reads them from git and compares them with fixed patterns only.
       - name: Select the jobs
         id: select
         shell: bash
@@ -43,7 +43,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --quiet --verify 'HEAD^2' > /dev/null; then
-            git -c core.quotePath=false diff --name-only 'HEAD^1' HEAD | sh .github/scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+            sh .github/scripts/ci-changes.sh --diff 'HEAD^1' HEAD | tee -a "$GITHUB_OUTPUT"
           else
             printf 'web=true\nweb_db=true\npackages=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
