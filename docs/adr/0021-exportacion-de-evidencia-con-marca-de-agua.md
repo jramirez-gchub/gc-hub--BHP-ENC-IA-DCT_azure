@@ -1,5 +1,7 @@
 # 0021. Exportación de evidencia con marca de agua generada en el navegador
 
+> Nota (2026-11-24, ADR 0025): la secuencia `EXP-<año>-` sale de la tabla `ola1.counter` y cada exportación tiene una fila en `ola1.evidence_export`, en la misma transacción que la auditoría. Un código ya no se repite después de un reinicio. El riesgo residual "La secuencia vuelve a empezar cuando el servidor reinicia" queda cerrado cuando el ADR 0025 esté implementado. Detalle en el [ADR 0025](0025-sql-server-con-kysely-y-almacen-de-lectura.md) y en [`09_modelo_de_datos.md`](../dashboards/ola1/09_modelo_de_datos.md).
+
 - Estado: Aceptada
 - Fecha: 2026-11-13
 
