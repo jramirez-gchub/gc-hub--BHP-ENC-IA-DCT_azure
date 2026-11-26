@@ -1,5 +1,7 @@
 # 0013. Retiro de PostgreSQL y del servicio de IA
 
+> Nota (2026-11-24, ADR 0025): el primer punto de "Pendiente" está resuelto. El motor es SQL Server (Azure SQL Database en producción), el acceso a datos es Kysely con `tedious`, y los roles y las migraciones están en el [ADR 0025](0025-sql-server-con-kysely-y-almacen-de-lectura.md). El punto de IA sigue pendiente.
+
 - Estado: Aceptada
 - Fecha: 2026-11-11
 - Reemplaza a: [0005](0005-cola-de-jobs-procrastinate.md), [0009](0009-privilegios-postgresql.md)
