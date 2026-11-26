@@ -27,7 +27,7 @@ CMD ["pnpm", "exec", "nuxt", "dev", "--host", "0.0.0.0", "--port", "3100"]
 # migration files and kysely, tedious and tarn with their dependencies, copied from the frozen lockfile install.
 # No package manager at run time, same rule as `runtime`. Input: DATABASE_* (server/database/migrate.ts).
 # These stages sit before `build` so that `runtime`, the last stage, stays the default target.
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS migrate-deps
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS migrate-deps
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /repo
@@ -39,10 +39,10 @@ COPY apps/web/scripts/copy-runtime-deps.mjs /tmp/copy-runtime-deps.mjs
 RUN node /tmp/copy-runtime-deps.mjs apps/web /out kysely tedious tarn \
   && printf '{"private":true,"type":"module"}\n' > /out/package.json
 
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS migrate
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS migrate
 ENV NODE_ENV=production
-# Same clean-up as `runtime`: no npm, corepack or yarn, and the fixed zlib (ADR 0004).
-RUN apk add --no-cache --upgrade zlib \
+# Same clean-up as `runtime`: no npm, corepack or yarn, and the fixed zlib and OpenSSL libraries (ADR 0004).
+RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 \
   && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 WORKDIR /app
