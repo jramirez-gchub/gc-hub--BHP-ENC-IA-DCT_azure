@@ -15,7 +15,7 @@
   },
   "scripts": {
     "setup:env": "node scripts/generate-dev-env.mjs",
-    "infra:up": "docker compose --env-file .env -f infra/compose.yaml up -d --wait valkey idp",
+    "infra:up": "docker compose --env-file .env -f infra/compose.yaml up -d --wait valkey idp mssql db-init",
     "infra:down": "docker compose --env-file .env -f infra/compose.yaml down",
     "infra:logs": "docker compose --env-file .env -f infra/compose.yaml logs -f",
     "dev": "pnpm --filter web dev",

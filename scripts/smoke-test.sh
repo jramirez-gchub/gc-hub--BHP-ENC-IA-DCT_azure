@@ -72,8 +72,8 @@ check "/api/me lector" 200 "$(req lector GET /api/me)"
 check "Lector sin ola1-findings:review" False "$(json "'ola1-findings:review' in d['permissions']" < "$WORK/out.json")"
 check "Módulo Proyectos retirado (404)" 404 "$(req admin GET /api/projects)"
 check "Módulo Análisis IA retirado (404)" 404 "$(req admin GET /api/ai/jobs)"
-check "Health de dependencias (web, Valkey)" "ok ok" "$(req admin GET /api/health >/dev/null; json "' '.join([d['web'], d['cache']])" < "$WORK/out.json")"
-check "Health sin base de datos ni IA" "['cache', 'web']" "$(json "sorted(d)" < "$WORK/out.json")"
+check "Health de dependencias (web, Valkey, base de datos)" "ok ok ok" "$(req admin GET /api/health >/dev/null; json "' '.join([d['web'], d['cache'], d['db']])" < "$WORK/out.json")"
+check "Health con las claves cache, db y web" "['cache', 'db', 'web']" "$(json "sorted(d)" < "$WORK/out.json")"
 
 echo "4. CSRF (verificación de origen)"
 incident='{"pointId":"P-01","component":"link","description":"Prueba CSRF desde el smoke test"}'

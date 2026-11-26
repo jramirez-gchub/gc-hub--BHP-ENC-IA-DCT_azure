@@ -22,8 +22,8 @@ describe('server entry points', () => {
   })
 
   // The request hook of the correlation id runs before every middleware (AGENTS.md 5.6). No task.
-  it('has only the plugins of the correlation id and the session clear, and no task', () => {
-    expect(files('../plugins')).toEqual(['request-id.ts', 'session-clear.ts'])
+  it('has only the plugins of the correlation id, the database close and the session clear, and no task', () => {
+    expect(files('../plugins')).toEqual(['db.ts', 'request-id.ts', 'session-clear.ts'])
     expect(files('../tasks')).toEqual([])
   })
 

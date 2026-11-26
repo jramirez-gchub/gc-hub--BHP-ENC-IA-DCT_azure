@@ -59,6 +59,8 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     valkeyUrl: '',
+    // SQL Server (ADR 0025). Private: never under `public`. TLS is always on; caFile is the CA of the dev server (empty on Azure SQL).
+    database: { host: '', port: 1433, name: '', user: '', password: '', caFile: '' },
     // Comma-separated IPs of reverse proxies allowed to set X-Forwarded-For.
     trustedProxies: '',
     // allowInsecureLocalIdp: plain HTTP to a local dev IdP. Only `make dev` and the dev .env set it (ADR 0010).

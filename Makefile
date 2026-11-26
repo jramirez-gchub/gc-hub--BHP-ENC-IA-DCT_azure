@@ -1,7 +1,7 @@
 # Local development. `make dev` prepares what is missing and starts the app together with the simulated world.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
 # The app has one data source: the simulated world (ADR 0020). No target starts the app without it.
-.PHONY: help dev up down logs ps reset sim smoke sim-e2e sim-env
+.PHONY: help dev up down logs ps reset sim smoke sim-e2e sim-env db-migrate test-db
 
 # Optional: length in seconds of a PPE observation period of the simulated worlds (60 or more; the default is 300).
 # Example: `make up OBSERVATION_PERIOD=60`. The origin test of `make sim-e2e` needs 60.
@@ -10,21 +10,23 @@ ifneq ($(OBSERVATION_PERIOD),)
 export SIM_OBSERVATION_PERIOD_SEC := $(OBSERVATION_PERIOD)
 endif
 
-# One Compose project: Valkey and IdP, the simulated world, and the app with the cloud media relay.
+# One Compose project: Valkey, SQL Server and IdP, the simulated world, and the app with the cloud media relay.
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.sim.yaml -f infra/compose.dev.yaml
 # The simulated world alone, for work on the simulator.
 SIM_COMPOSE := docker compose --env-file .env -f infra/compose.sim.yaml
 # Same image and digest as apps/web/Dockerfile.
-NODE_IMAGE := node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
+NODE_IMAGE := node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
 
 help:
 	@echo "make dev      Levanta la aplicación y el mundo simulado con hot reload (http://localhost:3100, consola del simulador en :8700). Ctrl+C detiene"
 	@echo "make up       Lo mismo en segundo plano, sin hot reload. Espera que todo esté sano"
 	@echo "make down     Detiene los contenedores (los volúmenes se conservan)"
-	@echo "make reset    Detiene los contenedores y borra los volúmenes (PKI, historial, sesiones)"
+	@echo "make reset    Detiene los contenedores y borra los volúmenes (PKI, historial, sesiones y la base de datos SQL Server)"
 	@echo "make logs     Muestra los logs de todos los servicios"
 	@echo "make ps       Muestra el estado de los servicios"
 	@echo "make sim      Levanta solo el simulador, sin la aplicación (RTSP en rtsp://127.0.0.1:8554, Ctrl+C detiene)"
+	@echo "make db-migrate  Ejecuta otra vez las migraciones de la base de datos (necesita make up)"
+	@echo "make test-db  Tests de integración con SQL Server en la base gchub_test (la borra; nunca toca gchub). Levanta mssql si falta"
 	@echo "make smoke    Smoke test de seguridad y de datos contra http://localhost:3100 (necesita make up)"
 	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60; unos 15 min)"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
@@ -34,7 +36,7 @@ help:
 	docker run --rm --user "$$(id -u):$$(id -g)" --volume "$(CURDIR):/repo" --workdir /repo \
 		$(NODE_IMAGE) node scripts/generate-dev-env.mjs
 
-# Creates .env if missing, or appends only the missing SIM_* variables. Prints no values.
+# Creates .env if missing, or appends only the missing SIM_* and MSSQL_* variables. Prints no values.
 sim-env:
 	docker run --rm --user "$$(id -u):$$(id -g)" --volume "$(CURDIR):/repo" --workdir /repo \
 		$(NODE_IMAGE) node scripts/generate-dev-env.mjs --add-missing
@@ -56,6 +58,14 @@ logs:
 
 ps:
 	$(COMPOSE) ps
+
+db-migrate: .env sim-env
+	$(COMPOSE) run --rm db-migrate
+
+# Integration tests of the database (ADR 0025 section 11). Database gchub_test only: the tests wipe it. Rebuilds the
+# dev image so the tests run the current code. Service `db-test`, profile `test`.
+test-db: .env sim-env
+	$(COMPOSE) --profile test run --rm --build db-test
 
 sim: .env sim-env
 	$(SIM_COMPOSE) up --build --watch
