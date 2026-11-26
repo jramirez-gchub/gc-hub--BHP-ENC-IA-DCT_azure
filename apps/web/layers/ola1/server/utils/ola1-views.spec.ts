@@ -91,13 +91,13 @@ describe('points (P4, P5) from the inventory, presence and telemetry', () => {
   })
 
 
-  it('computes IND-24 from the snapshots received today against the expected ones (cadence of the scheduler)', () => {
+  it('computes IND-24 from the snapshots received today against the expected ones (cadence of the scheduler)', async () => {
     const live = ['P-01', 'P-02']
-    for (const id of live) ds.presenceOf(id).live = true
+    for (const id of live) ds.updatePresence(id, { live: true })
     const cameras = live.flatMap(id => ds.inventory.get(id)!.data.cameras.map(c => c.cameraId))
     const nowMs = ds.now
     // 10 periods of 30 s since the scheduler started, inside the current local day.
-    ds.snapshotSchedule = { sinceMs: nowMs - 300_000, periodMs: 30_000 }
+    ds.setSnapshotSchedule({ sinceMs: nowMs - 300_000, periodMs: 30_000 })
     expect(snapshotCounts(ds, live, nowMs)).toEqual({ received: 0, expected: 10 * cameras.length })
     expect(pointsList(ds, 'all').kpis.find(k => k.id === 'IND-24')).toMatchObject({ value: 0, status: 'warning' })
     // Every camera received 9 of the 10 snapshots.
@@ -106,11 +106,10 @@ describe('points (P4, P5) from the inventory, presence and telemetry', () => {
     // Only the points with a live link count: P-03 and P-04 have none.
     expect(snapshotCounts(ds, ['P-03', 'P-04'], nowMs)).toEqual({ received: 0, expected: 0 })
     // Before the first period there is nothing to compare.
-    ds.snapshotSchedule = { sinceMs: nowMs - 5_000, periodMs: 30_000 }
+    ds.setSnapshotSchedule({ sinceMs: nowMs - 5_000, periodMs: 30_000 })
     expect(snapshotCounts(ds, live, nowMs)?.expected).toBe(0)
-    for (const id of live) ds.presenceOf(id).live = false
-    ds.snapshotSchedule = null
-    ds.snapshotReceipts.clear()
+    // The next cases share the store: a new store from the same seed (the fields change only through methods).
+    ds = await resetOla1Store()
   })
 
   it('shows the end state of the history: P-04 offline by its open link outage, P-03 with low battery', () => {

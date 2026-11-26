@@ -2,7 +2,7 @@ import { noQuerySchema } from '#shared/http/query'
 import { requirePermission } from '~~/server/utils/authz'
 import { zoneDiscardSchema } from '../../../../shared/ola1-config'
 import { discardDraft, zonesView } from '../../../utils/ola1-config'
-import { audit, pointInScope } from '../../../utils/ola1-data'
+import { auditChange, pointInScope, requirePointInScopeNow } from '../../../utils/ola1-data'
 
 /** Deletes the draft of a point. The published version stays. */
 export default defineEventHandler(async (event) => {
@@ -10,6 +10,11 @@ export default defineEventHandler(async (event) => {
   await getValidatedQuery(event, noQuerySchema.parse)
   const { pointId } = await readValidatedBody(event, zoneDiscardSchema.parse)
   const { ds } = await pointInScope(pointId, auth, event)
-  if (discardDraft(ds, pointId)) audit(event, auth, 'zone_draft_discard', { kind: 'point', id: pointId })
+  // Persist then apply: the discard and its audit entry commit together (no audit when there is no draft).
+  // The point scope is checked again in the queue of the point, right before the commit.
+  await discardDraft(ds, pointId, {
+    audit: () => auditChange(event, auth, 'zone_draft_discard', { kind: 'point', id: pointId }),
+    recheck: () => requirePointInScopeNow(ds, auth, pointId, event, `point:${pointId}`),
+  })
   return zonesView(ds, pointId)
 })

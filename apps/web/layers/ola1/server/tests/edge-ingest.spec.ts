@@ -18,7 +18,7 @@ import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1State, resetOla1Store } from './state'
+import { resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /** A user that sees only P-03: every P-01 object is out of scope. */
@@ -47,7 +47,7 @@ afterAll(async () => {
 beforeEach(async () => {
   ds = await resetOla1Store(null)
   resetOla1State()
-  ola1State().scopes.set(P03_ONLY.sub, ['P-03'])
+  writableOla1State().scopes.set(P03_ONLY.sub, ['P-03'])
   events = []
   ola1State().listeners.add(event => events.push(event))
 })

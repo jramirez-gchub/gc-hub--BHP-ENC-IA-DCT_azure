@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
   const res = kpis(ds, selected)
-  audit(event, auth, 'kpi_export', { kind: 'kpis', id: res.month })
+  await audit(event, auth, 'kpi_export', { kind: 'kpis', id: res.month })
   setResponseHeaders(event, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Disposition': `attachment; filename="ola1-kpi-${res.month}.json"`,

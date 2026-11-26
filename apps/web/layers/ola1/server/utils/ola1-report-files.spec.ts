@@ -193,7 +193,7 @@ describe('report PDF', () => {
     expect(pages.filter(p => p.includes('Confirmados')).length).toBeGreaterThan(2)
   })
 
-  it('applies the template to every report type', () => {
+  it('applies the template to every report type', async () => {
     for (const type of ['weekly', 'monthly'] as const) {
       const report = allReports(ds).find(r => r.type === type && r.generatedAt)!
       const content = reportContent(ds, report)
@@ -201,12 +201,12 @@ describe('report PDF', () => {
       expect(content.series.bars.reduce((s, b) => s + b.day + b.night, 0)).toBe(content.totals.total)
       expect(pdfPages(reportPdf(content)).join(' ')).toContain('Hallazgos por día')
     }
-    const hss = requestReport('hss_events', 'Eventos HSS · generado a pedido', onDemandPeriod('hss_events', ds.now))!
+    const hss = (await requestReport('hss_events', 'Eventos HSS · generado a pedido', onDemandPeriod('hss_events', ds.now)))!
     const hssText = pdfPages(reportPdf(reportContent(ds, hss))).join(' ')
     expect(hssText).toContain('Reporte de eventos HSS')
     expect(hssText).toContain('ESCALADOS')
     expect(hssText).not.toContain('Tendencia de cumplimiento EPP')
-    const availability = requestReport('availability', 'Disponibilidad · generado a pedido', onDemandPeriod('availability', ds.now))!
+    const availability = (await requestReport('availability', 'Disponibilidad · generado a pedido', onDemandPeriod('availability', ds.now)))!
     const content = reportContent(ds, availability)
     expect(content.sections.map(s => s.id)).toEqual(['availability', 'outages', 'incidents'])
     const text = pdfPages(reportPdf(content)).join(' ')
