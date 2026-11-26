@@ -113,5 +113,5 @@ Riesgos residuales aceptados (solo desarrollo):
 ## Relación con otros ADR
 
 - ADR 0011 (modo mock con archivos de ejemplo): quedó reemplazado al terminar la etapa 10.6. El ADR 0011 tiene el estado "Reemplazado".
-- ADR 0013 (sin base de datos): sigue vigente. El almacén en memoria es la costura para la base de datos futura.
+- ADR 0013 (sin base de datos): el ADR 0025 resuelve su "Pendiente". Hoy hay base de datos (SQL Server) y el almacén en memoria es su modelo de lectura.
 - ADR 0018 (protocolo borde-nube): se actualiza con la sección "Cambios de la versión 0.2".

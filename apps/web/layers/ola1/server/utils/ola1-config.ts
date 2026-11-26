@@ -1,6 +1,6 @@
 // P9 · Configuración. Zones have a published version and a draft per point. The first version of a point is the
 // zone list of its `inventory` (what the edge applies). Event rules and schedules have defaults in code. Changes are
-// user state: they stay in memory until the server restarts (ADR 0013).
+// user state: SQL Server keeps them and the startup loads them again (ADR 0025).
 import type { AuthContext } from '~~/server/utils/authz'
 import type { UserRef } from '../../shared/ola1'
 import { EVENT_TYPE_LABELS, ZONE_KIND_LABELS } from '../../shared/ola1'
@@ -13,7 +13,7 @@ import type { Ola1Store } from '../store/store'
 import { ola1Now } from '../store/store'
 import type { Ola1StateChange } from '../persistence/port'
 import type { ActionUser, CommitNow } from './ola1-data'
-import { defaultEventRules, defaultPointScope, envelope, MAX_VERSIONS_PER_POINT, mutableCopy, ola1State, pointScope, runAction, seedScopeWithin, userRef } from './ola1-data'
+import { commitNumbered, defaultEventRules, defaultPointScope, envelope, MAX_VERSIONS_PER_POINT, mutableCopy, ola1State, pointScope, runAction, seedScopeWithin, storedSequenceFloor, userRef } from './ola1-data'
 import { pointOnline } from './ola1-views'
 
 const SYSTEM: UserRef = { sub: 'system', name: 'Configuración inicial', initials: 'CI' }
@@ -231,7 +231,9 @@ export function publishZones(ds: Ola1Store, auth: AuthContext, pointId: string, 
     const draft = state.draft
     const changes = draft ? zoneChanges(state.published, draft) : []
     if (!draft || !changes.length) return null
-    const version = publishedVersion(state) + 1
+    // After a failed publication the stored versions are read first: one that timed out but committed keeps its number.
+    const sequence = { kind: 'zone-version', pointId } as const
+    const version = Math.max(publishedVersion(state), await storedSequenceFloor(sequence)) + 1
     // A version for a point with a live edge is delivered only when the edge confirms it (cfg/ack).
     const delivery: ZoneDelivery = !isEdgePoint(pointId) && isOnline(ds, pointId) ? 'delivered' : 'pending_delivery'
     const zones = clone(draft).map(z => ({ ...z, publishedVersion: version, draftVersion: null }))
@@ -239,7 +241,8 @@ export function publishZones(ds: Ola1Store, auth: AuthContext, pointId: string, 
     const baseline = state.stored ? null : baselineOf(ds, pointId)
     const history = [entry, ...state.versions]
     const droppedVersions = history.slice(MAX_VERSIONS_PER_POINT).map(v => v.version)
-    await commitZoneAction(commit, [{ kind: 'zones.published', pointId, version: entry, zones, delivery, baseline, droppedVersions }], user?.audit(entry))
+    const audit = user?.audit(entry)
+    await commitNumbered(sequence, commit, [{ kind: 'zones.published', pointId, version: entry, zones, delivery, baseline, droppedVersions }, ...(audit ? [audit] : [])])
     return entry
   })
 }

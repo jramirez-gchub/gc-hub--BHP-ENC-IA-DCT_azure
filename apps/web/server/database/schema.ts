@@ -334,6 +334,8 @@ export interface ZoneVersionTable {
   by_name: string
   by_initials: string
   reason: string | null
+  /** `pending_delivery` or `delivered` (`ZoneVersion.status`). Null when the version had none. */
+  status: string | null
   changes: string
   zones: string | null
   source: DataSourceValue
@@ -342,9 +344,10 @@ export interface ZoneVersionTable {
 export interface ZoneDraftTable {
   point_id: string
   zones: string
-  by_sub: string
-  by_name: string
-  by_initials: string
+  /** The user who last changed the draft. Null when the change named none (`ZonesDraftSetChange.draftBy`). */
+  by_sub: string | null
+  by_name: string | null
+  by_initials: string | null
   updated_at: Instant
   source: DataSourceValue
 }
@@ -492,7 +495,7 @@ export const TABLE_COLUMNS = {
   'ola1.app_user': ['sub', 'name', 'initials', 'roles', 'last_seen_at', 'is_seed_actor', 'source'],
   'ola1.user_scope': ['sub', 'source', 'all_points', 'updated_at'],
   'ola1.user_scope_point': ['sub', 'source', 'point_id'],
-  'ola1.zone_version': ['point_id', 'version', 'published_at', 'by_sub', 'by_name', 'by_initials', 'reason', 'changes', 'zones', 'source'],
+  'ola1.zone_version': ['point_id', 'version', 'published_at', 'by_sub', 'by_name', 'by_initials', 'reason', 'status', 'changes', 'zones', 'source'],
   'ola1.zone_draft': ['point_id', 'zones', 'by_sub', 'by_name', 'by_initials', 'updated_at', 'source'],
   'ola1.point_zone_state': ['point_id', 'delivery', 'updated_at', 'source'],
   'ola1.event_rule': ['rule_id', 'label', 'severity', 'rule_text', 'min_confidence', 'active', 'requirement_ids', 'params', 'is_draft', 'position', 'updated_at', 'source'],

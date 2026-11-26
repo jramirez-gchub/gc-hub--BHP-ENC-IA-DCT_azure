@@ -1,5 +1,7 @@
 # 0004. Imágenes de contenedor fijadas por digest; DHI en producción
 
+> Nota (ADR 0025, 2026-11-24): las imágenes de desarrollo incluyen ahora `mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04`, fijada por tag y digest.
+
 - Estado: Aceptada
 - Fecha: 2026-11-11
 

@@ -1,5 +1,5 @@
-// The in-memory store of the Ola 1 layer (ADR 0020). It is the seam for the future database: ADR 0013 still says
-// "no database", so everything lives in memory and a restart loses it (the seed loads again).
+// The in-memory store of the Ola 1 layer (ADR 0020). It is the read model: SQL Server is the durable record (ADR 0025)
+// and the startup loads this store from it. Without a database (the unit tests) it lives in memory only.
 //
 // Three kinds of data:
 // 1. What the edges send: the development seed (history, loaded once) and the live ingestion (server/edge).
@@ -8,7 +8,7 @@
 // 3. What the views compute from 1 and 2 (server/utils/ola1-*.ts).
 //
 // Rules of this interface:
-// - Views read the fields. Only the methods change them. A database implementation keeps the same methods.
+// - Views read the fields. Only the methods change them.
 // - Apply then persist (persistence/port.ts): every method that changes DURABLE data notes a typed change in the journal
 //   of the store. The caller commits the journal with `drainChanges()` after each edge message, upload or seed file.
 //   Ephemeral data (presence, latest telemetry, PTZ positions, uploads in progress) changes through methods too, but it
@@ -198,6 +198,9 @@ export interface EvidenceRecord {
 export interface SeedInfo {
   /** `now` of the manifest: the end of the history. */
   nowMs: number
+  /** `generatedAt` and `seed` of the manifest: they identify the bundle (`ola1.seed_import`). */
+  generatedAtMs: number
+  seed: number
   windowDays: number
   loadedAtMs: number
   /** Lines loaded and refused per file. */
@@ -460,7 +463,7 @@ export class Ola1Store {
 
   setSeedInfo(info: SeedInfo): void {
     this.#seed = info
-    this.noteChange({ kind: 'seed.info', now: iso(info.nowMs), windowDays: info.windowDays, loadedAt: iso(info.loadedAtMs), counts: Object.fromEntries(Object.entries(info.counts).map(([k, v]) => [k, { ...v }])) })
+    this.noteChange({ kind: 'seed.info', now: iso(info.nowMs), generatedAt: iso(info.generatedAtMs), seed: info.seed, windowDays: info.windowDays, loadedAt: iso(info.loadedAtMs), counts: Object.fromEntries(Object.entries(info.counts).map(([k, v]) => [k, { ...v }])) })
   }
 
   /** Count of one per-point collection. */
@@ -577,6 +580,34 @@ export class Ola1Store {
     return p
   }
 
+  // ---------------------------------------------------------------- restore from the database (persistence/sql/load.ts)
+  // A load builds a new store inside `applyCommitted` (nothing is journaled). Most rows go through the normal methods;
+  // these three restore what no normal method can set from a stored row.
+
+  /**
+   * An older zone of a point that a stored finding or observation still uses (the current zones come with
+   * `setInventory`). Same bounds as `setInventory`. False when it is refused or already known.
+   */
+  restoreZone(zone: DatasetZone): boolean {
+    if (this.#zonesById.has(zone.id)) return false
+    let zonesOfPoint = 0
+    for (const z of this.#zonesById.values()) if (z.pointId === zone.pointId) zonesOfPoint++
+    if (zonesOfPoint >= STORE_LIMITS.zonesPerPoint || this.#zonesById.size >= STORE_LIMITS.zones) return this.refuse('zones_full')
+    this.#zonesById.set(zone.id, structuredClone(zone))
+    this.#zones = [...this.#zonesById.values()]
+    return true
+  }
+
+  /** The stored evidence record of a finding: announced kinds, expected files and stored files (no upload in progress). */
+  restoreEvidence(findingId: string, record: Pick<EvidenceRecord, 'announced' | 'expected' | 'stored'>): void {
+    this.#evidence.set(findingId, { announced: new Set(record.announced), expected: { ...record.expected }, stored: { ...record.stored }, uploading: new Set() })
+  }
+
+  /** The highest finding number given out (`ola1.counter`): the next code continues after it, never before. */
+  restoreFindingCode(lastUsed: number): void {
+    if (Number.isSafeInteger(lastUsed) && lastUsed >= this.#nextCode) this.#nextCode = lastUsed + 1
+  }
+
   // ---------------------------------------------------------------- presence (ephemeral: never journaled)
   updatePresence(pointId: string, patch: PresencePatch): Readonly<PointPresence> {
     return Object.assign(this.#presenceOf(pointId), patch)
@@ -634,7 +665,8 @@ export class Ola1Store {
     return `H-${String(this.#nextCode++).padStart(5, '0')}`
   }
 
-  addFinding(finding: StoredFinding): boolean {
+  /** `eventId`: id of the CloudEvent of a live finding (it goes into the journal only). Null for the seed and a load. */
+  addFinding(finding: StoredFinding, eventId: string | null = null): boolean {
     if (this.#findingsById.has(finding.id)) return this.refuse('finding_duplicate')
     if (!this.#takeSlot('findings', finding.pointId, STORE_LIMITS.findingsPerPoint, STORE_LIMITS.findings, this.#findingsById.size)) return this.refuse('findings_full')
     this.#usedZones.add(finding.zoneId)
@@ -642,7 +674,7 @@ export class Ola1Store {
     this.#findingsById.set(finding.id, finding)
     const n = Number(CODE.exec(finding.code)?.[1] ?? 0)
     if (n >= this.#nextCode) this.#nextCode = n + 1
-    this.noteChange({ kind: 'finding.added', finding: structuredClone(finding) })
+    this.noteChange({ kind: 'finding.added', finding: structuredClone(finding), eventId })
     return true
   }
 
@@ -858,13 +890,23 @@ export class Ola1Store {
     return true
   }
 
-  /** `eventId`: id of the CloudEvent of a live health message (the key of a later database). Null for the seed. */
-  addHealth(h: StoredHealth, eventId: string | null = null): void {
+  /** CloudEvent id of each live health entry of `#healthLog`. An entry that leaves the log leaves this map with it. */
+  readonly #healthEventIds = new WeakMap<StoredHealth, string>()
+
+  /**
+   * `eventId`: id of the CloudEvent of a live health message (the key of a later database). Null for the seed.
+   * False, and nothing changes, when the log of the point already holds that event: a redelivery after a reload from
+   * the database (ADR 0025 section 3, point 5).
+   */
+  addHealth(h: StoredHealth, eventId: string | null = null): boolean {
     const list = this.#healthLog.get(h.pointId) ?? []
+    if (eventId !== null && list.some(known => this.#healthEventIds.get(known) === eventId)) return false
+    if (eventId !== null) this.#healthEventIds.set(h, eventId)
     list.push(h)
     if (list.length > STORE_LIMITS.healthPerPoint) list.splice(0, list.length - STORE_LIMITS.healthPerPoint)
     this.#healthLog.set(h.pointId, list)
     this.noteChange({ kind: 'health.added', eventId, health: { ...h } })
+    return true
   }
 
   /** Adds a telemetry sample in time order. One sample per minute: a newer one in the same minute replaces it. */

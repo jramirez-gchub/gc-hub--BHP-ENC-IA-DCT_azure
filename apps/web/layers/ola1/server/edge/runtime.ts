@@ -2,28 +2,26 @@
 import { readFile } from 'node:fs/promises'
 import type { KeyObject } from 'node:crypto'
 import { cloudSubscriptionFilters, MAX_MESSAGE_BYTES, privateKeyFromPem } from '@gchub/edge-contract'
-import { enqueueIngest, ingestIdle } from '../persistence/journal'
+import { dbPing } from '~~/server/utils/db'
+import type { IngestSupervisor } from '../persistence/journal'
+import { enqueueIngest, ingestIdle, IngestStepDroppedError, ingestStopped, IngestStoppedError, removeIngestSupervisor, resumeIngest, setIngestRetryPolicy, setIngestSupervisor } from '../persistence/journal'
 import type { Ola1Store } from '../store/store'
 import type { EdgeConfig } from './config'
 import { reconcileEvidenceDir } from './evidence'
 import type { Ingestor } from './ingest'
 import { createIngestor } from './ingest'
-import { edgeLog, liveFilesInUse, refreshPresence } from './live'
-import { createLogThrottle } from './log-throttle'
+import { edgeLog, evidenceFilesInUse, ingestStats, refreshPresence } from './live'
 import type { RelayFetch } from './cloud'
 import { setEdgeCloud } from './cloud'
 import { EdgeCommander } from './commands'
-import type { BrokerConnection, BrokerConnector } from './mqtt'
+import type { BrokerConnection, BrokerConnector, BrokerHandlers, BrokerSettings } from './mqtt'
+import { backoffDelay } from './mqtt'
 import { createSnapshotScheduler } from './snapshots'
 import { clearVideoSessions } from './video'
 import { applyCfgAck, redeliverPendingZones } from './zones'
 
 /** Room for the MQTT fixed header, the topic and the MQTT 5 properties around a 64 KiB message. */
 const PACKET_OVERHEAD_BYTES = 2048
-/** At most this many messages wait for the ingestion. More are dropped and logged (back pressure). */
-const MAX_QUEUED_MESSAGES = 5000
-/** At most this many payload bytes wait for the ingestion (256 messages of 64 KiB). More are dropped and logged. */
-export const MAX_QUEUED_BYTES = 16 * 1024 * 1024
 
 export interface EdgeIngestionOptions {
   config: EdgeConfig
@@ -36,6 +34,16 @@ export interface EdgeIngestionOptions {
   relayFetch?: RelayFetch
   /** False: no snapshot timer (tests call the scheduler by hand). Default true. */
   timers?: boolean
+  /**
+   * Reloads the store and the user state from the database, after a stop of the ingestion and before it connects to
+   * the broker again (ADR 0025 section 3, point 4). It removes the applied change that the database does not have.
+   * Default: none (one log line; the ingestion only connects again).
+   */
+  reloadFromDatabase?: () => Promise<void>
+  /** Checks the database while the ingestion is stopped. Rejects while it is down. Default: `dbPing` (`SELECT 1`). */
+  probeDatabase?: () => Promise<void>
+  /** Waits `ms`: the retries of a failed commit and the backoff of the probe. Tests inject a fake. Default: real timers. */
+  sleep?: (ms: number) => Promise<void>
 }
 
 export interface EdgeIngestion {
@@ -45,6 +53,8 @@ export interface EdgeIngestion {
   snapshotTick: () => Promise<void>
   /** Resolves when every queued message is applied (tests). */
   idle: () => Promise<void>
+  /** Resolves when the recovery after a stop ended (connected again, or the ingestion ended). At once without a stop. */
+  recovered: () => Promise<void>
   stop: () => Promise<void>
 }
 
@@ -56,8 +66,9 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   try {
     const [ca, cert, key] = await Promise.all([readPem(config.caFile), readPem(config.certFile), readPem(config.keyFile)])
     tls = { ca, cert, key }
-    // Temp files of interrupted uploads and files of findings lost with the last restart: deleted. Sets the quota use.
-    const cleaned = await reconcileEvidenceDir(config.evidenceDir, liveFilesInUse(await options.dataset()))
+    // Temp files of interrupted uploads, and files that neither the store nor a row of the database references:
+    // deleted. Sets the quota use. With a database the plugin starts the ingestion after the load.
+    const cleaned = await reconcileEvidenceDir(config.evidenceDir, await evidenceFilesInUse(await options.dataset()))
     if (cleaned.removedParts || cleaned.removedOrphans) edgeLog('edge_evidence_dir_cleaned', { removedParts: cleaned.removedParts, removedOrphans: cleaned.removedOrphans })
   }
   catch {
@@ -97,40 +108,92 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     },
   })
   // Every message is one step of the ingest chain (persistence/journal.ts): applied in arrival order, then its journal
-  // is committed in the same step. A failed commit goes to `onIngestCommitFailure` (the single hook of that policy).
-  let queued = 0
-  let queuedBytes = 0
-  const dropped = createLogThrottle((action, data) => edgeLog(action, data), options.now)
-  const onMessage = (topic: string, payload: Uint8Array) => {
-    const bytes = payload.byteLength
-    if (queued >= MAX_QUEUED_MESSAGES || queuedBytes + bytes > MAX_QUEUED_BYTES) {
-      dropped.note('edge_message_dropped', 'queue', queued >= MAX_QUEUED_MESSAGES ? 'queue_full' : 'queue_bytes_full')
-      return
-    }
-    queued++
-    queuedBytes += bytes
-    void enqueueIngest(options.dataset, () => ingestor.handle(topic, payload))
-      .catch(() => edgeLog('edge_message_failed', { reason: 'apply_error' }))
-      .finally(() => {
-        queued--
-        queuedBytes -= bytes
-      })
-  }
+  // is committed in the same step. The connector acknowledges the message only when the promise gives `true` (PUBACK
+  // after the commit, ADR 0025 section 4). The broker flow control bounds the waiting messages (edge/mqtt.ts).
+  const onMessage: BrokerHandlers['onMessage'] = (topic, payload) =>
+    enqueueIngest(options.dataset, () => ingestor.handle(topic, payload), { message: () => ingestor.lastEvent() }).then(() => true, (error: unknown) => {
+      // Stopped: never acknowledged; the broker delivers it again after the recovery.
+      if (error instanceof IngestStoppedError) return false
+      // Quarantined (its commit can never succeed): acknowledged, a redelivery would end the same way.
+      if (error instanceof IngestStepDroppedError) {
+        ingestStats().quarantined++
+        return true
+      }
+      // An error of the apply code is definitive: a redelivery would end the same way.
+      edgeLog('edge_message_failed', { reason: 'apply_error' })
+      return true
+    })
 
-  connection = options.connector({
+  const settings: BrokerSettings = {
     url: config.mqttUrl,
     ...tls,
     filters: cloudSubscriptionFilters(),
     maxPacketBytes: MAX_MESSAGE_BYTES + PACKET_OVERHEAD_BYTES,
     clientId: 'gchub-cloud-web',
-  }, {
+  }
+  const handlers: BrokerHandlers = {
     onMessage,
     onStatus: (status, detail) => {
       edgeLog(`edge_broker_${status}`, { detail })
       // Zone versions that could not be sent while the app had no broker connection.
       if (status === 'connected') void options.dataset().then(redeliverPendingZones).catch(() => undefined)
     },
-  })
+  }
+  connection = options.connector(settings, handlers)
+
+  // Failure policy (ADR 0025 section 3, point 4; states in persistence/journal.ts). A stop closes the broker connection:
+  // the unacknowledged message stays in the persistent session. A probe then checks the database with backoff (1 s to
+  // 30 s). When it answers, the store is reloaded from the database in one step of the chain, the chain runs again, and
+  // only then the ingestion connects to the broker again.
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => {
+    setTimeout(resolve, ms).unref?.()
+  }))
+  const probe = options.probeDatabase ?? dbPing
+  let ended = false
+  let recovery: Promise<void> = Promise.resolve()
+  // Runs inside a step of the chain: after a stop (before the new connection) and after a dropped step.
+  const reloadStore = async () => {
+    if (options.reloadFromDatabase) await options.reloadFromDatabase()
+    else edgeLog('edge_ingest_reload_skipped', { reason: 'no_reload' })
+    // A message whose change the reload removed may come again: the store decides if it is a duplicate.
+    ingestor.resetDedup()
+  }
+  setIngestRetryPolicy(options.sleep ? { sleep: options.sleep } : null)
+  const recover = async () => {
+    for (let attempt = 0; !ended; attempt++) {
+      await sleep(backoffDelay(attempt))
+      if (ended) return
+      try {
+        await probe()
+      }
+      catch {
+        continue
+      }
+      try {
+        await resumeIngest(async () => {
+          await reloadStore()
+        })
+      }
+      catch {
+        edgeLog('edge_ingest_reload_failed', { attempt: attempt + 1 })
+        continue
+      }
+      if (ended) return
+      connection = options.connector(settings, handlers)
+      edgeLog('edge_ingest_resumed', { attempts: attempt + 1 })
+      return
+    }
+  }
+  const supervisor: IngestSupervisor = {
+    stopped: () => {
+      const open = connection
+      connection = null
+      void open?.close().catch(() => undefined)
+      recovery = recover()
+    },
+    reload: reloadStore,
+  }
+  setIngestSupervisor(supervisor)
   const cloud = {
     config,
     commander,
@@ -143,18 +206,28 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   const snapshots = createSnapshotScheduler(cloud)
   let snapshotTimer: ReturnType<typeof setInterval> | undefined
   if (options.timers !== false && config.snapshotSeconds > 0 && privateKey) {
-    snapshotTimer = setInterval(() => void snapshots.tick().catch(() => undefined), config.snapshotSeconds * 1000)
+    snapshotTimer = setInterval(() => {
+      // No snapshot round while the ingestion is stopped: there is no broker connection.
+      if (!ingestStopped()) void snapshots.tick().catch(() => undefined)
+    }, config.snapshotSeconds * 1000)
     snapshotTimer.unref?.()
     void enqueueIngest(options.dataset, ds => ds.setSnapshotSchedule({ sinceMs: Date.now(), periodMs: config.snapshotSeconds * 1000 })).catch(() => undefined)
   }
   edgeLog('edge_ingestion_started', { heartbeatSeconds: config.heartbeatSeconds, commands: privateKey !== null, snapshotSeconds: config.snapshotSeconds })
 
   const now = options.now ?? Date.now
+  let presenceQueued = false
   const presence = setInterval(() => {
-    // Through the chain: a derived outage that the check opens or closes commits like a message.
-    void enqueueIngest(options.dataset, ds => refreshPresence(ds, now())).catch(() => undefined)
     ingestor.flushLogs()
-    dropped.flush()
+    // Through the chain: a derived outage that the check opens or closes commits like a message. Not while the chain
+    // is stopped, and at most one check waits in the chain (a slow commit does not pile them up).
+    if (presenceQueued || ingestStopped()) return
+    presenceQueued = true
+    void enqueueIngest(options.dataset, ds => refreshPresence(ds, now()))
+      .catch(() => undefined)
+      .finally(() => {
+        presenceQueued = false
+      })
   }, Math.min(5000, config.heartbeatSeconds * 500))
   presence.unref?.()
 
@@ -163,7 +236,10 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     commander,
     snapshotTick: () => snapshots.tick(),
     idle: () => ingestIdle(),
+    recovered: () => recovery,
     stop: async () => {
+      ended = true
+      if (removeIngestSupervisor(supervisor)) setIngestRetryPolicy(null)
       clearInterval(presence)
       clearInterval(snapshotTimer)
       commander.close()

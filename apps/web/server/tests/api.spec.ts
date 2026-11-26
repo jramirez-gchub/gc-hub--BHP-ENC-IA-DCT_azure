@@ -3,6 +3,7 @@
 import { fileURLToPath } from 'node:url'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { permissionsFor } from '#shared/auth/permissions'
+import { setDbFault } from '../database/health'
 import authMiddleware from '../middleware/01.auth'
 import { ensureFreshSession } from '../utils/session-refresh'
 import { getServerSession } from '../utils/session-store'
@@ -106,6 +107,21 @@ describe('base API handlers', () => {
     expect(dbDown.status).toBe(200)
     expect(dbDown.json).toEqual({ web: 'ok', cache: 'ok', db: 'error' })
     expect(dbDown.text).not.toContain('gchub_app')
+  })
+
+  it.each(['ingest_commit_failed', 'schema_mismatch', 'startup_failed'] as const)('/api/health gives db error during the fault %s (ingestion stopped, startup waiting), even when the ping answers', async (fault) => {
+    setDbFault(fault)
+    try {
+      const stopped = await request(fetch, { path: '/api/health' })
+      expect(stopped.json).toEqual({ web: 'ok', cache: 'ok', db: 'error' })
+      // Only the closed value: no reason code of the fault.
+      expect(stopped.text).not.toContain(fault)
+      expect(dbPing).not.toHaveBeenCalled()
+    }
+    finally {
+      setDbFault(null)
+    }
+    expect((await request(fetch, { path: '/api/health' })).json).toEqual({ web: 'ok', cache: 'ok', db: 'ok' })
   })
 
   it('does not ask for a session on the public session route or outside /api', async () => {

@@ -9,7 +9,7 @@ Este documento dice de dónde sale cada dato de las pantallas P1 a P9. La aplica
 
 - **Mensaje del contrato**: lo envía el borde por MQTT (`inventory`, `observations`, `finding`, `evidence`, `state`, `health`, `tel`, respuestas de comandos).
 - **Archivo de la semilla**: el historial de 1 mes que el simulador escribe (`fixtures/seed` en los tests). Cada archivo tiene la misma forma que su mensaje del contrato.
-- **Estado de usuario**: lo crean los usuarios en la aplicación (en memoria hasta que exista la base de datos).
+- **Estado de usuario**: lo crean los usuarios en la aplicación (se guardan en SQL Server y se leen desde la memoria; ADR 0025).
 
 Un **cálculo** combina las 3 clases. Ningún dato sale de un archivo de ejemplo.
 

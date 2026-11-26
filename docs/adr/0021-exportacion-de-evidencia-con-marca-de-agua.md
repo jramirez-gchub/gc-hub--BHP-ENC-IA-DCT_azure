@@ -67,7 +67,7 @@ El código de exportación es predecible: `EXP-<año>-<secuencia>`. Antes, la tr
 
 - La marca de agua es una marca de trazabilidad. No es DRM: la persona que exporta ya ve la imagen sin marca en P2, y una persona con permiso puede recortar o editar el archivo. La marca une el archivo con la auditoría por el código de exportación y el código de verificación.
 - Cada exportación escribe 2 entradas de auditoría: `evidence_view_image` (la descarga de la imagen fija) y `evidence_export` (con el código y el motivo).
-- La secuencia está en memoria y se pierde al reiniciar el servidor, igual que la auditoría de la aplicación (ADR 0013). Después de un reinicio, un código puede repetirse en otro archivo. Cuando exista una base de datos, la secuencia y el registro de exportaciones pasan a ella.
+- La secuencia está en memoria y se pierde al reiniciar el servidor, igual que la auditoría de la aplicación (ADR 0013). Después de un reinicio, un código puede repetirse en otro archivo. Cuando exista una base de datos, la secuencia y el registro de exportaciones pasan a ella. Actualización: el ADR 0025 los pasó a SQL Server (`ola1.counter` y `ola1.evidence_export`). Un reinicio ya no repite un código.
 - Si el navegador falla al dibujar después del registro, la auditoría tiene la exportación sin archivo. El mensaje de error da el código.
 - El aviso de éxito muestra el código de exportación y el código de verificación.
 - El archivo no sigue el tema de la pantalla: usa los colores del tema oscuro de la marca, como el diseño.

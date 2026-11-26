@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Database, TableName } from '../schema'
 import { TABLE_COLUMNS, TABLE_PRIVILEGES } from '../schema'
 import { LATEST_MIGRATION } from '../migrations'
-import { appliedMigration, DatabaseNotMigratedError } from '../schema-version'
+import { appliedMigration, checkSchemaVersion, DatabaseNotMigratedError } from '../schema-version'
 import { appDb, appSettings, migrateToLatest, ownerDb, refusal, resetData, wipeTestDatabase } from './helpers'
 import { auditRow, exportRow, findingRow, pointRow, zoneRow } from './rows'
 
@@ -147,6 +147,11 @@ describe('appliedMigration with the app login', () => {
     expect(await appliedMigration(app)).toBe(LATEST_MIGRATION)
   })
 
+  it('passes the schema check of the startup, and fails it for another build', async () => {
+    expect(await checkSchemaVersion(app)).toEqual({ ok: true, migration: LATEST_MIGRATION })
+    expect(await checkSchemaVersion(app, '0002_future')).toEqual({ ok: false, reason: 'mismatch', expected: '0002_future', applied: LATEST_MIGRATION })
+  })
+
   it('returns null, without throwing, when the table has no rows', async () => {
     const { rows } = await sql<{ name: string, timestamp: string }>`SELECT name, timestamp FROM migration.kysely_migration`.execute(owner)
     await sql`DELETE FROM migration.kysely_migration`.execute(owner)
@@ -163,6 +168,8 @@ describe('appliedMigration with the app login', () => {
     try {
       await expect(appliedMigration(app)).rejects.toBeInstanceOf(DatabaseNotMigratedError)
       await expect(appliedMigration(app)).rejects.toThrow(/not migrated/)
+      // The startup keeps the data closed and retries (ADR 0025 section 9).
+      expect(await checkSchemaVersion(app)).toEqual({ ok: false, reason: 'not_migrated', expected: LATEST_MIGRATION, applied: null })
     }
     finally {
       await migrateToLatest(owner)

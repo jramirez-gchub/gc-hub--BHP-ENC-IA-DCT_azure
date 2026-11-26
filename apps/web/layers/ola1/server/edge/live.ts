@@ -8,6 +8,7 @@ import type { Incident, TraceEntry } from '../../shared/ola1'
 import { EVENT_TYPE_LABELS, INCIDENT_COMPONENT_LABELS } from '../../shared/ola1'
 import { applyMachineChange, nextIncidentId, ola1State, publish } from '../utils/ola1-data'
 import type { CommittedPlan } from '../persistence/journal'
+import { readBounded } from '../persistence/port'
 import { pointStatus } from '../store/status'
 import type { EvidenceExpectation, Ola1Store, PointPresence, StoredFinding, StoredOutage } from '../store/store'
 import { ola1Now, STORE_LIMITS } from '../store/store'
@@ -52,10 +53,12 @@ export interface IngestStats {
   invalid: Record<string, number>
   /** Valid messages that the cloud refused, by reason (`source_mismatch`, `unknown_point`, …). */
   rejected: Record<string, number>
+  /** Messages whose commit could never succeed: acknowledged and dropped (persistence/journal.ts, ADR 0025). */
+  quarantined: number
 }
 
 export function emptyStats(): IngestStats {
-  return { received: 0, accepted: 0, duplicates: 0, ignored: 0, gaps: 0, missing: 0, reordered: 0, late: 0, clockSkew: 0, invalid: {}, rejected: {} }
+  return { received: 0, accepted: 0, duplicates: 0, ignored: 0, gaps: 0, missing: 0, reordered: 0, late: 0, clockSkew: 0, invalid: {}, rejected: {}, quarantined: 0 }
 }
 
 const stats: IngestStats = emptyStats()
@@ -197,7 +200,7 @@ export function applyFinding(ds: Ola1Store, event: CloudEvent<Finding>, received
     clockSkewSeconds: timing.clockSkewSeconds,
     zoneSource: zone.source,
   }
-  if (!ds.addFinding(finding)) return { outcome: 'full' }
+  if (!ds.addFinding(finding, event.id)) return { outcome: 'full' }
   ds.announceEvidence(finding.id, EVIDENCE_KINDS.filter(kind => f.evidence[kind] !== null))
   const pending = pendingManifests.get(finding.id)
   if (pending) {
@@ -391,7 +394,7 @@ function openIncident(ds: Ola1Store, p: PointPresence, h: Health, receivedMs: nu
   ds.setHealthIncident(p.pointId, key, incident.id)
 }
 
-export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs: number, pointId: string): 'applied' | 'unknown_point' {
+export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs: number, pointId: string): 'applied' | 'duplicate' | 'unknown_point' {
   if (!ds.knowsPoint(pointId)) return 'unknown_point'
   const h = event.data
   // The health schema does not tie the camera to a point: check it against the point of the topic.
@@ -399,7 +402,8 @@ export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs
   const p = signal(ds, pointId, receivedMs)
   // The edge clock is not trusted beyond the receive time.
   const observedAt = iso(Math.min(Date.parse(h.observedAt), receivedMs))
-  ds.addHealth({ ...h, observedAt, pointId, source: 'live' }, event.id)
+  // A redelivery of an event that the log holds (a reload from the database reset the dedupe of the ingestor).
+  if (!ds.addHealth({ ...h, observedAt, pointId, source: 'live' }, event.id)) return 'duplicate'
   const key = healthKey(h)
   ds.setPresenceHealth(pointId, key, h)
   if (h.cameraId !== null) ds.setCameraOnline(pointId, h.cameraId, h.status !== 'down')
@@ -518,6 +522,25 @@ export function liveFilesInUse(ds: Ola1Store): Set<string> {
   }
   for (const shot of ds.snapshots.values()) files.add(shot.file)
   return files
+}
+
+/**
+ * The files that the clean-ups of the evidence folder must keep: the files of the store (`liveFilesInUse`) and every
+ * file that a durable row references (`Ola1Persistence.referencedFiles`, with no time window: a preserved finding older
+ * than the load window keeps its file). Null when the persistence cannot answer: the clean-up then deletes no file
+ * that may be referenced.
+ */
+export async function evidenceFilesInUse(ds: Ola1Store): Promise<Set<string> | null> {
+  const files = liveFilesInUse(ds)
+  try {
+    const referenced = await readBounded(async (persistence, options) => (persistence.referencedFiles ? persistence.referencedFiles(options) : new Set<string>()))
+    for (const file of referenced) files.add(file)
+    return files
+  }
+  catch {
+    edgeLog('edge_evidence_references_unavailable', { reason: 'persistence_read_failed' })
+    return null
+  }
 }
 
 export { formatFindingCode }

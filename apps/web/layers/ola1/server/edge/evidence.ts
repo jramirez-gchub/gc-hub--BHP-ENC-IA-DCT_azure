@@ -2,7 +2,7 @@
 // The file name never comes from the request: it is the finding UUID plus the kind.
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { edgeConfig } from './config'
@@ -101,12 +101,14 @@ async function evictOldestFetched(): Promise<boolean> {
 }
 
 /**
- * After a seed reload: deletes the evidence files that no finding of the new store uses (the live evidence of the old
- * store), under the lock of each name, and takes their bytes out of the quota. A file renamed after `sinceMs` (an
- * upload that ended during the reload) stays. Snapshots stay: each camera replaces its own file.
+ * After a seed reload: deletes the evidence files that are not in use (`inUse`: what the new store uses and, with a
+ * database, every file that a row references), under the lock of each name, and takes their bytes out of the quota. A
+ * file renamed after `sinceMs` (an upload that ended during the reload) stays. Snapshots stay: each camera replaces its
+ * own file. `inUse` null (the files in use are not known): it deletes nothing.
  */
-export async function pruneEvidenceFiles(dir: string, inUse: ReadonlySet<string>, sinceMs: number): Promise<{ removed: number, bytes: number }> {
+export async function pruneEvidenceFiles(dir: string, inUse: ReadonlySet<string> | null, sinceMs: number): Promise<{ removed: number, bytes: number }> {
   const result = { removed: 0, bytes: 0 }
+  if (!inUse) return result
   let root: string
   let entries
   try {
@@ -116,10 +118,11 @@ export async function pruneEvidenceFiles(dir: string, inUse: ReadonlySet<string>
   catch {
     return result
   }
+  const used = underRoot(inUse, dir, root)
   for (const entry of entries) {
     if (!entry.isFile() || !EVIDENCE_FILE.test(entry.name)) continue
     const file = join(root, entry.name)
-    if (inUse.has(file)) continue
+    if (used.has(file)) continue
     await withNameLock(file, async () => {
       const info = await stat(file).catch(() => null)
       if (!info || info.ctimeMs > sinceMs) return
@@ -155,22 +158,48 @@ export async function discardEvidenceFile(file: string): Promise<void> {
   })
 }
 
+/**
+ * The paths of `inUse` with the configured folder (`dir`, as a load resolves it) written as its real path (`root`): a
+ * folder reached through a symbolic link names the same files.
+ */
+function underRoot(inUse: ReadonlySet<string>, dir: string, root: string): ReadonlySet<string> {
+  const alias = resolve(dir)
+  if (alias === root) return inUse
+  return new Set([...inUse].map(file => (file.startsWith(alias + sep) ? root + file.slice(alias.length) : file)))
+}
+
 /** Temp file of an upload in progress: `.<uuid>.part`. */
 const PART_FILE = /^\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.part$/
 /** Files that this module writes: the evidence of a finding, and the last snapshot of a camera. */
-const EVIDENCE_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:thumbnail\.jpg|clip\.mp4)$/
-const SNAPSHOT_FILE = /^P-\d{2}-[A-Z0-9-]{1,40}\.jpg$/
+export const EVIDENCE_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:thumbnail\.jpg|clip\.mp4)$/
+export const SNAPSHOT_FILE = /^P-\d{2}-[A-Z0-9-]{1,40}\.jpg$/
+
+/**
+ * What the startup clean-up does with one file of the evidence folder (or of its `snapshots` folder, `owned`: the
+ * names of that folder that this module writes): `part` (an interrupted upload: deleted), `orphan` (a file of this
+ * module that nothing references: deleted) or `keep`. `inUse` null: the references are not known, so no file of this
+ * module is an orphan.
+ */
+export function reconcileDecision(name: string, file: string, owned: RegExp, inUse: ReadonlySet<string> | null): 'part' | 'orphan' | 'keep' {
+  if (PART_FILE.test(name)) return 'part'
+  if (inUse && owned.test(name) && !inUse.has(file)) return 'orphan'
+  return 'keep'
+}
 
 /**
  * Startup of the sim mode. In the evidence folder and its `snapshots` folder, it deletes:
  * - the temp files of uploads that a crash or a stop interrupted (`.part`);
- * - the files of this module that no finding or snapshot in memory uses. The live data is in memory (ADR 0013): after
- *   a restart, no finding points to the old files, and they only fill the quota.
+ * - the files of this module that nothing references (`inUse`: what the memory uses and, with a database, every file
+ *   that a row of `finding_evidence` or `camera_snapshot` references, with no time window). A file of a finding older
+ *   than the load window stays: the evidence of a preserved finding is never deleted (DAT-05); a retention purge of the
+ *   others is a separate job (DAT-06). A stored file that is missing on disk loads as "not stored" (persistence/sql/load.ts).
+ * `inUse` null (the database could not say which files it references): only the `.part` files go.
  * Other files stay and count in the quota. Returns what it did; sets the stored bytes of the quota.
  */
-export async function reconcileEvidenceDir(dir: string, inUse: ReadonlySet<string>): Promise<{ removedParts: number, removedOrphans: number, storedBytes: number }> {
+export async function reconcileEvidenceDir(dir: string, inUse: ReadonlySet<string> | null): Promise<{ removedParts: number, removedOrphans: number, storedBytes: number }> {
   const root = await prepareEvidenceDir(dir)
   const result = { removedParts: 0, removedOrphans: 0, storedBytes: 0 }
+  const used = inUse && underRoot(inUse, dir, root)
   for (const [folder, owned] of [[root, EVIDENCE_FILE], [join(root, 'snapshots'), SNAPSHOT_FILE]] as const) {
     let entries
     try {
@@ -182,9 +211,10 @@ export async function reconcileEvidenceDir(dir: string, inUse: ReadonlySet<strin
     for (const entry of entries) {
       if (!entry.isFile()) continue
       const file = join(folder, entry.name)
-      if (PART_FILE.test(entry.name) || (owned.test(entry.name) && !inUse.has(file))) {
+      const decision = reconcileDecision(entry.name, file, owned, used)
+      if (decision !== 'keep') {
         await rm(file, { force: true })
-        if (PART_FILE.test(entry.name)) result.removedParts++
+        if (decision === 'part') result.removedParts++
         else result.removedOrphans++
         continue
       }

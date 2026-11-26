@@ -4,6 +4,7 @@
 import type { AnyCommandName, CfgAck, CloudEvent, EdgeState, EvidenceManifest, Finding, Health, Inventory, Observations, StateMessage, Telemetry, Will } from '@gchub/edge-contract'
 import type { CommandResponse } from './commands'
 import { eventSchemaForTopic, expectedSource, parseEvent, parseTopic, SeenSet, SequenceGapDetector, TOPIC_SPECS } from '@gchub/edge-contract'
+import type { StepMessage } from '../persistence/journal'
 import type { Ola1Store } from '../store/store'
 import { applyFinding, applyHealth, applyInventory, applyManifest, applyObservations, applyState, applyTelemetry, count, edgeLog, ingestStats, noteSignal } from './live'
 import { createLogThrottle } from './log-throttle'
@@ -25,14 +26,25 @@ export interface Ingestor {
   handle: (topic: string, payload: Uint8Array | string) => Promise<IngestOutcome>
   /** Writes the aggregated log lines whose interval ended (invalid messages, sequence gaps). */
   flushLogs: () => void
+  /**
+   * Forgets the message ids and sequences seen so far. After a stop of the ingestion (ADR 0025 section 3, point 4) the
+   * message whose commit failed is in this memory but not in the database: its redelivery must reach the store, which
+   * decides what is a duplicate (a finding by its id, a period by its zone and start).
+   */
+  resetDedup: () => void
+  /**
+   * The CloudEvent of the last message that `handle` parsed (ids and type only), or null when it was not a valid event.
+   * The ingest chain reads it after the step, to name a quarantined message (persistence/journal.ts).
+   */
+  lastEvent: () => StepMessage | null
 }
 
 type EdgeEvent = CloudEvent<unknown>
 
 export function createIngestor(options: IngestorOptions): Ingestor {
   const now = options.now ?? (() => Date.now())
-  const seen = new SeenSet()
-  const sequence = new SequenceGapDetector()
+  let seen = new SeenSet()
+  let sequence = new SequenceGapDetector()
   const stats = ingestStats()
   // At most one line per minute per source for the frequent, low-value events (AGENTS.md §5.6: no log flooding).
   const throttled = createLogThrottle((action, data) => edgeLog(action, data), now)
@@ -48,7 +60,10 @@ export function createIngestor(options: IngestorOptions): Ingestor {
     return 'rejected'
   }
 
+  let last: StepMessage | null = null
+
   async function handle(topic: string, payload: Uint8Array | string): Promise<IngestOutcome> {
+    last = null
     stats.received++
     const parsed = parseTopic(topic)
     // The topic is not logged: only its parsed parts, which match fixed patterns.
@@ -61,6 +76,7 @@ export function createIngestor(options: IngestorOptions): Ingestor {
     // `detail` has field paths and issue codes only, never values (parseEvent).
     if (!result.ok) return invalid(result.reason, { ...where, detail: result.detail })
     const event = result.event as EdgeEvent
+    last = { source: event.source, id: event.id, type: event.type, pointId: parsed.pointId }
     // Anti-spoofing: the broker ACL limits the topics of an edge; the source must match the topic too.
     if (event.source !== expectedSource(parsed)) return rejected('source_mismatch', where, true)
     const dataPoint = (event.data as { pointId?: unknown }).pointId
@@ -131,9 +147,15 @@ export function createIngestor(options: IngestorOptions): Ingestor {
         }
         break
       }
-      case 'health':
-        if (applyHealth(ds, event as CloudEvent<Health>, receivedWallMs, parsed.pointId) === 'unknown_point') return rejected('unknown_point', where)
+      case 'health': {
+        const outcome = applyHealth(ds, event as CloudEvent<Health>, receivedWallMs, parsed.pointId)
+        if (outcome === 'unknown_point') return rejected('unknown_point', where)
+        if (outcome === 'duplicate') {
+          stats.duplicates++
+          return 'duplicate'
+        }
         break
+      }
       case 'tel':
         if (applyTelemetry(ds, event as CloudEvent<Telemetry>, receivedWallMs, parsed.pointId) === 'unknown_point') return rejected('unknown_point', where)
         break
@@ -161,5 +183,13 @@ export function createIngestor(options: IngestorOptions): Ingestor {
     return 'accepted'
   }
 
-  return { handle, flushLogs: () => throttled.flush() }
+  return {
+    handle,
+    flushLogs: () => throttled.flush(),
+    resetDedup: () => {
+      seen = new SeenSet()
+      sequence = new SequenceGapDetector()
+    },
+    lastEvent: () => last,
+  }
 }

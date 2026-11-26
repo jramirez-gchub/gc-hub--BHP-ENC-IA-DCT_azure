@@ -207,7 +207,7 @@ services:
     # Nuxt dev server with hot reload. Generous limits, not tested under load.
     mem_limit: 4g
     pids_limit: 1024
-    # Evidence of live findings: in memory, lost on restart like the rest of the sim state (ADR 0013).
+    # Evidence files of live findings: tmpfs, lost on restart. The database keeps their rows (ADR 0025).
     tmpfs:
       - /evidence:uid=1000,gid=1000,mode=0700,size=512m
     depends_on:

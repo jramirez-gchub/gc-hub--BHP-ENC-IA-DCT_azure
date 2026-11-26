@@ -1,6 +1,6 @@
 /**
- * History generator (Fase 10.3): one month of what the cloud database would hold, generated from the site manifest
- * with a fixed seed. Statistical (no world stepping), deterministic and fast. "Now" is a parameter: only the CLI reads
+ * History generator (Fase 10.3): one month of history for the development database (ADR 0025), generated from the
+ * site manifest with a fixed seed. Statistical (no world stepping), deterministic and fast. "Now" is a parameter: only the CLI reads
  * the host clock. Same inputs give the same history, byte for byte.
  */
 import type { EventTypeId } from '@gchub/edge-contract'
