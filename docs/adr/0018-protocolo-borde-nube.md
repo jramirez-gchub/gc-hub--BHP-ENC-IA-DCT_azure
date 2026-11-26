@@ -3,6 +3,7 @@
 - Estado: Aceptada para el simulador. Contrato en borrador v0 (`CONTRACT_VERSION` 1). Pendiente de aprobación de BHP Technology para producción (INT-02).
 - Fecha: 2026-11-12
 - Modificada por [0024](0024-camaras-por-rol.md): cámaras por rol y contrato v2.
+- Nota del 2026-11-24: el ADR [0025](0025-sql-server-con-kysely-y-almacen-de-lectura.md) cambia la sesión de la nube de 600 s a 3.600 s (sección 4 del ADR 0025).
 - Alcance: paquete `packages/edge-contract`, borde simulado (`apps/simulator/src/edge`), ingesta de la aplicación (`apps/web/layers/ola1/server/edge`) y broker de desarrollo (`infra/sim`). Fases 2 a 6 del simulador.
 
 ## Contexto
@@ -48,7 +49,7 @@ Requerimientos que limitan la elección:
 | Usuario del broker | `use_identity_as_username true`: el CN del certificado es el usuario. |
 | ACL del broker | Deniega por defecto (`infra/sim/mosquitto.acl`). Ver la tabla siguiente. |
 | Tamaño máximo | 64 KiB por mensaje. `message_size_limit 65536` en el broker y `parseEvent` en el código. |
-| Sesión | `clean: false`. Sesión del borde: 3600 s. Sesión de la nube: 600 s. |
+| Sesión | `clean: false`. Sesión del borde: 3600 s. Sesión de la nube: 600 s (3.600 s desde el ADR 0025). |
 | Keepalive | Borde: 10 s. Nube: 30 s. |
 | Reconexión | Espera exponencial con jitter. La nube usa 1 s a 30 s. |
 | PKI de desarrollo | El servicio `pki` crea una CA privada y los certificados. Curva `prime256v1`, vida de 30 días. Las llaves no entran en git. |
