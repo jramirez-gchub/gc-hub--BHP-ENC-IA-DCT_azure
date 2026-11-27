@@ -79,6 +79,8 @@ describe('finding', () => {
     expect(bad(m.findingSchema, s.findingSample, { capturedAt: '2026-11-12T10:00:00' })).toBe(false)
     expect(bad(m.findingSchema, s.findingSample, { eventTypeId: 'unknown' })).toBe(false)
     expect(bad(m.findingSchema, s.findingSample, { cameraId: 'P-01-PTZ-9' })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { cameraId: 'P-01-TOP' })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { cameraId: 'P-01-PAN-1' })).toBe(true)
     expect(bad(m.findingSchema, s.findingSample, { findingId: 'not-a-uuid' })).toBe(false)
   })
 
@@ -90,7 +92,7 @@ describe('finding', () => {
   })
 
   it('checks that camera and zone belong to the point and that status matches closedAt', () => {
-    expect(bad(m.findingSchema, s.findingSample, { cameraId: 'P-02-TOP' })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { cameraId: 'P-02-PAN-1' })).toBe(false)
     expect(bad(m.findingSchema, s.findingSample, { zoneId: 'Z-P02-ACC' })).toBe(false)
     expect(bad(m.findingSchema, s.findingSample, { zoneId: null })).toBe(true)
     expect(bad(m.findingSchema, s.findingSample, { status: 'closed' })).toBe(false)
@@ -119,7 +121,7 @@ describe('state and will', () => {
     expect(bad(m.edgeStateSchema, s.stateSample, { queuedEvents: 1.5 })).toBe(false)
     expect(bad(m.edgeStateSchema, s.stateSample, { softwareVersion: 'v'.repeat(41) })).toBe(false)
     expect(bad(m.edgeStateSchema, s.stateSample, { bootId: 'x' })).toBe(false)
-    const cameras = Array.from({ length: 9 }, () => ({ cameraId: 'P-01-TOP', online: true }))
+    const cameras = Array.from({ length: 9 }, () => ({ cameraId: 'P-01-PAN-1', online: true }))
     expect(bad(m.edgeStateSchema, s.stateSample, { cameras })).toBe(false)
   })
 })
@@ -127,7 +129,7 @@ describe('state and will', () => {
 describe('health', () => {
   it('links cameraId to the camera component and requires a reason when not ok', () => {
     expect(bad(m.healthSchema, s.healthSample, { cameraId: null })).toBe(false)
-    expect(bad(m.healthSchema, s.healthSample, { component: 'link', cameraId: 'P-01-TOP' })).toBe(false)
+    expect(bad(m.healthSchema, s.healthSample, { component: 'link', cameraId: 'P-01-PAN-1' })).toBe(false)
     expect(bad(m.healthSchema, s.healthSample, { component: 'link', cameraId: null, reason: 'link_degraded' })).toBe(true)
     expect(bad(m.healthSchema, s.healthSample, { reason: null })).toBe(false)
     expect(bad(m.healthSchema, s.healthSample, { status: 'ok', reason: null })).toBe(true)

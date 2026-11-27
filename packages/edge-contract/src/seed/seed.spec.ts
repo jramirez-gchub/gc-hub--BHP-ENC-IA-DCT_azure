@@ -129,7 +129,7 @@ describe('out-of-range values', () => {
     expect(bad(seedFindingSchema, findingRecord, { publishedAt: null, queuedLocally: true })).toBe(true)
     expect(bad(seedFindingSchema, findingRecord, { latencySeconds: 3 })).toBe(false)
     expect(bad(seedFindingSchema, findingRecord, { preserved: { reason: 'curiosity', at: s.T0, by: user } })).toBe(false)
-    expect(bad(seedFindingSchema, findingRecord, { cameraId: 'P-02-TOP' })).toBe(false)
+    expect(bad(seedFindingSchema, findingRecord, { cameraId: 'P-02-PAN-1' })).toBe(false)
   })
 
   it('checks the review rules', () => {
@@ -157,7 +157,7 @@ describe('out-of-range values', () => {
     expect(bad(seedAuditSchema, samples.audit, { result: 'maybe' })).toBe(false)
     expect(bad(seedTelemetrySchema, samples.telemetry, { pointId: 'P-1' })).toBe(false)
     expect(bad(seedTelemetrySchema, samples.telemetry, { batteryPct: 101 })).toBe(false)
-    expect(bad(seedHealthSchema, samples.health, { cameraId: 'P-02-TOP' })).toBe(false)
+    expect(bad(seedHealthSchema, samples.health, { cameraId: 'P-02-PAN-1' })).toBe(false)
     expect(bad(seedHealthSchema, samples.health, { reason: null })).toBe(false)
   })
 })

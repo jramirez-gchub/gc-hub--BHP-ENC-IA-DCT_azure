@@ -118,7 +118,7 @@ describe('authentication', () => {
     expect(r.status).toBe(200)
     const state = r.json()
     expect(state.running).toBe(false)
-    expect(state.world.cameras).toHaveLength(4)
+    expect(state.world.cameras).toHaveLength(5)
     expect(state.scenario.id).toBe('p01-turno-normal')
   })
 
@@ -231,7 +231,7 @@ describe('validation', () => {
     expect((await post('/api/persons/999/flag', { flag: 'helmet', value: false })).status).toBe(404)
     expect((await post('/api/cameras/nope/ptz', { mode: 'stop' })).status).toBe(404)
     expect((await call('DELETE', '/api/cameras/nope', { body: {}, headers: authed })).status).toBe(404)
-    const dup = { ...testCamera({ id: 'p01-top' }) }
+    const dup = { ...testCamera({ id: 'p01-pan1' }) }
     expect((await post('/api/cameras', dup)).status).toBe(409)
     expect((await call('GET', '/api/nope', { headers: bearer })).status).toBe(404)
     expect((await call('GET', '/api/sim/start', { headers: bearer })).status).toBe(405)
@@ -289,7 +289,7 @@ describe('simulation and cameras', () => {
     expect(r.headers['x-frame-width']).toBe('160')
     expect(r.headers['x-frame-height']).toBe('90')
     expect(r.body.length).toBe(160 * 90 * 4)
-    const big = await call('GET', '/api/cameras/p01-top/frame.rgba?w=960', { headers: bearer })
+    const big = await call('GET', '/api/cameras/p01-pan1/frame.rgba?w=960', { headers: bearer })
     expect(big.body.length).toBe(960 * 540 * 4)
     expect((await call('GET', '/api/cameras/nope/frame.rgba?w=160', { headers: bearer })).status).toBe(404)
   })

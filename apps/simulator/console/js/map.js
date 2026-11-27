@@ -345,8 +345,9 @@ export function initMap(canvas, hintEl, legendEl) {
     ctx.globalAlpha = 1
   }
 
-  /** Range of the cone in meters: 60 m at 62 degrees, longer when the camera zooms in. */
+  /** Range of the cone in meters: 60 m at 62 degrees, longer when the camera zooms in. A panoramic camera has 120 m. */
   function coneRadius(camera) {
+    if (camera.role === 'panoramic') return 120
     return clamp(60 * (62 / camera.hfov), 30, 200)
   }
 

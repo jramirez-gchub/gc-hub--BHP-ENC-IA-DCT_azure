@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 export const POINT_ID = /^P-\d{2}$/
 export const ZONE_ID = /^Z-P\d{2}-[A-Z]{2,4}$/
-export const CAMERA_ID = /^P-\d{2}-(?:PTZ-[1-3]|TOP)$/
+export const CAMERA_ID = /^P-\d{2}-(?:PAN|PTZ)-[1-8]$/
 
 export const SEVERITIES = ['critical', 'non_critical'] as const
 export const EVENT_TYPE_IDS = [
@@ -33,7 +33,7 @@ export const eventTypeIdSchema = z.enum(EVENT_TYPE_IDS)
 export const conditionSchema = z.enum(CONDITIONS)
 export const zoneKindSchema = z.enum(ZONE_KINDS)
 
-/** Point number of a camera id, for example `P-01-TOP` gives `P-01`. */
+/** Point number of a camera id, for example `P-01-PAN-1` gives `P-01`. */
 export function pointIdOfCamera(cameraId: string): string {
   return cameraId.slice(0, 4)
 }

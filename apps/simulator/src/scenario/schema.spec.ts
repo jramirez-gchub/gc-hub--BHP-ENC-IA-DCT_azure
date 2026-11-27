@@ -10,7 +10,7 @@ describe('scenario schema', () => {
     const s = parseScenario(p01Json())
     expect(s.persons.length).toBeGreaterThanOrEqual(8)
     expect(s.persons.length).toBeLessThanOrEqual(12)
-    expect(s.cameras).toHaveLength(4)
+    expect(s.cameras).toHaveLength(5)
     expect(s.persons.every(p => p.helmet && p.vest)).toBe(true)
   })
 

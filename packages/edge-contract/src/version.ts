@@ -1,11 +1,12 @@
 /** Major version of the I2 contract. A breaking change bumps it and needs an ADR. */
-export const CONTRACT_VERSION = 1
+export const CONTRACT_VERSION = 2
 
-/** Prefix of every MQTT topic: `gchub/v1`. */
+/** Prefix of every MQTT topic: `gchub/v2`. */
 export const TOPIC_PREFIX = `gchub/v${CONTRACT_VERSION}`
 
 /**
- * Revision inside major version 1. v0.2 only adds optional fields, messages and one command, so peers of
- * v0.1 still interoperate and `CONTRACT_VERSION` stays 1. The topic prefix does not carry the revision.
+ * Revision of the contract, written `major.minor`. The major part is `CONTRACT_VERSION`.
+ * Version 2 (ADR 0024) renames the camera `kind` to `role`, replaces the camera ids and moves the topics
+ * to `gchub/v2`. It is not compatible with version 1. The topic prefix does not carry the minor part.
  */
-export const CONTRACT_REVISION = '0.2'
+export const CONTRACT_REVISION = '2.0'

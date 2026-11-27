@@ -52,10 +52,10 @@ describe('shipped scenario files', () => {
 })
 
 describe('the fronts of P-02 to P-04', () => {
-  it.each(NEW_FRONT_FILES)('%s has its point, the 4 contract cameras, 8 to 12 compliant persons and no timeline', name => {
+  it.each(NEW_FRONT_FILES)('%s has its point, the 5 contract cameras, 8 to 12 compliant persons and no timeline', name => {
     const s = shippedScenario(name)
     const n = s.point.slice(2)
-    expect(s.cameras.map(c => c.id).sort()).toEqual([`p${n}-ptz1`, `p${n}-ptz2`, `p${n}-ptz3`, `p${n}-top`])
+    expect(s.cameras.map(c => c.id).sort()).toEqual([`p${n}-pan1`, `p${n}-pan2`, `p${n}-ptz1`, `p${n}-ptz2`, `p${n}-ptz3`])
     expect(s.persons.length).toBeGreaterThanOrEqual(8)
     expect(s.persons.length).toBeLessThanOrEqual(12)
     expect(s.persons.every(p => p.helmet && p.vest && !p.phone)).toBe(true)

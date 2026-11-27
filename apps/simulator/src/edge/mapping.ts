@@ -28,10 +28,10 @@ export const CONDITION_MAP: Record<LookName, Condition> = {
   night: 'night',
 }
 
-const SIM_CAMERA = /^p(\d{2})-(?:ptz([1-3])|(top))$/
+const SIM_CAMERA = /^p(\d{2})-(pan|ptz)([1-8])$/
 
 /**
- * Contract id of a simulator camera: `p01-ptz1` gives `P-01-PTZ-1`, `p01-top` gives `P-01-TOP`.
+ * Contract id of a simulator camera: `p01-ptz1` gives `P-01-PTZ-1`, `p01-pan1` gives `P-01-PAN-1`.
  * Decision: a camera that does not follow this form (for example one added in the console as `cam-x`)
  * has NO contract id. The edge skips it and logs one warning. Inventing an id would send findings,
  * evidence and PTZ commands to the wrong camera.
@@ -40,7 +40,7 @@ const SIM_CAMERA = /^p(\d{2})-(?:ptz([1-3])|(top))$/
 export function toContractCameraId(simCameraId: string, pointId: string): string | null {
   const match = SIM_CAMERA.exec(simCameraId)
   if (match === null) return null
-  const id = match[3] === undefined ? `P-${match[1]}-PTZ-${match[2]}` : `P-${match[1]}-TOP`
+  const id = `P-${match[1]}-${match[2].toUpperCase()}-${match[3]}`
   return id.startsWith(`${pointId}-`) ? id : null
 }
 

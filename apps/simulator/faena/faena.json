@@ -36,7 +36,7 @@
         "ongoingOutage": null,
         "complianceStep": null,
         "batteryLow": false,
-        "cameraIncidents": [{"camera": "TOP", "reason": "image_too_dark"}]
+        "cameraIncidents": [{"camera": "PAN-1", "reason": "image_too_dark"}]
       }
     },
     {

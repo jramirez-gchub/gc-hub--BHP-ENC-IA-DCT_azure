@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Grid2x2, Radio, Square, TriangleAlert } from '@lucide/vue'
+import { Radio, TriangleAlert } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,18 +39,34 @@ onBeforeUnmount(() => {
 })
 
 // ---- P5-2 camera grid
-const layout = ref<'2x2' | '1x1'>('2x2')
+// Cameras by role (ADR 0024): the panoramic cameras in a wide row, the PTZ cameras below. Works for 1 to 8 cameras.
 const focused = ref<string | null>(null)
-/** True while this user has the PTZ control: the top camera goes first and large, the others below it. */
+/** True while this user has the PTZ control: the chosen PTZ goes first and large. */
 const controlling = ref(false)
-const cameras = computed(() => {
-  const list = data.value?.cameras ?? []
-  if (controlling.value) return [...list.filter(c => c.kind === 'top_ptz'), ...list.filter(c => c.kind !== 'top_ptz')]
-  return layout.value === '1x1' ? list.filter(c => c.id === (focused.value ?? list[0]?.id)) : list
+const { user } = useUserSession()
+const panoramic = computed(() => (data.value?.cameras ?? []).filter(c => c.role === 'panoramic'))
+const ptzCameras = computed(() => (data.value?.cameras ?? []).filter(c => c.role === 'ptz'))
+const selectedPtzId = ref<string | null>(null)
+/** The PTZ to control: the chosen one, else the one this user already holds, else the first. */
+const selectedPtz = computed(() => ptzCameras.value.find(c => c.id === selectedPtzId.value)
+  ?? ptzCameras.value.find(c => c.ptz?.lockedBy?.sub === user.value?.sub)
+  ?? ptzCameras.value[0])
+const selectedPtzValue = computed({
+  get: () => selectedPtz.value?.id ?? '',
+  set: (value: string) => {
+    if (value && !controlling.value) selectedPtzId.value = value
+  },
 })
+const orderedPtz = computed(() => (controlling.value && selectedPtz.value ? [selectedPtz.value, ...ptzCameras.value.filter(c => c.id !== selectedPtz.value!.id)] : ptzCameras.value))
+const focusedCamera = computed(() => (data.value?.cameras ?? []).find(c => c.id === focused.value))
+const rows = computed(() => (focusedCamera.value && !controlling.value
+  ? [{ key: 'focus', list: [focusedCamera.value], cols: '' }]
+  : [
+      { key: 'panoramic', list: panoramic.value, cols: panoramic.value.length > 1 ? 'sm:grid-cols-2' : '' },
+      { key: 'ptz', list: orderedPtz.value, cols: controlling.value || ptzCameras.value.length >= 3 ? 'sm:grid-cols-3' : ptzCameras.value.length === 2 ? 'sm:grid-cols-2' : '' },
+    ]))
 function focus(camera: CameraDetail) {
   focused.value = camera.id
-  layout.value = '1x1'
 }
 
 const live = ref<Record<string, LiveSession>>({})
@@ -94,11 +110,10 @@ const series = computed(() => {
 })
 
 const tone = (s: PointStatus) => ({ operating: 'ok', attention: 'warning', offline: 'critical', maintenance: 'warning', relocating: 'muted', not_activated: 'muted' } as const)[s]
-const top = computed(() => data.value?.cameras.find(c => c.kind === 'top_ptz'))
-/** The PTZ control moves the top camera only: show its live video, so the user sees the movement. */
+/** The PTZ control moves the chosen PTZ only: show its live video, so the user sees the movement. */
 let liveOpenedByControl = false
 function onPtzControl(taken: boolean) {
-  const camera = top.value
+  const camera = selectedPtz.value
   controlling.value = taken && !!camera
   if (!camera) return
   if (!taken) {
@@ -113,7 +128,7 @@ function onPtzControl(taken: boolean) {
     void startLive(camera)
   }
   else {
-    toast.info('El control mueve la cámara superior. Su video en vivo no está disponible ahora.')
+    toast.info('El control mueve la PTZ elegida. Su video en vivo no está disponible ahora.')
   }
 }
 const incidentOpen = ref(false)
@@ -176,44 +191,43 @@ const incidentOpen = ref(false)
               Cámaras
             </CardTitle>
             <span v-if="controlling" class="text-xs text-muted-foreground" data-testid="cameras-control-mode">
-              Vista de control: cámara superior ampliada
+              Vista de control: PTZ elegida ampliada
             </span>
-            <ToggleGroup v-else v-model="layout" type="single" variant="outline" size="sm" aria-label="Disposición">
-              <ToggleGroupItem value="1x1" aria-label="1 × 1">
-                <Square class="size-4" /> 1 × 1
-              </ToggleGroupItem>
-              <ToggleGroupItem value="2x2" aria-label="2 × 2">
-                <Grid2x2 class="size-4" /> 2 × 2
-              </ToggleGroupItem>
-            </ToggleGroup>
+            <Button v-else-if="focusedCamera" variant="outline" size="sm" data-testid="cameras-show-all" @click="focused = null">
+              Ver todas las cámaras
+            </Button>
           </CardHeader>
-          <CardContent class="grid gap-3" :class="controlling ? 'sm:grid-cols-3' : layout === '2x2' ? 'sm:grid-cols-2' : ''">
-            <div v-for="c in cameras" :key="c.id" class="overflow-hidden rounded-[10px] border" :class="controlling && c.kind === 'top_ptz' && 'ring-2 ring-primary/60 sm:col-span-3'" :data-testid="`camera-${c.code}`">
-              <div class="relative bg-muted">
-                <Ola1LivePlayer v-if="live[c.id]?.transport === 'webrtc'" :session="live[c.id]!" :label="c.label" />
-                <button v-else-if="c.snapshot" type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
-                  <img :src="snapshotUrl(c) ?? undefined" :alt="`Snapshot anonimizado de ${c.label}`" class="aspect-video w-full object-cover" :class="!c.online && 'opacity-50 grayscale'">
-                </button>
-                <div v-else class="flex aspect-video w-full items-center justify-center text-sm text-muted-foreground" :data-testid="`camera-${c.code}-no-image`">
-                  Sin imagen
+          <CardContent class="flex flex-col gap-3" data-testid="cameras-grid">
+            <template v-for="row in rows" :key="row.key">
+              <div v-if="row.list.length" class="grid gap-3" :class="row.cols" :data-testid="`cameras-row-${row.key}`">
+                <div v-for="c in row.list" :key="c.id" class="overflow-hidden rounded-[10px] border" :class="controlling && c.id === selectedPtz?.id && 'ring-2 ring-primary/60 sm:col-span-3'" :data-testid="`camera-${c.code}`">
+                  <div class="relative bg-muted">
+                    <Ola1LivePlayer v-if="live[c.id]?.transport === 'webrtc'" :session="live[c.id]!" :label="c.label" />
+                    <button v-else-if="c.snapshot" type="button" class="block w-full" :aria-label="`Ampliar ${c.label}`" @click="focus(c)">
+                      <img :src="snapshotUrl(c) ?? undefined" :alt="`Snapshot anonimizado de ${c.label}`" class="w-full object-cover" :class="[c.role === 'panoramic' ? 'aspect-[21/9]' : 'aspect-video', !c.online && 'opacity-50 grayscale']">
+                    </button>
+                    <div v-else class="flex w-full items-center justify-center text-sm text-muted-foreground" :class="c.role === 'panoramic' ? 'aspect-[21/9]' : 'aspect-video'" :data-testid="`camera-${c.code}-no-image`">
+                      Sin imagen
+                    </div>
+                    <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : c.snapshot ? `snapshot ${fmtTime(c.snapshot.at)}` : 'sin snapshot' }}{{ controlling && c.id === selectedPtz?.id ? ' · control tuyo' : '' }}</span>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                    <span class="text-muted-foreground">
+                      {{ c.label }} · {{ c.role === 'panoramic' ? `${c.fovDeg}° fija` : `pan ${c.panDeg}°` }} · {{ c.rangeM }} m
+                      <span v-if="!c.live.available && c.live.reasonUnavailable" class="text-status-warning" :data-testid="`camera-${c.code}-unavailable`"> · {{ c.live.reasonUnavailable }}</span>
+                    </span>
+                    <template v-if="can('ola1-cameras:live')">
+                      <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
+                        Volver a snapshot
+                      </Button>
+                      <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" @click="startLive(c)">
+                        <Radio class="size-3 text-brand-live" /> En vivo
+                      </Button>
+                    </template>
+                  </div>
                 </div>
-                <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : c.snapshot ? `snapshot ${fmtTime(c.snapshot.at)}` : 'sin snapshot' }}{{ controlling && c.kind === 'top_ptz' ? ' · control tuyo' : '' }}</span>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                <span class="text-muted-foreground">
-                  {{ c.label }} · pan {{ c.panDeg }}° · {{ c.rangeM }} m
-                  <span v-if="!c.live.available && c.live.reasonUnavailable" class="text-status-warning" :data-testid="`camera-${c.code}-unavailable`"> · {{ c.live.reasonUnavailable }}</span>
-                </span>
-                <template v-if="can('ola1-cameras:live')">
-                  <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
-                    Volver a snapshot
-                  </Button>
-                  <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" @click="startLive(c)">
-                    <Radio class="size-3 text-brand-live" /> En vivo
-                  </Button>
-                </template>
-              </div>
-            </div>
+            </template>
           </CardContent>
           <p class="px-6 text-xs text-muted-foreground">
             El video en vivo también llega anonimizado (TBD-04). Máximo 5 min por sesión.
@@ -222,17 +236,25 @@ const incidentOpen = ref(false)
 
         <div class="flex flex-col gap-4">
           <!-- P5-3 PTZ -->
-          <Card v-if="top?.ptz && can('ola1-cameras:ptz')" class="gap-3 shadow-none">
+          <Card v-if="selectedPtz?.ptz && can('ola1-cameras:ptz')" class="gap-3 shadow-none">
             <CardHeader>
               <CardTitle class="text-base">
-                Control de la cámara superior
+                Control de una cámara PTZ
               </CardTitle>
             </CardHeader>
             <CardContent>
+              <div v-if="ptzCameras.length > 1" class="mb-3 flex flex-wrap items-center gap-2">
+                <span id="ptz-selector-label" class="text-xs text-muted-foreground">PTZ a controlar</span>
+                <ToggleGroup v-model="selectedPtzValue" type="single" variant="outline" size="sm" aria-labelledby="ptz-selector-label" :disabled="controlling" data-testid="ptz-selector">
+                  <ToggleGroupItem v-for="c in ptzCameras" :key="c.id" :value="c.id" :aria-label="`Controlar ${c.code}`">
+                    {{ c.code }}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
               <p class="mb-3 text-xs text-muted-foreground">
-                El control mueve solo la cámara superior ({{ top.code }}). Las otras cámaras mantienen su posición de vigilancia. Al tomar el control, la cámara superior se amplía y se abre su video en vivo. Al liberar el control, la vista vuelve a su estado anterior.
+                El control mueve la PTZ que elijas ({{ selectedPtz.code }}). Las otras cámaras mantienen su posición de vigilancia. Al tomar el control, esa PTZ se amplía y se abre su video en vivo. Al liberar el control, la vista vuelve a su estado anterior.
               </p>
-              <Ola1PtzPad v-if="top.online" :camera-id="top.id" :ptz="top.ptz" @control="onPtzControl" />
+              <Ola1PtzPad v-if="selectedPtz.online" :key="selectedPtz.id" :camera-id="selectedPtz.id" :ptz="selectedPtz.ptz" @control="onPtzControl" />
               <p v-else class="text-sm text-muted-foreground">
                 Sin enlace. El control no está disponible.
               </p>

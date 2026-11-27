@@ -22,7 +22,14 @@ export default defineEventHandler(async (event): Promise<PtzState> => {
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
   const command = await readValidatedBody(event, ptzCommandSchema.parse)
   const { ds, camera } = await cameraInScope(id, auth, event)
-  requireOwnLock(camera, auth)
+  try {
+    requireOwnLock(camera, auth)
+  }
+  catch (error) {
+    // A move without control, or on a camera without PTZ, is a denied access too (AGENTS.md 5.6).
+    await auditDenied(event, auth, `ptz_${command.action}`, { kind: 'camera', id })
+    throw error
+  }
   if (command.action === 'preset' && !camera.ptz?.presets.some(p => p.id === command.presetId)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const action = `ptz_${command.action}`
   try {

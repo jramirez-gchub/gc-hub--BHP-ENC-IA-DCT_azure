@@ -286,9 +286,9 @@ describe('quota and cleanup of the evidence folder', () => {
   it('reserves the bytes of an upload in progress and frees them on failure; a replaced file counts once', async () => {
     const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
     const quotaBytes = JPEG.byteLength * 2
-    await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-TOP.jpg', expected, quotaBytes })
+    await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-PAN-1.jpg', expected, quotaBytes })
     // Same name again (a new snapshot of the camera): replaced, still counted once.
-    await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-TOP.jpg', expected, quotaBytes })
+    await storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-PAN-1.jpg', expected, quotaBytes })
     expect(evidenceUsage().stored).toBe(JPEG.byteLength)
     await expect(storeVerified((async function* () { yield JPEG.subarray(1) })(), { dir: evidenceDir, name: 'P-01-PTZ-1.jpg', expected, quotaBytes }))
       .rejects.toEqual(new UploadError('size_mismatch'))
@@ -300,7 +300,7 @@ describe('quota and cleanup of the evidence folder', () => {
 
   it('counts two concurrent uploads of the same snapshot name once', async () => {
     const expected = { sha256: sha(JPEG), bytes: JPEG.byteLength }
-    const one = () => storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-TOP.jpg', expected, quotaBytes: 10 * JPEG.byteLength })
+    const one = () => storeVerified((async function* () { yield JPEG })(), { dir: evidenceDir, name: 'P-01-PAN-1.jpg', expected, quotaBytes: 10 * JPEG.byteLength })
     await Promise.all([one(), one(), one()])
     expect(evidenceUsage()).toEqual({ stored: JPEG.byteLength, reserved: 0, fetched: 0, fetchedFiles: 0 })
   })
@@ -382,7 +382,7 @@ describe('quota and cleanup of the evidence folder', () => {
     await writeFile(`${evidenceDir}/.${crypto.randomUUID()}.part`, MP4)
     await writeFile(`${evidenceDir}/notes.txt`, 'operator file')
     await mkdir(`${evidenceDir}/snapshots`, { recursive: true })
-    await writeFile(`${evidenceDir}/snapshots/P-01-TOP.jpg`, JPEG)
+    await writeFile(`${evidenceDir}/snapshots/P-01-PAN-1.jpg`, JPEG)
     await writeFile(`${evidenceDir}/snapshots/.${crypto.randomUUID()}.part`, JPEG)
     const inUse = new Set([`${await (await import('node:fs/promises')).realpath(evidenceDir)}/${kept}.thumbnail.jpg`])
     const result = await reconcileEvidenceDir(evidenceDir, inUse)

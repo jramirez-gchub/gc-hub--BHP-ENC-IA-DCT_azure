@@ -368,6 +368,7 @@ export class World {
         pan: c.pan,
         tilt: c.tilt,
         hfov: c.hfov,
+        role: c.role,
         moving: c.motion !== null,
         limits: { ...c.limits },
         maxSpeed: { ...c.maxSpeed },

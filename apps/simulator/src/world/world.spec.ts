@@ -190,6 +190,6 @@ describe('determinism', () => {
     const s = w.snapshot()
     expect(JSON.parse(JSON.stringify(s))).toEqual(s)
     expect(s.persons).toHaveLength(10)
-    expect(s.cameras.map(c => c.id)).toEqual(['p01-ptz1', 'p01-ptz2', 'p01-ptz3', 'p01-top'])
+    expect(s.cameras.map(c => c.id)).toEqual(['p01-ptz1', 'p01-ptz2', 'p01-ptz3', 'p01-pan1', 'p01-pan2'])
   })
 })

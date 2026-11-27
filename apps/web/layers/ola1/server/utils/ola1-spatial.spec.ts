@@ -74,6 +74,8 @@ describe('spatial (P3)', () => {
       for (const e of events) expect(inside(extent, e.x, e.y), `${inv.pointId} ${e.code}`).toBe(true)
       // The heat map counts every event: none is left outside the extent.
       expect(res.heatmap.cells.reduce((n, c) => n + c.count, 0)).toBeGreaterThan(0)
+      // The panoramic cameras of a point cover 360° together: one of them looks towards the zones.
+      const panoramicDiffs: number[] = []
       for (const c of res.coverage) {
         const camera = inv.cameras.find(k => k.cameraId === c.cameraId)!
         expect(inside(extent, c.x, c.y)).toBe(true)
@@ -86,8 +88,10 @@ describe('spatial (P3)', () => {
         const zy = res.zones.flatMap(z => z.polygon.map(p => p[1]))
         const toZones = (Math.atan2((Math.min(...zy) + Math.max(...zy)) / 2 - c.y, (Math.min(...zx) + Math.max(...zx)) / 2 - c.x) * 180) / Math.PI
         const diff = Math.abs((((c.panDeg - toZones) % 360) + 540) % 360 - 180)
-        expect(diff, `${c.cameraId} looks away from the zones`).toBeLessThan(90)
+        if (camera.role === 'panoramic') panoramicDiffs.push(diff)
+        else expect(diff, `${c.cameraId} looks away from the zones`).toBeLessThan(90)
       }
+      if (panoramicDiffs.length) expect(Math.min(...panoramicDiffs), `${inv.pointId} panoramic cameras look away from the zones`).toBeLessThan(90)
     }
   })
 

@@ -108,20 +108,20 @@ describe('loadConfig', () => {
   })
 
   it('reads a static camera registry and rejects credentials, other points and duplicates', () => {
-    const ok = loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-PTZ-1=http://cam1:80/onvif/device_service, P-01-TOP=http://10.0.0.5:8720/onvif/p01-top/device_service' })
+    const ok = loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-PTZ-1=http://cam1:80/onvif/device_service, P-01-PAN-1=http://10.0.0.5:8720/onvif/p01-pan1/device_service' })
     expect(ok.edge?.cameras).toEqual([
       { cameraId: 'P-01-PTZ-1', url: 'http://cam1:80/onvif/device_service' },
-      { cameraId: 'P-01-TOP', url: 'http://10.0.0.5:8720/onvif/p01-top/device_service' },
+      { cameraId: 'P-01-PAN-1', url: 'http://10.0.0.5:8720/onvif/p01-pan1/device_service' },
     ])
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-PTZ-1=http://user:pw@cam1/onvif/device_service' })).toThrow(/SIM_EDGE_CAMERAS/)
     // Entries of several points are accepted (one group per point, 8 cameras at most each).
-    expect(loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-02-PTZ-1=http://cam1/onvif/device_service,P-01-TOP=http://a/x' }).edge?.cameras).toEqual([
+    expect(loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-02-PTZ-1=http://cam1/onvif/device_service,P-01-PAN-1=http://a/x' }).edge?.cameras).toEqual([
       { cameraId: 'P-02-PTZ-1', url: 'http://cam1/onvif/device_service' },
-      { cameraId: 'P-01-TOP', url: 'http://a/x' },
+      { cameraId: 'P-01-PAN-1', url: 'http://a/x' },
     ])
     expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'X-02-PTZ-1=http://cam1/onvif/device_service' })).toThrow(/SIM_EDGE_CAMERAS/)
-    expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-TOP=http://a/x,P-01-TOP=http://b/x' })).toThrow(/SIM_EDGE_CAMERAS/)
-    expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-TOP=https://a/x?q=1' })).toThrow(/SIM_EDGE_CAMERAS/)
+    expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-PAN-1=http://a/x,P-01-PAN-1=http://b/x' })).toThrow(/SIM_EDGE_CAMERAS/)
+    expect(() => loadConfig({ ...base, SIM_EDGE_CAMERAS: 'P-01-PAN-1=https://a/x?q=1' })).toThrow(/SIM_EDGE_CAMERAS/)
   })
 
   it('reads the link controller URL and token (Fase 7), needs both, and accepts only a plain http host', () => {

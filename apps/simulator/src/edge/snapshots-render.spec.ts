@@ -62,7 +62,7 @@ describe('rendered snapshots', () => {
   it('renders the camera once at 640 px and encodes the JPEG with one short ffmpeg run fed by stdin', async () => {
     const r = rig()
     const requestId = randomUUID()
-    const outcome = await r.snapshots.take(request('P-01-TOP'), requestId)
+    const outcome = await r.snapshots.take(request('P-01-PAN-1'), requestId)
     expect(outcome).toMatchObject({ status: 'ok', result: { thumbnail: { bytes: 8 }, capturedAt: '2026-11-10T12:00:00.000Z', anonymized: true } })
     expect(r.encoder.runs).toHaveLength(1)
     expect(r.encoder.runs[0]?.bytes).toBe(SNAPSHOT_WIDTH * 360 * 4)

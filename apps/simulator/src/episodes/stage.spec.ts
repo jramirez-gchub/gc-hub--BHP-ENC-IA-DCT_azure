@@ -20,7 +20,7 @@ beforeAll(async () => { fx = await fixture() })
 
 const SIM_OF: Readonly<Record<string, FindingType>> = Object.fromEntries(Object.entries(EVENT_TYPE_MAP).map(([sim, contract]) => [contract, sim as FindingType]))
 const CONDITIONS = ['normal', 'backlight', 'night', 'dust'] as const
-const CAMERAS = ['ptz1', 'ptz2', 'ptz3', 'top'] as const
+const CAMERAS = ['ptz1', 'ptz2', 'ptz3', 'pan1'] as const
 
 function frameHash(staged: Staged): string {
   const target = createRenderTarget(staged.size.width, staged.size.height)
@@ -103,6 +103,8 @@ describe('episode staging', () => {
       const recipes = matrix()
       expect(recipes.length).toBeGreaterThanOrEqual(80)
       const target = createRenderTarget(1280, 720)
+      let panTotal = 0
+      let panNotClear = 0
       for (const recipe of recipes) {
         const label = `${recipe.pointId} ${recipe.eventTypeId} ${recipe.condition} ${recipe.simCameraId}`
         const staged = stageEpisode(recipe, { faena: fx.faena })
@@ -119,7 +121,13 @@ describe('episode staging', () => {
         }
         // The subject passes the visibility check at the thumbnail frame, and its box is the id-buffer box.
         const truth = renderThumbnailFrame(staged, target)
-        if (staged.correction !== 'unresolved') expect(judgeSubject(staged, target), `${label}: subject is visible`).toBe(true)
+        const clear = judgeSubject(staged, target)
+        if (recipe.simCameraId.includes('-pan')) {
+          panTotal++
+          if (!clear) panNotClear++
+        }
+        // A staging that is not unresolved always passes the clear check.
+        if (staged.correction !== 'unresolved') expect(clear, `${label}: subject is visible`).toBe(true)
         const thumbWorld = newWorld(staged, staged.startSec + THUMBNAIL_SEC)
         renderPose(thumbWorld, staged.pose, staged.label, target)
         const own = annotate(target).find(a => a.id === staged.subjectId)
@@ -147,6 +155,10 @@ describe('episode staging', () => {
       const stats = getStageStats()
       expect(stats.total).toBe(recipes.length)
       expect(stats.unresolved / stats.total).toBeLessThan(0.1)
+      // A panoramic camera is fixed: a vehicle can hide the subject from the height of the PTZ cameras. Measured: 2 of 22 (9 %); the bound leaves room for one more.
+      console.info(`panoramic recipes without a clear subject: ${panNotClear}/${panTotal}`)
+      expect(panTotal).toBeGreaterThan(0)
+      expect(panNotClear / panTotal).toBeLessThan(0.15)
     }, 120_000)
   })
 

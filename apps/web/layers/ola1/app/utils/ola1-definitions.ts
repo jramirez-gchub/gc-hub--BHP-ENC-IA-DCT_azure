@@ -6,7 +6,7 @@ export const KPI_DEFINITIONS: Record<string, string> = {
   'KPI-15': 'Críticos publicados en 2 min o menos desde la captura en el borde.',
   'KPI-11': 'Tiempo con datos / tiempo comprometido de los puntos activados. Las mantenciones programadas no cuentan.',
   'KPI-04': 'Puntos activados que envían datos. El tope contractual es 10 puntos.',
-  'IND-20': 'Cámaras que envían snapshots. Cada punto tiene 4 cámaras.',
+  'IND-20': 'Cámaras que envían snapshots. Cada punto tiene de 1 a 8 cámaras: panorámicas fijas y cámaras PTZ.',
   'IND-24': 'Snapshots recibidos / snapshots esperados hoy (1 cada 30 s por cámara).',
   'IND-31': 'Incidentes técnicos abiertos y en riesgo de SLA.',
   'IND-25': 'Uso del volumen de 60 días de retención.',

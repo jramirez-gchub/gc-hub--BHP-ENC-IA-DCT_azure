@@ -175,6 +175,8 @@ export interface CameraSnapshot {
   pan: number
   tilt: number
   hfov: number
+  /** `panoramic` is fixed: the console shows no PTZ controls for it. */
+  role: CameraRole
   moving: boolean
   limits: CameraLimits
   maxSpeed: CameraMaxSpeed

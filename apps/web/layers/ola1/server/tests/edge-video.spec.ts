@@ -167,7 +167,7 @@ describe('live session in sim mode', () => {
     expect(session).toMatchObject({ transport: 'webrtc', streamUrl: `/api/ola1/cameras/P-01-PTZ-1/live/whep?session=${session.sessionId}` })
     const [start] = commands('live.start')
     expect(verdicts).toEqual([{ ok: true, jti: start!.event.data.jti }])
-    expect(start!.options).toMatchObject({ qos: 1, retain: false, messageExpirySeconds: 10, responseTopic: 'gchub/v1/P-01/cmd/live.start/res' })
+    expect(start!.options).toMatchObject({ qos: 1, retain: false, messageExpirySeconds: 10, responseTopic: 'gchub/v2/P-01/cmd/live.start/res' })
     expect(start!.event.data).toMatchObject({
       cameraId: 'P-01-PTZ-1',
       sessionId: session.sessionId,
@@ -185,12 +185,12 @@ describe('live session in sim mode', () => {
   })
 
   it('answers 409 with the reason when the camera has no video or the point has no link', async () => {
-    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-PTZ-1', online: false }, { cameraId: 'P-01-TOP', online: true }])))
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-PTZ-1', online: false }, { cameraId: 'P-01-PAN-1', online: true }])))
     const camera = await openLive()
     expect(camera.res.status).toBe(409)
     expect(camera.res.json).toMatchObject({ data: { reason: 'Cámara sin video' } })
     await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
-    const point = await openLive(USERS.analyst, 'P-01-TOP')
+    const point = await openLive(USERS.analyst, 'P-01-PAN-1')
     expect(point.res.status).toBe(409)
     expect(point.res.json).toMatchObject({ data: { reason: 'El punto no tiene enlace' } })
     expect(commands('live.start')).toHaveLength(0)
@@ -436,14 +436,14 @@ describe('snapshots', () => {
   it('sends a signed snapshot command per online camera and stores the JPEG that matches the response', async () => {
     await ingestion.snapshotTick()
     const sent = commands('snapshot')
-    expect(sent.map(c => c.event.data.cameraId).sort()).toEqual(['P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3', 'P-01-TOP'])
+    expect(sent.map(c => c.event.data.cameraId).sort()).toEqual(['P-01-PAN-1', 'P-01-PAN-2', 'P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3'])
     expect(verdicts.every(v => v.ok)).toBe(true)
     expect(sent[0]!.event.data.issuedBy).toEqual({ sub: 'system:snapshot', name: 'Snapshot periódico' })
-    const top = sent.find(c => c.event.data.cameraId === 'P-01-TOP')!
+    const top = sent.find(c => c.event.data.cameraId === 'P-01-PAN-1')!
     expect(await upload(top.event.id)).toBe(201)
     // One upload per response.
     expect(await upload(top.event.id)).toBe(404)
-    const image = await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-TOP/snapshot' })
+    const image = await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-PAN-1/snapshot' })
     expect(image.headers.get('content-type')).toBe('image/jpeg')
     expect(image.headers.get('cache-control')).toBe('private, no-store')
     // A camera without a snapshot yet: 404, and the UI shows "Sin imagen".
@@ -451,15 +451,15 @@ describe('snapshots', () => {
     // Out of the point scope: 404, as before.
     const scoped: TestUser = { sub: 'u-test-p03-snap', name: 'Usuario de prueba P-03', roles: ['viewer'] }
     writableOla1State().scopes.set(scoped.sub, ['P-03'])
-    expect((await request(fetch, { as: scoped, path: '/api/ola1/cameras/P-01-TOP/snapshot' })).status).toBe(404)
+    expect((await request(fetch, { as: scoped, path: '/api/ola1/cameras/P-01-PAN-1/snapshot' })).status).toBe(404)
     const detail = (await request(fetch, { as: USERS.viewer, path: '/api/ola1/points/P-01' })).json as PointDetail
-    expect(detail.cameras.find(c => c.id === 'P-01-TOP')!.snapshot?.url).toBe('/api/ola1/cameras/P-01-TOP/snapshot')
+    expect(detail.cameras.find(c => c.id === 'P-01-PAN-1')!.snapshot?.url).toBe('/api/ola1/cameras/P-01-PAN-1/snapshot')
     expect(detail.cameras.find(c => c.id === 'P-01-PTZ-1')!.snapshot).toBeNull()
-    expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/points' })).json).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: 'P-01', lastSnapshot: expect.objectContaining({ cameraId: 'P-01-TOP', stale: false }) })]) })
+    expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/points' })).json).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: 'P-01', lastSnapshot: expect.objectContaining({ cameraId: 'P-01-PAN-1', stale: false }) })]) })
   })
 
   it('sends no command for an offline camera or a point without link', async () => {
-    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-PTZ-1', online: true }, { cameraId: 'P-01-PTZ-2', online: false }, { cameraId: 'P-01-PTZ-3', online: false }, { cameraId: 'P-01-TOP', online: false }])))
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-PAN-1', online: false }, { cameraId: 'P-01-PAN-2', online: false }, { cameraId: 'P-01-PTZ-1', online: true }, { cameraId: 'P-01-PTZ-2', online: false }, { cameraId: 'P-01-PTZ-3', online: false }])))
     await ingestion.snapshotTick()
     expect(commands('snapshot').map(c => c.event.data.cameraId)).toEqual(['P-01-PTZ-1'])
     await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
@@ -469,18 +469,18 @@ describe('snapshots', () => {
 
   it('gives the expectation back when the commit fails: the retry of the edge is stored (not 404)', async () => {
     await ingestion.snapshotTick()
-    const top = commands('snapshot').find(c => c.event.data.cameraId === 'P-01-TOP')!
+    const panoramic = commands('snapshot').find(c => c.event.data.cameraId === 'P-01-PAN-1')!
     const persistence = recordingPersistence()
     setOla1Persistence(persistence)
     persistence.fail = true
-    expect(await upload(top.event.id)).toBe(503)
-    expect(ds.snapshots.has('P-01-TOP')).toBe(false)
+    expect(await upload(panoramic.event.id)).toBe(503)
+    expect(ds.snapshots.has('P-01-PAN-1')).toBe(false)
     persistence.fail = false
-    expect(await upload(top.event.id)).toBe(201)
-    expect(ds.snapshots.has('P-01-TOP')).toBe(true)
+    expect(await upload(panoramic.event.id)).toBe(201)
+    expect(ds.snapshots.has('P-01-PAN-1')).toBe(true)
     expect(persistence.changes().filter(c => c.kind === 'snapshot.stored')).toHaveLength(1)
     // Stored once: a third upload of the same response gets 404 again.
-    expect(await upload(top.event.id)).toBe(404)
+    expect(await upload(panoramic.event.id)).toBe(404)
   })
 
   it('answers 401 without the upload token, 404 for an unknown request or point, 422 for another file, 400 and 415', async () => {
@@ -501,8 +501,8 @@ describe('snapshots', () => {
 })
 
 describe('PTZ in sim mode', () => {
-  const lock = '/api/ola1/cameras/P-01-TOP/ptz/lock'
-  const command = (body: unknown, as: TestUser = USERS.analyst) => request(fetch, { as, method: 'POST', path: '/api/ola1/cameras/P-01-TOP/ptz/command', body })
+  const lock = '/api/ola1/cameras/P-01-PTZ-1/ptz/lock'
+  const command = (body: unknown, as: TestUser = USERS.analyst) => request(fetch, { as, method: 'POST', path: '/api/ola1/cameras/P-01-PTZ-1/ptz/command', body })
 
   it('sends a signed ptz command and shows the position the edge read back', async () => {
     // Taking the control reads the real position: a move of 0°.
@@ -516,16 +516,16 @@ describe('PTZ in sim mode', () => {
     expect((res.json as PtzState).position).toEqual({ panDeg: 214, tiltDeg: -9, zoom: 12 })
     const [read, sent] = commands('ptz')
     expect(read!.event.data).toMatchObject({ action: 'move', panDelta: 0, tiltDelta: 0 })
-    expect(sent!.event.data).toMatchObject({ cameraId: 'P-01-TOP', action: 'move', panDelta: 10, tiltDelta: 0, issuedBy: { sub: USERS.analyst.sub, name: USERS.analyst.name } })
+    expect(sent!.event.data).toMatchObject({ cameraId: 'P-01-PTZ-1', action: 'move', panDelta: 10, tiltDelta: 0, issuedBy: { sub: USERS.analyst.sub, name: USERS.analyst.name } })
     expect(verdicts).toEqual([{ ok: true, jti: read!.event.data.jti }, { ok: true, jti: sent!.event.data.jti }])
     expect(ola1State().audit.find(e => e.action === 'ptz_move')?.result).toBe('ok')
     // The point detail shows the same position.
     const detail = (await request(fetch, { as: USERS.analyst, path: '/api/ola1/points/P-01' })).json as PointDetail
-    expect(detail.cameras.find(c => c.id === 'P-01-TOP')?.ptz?.position).toEqual({ panDeg: 214, tiltDeg: -9, zoom: 12 })
+    expect(detail.cameras.find(c => c.id === 'P-01-PTZ-1')?.ptz?.position).toEqual({ panDeg: 214, tiltDeg: -9, zoom: 12 })
   })
 
   it('refuses the lock of a camera without video or of a point without link (409), and takes no lock', async () => {
-    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-TOP', online: false }])))
+    await deliver(ingestion, broker, 'state', edgeEvent('state', stateData([{ cameraId: 'P-01-PTZ-1', online: false }])))
     const offlineCamera = await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })
     expect(offlineCamera.status).toBe(409)
     expect(JSON.stringify(offlineCamera.json)).toContain('Cámara sin video')
@@ -536,6 +536,20 @@ describe('PTZ in sim mode', () => {
     expect(ola1State().audit.filter(e => e.action === 'ptz_lock').every(e => e.result === 'denied')).toBe(true)
     expect(deniedMinutes('ptz_lock')).toBe(true)
     expect(commands('ptz')).toHaveLength(0)
+  })
+
+  it('answers 409 to a PTZ lock or command on a panoramic camera and sends nothing to the edge', async () => {
+    const pan = '/api/ola1/cameras/P-01-PAN-1/ptz'
+    const locked = await request(fetch, { as: USERS.analyst, method: 'POST', path: `${pan}/lock` })
+    expect(locked.status).toBe(409)
+    expect(locked.json).toEqual({ statusCode: 409, statusMessage: 'Action not available', stack: [], data: { reason: 'Esta cámara no tiene control PTZ.' } })
+    const moved = await request(fetch, { as: USERS.analyst, method: 'POST', path: `${pan}/command`, body: { action: 'move', panDelta: 10, tiltDelta: 0 } })
+    expect(moved.status).toBe(409)
+    expect((await request(fetch, { as: USERS.analyst, method: 'DELETE', path: `${pan}/lock` })).status).toBe(409)
+    expect(ola1State().ptzLocks.size).toBe(0)
+    expect(commands('ptz')).toHaveLength(0)
+    // Live video and snapshot stay allowed for a panoramic camera.
+    expect((await openLive(USERS.analyst, 'P-01-PAN-1')).res.status).toBe(200)
   })
 
   it('keeps the lock rules: 409 without control, 423 for another user, and no command goes out', async () => {
@@ -586,7 +600,7 @@ describe('zone delivery', () => {
     return res.json as ZonesResponse
   }
 
-  const zonesMessages = () => broker.published.filter(m => m.topic === 'gchub/v1/P-01/cfg/zones')
+  const zonesMessages = () => broker.published.filter(m => m.topic === 'gchub/v2/P-01/cfg/zones')
 
   it('publishes the retained cfg/zones and marks the version delivered when the edge acks it', async () => {
     const published = await publishDraft()
@@ -615,7 +629,7 @@ describe('zone delivery', () => {
 })
 
 describe('the audit entry commits before the side effect (SEG-04)', () => {
-  const lock = '/api/ola1/cameras/P-01-TOP/ptz/lock'
+  const lock = '/api/ola1/cameras/P-01-PTZ-1/ptz/lock'
   const auditLines = () => vi.mocked(console.info).mock.calls.map(c => String(c[0])).filter(l => l.includes('"type":"audit"')).map(l => JSON.parse(l) as Record<string, unknown>)
   const failingPersistence = () => {
     const persistence = recordingPersistence()
@@ -630,7 +644,7 @@ describe('the audit entry commits before the side effect (SEG-04)', () => {
     const before = commands('ptz').length
     failingPersistence().fail = true
     vi.mocked(console.info).mockClear()
-    const res = await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-TOP/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })
+    const res = await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PTZ-1/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })
     expect(res.status).toBe(500)
     expect(commands('ptz')).toHaveLength(before)
     // One line: the attempt, not committed. No "denied" line: the move was not refused, it was not sent.
@@ -641,10 +655,10 @@ describe('the audit entry commits before the side effect (SEG-04)', () => {
     expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(200)
     const persistence = failingPersistence()
     persistence.hold = 1
-    const move = request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-TOP/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })
+    const move = request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PTZ-1/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })
     await vi.waitFor(() => expect(persistence.heldSignals).toHaveLength(1))
     // The lock of the analyst expires and the admin takes the camera while the entry of the move commits.
-    ola1State().ptzLocks.get('P-01-TOP')!.expiresAt = 0
+    ola1State().ptzLocks.get('P-01-PTZ-1')!.expiresAt = 0
     expect((await request(fetch, { as: USERS.admin, method: 'POST', path: lock })).status).toBe(200)
     const sent = commands('ptz').length
     persistence.release()
@@ -666,8 +680,19 @@ describe('the audit entry commits before the side effect (SEG-04)', () => {
     const before = commands('ptz').length
     failingPersistence().fail = true
     expect((await request(fetch, { as: USERS.analyst, method: 'DELETE', path: lock })).status).toBe(500)
-    expect(ola1State().ptzLocks.get('P-01-TOP')?.by.sub).toBe(USERS.analyst.sub)
+    expect(ola1State().ptzLocks.get('P-01-PTZ-1')?.by.sub).toBe(USERS.analyst.sub)
     expect(commands('ptz')).toHaveLength(before)
+  })
+
+  it('refuses PTZ on a panoramic camera with 409 also when the "denied" entry does not commit (ADR 0024)', async () => {
+    const before = commands('ptz').length
+    failingPersistence().fail = true
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/lock' })).status).toBe(409)
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })).status).toBe(409)
+    expect(ola1State().ptzLocks.has('P-01-PAN-1')).toBe(false)
+    expect(commands('ptz')).toHaveLength(before)
+    // The attempts stay in the log, marked as not committed.
+    expect(auditLines()).toEqual([expect.objectContaining({ action: 'ptz_lock', result: 'denied', persisted: false }), expect.objectContaining({ action: 'ptz_move', result: 'denied', persisted: false })])
   })
 
   it('opens no live session and keeps the previous one when the start entry does not commit', async () => {

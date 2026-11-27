@@ -130,13 +130,13 @@ describe('apply then persist: one commit per ingest message', () => {
 
   it('commits health and telemetry, and the automatic incident with its health key in the same commit', async () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', stateData()))
-    const down = { component: 'camera', cameraId: 'P-01-TOP', status: 'down', reason: 'video_loss', observedAt: iso(Date.now()) }
+    const down = { component: 'camera', cameraId: 'P-01-PAN-1', status: 'down', reason: 'video_loss', observedAt: iso(Date.now()) }
     const event = edgeEvent('health', down)
     const opened = await commitsOf('health', event)
     expect(opened.map(kinds)).toEqual([['health.added', 'incident.added']])
     expect(opened[0]![0]).toMatchObject({ eventId: event.id, health: { pointId: 'P-01', status: 'down', source: 'live' } })
     const incident = opened[0]![1] as Extract<Ola1Change, { kind: 'incident.added' }>
-    expect(incident).toMatchObject({ healthKey: 'camera:P-01-TOP', incident: { id: ola1State().incidents[0]!.id, pointId: 'P-01', status: 'open' } })
+    expect(incident).toMatchObject({ healthKey: 'camera:P-01-PAN-1', incident: { id: ola1State().incidents[0]!.id, pointId: 'P-01', status: 'open' } })
     const resolved = await commitsOf('health', edgeEvent('health', { ...down, status: 'ok', reason: null }))
     expect(resolved.map(kinds)).toEqual([['health.added', 'incident.updated']])
     expect(resolved[0]![1]).toMatchObject({ incidentId: incident.incident.id, status: 'resolved' })

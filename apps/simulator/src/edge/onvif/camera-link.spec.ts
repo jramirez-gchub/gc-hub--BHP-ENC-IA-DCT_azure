@@ -31,7 +31,8 @@ async function rig(options: { password?: string } = {}): Promise<Rig> {
       { simId: 'p01-ptz1', cameraId: 'P-01-PTZ-1' },
       { simId: 'p01-ptz2', cameraId: 'P-01-PTZ-2' },
       { simId: 'p01-ptz3', cameraId: 'P-01-PTZ-3' },
-      { simId: 'p01-top', cameraId: 'P-01-TOP' },
+      { simId: 'p01-pan1', cameraId: 'P-01-PAN-1' },
+      { simId: 'p01-pan2', cameraId: 'P-01-PAN-2' },
     ], `http://127.0.0.1:${device.port}`),
     username: device.username,
     password: options.password ?? device.password,
@@ -86,14 +87,18 @@ describe('calibration', () => {
 })
 
 describe('CameraLink and OnvifCameras against the simulated devices', () => {
-  it('connects to the 4 cameras: device information, Media2 profile, stream URI and calibration', async () => {
+  it('connects to the 5 cameras: device information, Media2 profile, stream URI and calibration', async () => {
     const r = await rig()
     await vi.waitFor(() => expect(r.cameras.list().every(c => c.online)).toBe(true), WAIT)
-    const link = r.cameras.link('P-01-TOP')!
-    expect(link.deviceInfo).toMatchObject({ manufacturer: 'GC-HUB Simulador', serialNumber: 'SIM-P01-TOP' })
+    const link = r.cameras.link('P-01-PTZ-1')!
+    expect(link.deviceInfo).toMatchObject({ manufacturer: 'GC-HUB Simulador', serialNumber: 'SIM-P01-PTZ1' })
     expect(link.media2).toBe(true)
-    expect(link.streamUri).toBe('rtsp://mediamtx:8554/p01-top')
-    expect(link.calibration).toEqual({ pan: [-170, 170], elevation: [-80, 0], fov: [6, 64], fromDevice: true })
+    expect(link.streamUri).toBe('rtsp://mediamtx:8554/p01-ptz1')
+    expect(link.calibration).toEqual({ pan: [-170, 170], elevation: [-70, 10], fov: [4, 64], fromDevice: true })
+    // A panoramic camera is fixed: it has a stream and no PTZ.
+    const pan = r.cameras.link('P-01-PAN-1')!
+    expect(pan.hasPtz).toBe(false)
+    expect(pan.streamUri).toBe('rtsp://mediamtx:8554/p01-pan1')
     // A healthy start sends no health event.
     await vi.waitFor(() => expect(r.cameras.link('P-01-PTZ-1')!.synced).toBe(true), WAIT)
     expect(r.changes.filter(c => c.health !== null)).toEqual([])
@@ -103,9 +108,9 @@ describe('CameraLink and OnvifCameras against the simulated devices', () => {
     const r = await rig()
     await vi.waitFor(() => expect(r.cameras.list().every(c => c.online) && r.cameras.link('P-01-PTZ-1')!.synced).toBe(true), WAIT)
     r.device.sim.world.setLook('night')
-    await vi.waitFor(() => expect(r.changes.filter(c => c.health?.reason === 'image_too_dark').map(c => c.cameraId).sort()).toEqual(['P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3', 'P-01-TOP']), WAIT)
+    await vi.waitFor(() => expect(r.changes.filter(c => c.health?.reason === 'image_too_dark').map(c => c.cameraId).sort()).toEqual(['P-01-PAN-1', 'P-01-PAN-2', 'P-01-PTZ-1', 'P-01-PTZ-2', 'P-01-PTZ-3']), WAIT)
     r.device.sim.world.setLook('day')
-    await vi.waitFor(() => expect(r.changes.filter(c => c.cameraId === 'P-01-TOP' && c.health?.status === 'ok')).toHaveLength(1), WAIT)
+    await vi.waitFor(() => expect(r.changes.filter(c => c.cameraId === 'P-01-PAN-1' && c.health?.status === 'ok')).toHaveLength(1), WAIT)
     r.device.server.devices.setCameraCondition('p01-ptz2', { tamper: true })
     await vi.waitFor(() => expect(r.changes.at(-1)).toEqual({ cameraId: 'P-01-PTZ-2', online: true, health: { status: 'degraded', reason: 'tamper' } }), WAIT)
   })
@@ -119,18 +124,19 @@ describe('CameraLink and OnvifCameras against the simulated devices', () => {
     r.device.server.devices.setDeviceOptions('p01-ptz3', { unreachable: false })
     await vi.waitFor(() => expect(r.changes.at(-1)).toEqual({ cameraId: 'P-01-PTZ-3', online: true, health: { status: 'ok', reason: null } }), WAIT)
 
-    const top = r.device.sim.scenario.cameras.find(c => c.id === 'p01-top')!
-    r.device.sim.world.removeCamera('p01-top')
-    await vi.waitFor(() => expect(r.cameras.list().find(c => c.cameraId === 'P-01-TOP')?.online).toBe(false), WAIT)
-    r.device.sim.world.addCamera(top)
-    await vi.waitFor(() => expect(r.cameras.list().find(c => c.cameraId === 'P-01-TOP')?.online).toBe(true), WAIT)
+    const pan = r.device.sim.scenario.cameras.find(c => c.id === 'p01-pan1')!
+    r.device.sim.world.removeCamera('p01-pan1')
+    await vi.waitFor(() => expect(r.cameras.list().find(c => c.cameraId === 'P-01-PAN-1')?.online).toBe(false), WAIT)
+    r.device.sim.world.addCamera(pan)
+    await vi.waitFor(() => expect(r.cameras.list().find(c => c.cameraId === 'P-01-PAN-1')?.online).toBe(true), WAIT)
   })
 
   it('stays offline with wrong credentials and never connects', async () => {
     const r = await rig({ password: 'not-the-device-password' })
     await vi.waitFor(() => expect(r.changes.filter(c => c.cameraId === 'P-01-PTZ-1' && c.health?.status === 'down')).toHaveLength(1), WAIT)
     expect(r.cameras.list().some(c => c.online)).toBe(false)
-    expect(r.cameras.link('P-01-PTZ-1')!.lastError).toMatch(/Digest authentication failed/)
+    // 5 cameras fail on the same client address: the 5th failure starts the lockout, which answers with a NotAuthorized fault.
+    expect(r.cameras.link('P-01-PTZ-1')!.lastError).toMatch(/Digest authentication failed|Sender not authorized/)
   })
 })
 
@@ -190,6 +196,6 @@ describe('PTZ through ONVIF', () => {
     r.device.server.devices.setDeviceOptions('p01-ptz2', { unreachable: true })
     await vi.waitFor(() => expect(r.cameras.link('P-01-PTZ-2')!.online).toBe(false), WAIT)
     expect(await r.cameras.ptz(request({ action: 'home', cameraId: 'P-01-PTZ-2' }))).toMatchObject({ status: 'rejected', errorCode: 'camera_offline' })
-    expect(await r.cameras.ptz(request({ action: 'home', cameraId: 'P-02-TOP' }))).toMatchObject({ status: 'rejected', errorCode: 'unknown_camera' })
+    expect(await r.cameras.ptz(request({ action: 'home', cameraId: 'P-02-PAN-1' }))).toMatchObject({ status: 'rejected', errorCode: 'unknown_camera' })
   }, 20_000)
 })

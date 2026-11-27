@@ -123,12 +123,17 @@ export function initPanel() {
     return el('div', { class: 'stack' },
       el('p', {}, el('strong', { text: camera.label }), ` · ${id}`),
       kv([['pos', 'Posición'], ['height', 'Altura'], ['pan', 'Paneo'], ['tilt', 'Inclinación'], ['hfov', 'Campo visual'], ['motion', 'Estado']]),
-      el('h3', { text: 'Control PTZ' }),
-      pad, zoom,
-      el('label', {}, 'Velocidad', speedInput),
-      el('h3', { text: 'Pose exacta' }),
-      el('div', { class: 'num-grid' }, pan.node, tilt.node, hfov.node),
-      apply,
+      // A panoramic camera is fixed: no PTZ controls and no exact pose.
+      ...(camera.role === 'panoramic'
+        ? [el('p', { class: 'muted', text: 'Cámara panorámica fija: no tiene PTZ.' })]
+        : [
+            el('h3', { text: 'Control PTZ' }),
+            pad, zoom,
+            el('label', {}, 'Velocidad', speedInput),
+            el('h3', { text: 'Pose exacta' }),
+            el('div', { class: 'num-grid' }, pan.node, tilt.node, hfov.node),
+            apply,
+          ]),
       button('Ver en Cámaras', () => emit('open-camera', id), 'btn btn-wide'),
       remove)
   }

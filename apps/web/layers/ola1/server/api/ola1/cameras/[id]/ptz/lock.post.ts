@@ -21,8 +21,15 @@ export default defineEventHandler(async (event) => {
   await getValidatedQuery(event, noQuerySchema.parse)
   const { id } = await getValidatedRouterParams(event, cameraIdParamsSchema.parse)
   const { ds, camera } = await cameraInScope(id, auth, event)
-  requirePtz(camera)
   const target = { kind: 'camera', id }
+  try {
+    requirePtz(camera)
+  }
+  catch (error) {
+    // A PTZ lock on a camera without PTZ is a denied access too (AGENTS.md 5.6).
+    await auditDenied(event, auth, 'ptz_lock', target)
+    throw error
+  }
   // With the live ingestion, a camera without link or video answers 409 like every PTZ command (04_contrato_api.md §8.5).
   if (edgeModeActive()) {
     const live = liveCameraState(ds, camera.cameraId)

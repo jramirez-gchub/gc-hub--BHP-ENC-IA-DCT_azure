@@ -1,5 +1,6 @@
 // Ola 1 dashboards: enums, labels, Zod schemas and DTO types.
 // Contract: docs/dashboards/ola1/04_contrato_api.md. Every response comes from the store (ADR 0020).
+import type { CameraRole } from '@gchub/edge-contract'
 import { z } from 'zod'
 
 // ---------------------------------------------------------------- enums
@@ -125,7 +126,8 @@ export const TIME_ZONE = 'America/Santiago'
 // ---------------------------------------------------------------- ids
 export const POINT_ID = /^P-\d{2}$/
 export const ZONE_ID = /^Z-P\d{2}-[A-Z]{2,4}$/
-export const CAMERA_ID = /^P-\d{2}-(?:PTZ-[1-3]|TOP)$/
+/** Same regex as `CAMERA_ID` of `@gchub/edge-contract` (ADR 0024). Not imported: the contract barrel pulls `node:crypto` into the browser bundle. `ola1-contract-parity.spec.ts` keeps both equal. */
+export const CAMERA_ID = /^P-\d{2}-(?:PAN|PTZ)-[1-8]$/
 export const FINDING_CODE = /^H-\d{1,6}$/
 
 /** CSV list in a query string -> validated, de-duplicated array. */
@@ -484,8 +486,9 @@ export interface PtzState {
 
 export interface CameraDetail {
   id: string
-  code: 'PTZ-1' | 'PTZ-2' | 'PTZ-3' | 'TOP'
-  kind: 'ptz_ai' | 'top_ptz'
+  /** `PAN-n` (panoramic) or `PTZ-n`. */
+  code: string
+  role: CameraRole
   label: string
   online: boolean
   panDeg: number

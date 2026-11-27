@@ -13,7 +13,7 @@ import type { PublishOptions } from './link.ts'
 import { EvidenceUploader } from './uploader.ts'
 import { FakeFindings, FakeLink, fakeClock, makeFinding, makeSimulation, silentLogger, tempDir } from './test-support.ts'
 
-const RESPONSE_TOPIC = 'gchub/v1/P-01/cmd/evidence.fetch/res'
+const RESPONSE_TOPIC = 'gchub/v2/P-01/cmd/evidence.fetch/res'
 
 /** Records when the broker confirms a response. With `hold`, command responses wait for `release` (no PUBACK). */
 class OrderedLink extends FakeLink {
@@ -109,7 +109,7 @@ function rig() {
       data: { issuedBy: { sub: 'u', name: 'U' }, reason: null, expiresAt: new Date(time.getTime() + 30_000).toISOString(), jti: randomUUID(), findingId, kind: 'thumbnail' },
     })
     const at = performance.now()
-    link.deliver('gchub/v1/P-01/cmd/evidence.fetch/req', JSON.stringify(event), { jws: signCommand(event, cloud.privateKey) }, Buffer.from(event.id))
+    link.deliver('gchub/v2/P-01/cmd/evidence.fetch/req', JSON.stringify(event), { jws: signCommand(event, cloud.privateKey) }, Buffer.from(event.id))
     return at
   }
   return { ...r, fetch }

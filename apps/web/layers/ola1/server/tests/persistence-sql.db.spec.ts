@@ -172,10 +172,10 @@ describe('round trip: commit -> load = memory', () => {
     ds.addSample('P-05', { at: '2027-04-04T03:00:00.000Z', noData: true, reason: `Sin dato: ${NASTY}`, batterySocPct: null, solarW: null, loadW: null, linkType: 'satellite', linkLatencyMs: null, edgeTempC: null, inferenceFps: null, camerasOnline: 0, linkTxKb: null, storageUsedPct: null })
     // known-user.noted with injection-shaped text, snapshot.stored, snapshot.receipt, snapshot.schedule (ephemeral).
     ds.noteUser({ sub: `o'brien;--%_`, name: NASTY, initials: `O'` }, ['viewer', `r'1`], iso(SEED_NOW))
-    const snapshot = join(evidenceDir, 'snapshots', 'P-01-TOP.jpg')
+    const snapshot = join(evidenceDir, 'snapshots', 'P-01-PAN-1.jpg')
     await writeFile(snapshot, jpeg)
-    ds.setSnapshot('P-01-TOP', snapshot, iso(SEED_NOW - 5_000))
-    ds.addSnapshotReceipt('P-01-TOP', SEED_NOW - 5_000)
+    ds.setSnapshot('P-01-PAN-1', snapshot, iso(SEED_NOW - 5_000))
+    ds.addSnapshotReceipt('P-01-PAN-1', SEED_NOW - 5_000)
     ds.setSnapshotSchedule({ sinceMs: SEED_NOW - 3_600_000, periodMs: 300_000 })
     const kinds = new Set((await commitJournal()).map(c => c.kind))
     expect([...kinds].sort()).toEqual(['bucket.upsert', 'evidence.record', 'finding.added', 'finding.closed', 'finding.evidence', 'health.added', 'inventory.set', 'known-user.noted', 'outage.added', 'outage.closed', 'sample.upsert', 'snapshot.receipt', 'snapshot.schedule', 'snapshot.stored'])
@@ -309,7 +309,7 @@ describe('atomicity', () => {
   })
 
   it('rolls back on an abort: before the start and while the statements run', async () => {
-    const receipts = (n: number): Ola1Change[] => Array.from({ length: n }, (_, i) => ({ kind: 'snapshot.receipt', cameraId: 'P-09-TOP', at: iso(SEED_NOW - 86_400_000 + i * 1000) }))
+    const receipts = (n: number): Ola1Change[] => Array.from({ length: n }, (_, i) => ({ kind: 'snapshot.receipt', cameraId: 'P-09-PAN-1', at: iso(SEED_NOW - 86_400_000 + i * 1000) }))
     const before = await countOf('ola1.snapshot_receipt')
     const early = new AbortController()
     early.abort()
@@ -322,7 +322,7 @@ describe('atomicity', () => {
     // The pool still works: no transaction was left open on its connections.
     await persistence.commit(receipts(1))
     expect(await countOf('ola1.snapshot_receipt')).toBe(before + 1)
-    ds.addSnapshotReceipt('P-09-TOP', SEED_NOW - 86_400_000)
+    ds.addSnapshotReceipt('P-09-PAN-1', SEED_NOW - 86_400_000)
     ds.drainChanges()
     await expectWorld()
   })

@@ -13,12 +13,15 @@ describe('id mapping', () => {
       }
     }
     expect(toContractCameraId('p01-ptz1', 'P-01')).toBe('P-01-PTZ-1')
-    expect(toContractCameraId('p01-top', 'P-01')).toBe('P-01-TOP')
+    expect(toContractCameraId('p01-pan1', 'P-01')).toBe('P-01-PAN-1')
+    expect(toContractCameraId('p01-pan2', 'P-01')).toBe('P-01-PAN-2')
   })
 
   it('skips cameras that have no contract form or belong to another point', () => {
     expect(toContractCameraId('cam-extra', 'P-01')).toBeNull()
     expect(toContractCameraId('p01-ptz9', 'P-01')).toBeNull()
+    // The TOP camera is gone in contract v2.
+    expect(toContractCameraId('p01-top', 'P-01')).toBeNull()
     expect(toContractCameraId('p02-ptz1', 'P-01')).toBeNull()
   })
 

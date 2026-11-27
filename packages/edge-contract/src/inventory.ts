@@ -1,4 +1,4 @@
-// Contract v0.2: `inventory` (what a point is and has) and `observations` (aggregated PPE counts).
+// Contract v2: `inventory` (what a point is and has) and `observations` (aggregated PPE counts).
 // PRIVACY: `observations` carries counts only. No schema here has a place for a person or a tracking id.
 import { z } from 'zod'
 import {
@@ -23,8 +23,12 @@ const point = z.tuple([meters, meters])
 export const ACTIVATIONS = ['operating', 'not_activated', 'maintenance', 'relocating'] as const
 export type Activation = (typeof ACTIVATIONS)[number]
 
-export const CAMERA_CODES = ['PTZ-1', 'PTZ-2', 'PTZ-3', 'TOP'] as const
-export const CAMERA_KINDS = ['ptz_ai', 'top_ptz'] as const
+export const CAMERA_ROLES = ['panoramic', 'ptz'] as const
+export type CameraRole = (typeof CAMERA_ROLES)[number]
+/** Camera code: `PAN-n` (panoramic) or `PTZ-n` (ptz), n from 1 to 8. */
+export const CAMERA_CODE = /^(?:PAN|PTZ)-[1-8]$/
+/** Role that goes with each code prefix. */
+const ROLE_OF_PREFIX: Record<string, CameraRole> = { PAN: 'panoramic', PTZ: 'ptz' }
 export const PLAN_FEATURE_KINDS = ['road', 'berm', 'bench', 'stockpile', 'structure', 'parking'] as const
 export const PLAN_SHAPES = ['polygon', 'polyline'] as const
 
@@ -36,8 +40,8 @@ const range = (lo: number, hi: number) => z.strictObject({ min: z.number().min(l
 
 export const inventoryCameraSchema = z.strictObject({
   cameraId: cameraIdSchema,
-  code: z.enum(CAMERA_CODES),
-  kind: z.enum(CAMERA_KINDS),
+  code: z.string().regex(CAMERA_CODE),
+  role: z.enum(CAMERA_ROLES),
   label: z.string().trim().min(1).max(80),
   /** Position in the local frame of the point, in meters. */
   position: z.strictObject({ x: meters, y: meters, heightM: z.number().min(0).max(200) }),
@@ -57,8 +61,11 @@ export const inventoryCameraSchema = z.strictObject({
   if (value.cameraId !== `${pointIdOfCamera(value.cameraId)}-${value.code}`) {
     ctx.addIssue({ code: 'custom', message: 'cameraId does not end with code', path: ['code'] })
   }
-  if ((value.code === 'TOP') !== (value.kind === 'top_ptz')) {
-    ctx.addIssue({ code: 'custom', message: 'kind top_ptz is only for the TOP camera', path: ['kind'] })
+  if (ROLE_OF_PREFIX[value.code.slice(0, 3)] !== value.role) {
+    ctx.addIssue({ code: 'custom', message: 'code prefix does not match role (PAN is panoramic, PTZ is ptz)', path: ['role'] })
+  }
+  if ((value.role === 'ptz') !== (value.ptz !== undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'ptz block is required for role ptz and forbidden for role panoramic', path: ['ptz'] })
   }
 })
 export type InventoryCamera = z.infer<typeof inventoryCameraSchema>
@@ -102,7 +109,7 @@ export const inventorySchema = z.strictObject({
   softwareVersion: versionText,
   modelVersion: versionText,
   rulesVersion: versionText,
-  cameras: z.array(inventoryCameraSchema).max(INVENTORY_LIMITS.cameras),
+  cameras: z.array(inventoryCameraSchema).min(1).max(INVENTORY_LIMITS.cameras),
   /** Version of the zones the list below describes. 0 means the edge has no zones. */
   zonesVersion: nonNegInt(1_000_000_000),
   zones: z.array(inventoryZoneSchema).max(INVENTORY_LIMITS.zones),
@@ -118,6 +125,9 @@ export const inventorySchema = z.strictObject({
     }
     cameraIds.add(camera.cameraId)
   })
+  if (value.cameras.length > 0 && !value.cameras.some(camera => camera.role === 'panoramic')) {
+    ctx.addIssue({ code: 'custom', message: 'a point needs at least 1 panoramic camera', path: ['cameras'] })
+  }
   const zoneIds = new Set<string>()
   value.zones.forEach((zone, index) => {
     if (pointIdOfZone(zone.zoneId) !== value.pointId) {

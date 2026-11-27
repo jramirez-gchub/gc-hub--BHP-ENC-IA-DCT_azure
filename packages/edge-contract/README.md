@@ -1,8 +1,8 @@
 # @gchub/edge-contract
 
-ESTADO: **borrador v0, revisión 0.2 (cambios agregados)**. ADR 0018 y ADR 0020.
+ESTADO: **borrador v0, contrato v2 (cámaras por rol)**. ADR 0018, ADR 0020 y ADR 0024.
 
-`CONTRACT_VERSION` sigue en 1: la revisión 0.2 solo agrega mensajes, un comando y campos opcionales. Un borde o una nube de la revisión 0.1 siguen funcionando. `CONTRACT_REVISION` (`'0.2'`) registra la revisión.
+`CONTRACT_VERSION` es 2 desde el ADR 0024. La versión 2 cambia los ID de cámara y el campo `kind`. No es compatible con la versión 1. Los temas usan el prefijo `gchub/v2`. `CONTRACT_REVISION` (`'2.0'`) registra la revisión dentro de la versión.
 
 ## Propósito
 
@@ -14,7 +14,7 @@ Fuente de la propuesta: `docs/simulador/02_propuesta_protocolo_seguridad.md`.
 
 ## Temas MQTT
 
-Prefijo: `gchub/v1/{pointId}`. `{name}` es `ptz`, `live.start`, `live.stop`, `snapshot`, `config.apply` o `evidence.fetch`.
+Prefijo: `gchub/v2/{pointId}`. `{name}` es `ptz`, `live.start`, `live.stop`, `snapshot`, `config.apply` o `evidence.fetch`.
 
 | Tema | Sentido | QoS | Retenido | Mensaje |
 | --- | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ Prefijo: `gchub/v1/{pointId}`. `{name}` es `ptz`, `live.start`, `live.stop`, `sn
 
 ### IDs
 
-- Punto: `P-01` a `P-99`. Cámara: `P-01-PTZ-1`, `P-01-PTZ-2`, `P-01-PTZ-3` o `P-01-TOP`. Zona: `Z-P01-ACC`.
+- Punto: `P-01` a `P-99`. Cámara: `P-01-PAN-1` a `P-01-PAN-8` o `P-01-PTZ-1` a `P-01-PTZ-8`. Zona: `Z-P01-ACC`.
 - Las expresiones regulares son las de `apps/web/layers/ola1/shared/ola1.ts`. El paquete las copia.
 - Un borde solo publica en los temas de su punto. El `source` de un mensaje debe coincidir con el tema (`expectedSource`).
 
@@ -91,9 +91,10 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 
 - `inventory` describe el punto: nombre, frente, activación (`operating`, `not_activated`, `maintenance`, `relocating`), ubicación, versiones, cámaras, zonas aplicadas y un plano opcional.
 - Es un mensaje retenido (QoS 1). El borde lo publica al conectar y cuando algo cambia. Un punto no activado publica solo inventario y estado.
-- Límites: 8 cámaras, 16 presets por cámara, 20 zonas (3 a 32 vértices), 80 elementos de plano (2 a 24 puntos). Las coordenadas están en metros, en el marco local del punto.
-- El mensaje completo debe caber en 64 KiB. Redondea las coordenadas a 0,01 m. Un caso máximo realista (4 cámaras con 16 presets, 6 zonas de 32 vértices, 60 elementos de 24 puntos) ocupa 32,7 KiB. El test `inventory.spec.ts` lo comprueba.
-- `cameraId` termina en `code`. El tipo `top_ptz` es solo de la cámara `TOP`. Las zonas y sus cámaras pertenecen al punto.
+- Límites: de 1 a 8 cámaras (al menos 1 `panoramic`), 16 presets por cámara, 20 zonas (3 a 32 vértices), 80 elementos de plano (2 a 24 puntos). Las coordenadas están en metros, en el marco local del punto.
+- El mensaje completo debe caber en 64 KiB. Redondea las coordenadas a 0,01 m. Un caso máximo realista (8 cámaras, 6 de ellas PTZ con 16 presets, 6 zonas de 32 vértices, 60 elementos de 24 puntos) ocupa 34,8 KiB. El test `inventory.spec.ts` lo comprueba.
+- Cada cámara tiene un `role`: `panoramic` (fija, sin PTZ) o `ptz`. El `code` es `PAN-n` o `PTZ-n`, con n de 1 a 8.
+- Reglas entre campos, solo en Zod (el JSON Schema no las expresa; el borde Python debe aplicarlas): `cameraId` termina en `code`. El prefijo de `code` concuerda con `role` (`PAN` con `panoramic`, `PTZ` con `ptz`). El bloque `ptz` es obligatorio con `role: ptz` y está prohibido con `role: panoramic`. Hay al menos 1 cámara `panoramic`. Los `cameraId` no se repiten. Las zonas y sus cámaras pertenecen al punto.
 
 ### Observaciones
 
@@ -107,6 +108,15 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 - La respuesta lleva `kind`, `sha256`, `bytes`, `frame` y `durationMs` (solo clip). El borde sube el archivo después por la subida de evidencia (HTTPS). La nube compara tamaño y suma.
 - Códigos de error nuevos: `not_found` (el borde no tiene ese hallazgo) y `gone` (la retención venció).
 - Equivalente en el mundo real: el borde guarda la evidencia y la nube la pide cuando un usuario abre el hallazgo.
+
+### Cambios de la versión 2
+
+- `CONTRACT_VERSION` pasa de 1 a 2. El prefijo de los temas pasa de `gchub/v1` a `gchub/v2`. La ACL del broker (`infra/sim/mosquitto.acl`) cambia en el mismo PR.
+- El ID de cámara pasa a `^P-\d{2}-(?:PAN|PTZ)-[1-8]$`. La cámara `TOP` desaparece.
+- `inventory.cameras[].kind` (`ptz_ai`, `top_ptz`) se renombra a `role` (`panoramic`, `ptz`). `CAMERA_KINDS` y `CAMERA_CODES` se reemplazan por `CAMERA_ROLES` y `CAMERA_CODE`.
+- `inventory.cameras` tiene de 1 a 8 cámaras, con al menos 1 `panoramic`. Antes aceptaba 0 cámaras.
+- Un comando `ptz` a una cámara `panoramic` recibe `status: rejected` con `errorCode: unsupported`.
+- Los tipos de evento CloudEvents (`cl.gchub.edge.*.v1`) no cambian.
 
 ### Cambios de la revisión 0.2
 

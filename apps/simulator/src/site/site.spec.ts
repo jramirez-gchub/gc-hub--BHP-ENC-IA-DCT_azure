@@ -43,8 +43,8 @@ describe('site composition', () => {
     }
     expect(s.context('P-05')).toBeUndefined()
     // Camera ids are unique across points: the shared services route by camera id.
-    expect(s.feedsFor('p03-top')).toBe(s.operating[2]?.feeds)
-    expect(s.feedsFor('p09-top')).toBeUndefined()
+    expect(s.feedsFor('p03-pan1')).toBe(s.operating[2]?.feeds)
+    expect(s.feedsFor('p09-pan1')).toBeUndefined()
   })
 
   it('runs only the points of the filter', async () => {
@@ -102,9 +102,10 @@ describe('light edge of a point that is not activated', () => {
     expect(link.published).toHaveLength(0)
     link.connect()
     await vi.waitFor(() => expect(link.events('inventory')).toHaveLength(1))
-    expect(link.published.map(p => [p.topic, p.options.retain])).toEqual([['gchub/v1/P-07/state', true], ['gchub/v1/P-07/inventory', true]])
+    expect(link.published.map(p => [p.topic, p.options.retain])).toEqual([['gchub/v2/P-07/state', true], ['gchub/v2/P-07/inventory', true]])
     const inventory = inventorySchema.parse(link.events('inventory')[0]?.data)
-    expect(inventory).toMatchObject({ pointId: 'P-07', activation: 'not_activated', activatedAt: null, cameras: [], zones: [], zonesVersion: 0 })
+    expect(inventory).toMatchObject({ pointId: 'P-07', activation: 'not_activated', activatedAt: null, zones: [], zonesVersion: 0 })
+    expect(inventory.cameras).toHaveLength(5)
     expect(link.events('state')[0]?.data).toMatchObject({ online: true, cameras: [], zonesVersion: 0 })
     await edge.stop()
     expect(link.events('state').at(-1)?.data).toMatchObject({ online: false })

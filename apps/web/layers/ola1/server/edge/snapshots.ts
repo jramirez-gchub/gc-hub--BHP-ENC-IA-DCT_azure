@@ -4,8 +4,8 @@
 // PUT /api/edge/v1/snapshots/:requestId (bearer token). The app stores it only if size and hash match the response.
 // Why the command and not a new event topic: no new topic or broker ACL, the same signature, expiry and audit of
 // every command, and no message is queued while the link is down (Message Expiry 10 s): "only while the link is up".
+import { CAMERA_ID } from '@gchub/edge-contract'
 import { z } from 'zod'
-import { CAMERA_ID } from '../../shared/ola1'
 import type { CommandIssuer } from './commands'
 import type { EdgeCloud } from './cloud'
 import { ola1Store } from '../store/store'

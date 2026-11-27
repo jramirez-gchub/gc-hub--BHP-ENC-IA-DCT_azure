@@ -20,7 +20,7 @@ const PPE_TYPES: readonly EventTypeId[] = ['no_helmet', 'no_vest']
 /** The inventory of the contract carries at most 20 zones. */
 export const MAX_APPLIED_ZONES = 20
 const LABEL_CHARS = /[^\p{L}\p{N} .,:\-/_()#]/gu
-const CONTRACT_CAMERA = /^p\d{2}-(?:ptz[1-3]|top)$/
+const CONTRACT_CAMERA = /^p\d{2}-(?:pan[1-8]|ptz[1-8])$/
 
 /** Detector kind of a contract zone kind, for a zone that the world did not know before. */
 export const DETECTOR_KIND: Readonly<Record<ContractZoneKind, ZoneKind>> = {
@@ -77,12 +77,12 @@ function centroid(polygon: readonly (readonly [number, number])[]): [number, num
   return [polygon.reduce((s, p) => s + p[0], 0) / n, polygon.reduce((s, p) => s + p[1], 0) / n]
 }
 
-/** Cameras of the point whose range reaches the center of the polygon. At least the TOP camera. */
+/** Cameras of the point whose range reaches the center of the polygon. When none reaches it, the panoramic cameras. */
 export function camerasCovering(cameras: readonly CameraConfig[], polygon: readonly (readonly [number, number])[]): string[] {
   const [cx, cy] = centroid(polygon)
   const own = cameras.filter(camera => CONTRACT_CAMERA.test(camera.id))
-  const near = own.filter(camera => Math.hypot(camera.x - cx, camera.y - cy) <= (camera.id.endsWith('-top') ? CAMERA_RANGE_M.top : CAMERA_RANGE_M.ptz))
-  const picked = near.length > 0 ? near : own.filter(camera => camera.id.endsWith('-top'))
+  const near = own.filter(camera => Math.hypot(camera.x - cx, camera.y - cy) <= (camera.role === 'panoramic' ? CAMERA_RANGE_M.panoramic : CAMERA_RANGE_M.ptz))
+  const picked = near.length > 0 ? near : own.filter(camera => camera.role === 'panoramic')
   return picked.slice(0, 8).map(camera => camera.id)
 }
 

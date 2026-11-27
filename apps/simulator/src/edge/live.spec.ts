@@ -28,7 +28,7 @@ afterEach(async () => {
 class FakeCameras implements CameraGateway {
   /** A spoofed camera answers GetStreamUri with another host. */
   host = 'mediamtx:8554'
-  readonly online = new Map([['P-01-PTZ-1', true], ['P-01-PTZ-2', true], ['P-01-PTZ-3', true], ['P-01-TOP', true]])
+  readonly online = new Map([['P-01-PTZ-1', true], ['P-01-PTZ-2', true], ['P-01-PTZ-3', true], ['P-01-PAN-1', true], ['P-01-PAN-2', true]])
   list() { return [...this.online].map(([cameraId, online]) => ({ cameraId, online })) }
   onChange(listener: (change: CameraChange) => void) { void listener; return () => {} }
   ptz() { return Promise.reject(new Error('not used')) }
@@ -154,7 +154,7 @@ function command(r: Rig, name: keyof typeof TYPES, data: Record<string, unknown>
     },
   })
   const jws = signCommand(event, options.key ?? r.cloud.privateKey)
-  r.link.deliver(`gchub/v1/P-01/cmd/${name}/req`, JSON.stringify(event), { jws }, Buffer.from(event.id))
+  r.link.deliver(`gchub/v2/P-01/cmd/${name}/req`, JSON.stringify(event), { jws }, Buffer.from(event.id))
   return { event, jws }
 }
 
@@ -233,7 +233,7 @@ describe('live video publisher', () => {
   it('stops every publisher on shutdown', async () => {
     const r = rig()
     liveStart(r)
-    liveStart(r, { cameraId: 'P-01-TOP' })
+    liveStart(r, { cameraId: 'P-01-PAN-1' })
     await vi.waitFor(() => expect(r.children).toHaveLength(2))
     await r.agent.stop()
     expect(r.children.map(c => c.signals)).toEqual([['SIGTERM'], ['SIGTERM']])
@@ -244,7 +244,7 @@ describe('live video publisher', () => {
     liveStart(r, {}, { key: generateSigningKeyPair().privateKey })
     liveStart(r, {}, { time: new Date(r.clock.now().getTime() - 60_000) })
     const { event, jws } = liveStart(r)
-    r.link.deliver('gchub/v1/P-01/cmd/live.start/req', JSON.stringify(event), { jws })
+    r.link.deliver('gchub/v2/P-01/cmd/live.start/req', JSON.stringify(event), { jws })
     await vi.waitFor(() => expect(responses(r)).toHaveLength(4))
     expect(responses(r).map(x => [x.status, x.errorCode])).toEqual([['rejected', 'bad_signature'], ['rejected', 'expired'], ['ok', null], ['rejected', 'replayed']])
     expect(r.children).toHaveLength(1)
@@ -303,12 +303,12 @@ describe('live video publisher', () => {
 describe('snapshots', () => {
   it('captures one frame, answers with the hash and size, then uploads the JPEG with the request id', async () => {
     const r = rig()
-    const { event } = command(r, 'snapshot', { cameraId: 'P-01-TOP' })
+    const { event } = command(r, 'snapshot', { cameraId: 'P-01-PAN-1' })
     await vi.waitFor(() => expect(responses(r)).toHaveLength(1))
     const result = responses(r)[0]!.result as { thumbnail: { sha256: string, bytes: number }, anonymized: boolean }
     expect(responses(r)[0]).toMatchObject({ requestId: event.id, status: 'ok' })
     expect(result).toMatchObject({ thumbnail: { bytes: 9 }, anonymized: true })
-    expect(r.children[0]!.args).toEqual(snapshotArgs(`rtsp://viewer:${CAMERA_PASS}@mediamtx:8554/p-01-top`, r.children[0]!.args.at(-1)!))
+    expect(r.children[0]!.args).toEqual(snapshotArgs(`rtsp://viewer:${CAMERA_PASS}@mediamtx:8554/p-01-pan-1`, r.children[0]!.args.at(-1)!))
     await vi.waitFor(() => expect(r.uploads).toHaveLength(1))
     expect(r.uploads[0]).toMatchObject({
       url: `http://web:3100/api/edge/v1/snapshots/${event.id}`,
@@ -343,7 +343,7 @@ describe('snapshots', () => {
 describe('desired configuration', () => {
   function zones(r: Rig, data: Record<string, unknown>, source = 'gchub/cloud') {
     const event = makeEvent({ type: MESSAGE_TYPES.cfgZones, source, seq: 1, data: { version: 5, pointId: 'P-01', publishedAt: new Date().toISOString(), zones: [{ id: 'Z-P01-ACC', kind: 'restricted', name: 'Acceso', polygon: [[0, 0], [10, 0], [10, 10]] }], ...data } })
-    r.link.deliver('gchub/v1/P-01/cfg/zones', JSON.stringify(event))
+    r.link.deliver('gchub/v2/P-01/cfg/zones', JSON.stringify(event))
   }
 
   it('stores a valid zones version, acks it and reports it in the state', async () => {
@@ -359,7 +359,7 @@ describe('desired configuration', () => {
   it('rejects zones of another point, ignores an invalid message, and audits both', async () => {
     const r = rig()
     zones(r, { pointId: 'P-02', zones: [] })
-    r.link.deliver('gchub/v1/P-01/cfg/zones', '{"version":"x"}')
+    r.link.deliver('gchub/v2/P-01/cfg/zones', '{"version":"x"}')
     await vi.waitFor(() => expect(r.link.events('cfg_ack')).toHaveLength(1))
     expect(r.link.events('cfg_ack')[0]?.data).toMatchObject({ status: 'rejected' })
     expect(audit(r).map(a => [a.command, a.outcome])).toEqual([['cfg.zones', 'rejected'], ['cfg.zones', 'ignored']])

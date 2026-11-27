@@ -128,7 +128,8 @@ describe('zones (P9)', () => {
     const removed = publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-CAM')!
     const created = await createZone(ds, { pointId: 'P-02', name: 'Z-Bodega', kind: 'restricted', polygon: [[0, 0], [10, 0], [10, 10]], activeEventTypeIds: ['restricted_zone_entry'], schedule: 'always' })
     expect(created?.id).toBe('Z-P02-BOD')
-    expect(created?.cameraIds).toEqual(['P-02-PTZ-1'])
+    expect(created?.cameraIds).toEqual(ds.inventory.get('P-02')!.data.cameras.map(c => c.cameraId))
+    expect(created?.cameraIds.length).toBeGreaterThan(1)
     expect(await deleteZone(ds, 'Z-P02-CAM')).toBe(true)
     expect(zonesView(ds, 'P-02').draft?.changes).toEqual(['Crea la zona Z-Bodega (zona restringida, 3 vértices)', `Elimina la zona ${removed.name}`])
     expect(await discardDraft(ds, 'P-02')).toBe(true)

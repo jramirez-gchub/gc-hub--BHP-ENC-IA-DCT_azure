@@ -57,7 +57,7 @@ export function pointTelemetry(ctx: PointContext, w: HistoryWindow, events: Poin
         link: { type: 'satellite', latencyMs: link === undefined ? Math.max(20, Math.round(p.linkLatencyMs + latencyNoise * 4 + (spike ? 25 : 0))) : null },
         edgeTempC: r1(p.edgeTempC - 16 + Math.max(0, Math.sin((Math.PI * (hour - 7)) / 13)) * 18 + tempNoise),
         inferenceFps: fpsDrop ? TELEMETRY.fps - 3 : TELEMETRY.fps,
-        camerasOnline: 4 - downCameras,
+        camerasOnline: ctx.inventory.cameras.length - downCameras,
         queueLength: queue,
         clockOffsetMs: Math.round(clock * 12),
         observedAt: isoUtc(t),
@@ -225,21 +225,23 @@ export function siteAudit(
     const who = pick(rng, analysts)
     const scoped = contexts.filter(ctx => inScope(who, ctx.config.pointId))
     const ctx = pick(rng, scoped.length > 0 ? scoped : contexts)
-    const camera = pick(rng, ctx.inventory.cameras).cameraId
+    const picked = pick(rng, ctx.inventory.cameras)
+    const camera = picked.cameraId
     const day = between(rng, Math.max(ctx.activeStart, w.start + DAY_MS), w.now - HOUR_MS)
     const start = localDayAt(day, 0, 8 + Math.floor(rng() * 11), Math.floor(rng() * 60))
     const end = start + between(rng, 2, 10) * MINUTE_MS
     if (end > w.now || start < ctx.activeStart) continue
     const target = { kind: 'camera', id: camera }
     add(start, 'live_session_start', who, target)
-    if (chance(rng, 0.6)) {
+    // Only a PTZ camera can be locked or moved; a panoramic camera has a live session and nothing more.
+    if (chance(rng, 0.6) && picked.role === 'ptz') {
       add(start + 10_000, 'ptz_lock', who, target)
       add(start + 40_000, 'ptz_preset', who, target)
       add(end - 5_000, 'ptz_release', who, target)
     }
     add(end, 'live_session_end', who, target)
   }
-  const anyCamera = contexts[0]?.inventory.cameras[0]?.cameraId
+  const anyCamera = contexts[0]?.inventory.cameras.find(c => c.role === 'ptz')?.cameraId
   if (anyCamera !== undefined) add(w.now - 3 * HOUR_MS, 'ptz_lock', DEV_USERS.specialist, { kind: 'camera', id: anyCamera }, null, 'denied')
   for (let i = 0; i < 4; i++) add(between(rng, w.start, w.now), 'audit_view', DEV_USERS.admin, { kind: 'audit', id: 'log' })
   for (let i = 0; i < 2; i++) add(between(rng, w.start, w.now), 'fleet_export', DEV_USERS.admin, { kind: 'fleet', id: 'points' })

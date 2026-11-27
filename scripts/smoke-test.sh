@@ -115,19 +115,19 @@ check "Alcance: lista sin P-03" 0 "$(req u-analyst-03 GET '/api/ola1/findings?po
 check "Alcance: imagen de un hallazgo de P-03 (404)" 404 "$(req u-analyst-03 GET "/api/ola1/findings/$p3/evidence/image")"
 check "Alcance: estado de evidencia de P-03 (404)" 404 "$(req u-analyst-03 GET "/api/ola1/findings/$p3/evidence/image/status")"
 check "Alcance: clip de un hallazgo de P-03 (404)" 404 "$(req u-analyst-03 GET "/api/ola1/findings/$p3/evidence/clip")"
-check "PTZ: analista toma control (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
-check "PTZ: admin bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
-check "PTZ: comando ajeno bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"home"}')"
-check "PTZ: comando del dueño (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":10}')"
-check "PTZ: movimiento excesivo (400)" 400 "$(req analista POST /api/ola1/cameras/P-01-TOP/ptz/command '{"action":"move","panDelta":400}')"
-check "PTZ: lector sin permiso (403)" 403 "$(req lector POST /api/ola1/cameras/P-01-TOP/ptz/lock)"
-check "PTZ: analista libera (200)" 200 "$(req analista DELETE /api/ola1/cameras/P-01-TOP/ptz/lock)"
+check "PTZ: analista toma control (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-PTZ-1/ptz/lock)"
+check "PTZ: admin bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-PTZ-1/ptz/lock)"
+check "PTZ: comando ajeno bloqueado (423)" 423 "$(req admin POST /api/ola1/cameras/P-01-PTZ-1/ptz/command '{"action":"home"}')"
+check "PTZ: comando del dueño (200)" 200 "$(req analista POST /api/ola1/cameras/P-01-PTZ-1/ptz/command '{"action":"move","panDelta":10}')"
+check "PTZ: movimiento excesivo (400)" 400 "$(req analista POST /api/ola1/cameras/P-01-PTZ-1/ptz/command '{"action":"move","panDelta":400}')"
+check "PTZ: lector sin permiso (403)" 403 "$(req lector POST /api/ola1/cameras/P-01-PTZ-1/ptz/lock)"
+check "PTZ: analista libera (200)" 200 "$(req analista DELETE /api/ola1/cameras/P-01-PTZ-1/ptz/lock)"
 check "Vivo: cámara de un punto sin activar (404)" 404 "$(req analista POST /api/ola1/cameras/P-05-PTZ-1/live-session)"
 check "Flota con 10 puntos" 10 "$(req lector GET /api/ola1/points >/dev/null; json "len(d['items'])" < "$WORK/out.json")"
 check "Flota: 4 puntos activados y 6 sin activar" "4 6" "$(json "str(len([p for p in d['items'] if p['status'] != 'not_activated'])) + ' ' + str(len([p for p in d['items'] if p['status'] == 'not_activated']))" < "$WORK/out.json")"
 check "Flota: los puntos sin activar no traen datos de cámaras" 0 "$(json "len([p for p in d['items'] if p['status'] == 'not_activated' and p.get('cameras')])" < "$WORK/out.json")"
 check "Flota: los 6 KPI de la fila superior" 6 "$(json "len(d['kpis'])" < "$WORK/out.json")"
-check "Flota: las 4 cámaras de P-01 y su plano" "200 4" "$(req lector GET /api/ola1/points/P-01) $(json "len(d['cameras'])" < "$WORK/out.json")"
+check "Flota: las 5 cámaras de P-01 (2 panorámicas y 3 PTZ) y su plano" "200 5" "$(req lector GET /api/ola1/points/P-01) $(json "len(d['cameras'])" < "$WORK/out.json")"
 check "Escalar con texto libre (400)" 400 "$(req analista POST "/api/ola1/findings/$fid/decision" '{"decision":"escalate","escalatedTo":"Juan Pérez","note":"x"}')"
 check "SSE sin sesión -> 401" 401 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$APP/api/ola1/stream")"
 check "Telemetría 24 h (200)" 200 "$(req lector GET '/api/ola1/points/P-01/telemetry?hours=24')"
@@ -143,7 +143,7 @@ check "CSV con 10 puntos y cabecera" 11 "$(grep -c '' "$WORK/out.json")"
 check "P3: plano de P-01 con zonas" "200 True" "$(req lector GET '/api/ola1/spatial?pointId=P-01&period=30d') $(json "len(d['zones']) > 0" < "$WORK/out.json")"
 check "P3: el plano mide cientos de metros, no miles" True "$(json "0 < d['plan']['extent']['xMax'] - d['plan']['extent']['xMin'] < 400 and 0 < d['plan']['extent']['yMax'] - d['plan']['extent']['yMin'] < 400" < "$WORK/out.json")"
 check "P3: eventos y zonas dentro del plano" True "$(json "all(d['plan']['extent']['xMin'] <= e['x'] <= d['plan']['extent']['xMax'] and d['plan']['extent']['yMin'] <= e['y'] <= d['plan']['extent']['yMax'] for e in d['events']) and len(d['events']) > 0" < "$WORK/out.json")"
-check "P3: cada cobertura nace en su cámara y hay mapa de calor" True "$(json "len(d['coverage']) == 4 and len(d['heatmap']['cells']) > 0" < "$WORK/out.json")"
+check "P3: cada cobertura nace en su cámara y hay mapa de calor" True "$(json "len(d['coverage']) == 5 and len(d['heatmap']['cells']) > 0" < "$WORK/out.json")"
 check "P3: sin pointId (400)" 400 "$(req lector GET /api/ola1/spatial)"
 check "P3: alcance, plano de P-03 (404)" 404 "$(req u-analyst-03 GET '/api/ola1/spatial?pointId=P-03')"
 check "P6: analítica con 6 KPI y sin datos por persona" "200 6 False" "$(req lector GET '/api/ola1/analytics/compliance?period=7d') $(json "str(len(d['kpis'])) + ' ' + str(d['privacy']['personLevelData'])" < "$WORK/out.json")"
@@ -177,15 +177,19 @@ check "P8: admin guarda la programación (200)" "200 06:30" "$(req admin PUT /ap
 check "P8: time-lapse por definir (409)" 409 "$(req admin POST /api/ola1/reports/generate '{"type":"timelapse"}')"
 check "P8: admin genera un reporte (202)" 202 "$(req admin POST /api/ola1/reports/generate '{"type":"weekly"}')"
 check "P9: zonas de P-02 (200)" "200 True" "$(req lector GET '/api/ola1/zones?pointId=P-02') $(json "len(d['items']) > 0" < "$WORK/out.json")"
-zid=$(json "d['items'][0]['id']" < "$WORK/out.json")
+# The zone named like the draft below, so the rename never collides with another zone of the point.
+zid=$(json "next((z['id'] for z in d['items'] if z['name'] == 'Z-Berma y señalero'), d['items'][0]['id'])" < "$WORK/out.json")
 pv=$(json "d['publishedVersion']" < "$WORK/out.json")
 npv=$((pv + 1))
 # The last vertex changes in every run, so the draft always differs from the published zone and the run can repeat on
-# the state that an earlier run left (the published zones persist). It cycles through -2..-8: -9 and -10 are outside the
-# site plan of P-02 (400), and a vertex equal to the published one is not a change (no draft).
-last=$(json "abs(int(d['items'][0]['polygon'][-1][1]))" < "$WORK/out.json")
-next=$(( (last >= 2 && last < 8) ? last + 1 : 2 ))
-zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-20,10],[20,12],[22,-8],[-18,-'$next']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
+# the state that an earlier run left (the published zones persist). It cycles through 41..49: a vertex equal to the
+# published one is not a change (no draft), and 41 to 49 never equals the 40 of the scenario.
+# The polygon keeps the shape of the berma of P-02: the zone stays in the simulator volume, and `make sim-e2e` needs the
+# stationary workers of P-02 inside it (a smaller polygon breaks it).
+# The vertex is read from the same zone as `zid` (the berma is not the first zone of the list).
+last=$(json "abs(int(next((z for z in d['items'] if z['name'] == 'Z-Berma y señalero'), d['items'][0])['polygon'][-1][1]))" < "$WORK/out.json")
+next=$(( (last >= 41 && last < 49) ? last + 1 : 41 ))
+zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-110,14],[110,18],[110,46],[-110,'$next']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
 check "P9: alcance, zonas de P-03 (404)" 404 "$(req u-analyst-03 GET '/api/ola1/zones?pointId=P-03')"
 check "P9: analista no guarda zonas (403)" 403 "$(req analista PUT /api/ola1/zones/$zid "$zone")"
 check "P9: polígono con 2 vértices (400)" 400 "$(req admin PUT /api/ola1/zones/$zid '{"name":"Z-Berma","kind":"monitoring","polygon":[[0,0],[1,1]],"activeEventTypeIds":[],"schedule":"always"}')"

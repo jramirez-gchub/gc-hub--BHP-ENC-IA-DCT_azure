@@ -4,7 +4,7 @@ import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import type { PtzCommand, PtzState } from '../../shared/ola1'
 
-/** PTZ control of the top camera (P5-3). One user at a time; every movement is audited. */
+/** PTZ control of the chosen PTZ camera (P5-3). One user at a time; every movement is audited. */
 const props = defineProps<{ cameraId: string, ptz: PtzState }>()
 const emit = defineEmits<{ update: [ptz: PtzState], control: [taken: boolean] }>()
 
@@ -31,7 +31,7 @@ watch(remaining, (value) => {
     emit('control', false)
   }
 })
-// The page arranges the cameras around the top camera while this user has the control.
+// The page arranges the cameras around the chosen PTZ while this user has the control.
 onMounted(() => {
   if (mine.value) emit('control', true)
 })
@@ -46,7 +46,7 @@ async function lock(take: boolean) {
     state.value = await $api<PtzState>(`${base.value}/lock`, { method: take ? 'POST' : 'DELETE' })
     emit('update', state.value)
     emit('control', take)
-    toast.success(take ? 'Tienes el control de la cámara superior por 5 min' : 'Control liberado. La cámara vuelve a vigilancia.')
+    toast.success(take ? 'Tienes el control de la cámara PTZ por 5 min' : 'Control liberado. La cámara vuelve a vigilancia.')
   }
   catch (error) {
     if (code(error) === 423) {

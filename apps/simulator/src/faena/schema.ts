@@ -3,13 +3,12 @@
  * An operating point has a live world (a scenario file) and a statistical profile for the history generator.
  * A point that is not activated publishes only its inventory. Strict objects and limits everywhere.
  */
-import { pointIdSchema, zoneIdSchema } from '@gchub/edge-contract'
+import { CAMERA_CODE, pointIdSchema, zoneIdSchema } from '@gchub/edge-contract'
 import { z } from 'zod'
 
 export const FAENA_POINT_COUNT = 10
 export const FAENA_ACTIVATIONS = ['operating', 'not_activated'] as const
 export const ONGOING_OUTAGE_CAUSES = ['link', 'energy', 'edge'] as const
-export const CAMERA_CODES = ['PTZ-1', 'PTZ-2', 'PTZ-3', 'TOP'] as const
 export const CAMERA_INCIDENT_REASONS = ['video_loss', 'image_too_dark', 'image_too_blurry', 'low_fps'] as const
 
 const label = (max: number) => z.string().trim().min(1).max(max)
@@ -60,7 +59,7 @@ export const pointProfileSchema = z.strictObject({
   batteryLow: z.boolean(),
   /** Camera incidents of the last 7 days (camera health and an incident). */
   cameraIncidents: z.array(z.strictObject({
-    camera: z.enum(CAMERA_CODES),
+    camera: z.string().regex(CAMERA_CODE),
     reason: z.enum(CAMERA_INCIDENT_REASONS),
   })).max(4),
 })
@@ -78,7 +77,7 @@ export const faenaPointSchema = z.strictObject({
   scenario: z.string().max(80).regex(/^[a-z0-9][a-z0-9-]*\.json$/).nullable(),
   /** Version of the zones the edge applied. 0 when the point has no zones. */
   zonesVersion: z.number().int().min(0).max(1000),
-  /** Preset names of the TOP camera. The first one is the home preset. */
+  /** Preset names of every PTZ camera. The first one is the home preset. */
   presets: z.array(label(60)).max(16),
   versions: z.strictObject({ software: version, model: version, rules: version }),
   note: label(200).nullable(),

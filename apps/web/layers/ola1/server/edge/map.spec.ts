@@ -45,9 +45,9 @@ describe('codes and zones', () => {
   it('keeps a known zone, else takes the zone of the camera, else the first zone of the point', () => {
     expect(chooseZone(zones, 'P-01', 'P-01-PTZ-1', 'Z-P01-EXC')).toEqual({ zoneId: 'Z-P01-EXC', source: 'event' })
     expect(chooseZone(zones, 'P-01', 'P-01-PTZ-2', null)).toEqual({ zoneId: 'Z-P01-EXC', source: 'default' })
-    expect(chooseZone(zones, 'P-01', 'P-01-TOP', null)).toEqual({ zoneId: 'Z-P01-ACC', source: 'default' })
-    expect(chooseZone(zones, 'P-01', 'P-01-TOP', 'Z-P01-XYZ')).toEqual({ zoneId: 'Z-P01-ACC', source: 'unknown_zone' })
-    expect(chooseZone(zones, 'P-02', 'P-02-TOP', null)).toBeNull()
+    expect(chooseZone(zones, 'P-01', 'P-01-PAN-1', null)).toEqual({ zoneId: 'Z-P01-ACC', source: 'default' })
+    expect(chooseZone(zones, 'P-01', 'P-01-PAN-1', 'Z-P01-XYZ')).toEqual({ zoneId: 'Z-P01-ACC', source: 'unknown_zone' })
+    expect(chooseZone(zones, 'P-02', 'P-02-PAN-1', null)).toBeNull()
   })
 
   it('turns boxes in pixels into fractions of the frame', () => {
@@ -127,7 +127,7 @@ describe('mapFinding', () => {
 })
 
 describe('derivePointStatus', () => {
-  const view = { connected: true, lastSignalMs: T, cameras: new Map([['P-01-TOP', true]]), health: new Map() }
+  const view = { connected: true, lastSignalMs: T, cameras: new Map([['P-01-PAN-1', true]]), health: new Map() }
 
   it('is operating with a recent signal', () => {
     expect(derivePointStatus(view, T + 60_000, 30)).toEqual({ status: 'operating', statusReason: null })
@@ -139,7 +139,7 @@ describe('derivePointStatus', () => {
   })
 
   it('is attention with a camera down or a component that is not ok', () => {
-    expect(derivePointStatus({ ...view, cameras: new Map([['P-01-TOP', false]]) }, T, 30)).toEqual({ status: 'attention', statusReason: 'Cámara sin video: P-01-TOP' })
+    expect(derivePointStatus({ ...view, cameras: new Map([['P-01-PAN-1', false]]) }, T, 30)).toEqual({ status: 'attention', statusReason: 'Cámara sin video: P-01-PAN-1' })
     const health = new Map([['energy:', { component: 'energy' as const, cameraId: null, status: 'degraded' as const, reason: 'battery_low' as const }]])
     expect(derivePointStatus({ ...view, health }, T, 30)).toEqual({ status: 'attention', statusReason: 'Batería baja · Energía' })
   })

@@ -116,7 +116,7 @@ describe('points (P4, P5) from the inventory, presence and telemetry', () => {
     const items = pointsList(ds, 'all').items
     const p04 = items.find(p => p.id === 'P-04')!
     const openOutage = raw('outages.ndjson').find((o: { pointId: string, end: string | null }) => o.pointId === 'P-04' && o.end === null)
-    expect(p04).toMatchObject({ status: 'offline', statusReason: openOutage.note, cameras: { online: 0, total: 4 } })
+    expect(p04).toMatchObject({ status: 'offline', statusReason: openOutage.note, cameras: { online: 0, total: 5 } })
     expect(items.find(p => p.id === 'P-03')?.energy?.batterySocPct).toBeLessThan(25)
     expect(items.find(p => p.id === 'P-01')).toMatchObject({ status: 'operating', link: { type: 'satellite', label: 'Satelital' }, energy: { autonomyDays: null } })
   })
@@ -129,7 +129,7 @@ describe('points (P4, P5) from the inventory, presence and telemetry', () => {
     expect(detail.cameras.every(c => c.snapshot === null)).toBe(true)
     // No live ingestion: no live video.
     expect(detail.cameras.every(c => !c.live.available && c.live.reasonUnavailable)).toBe(true)
-    expect(detail.cameras.find(c => c.code === 'TOP')?.ptz?.presets.length).toBeGreaterThan(0)
+    expect(detail.cameras.find(c => c.code === 'PTZ-1')?.ptz?.presets.length).toBeGreaterThan(0)
   })
 })
 

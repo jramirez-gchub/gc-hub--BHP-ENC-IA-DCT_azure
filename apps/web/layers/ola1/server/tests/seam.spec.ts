@@ -119,7 +119,7 @@ function writesThatStillCompile(ds: Ola1Store, finding: StoredFinding): void {
   // Rule B, two levels deep: a nested object or collection of a store element.
   ds.evidenceOf(finding.id).stored.clip = { file: 'x', at: 'y' }
   ds.inventory.get('P-01')!.data.cameras.length = 0
-  ds.presenceOf('P-01').cameras.set('P-01-TOP', false)
+  ds.presenceOf('P-01').cameras.set('P-01-PAN-1', false)
   // Rules A and B: a read-only value assigned to a mutable type, then written.
   const own: StoredFinding = ds.findingsById.get(finding.id)!
   own.closedAt = null

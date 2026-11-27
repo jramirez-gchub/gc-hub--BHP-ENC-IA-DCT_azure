@@ -50,7 +50,7 @@ export function pointRow(ds: Ola1Store, p: DatasetPoint): PointRow {
   const tel = ds.latestTelemetry.get(p.id)?.data
   const total = inventory.cameras.length
   const online = status === 'offline' ? 0 : inventory.cameras.filter(c => presence?.cameras.get(c.cameraId) !== false).length
-  const shot = [...inventory.cameras].sort((a, b) => Number(b.code === 'TOP') - Number(a.code === 'TOP')).map(c => ({ c, s: ds.snapshots.get(c.cameraId) })).find(x => x.s)
+  const shot = [...inventory.cameras].sort((a, b) => Number(b.role === 'panoramic') - Number(a.role === 'panoramic')).map(c => ({ c, s: ds.snapshots.get(c.cameraId) })).find(x => x.s)
   return {
     ...base,
     ...(p.activatedAt ? { activatedAt: p.activatedAt } : {}),
@@ -145,8 +145,9 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 /** Pan of the contract (-360 to 360) -> pan of the app (0 to 360). */
 export const appPan = (pan: number) => round1(((pan % 360) + 360) % 360)
 
+/** A panoramic camera has no PTZ: 409 like any action the camera cannot do (ADR 0024). Nothing goes to the edge. */
 export function requirePtz(camera: InventoryCamera): Ptz {
-  if (!camera.ptz) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  if (camera.role !== 'ptz' || !camera.ptz) throw createError({ statusCode: 409, statusMessage: 'Action not available', data: { reason: 'Esta cámara no tiene control PTZ.' } })
   return camera.ptz
 }
 
@@ -181,7 +182,7 @@ export function cameraView(ds: Ola1Store, camera: InventoryCamera, pointOffline:
   return {
     id: camera.cameraId,
     code: camera.code,
-    kind: camera.kind,
+    role: camera.role,
     label: camera.label,
     online: !pointOffline && presence?.cameras.get(camera.cameraId) !== false,
     panDeg: appPan(camera.panDeg),

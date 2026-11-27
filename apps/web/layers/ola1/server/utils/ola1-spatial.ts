@@ -55,7 +55,7 @@ export function planExtent(inv: Inventory, published: readonly { polygon: readon
 export function spatialBase(ds: Ola1Store, inv: Inventory): Omit<SpatialBase, 'heatmap'> {
   const zones = publishedZones(ds, inv.pointId)
   const extent = planExtent(inv, zones)
-  const anchor = inv.cameras.find(c => c.code === 'TOP') ?? inv.cameras[0]
+  const anchor = inv.cameras.find(c => c.role === 'panoramic') ?? inv.cameras[0]
   return {
     pointId: inv.pointId,
     plan: {

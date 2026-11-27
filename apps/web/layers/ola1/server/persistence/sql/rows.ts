@@ -179,12 +179,9 @@ export function pointRow(change: InventorySetChange): NewPoint {
   }
 }
 
-/** Contract v1 `kind`, v2 `role` (ADR 0024): the column keeps whichever the inventory has. */
+/** The column `role` keeps the role of the camera in contract v2 (ADR 0024): `panoramic` or `ptz`. */
 export function cameraRows(change: InventorySetChange): NewCamera[] {
-  return change.data.cameras.map((c): NewCamera => {
-    const role = (c as { role?: unknown }).role
-    return { camera_id: c.cameraId, point_id: change.pointId, code: c.code, role: typeof role === 'string' ? role : c.kind, label: c.label, in_inventory: true, source: change.source }
-  })
+  return change.data.cameras.map((c): NewCamera => ({ camera_id: c.cameraId, point_id: change.pointId, code: c.code, role: c.role, label: c.label, in_inventory: true, source: change.source }))
 }
 
 /** Every zone of the point that the store keeps after the inventory. `in_inventory`: the inventory lists it. */
