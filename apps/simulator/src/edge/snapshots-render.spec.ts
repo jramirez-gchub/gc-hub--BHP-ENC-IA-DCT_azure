@@ -7,7 +7,7 @@ import { CameraFeeds } from '../runtime/feeds.ts'
 import { Simulation } from '../runtime/simulation.ts'
 import { worldFrameGrabber } from './index.ts'
 import type { ProcessSpawner } from './process.ts'
-import { jpegFromRawArgs, SNAPSHOT_WIDTH, Snapshots } from './snapshots.ts'
+import { jpegFromRawArgs, SNAPSHOT_WIDTH, snapshotArgs, Snapshots } from './snapshots.ts'
 import { silentLogger, tempDir } from './test-support.ts'
 
 const dirs: string[] = []
@@ -57,6 +57,29 @@ function rig(code = 0) {
   })
   return { snapshots, encoder, rtsp, uploads, feeds, simulation }
 }
+
+describe('ffmpeg threads of a snapshot', () => {
+  // ffmpeg starts one thread per CPU core for the codec and for the filters. The snapshots of every camera run at the
+  // same time, so on a host with many cores they reach the process limit of the container (`pids_limit`) and fail.
+  const pairs = (args: string[], flag: string): string[] => args.flatMap((a, i) => a === flag ? [args[i + 1] ?? ''] : [])
+
+  it('encodes the rendered frame with one codec thread and one filter thread', () => {
+    const args = jpegFromRawArgs(640, 360, '/tmp/out.jpg')
+    expect(pairs(args, '-threads')).toEqual(['1'])
+    expect(pairs(args, '-filter_threads')).toEqual(['1'])
+    expect(args.indexOf('-threads')).toBeGreaterThan(args.indexOf('-i'))
+    expect(args.at(-1)).toBe('/tmp/out.jpg')
+  })
+
+  it('reads the stream and encodes its frame with one thread for the decoder, the encoder and the filters', () => {
+    const args = snapshotArgs('rtsp://mediamtx:8554/p-01-pan-1', '/tmp/out.jpg')
+    expect(pairs(args, '-threads')).toEqual(['1', '1'])
+    expect(pairs(args, '-filter_threads')).toEqual(['1'])
+    expect(args.indexOf('-threads')).toBeLessThan(args.indexOf('-i'))
+    expect(args.lastIndexOf('-threads')).toBeGreaterThan(args.indexOf('-i'))
+    expect(args.at(-1)).toBe('/tmp/out.jpg')
+  })
+})
 
 describe('rendered snapshots', () => {
   it('renders the camera once at 640 px and encodes the JPEG with one short ffmpeg run fed by stdin', async () => {

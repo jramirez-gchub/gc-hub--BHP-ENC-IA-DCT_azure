@@ -69,12 +69,19 @@ const rejected = (errorCode: CommandOutcome['errorCode'], reason: string): Comma
 const failed = (reason: string): CommandOutcome => ({ status: 'failed', errorCode: 'internal', result: null, reason })
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 
+/**
+ * One thread for the codec and one for the filters. Without it ffmpeg starts one thread per CPU core for each of them.
+ * The cloud asks for a snapshot of every camera at the same time: on a host with many cores the ffmpeg runs of one
+ * period reach the process limit of the container (`pids_limit`) and fail. One frame does not need more threads.
+ */
+const ONE_THREAD = ['-threads', '1', '-filter_threads', '1'] as const
+
 /** JPEG of one raw RGBA frame read from stdin, quality 6. No shell, no audio. The output path is the last argument. */
 export function jpegFromRawArgs(width: number, height: number, output: string): string[] {
   return [
     '-hide_banner', '-loglevel', 'error', '-nostdin',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-i', 'pipe:0',
-    '-frames:v', '1', '-an', '-q:v', '6', '-f', 'image2', '-c:v', 'mjpeg', '-y', output,
+    '-frames:v', '1', '-an', '-q:v', '6', ...ONE_THREAD, '-f', 'image2', '-c:v', 'mjpeg', '-y', output,
   ]
 }
 
@@ -82,8 +89,9 @@ export function jpegFromRawArgs(width: number, height: number, output: string): 
 export function snapshotArgs(input: string, output: string): string[] {
   return [
     '-nostdin', '-hide_banner', '-loglevel', 'error',
-    '-rtsp_transport', 'tcp', '-i', input,
-    '-frames:v', '1', '-an', '-vf', `scale=${SNAPSHOT_WIDTH}:-2`, '-q:v', '6',
+    // The first `-threads` is for the decoder of the stream, the ones of ONE_THREAD are for the encoder and the filters.
+    '-threads', '1', '-rtsp_transport', 'tcp', '-i', input,
+    '-frames:v', '1', '-an', '-vf', `scale=${SNAPSHOT_WIDTH}:-2`, '-q:v', '6', ...ONE_THREAD,
     '-f', 'image2', '-c:v', 'mjpeg', '-y', output,
   ]
 }
