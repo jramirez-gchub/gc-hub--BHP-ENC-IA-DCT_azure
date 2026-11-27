@@ -129,7 +129,7 @@ Estados y reglas:
 ## P5 · Detalle de punto y cámaras
 
 - **Ruta:** `/app/ola1/points/[id]`
-- **Objetivo:** Muestra las 4 cámaras de un punto, el control remoto de la cámara superior y la telemetría de 24 h. El video en vivo es bajo demanda y tiene un límite de 5 min.
+- **Objetivo:** Muestra las cámaras de un punto (1 a 8, por rol), el control remoto de una cámara PTZ y la telemetría de 24 h. Desde el [ADR 0024](../../adr/0024-camaras-por-rol.md) un punto tiene cámaras `panoramic` y `ptz`. No hay "cámara superior". El video en vivo es bajo demanda y tiene un límite de 5 min.
 - **Usuarios:** Torre de Control · Operación GC-HUB
 - **Refresco:** Snapshot cada 30 s. Vivo bajo demanda. Telemetría 24 h cada 5 min.
 - **Datos:** `GET /api/ola1/points/:id` · `GET /api/ola1/points/:id/telemetry` · `POST /api/ola1/cameras/:id/ptz/*` → `api/points.detail.P-0N.json`, `api/points.telemetry.P-0N.json`
@@ -137,14 +137,14 @@ Estados y reglas:
 | N.º | Componente | Función | Controles y acción | Requerimientos |
 | --- | --- | --- | --- | --- |
 | 1 | **Encabezado del punto** | Muestra estado, fecha de activación, versión del modelo y de las reglas, y coordenadas. | - **Ver zonas del punto**: abre P9 filtrado por el punto.<br>- **Reportar falla**: abre el formulario de incidente con el punto ya elegido. | `HW-13` `IA-11` `OPS-11` |
-| 2 | **Cuadrícula de cámaras** | Muestra las 4 cámaras: 3 PTZ con IA y la cámara superior. Por defecto muestra snapshots cada 30 s. | - **1 × 1 / 2 × 2**: cambia la disposición.<br>- **Snapshot / En vivo**: En vivo abre una sesión de video de 5 min por cámara y muestra el consumo de enlace. Al terminar, vuelve a snapshot.<br>- **Clic en una cámara**: la amplía. | `VIS-02` `VIS-03` `DIF-02` `HW-01` `HW-02` |
-| 3 | **Control PTZ de la cámara superior** | Permite mover la cámara para inspección visual. Solo un usuario a la vez. | - **Tomar control**: bloquea la cámara para el usuario por 5 min. El estado cambia a "En uso por AN".<br>- **Flechas / HOME**: mueven la cámara o la llevan a la posición de vigilancia.<br>- **Zoom + / −**: zoom óptico.<br>- **Presets**: llevan la cámara a una posición guardada. **Guardar preset** solo para admin.<br>- Al terminar la sesión, la cámara vuelve a vigilancia. El sistema registra cada movimiento. | `VIS-04` `HW-03` `DIF-01` `SEG-04` |
+| 2 | **Cuadrícula de cámaras** | Muestra todas las cámaras del punto: las panorámicas en una fila ancha y las PTZ debajo. Por defecto muestra snapshots cada 30 s. | - **1 × 1 / 2 × 2**: cambia la disposición.<br>- **Snapshot / En vivo**: En vivo abre una sesión de video de 5 min por cámara y muestra el consumo de enlace. Al terminar, vuelve a snapshot.<br>- **Clic en una cámara**: la amplía. | `VIS-02` `VIS-03` `DIF-02` `HW-01` `HW-02` |
+| 3 | **Control PTZ** | Permite mover una cámara PTZ para inspección visual. Solo un usuario a la vez por cámara. | - **Selector de PTZ**: elige la cámara que se controla. Por defecto `PTZ-1`.<br>- **Tomar control**: bloquea la cámara elegida para el usuario por 5 min. El estado cambia a "En uso por AN".<br>- **Flechas / HOME**: mueven la cámara o la llevan a la posición de vigilancia.<br>- **Zoom + / −**: zoom óptico.<br>- **Presets**: llevan la cámara a una posición guardada. **Guardar preset** solo para admin.<br>- Al terminar la sesión, la cámara vuelve a vigilancia. El sistema registra cada movimiento. | `VIS-04` `HW-03` `DIF-01` `SEG-04` |
 | 4 | **Telemetría 24 h** | Muestra batería, generación solar, latencia del enlace y temperatura del borde. | - **Pasar el cursor**: muestra el valor de la hora. | `HW-31` `HW-33` `HW-43` `HW-23` `OPS-03` |
 | 5 | **Hallazgos recientes del punto** | Lista los hallazgos del punto en el período. | - **Ver en Alertas**: abre P2 filtrado por el punto. | `VIS-05` |
 
 Estados y reglas:
 
-- **Cámara superior ocupada.** El control muestra "En uso por XX · 03:12" y el botón cambia a "Pedir control".
+- **Cámara PTZ ocupada.** El control muestra "En uso por XX · 03:12" y el botón cambia a "Pedir control".
 - **Enlace insuficiente.** Si el ancho de banda no alcanza, el botón En vivo queda inactivo con el motivo.
 - **Anonimización del video en vivo.** Por definir (TBD-04). Mientras no hay decisión, el video en vivo se anonimiza igual que los snapshots.
 

@@ -1,5 +1,7 @@
 # 0020. El mundo simulado como única fuente de datos de la aplicación, con almacén y semilla de desarrollo
 
+> Nota (2026-11-24, ADR 0025): SQL Server es el registro durable. El almacén en memoria pasa a ser el modelo de lectura y se carga desde la base de datos al arrancar. La semilla se importa a la base de datos 1 sola vez, solo en desarrollo. Se retira la recarga de la semilla cada 30 s: un paquete nuevo del simulador ya no reemplaza el almacén. Detalle en el [ADR 0025](0025-sql-server-con-kysely-y-almacen-de-lectura.md).
+
 - Estado: Aceptada (implementada el 2026-11-13)
 - Fecha: 2026-11-13
 - Alcance: `packages/edge-contract` (contrato v0.2), borde simulado (`apps/simulator`), aplicación (`apps/web/layers/ola1`). Fase 10 del simulador. Plan: `docs/simulador/07_plan_fase10_fuente_unica.md`.
@@ -111,5 +113,5 @@ Riesgos residuales aceptados (solo desarrollo):
 ## Relación con otros ADR
 
 - ADR 0011 (modo mock con archivos de ejemplo): quedó reemplazado al terminar la etapa 10.6. El ADR 0011 tiene el estado "Reemplazado".
-- ADR 0013 (sin base de datos): sigue vigente. El almacén en memoria es la costura para la base de datos futura.
+- ADR 0013 (sin base de datos): el ADR 0025 resuelve su "Pendiente". Hoy hay base de datos (SQL Server) y el almacén en memoria es su modelo de lectura.
 - ADR 0018 (protocolo borde-nube): se actualiza con la sección "Cambios de la versión 0.2".

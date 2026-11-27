@@ -18,7 +18,7 @@ import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1State, resetOla1Store } from './state'
+import { resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /** A user that sees only P-03: every P-01 object is out of scope. */
@@ -47,7 +47,7 @@ afterAll(async () => {
 beforeEach(async () => {
   ds = await resetOla1Store(null)
   resetOla1State()
-  ola1State().scopes.set(P03_ONLY.sub, ['P-03'])
+  writableOla1State().scopes.set(P03_ONLY.sub, ['P-03'])
   events = []
   ola1State().listeners.add(event => events.push(event))
 })
@@ -186,24 +186,16 @@ describe('live findings', () => {
     expect(ingestStats().invalid.invalid_json).toBe(50)
   })
 
-  it('drops messages past the byte limit of the queue, with one aggregated log line', async () => {
+  it('applies every message of a burst: no local drop queue (the broker flow control and edge/mqtt.ts bound them)', async () => {
     const log = vi.mocked(console.info)
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 20 * 60_000 })
-    try {
-      log.mockClear()
-      // 400 messages of 64 KiB (25 MiB) are far under the count limit (5000), but over the byte limit (16 MiB).
-      const payload = Buffer.alloc(64 * 1024, 0x20)
-      for (let i = 0; i < 400; i++) broker.handlers().onMessage('gchub/v2/P-01/evt/finding', payload)
-      await ingestion.idle()
-    }
-    finally {
-      vi.useRealTimers()
-    }
-    const dropped = log.mock.calls.map(c => String(c[0])).filter(l => l.includes('edge_message_dropped'))
-    expect(dropped).toHaveLength(1)
-    expect(JSON.parse(dropped[0]!)).toMatchObject({ reasons: 'queue_bytes_full:1' })
-    expect(ingestStats().received).toBeLessThanOrEqual(256)
-    expect(ingestStats().received).toBeGreaterThan(0)
+    log.mockClear()
+    const payload = Buffer.alloc(64 * 1024, 0x20)
+    const settled = Array.from({ length: 400 }, () => broker.handlers().onMessage('gchub/v2/P-01/evt/finding', payload))
+    await ingestion.idle()
+    // Each one is settled as acknowledgeable (an invalid message is a definitive rejection).
+    expect(await Promise.all(settled)).toEqual(Array.from({ length: 400 }, () => true))
+    expect(ingestStats().received).toBe(400)
+    expect(log.mock.calls.map(c => String(c[0])).some(l => l.includes('edge_message_dropped'))).toBe(false)
   })
 
   it('records a sequence gap and a reordered message (DAT-08) and still applies them', async () => {

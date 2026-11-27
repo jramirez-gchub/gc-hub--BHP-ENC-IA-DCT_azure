@@ -67,8 +67,9 @@ Escribe la verificación con el bloque de evidencia de la sección 11.
 | Punto | Punto de monitoreo con cámaras. ID `P-01` a `P-10`. |
 | Hallazgo | Evento de seguridad que la IA detecta. Una persona decide sobre cada hallazgo. |
 | Alcance por punto | Lista de puntos que un usuario puede ver. Un recurso fuera del alcance responde 404. |
-| Mundo simulado | Única fuente de datos de la aplicación: 10 puntos que simula `apps/simulator`. El historial de 1 mes entra por una semilla y lo nuevo entra por el contrato de borde (ADR 0020). |
-| Almacén | Estado en memoria de la Ola 1 (`layers/ola1/server/store/`). Lo llenan la semilla, la ingesta en vivo y las acciones de las personas (ADR 0013, ADR 0020). |
+| Mundo simulado | Única fuente de datos de la aplicación: 10 puntos que simula `apps/simulator`. El historial de 1 mes entra por una semilla y lo nuevo entra por el contrato de borde (ADR 0020). La aplicación guarda esos datos en SQL Server (ADR 0025). |
+| Almacén | Estado en memoria de la Ola 1 (`layers/ola1/server/store/`). Es el modelo de lectura: las vistas y la API leen de él. Lo llenan la carga desde SQL Server, la ingesta en vivo y las acciones de las personas (ADR 0020, ADR 0025). |
+| Registro durable | SQL Server (Azure SQL Database en producción). Guarda decisiones, auditoría, alcances, zonas y datos de la ingesta. Un reinicio de `web` no los pierde (ADR 0025). |
 | Modo `sim` | Ingesta en vivo activa: la aplicación recibe los datos del borde simulado por MQTT 5 y HTTPS (ADR 0018, ADR 0019). Es el modo de `make dev`. Solo desarrollo. |
 | Simulador | Paquete `apps/simulator`. Reemplaza a las cámaras y al borde en desarrollo. Nunca entra en producción (ADR 0016). |
 | Mundo | Modelo 3D del frente de trabajo del simulador: actores, zonas, cámaras y reloj simulado. |
@@ -87,11 +88,11 @@ GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS 
 | --- | --- | --- |
 | Frontend, BFF y API de datos | Nuxt 4.6, Vue 3.5, Nitro | `apps/web` |
 | Componentes de UI | shadcn-nuxt (Reka UI) + Tailwind CSS 4 | `apps/web/app/components/ui` |
-| Datos de la Ola 1 | Mundo simulado de 10 puntos: semilla de 1 mes más ingesta en vivo, en un almacén en memoria (ADR 0020) | `apps/simulator`, `layers/ola1/server/store` |
+| Datos de la Ola 1 | Mundo simulado de 10 puntos: semilla de 1 mes más ingesta en vivo, en SQL Server y en un almacén en memoria como modelo de lectura (ADR 0020, ADR 0025) | `apps/simulator`, `layers/ola1/server/store` |
 | Contrato borde-nube | Mensajes entre el borde y la nube, v0.2 (ADR 0018, ADR 0020) | `packages/edge-contract` |
 | Semilla congelada de tests | Historial de fecha fija que usan los tests de la aplicación | `fixtures/seed` |
 | Simulador de cámaras y borde (solo desarrollo) | TypeScript, rasterizador propio, MediaMTX (ADR 0016, ADR 0017) | `apps/simulator`, `packages/edge-contract`, `infra/compose.sim.yaml` |
-| Base de datos | Sin definir. Probablemente SQL Server (ADR 0013) | — |
+| Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/ola1/server/persistence` |
 | Sesiones | Valkey 9.1 | `infra/compose.yaml` |
 | Identidad | OIDC. En desarrollo: mock-oauth2-server | `infra/idp` |
 
@@ -99,8 +100,9 @@ Flujo principal:
 
 1. El navegador habla solo con Nuxt.
 2. Nuxt habla con el IdP (login OIDC) y con Valkey (sesiones).
-3. El simulador escribe un historial de 1 mes en un volumen. Nuxt lo carga al iniciar y recibe los datos en vivo por MQTT y HTTPS.
-4. No hay base de datos ni servicio de IA (ADR 0013). Un ADR nuevo los define.
+3. El simulador escribe un historial de 1 mes en un volumen. En desarrollo, Nuxt lo importa a SQL Server 1 sola vez. Después recibe los datos en vivo por MQTT y HTTPS.
+4. Nuxt confirma cada cambio en SQL Server y lo aplica en el almacén en memoria. Al iniciar, carga el almacén desde SQL Server.
+5. No hay servicio de IA (ADR 0013). Un ADR nuevo lo define.
 
 ---
 
@@ -111,15 +113,20 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Tarea | Comando |
 | --- | --- |
 | Levantar la aplicación y el mundo simulado en Docker con hot reload | `make dev` (puerto 3100) |
-| Detener el stack | `make down` (`make reset` borra también los volúmenes) |
+| Detener el stack | `make down` (`make reset` borra también los volúmenes, la base de datos incluida) |
 | Levantar el stack en segundo plano, sin hot reload, y esperar que esté sano | `make up` (con `OBSERVATION_PERIOD=60` acorta el período de observación EPP) |
 | Ver los logs o el estado de los servicios | `make logs`, `make ps` |
+| Borrar las imágenes de desarrollo sin etiqueta de este proyecto | `make clean-images` (`make up`, `make down`, `make reset` y `make test-db` ya lo ejecutan) |
 | Crear `.env` de desarrollo (secretos aleatorios) | `pnpm setup:env` |
 | Instalar dependencias JS | `pnpm install --frozen-lockfile` |
 | Lint | `pnpm lint` |
 | Type check | `pnpm typecheck` |
-| Tests | `pnpm test` |
+| Tests (sin base de datos) | `pnpm test` (no ejecuta la suite `*.db.spec.ts`) |
+| Aplicar las migraciones pendientes a la base `gchub` | `make db-migrate` |
+| Tests de integración de la base de datos (SQL Server real, base `gchub_test`) | `make test-db` |
 | Smoke test end-to-end (stack en marcha con `make up`) | `make smoke` o `./scripts/smoke-test.sh` |
+| Prueba de persistencia: el estado de las personas sobrevive a un reinicio de `web` (stack en marcha con `make up`; unos 3 min) | `make db-e2e` |
+| Lo anterior y una falla de la base de datos: detiene `mssql` unos 60 s durante la ingesta (necesita `make up OBSERVATION_PERIOD=60`; unos 8 min) | `make db-e2e FAILURE_DRILL=1` |
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Levantar solo el simulador, para trabajar en él | `make sim` |
 | Prueba de fallas, recuadros y origen del dato (extremo a extremo) | `make sim-e2e` (necesita `make up OBSERVATION_PERIOD=60`; unos 15 min) |
@@ -128,10 +135,14 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Agregar un componente de shadcn | `pnpm --filter web ui:add <componente>` |
 
 Antes de terminar una tarea, ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`. Si la tarea toca autenticación o permisos, ejecuta también `./scripts/smoke-test.sh`.
+Si la tarea toca el esquema o la persistencia, ejecuta también `make test-db`.
 
 - `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
 - El smoke test necesita `bash`, `curl` y `python3`.
 - PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
+- Usa solo las etiquetas de imagen del repositorio (`gchub/web:dev`, `gchub-simulator:dev`). No crees etiquetas ni proyectos de Compose propios para una prueba.
+- Si una prueba necesita otro proyecto de Compose, termina con `docker compose -p <proyecto> down --volumes --rmi local`.
+- PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`.
 - PRECAUCIÓN: un cambio en `apps/web/package.json` o en `pnpm-lock.yaml` reconstruye el contenedor `web` de `make dev`.
 
 ---
@@ -197,11 +208,14 @@ Referencias: OWASP ASVS 5.0 (nivel 2; nivel 3 en módulos sensibles), OWASP Top 
 
 ### 5.4 Base de datos
 
-- Hoy el proyecto no tiene base de datos (ADR 0013). El motor y el ORM se eligen en un ADR nuevo. Estas reglas aplican a esa elección.
+- El motor es SQL Server y el acceso a datos es Kysely (ADR 0025). Estas reglas aplican a todo código de base de datos.
 - Usa solo consultas parametrizadas. No concatenes SQL con datos, tampoco con datos que vienen de la propia base de datos.
-- No uses las funciones de SQL crudo del ORM. Ejemplos: `sql.raw()` (Drizzle), `$queryRawUnsafe` y `$executeRawUnsafe` (Prisma), `Sequelize.literal`, `text()` con interpolación. Si no hay alternativa, pide revisión y registra un ADR.
-- El usuario de la aplicación no tiene permisos DDL. Solo las migraciones usan el usuario propietario.
-- Cada cambio de esquema necesita una migración versionada y revisada.
+- No uses las funciones de SQL crudo de Kysely: `sql.raw`, `sql.lit`, `sql.id`, `sql.ref`, `sql.table`, `db.dynamic` y `CompiledQuery`. ESLint las prohíbe fuera de las migraciones. Las plantillas `sql` con valores interpolados se permiten: Kysely envía los valores como parámetros. Si no hay alternativa, pide revisión y registra un ADR.
+- El usuario de la aplicación (`gchub_app`) no tiene permisos DDL. Solo las migraciones usan el usuario propietario (`gchub_owner`).
+- La auditoría es de solo inserción: `gchub_app` no tiene `UPDATE` ni `DELETE` sobre `ola1.audit_entry` ni sobre `ola1.evidence_export`.
+- Cada tabla nueva se clasifica en la matriz de permisos del test de integración (DML completo o solo inserción). Una tabla sin clasificar hace fallar el test.
+- Cada cambio de esquema necesita una migración versionada y revisada. No edites una migración ya aplicada.
+- La conexión siempre usa TLS con verificación (`encrypt: true`, `trustServerCertificate: false`).
 
 ### 5.5 Secretos y configuración
 
@@ -225,7 +239,7 @@ Referencias: OWASP ASVS 5.0 (nivel 2; nivel 3 en módulos sensibles), OWASP Top 
 
 ### 5.8 Peticiones salientes (SSRF)
 
-- El servidor solo llama a URLs fijas de la configuración. Hoy solo llama al IdP.
+- El servidor solo llama a hosts fijos de la configuración. Hoy llama al IdP y a la base de datos configurada (`NUXT_DATABASE_*`).
 - No uses una URL que envía el usuario para hacer una petición desde el servidor.
 
 ### 5.9 IA y LLM
@@ -338,6 +352,9 @@ Excepciones de vulnerabilidades (`osv-scanner.toml`):
 - El smoke test no reemplaza los tests de Vitest. Prueba el stack completo: OIDC, cookies, cabeceras y rate limit.
 - Cada esquema de validación tiene tests de entradas inválidas.
 - Los tests no usan servicios externos reales. El proveedor de modelos se simula.
+- La suite de la base de datos (`*.db.spec.ts`, `make test-db`) usa un SQL Server local en Docker, no un servicio externo. `pnpm test` no la ejecuta.
+- Un test que borra datos corre solo en la base `gchub_test`, con sus logins propios. Esos logins no abren la base `gchub`.
+- Un cambio de esquema o de persistencia necesita tests de integración nuevos y `make test-db` en verde.
 - Los tests no contienen secretos reales.
 
 ---
@@ -382,6 +399,7 @@ Un cambio funciona solo si una verificación real lo demuestra. La evidencia deb
 | Pantalla o componente | Captura de pantalla. Si cambia una pantalla existente, captura de antes y de después |
 | Flujo con varios pasos en la interfaz | Grabación corta (GIF o MP4, menos de 30 s) |
 | Datos simulados o contrato de API | Diff de `fixtures/ola1` y test del esquema |
+| Esquema de la base de datos o persistencia | Lo de "Endpoint o lógica de servidor", la salida de `make test-db` en verde y la salida de `make db-e2e` (con `FAILURE_DRILL=1` si el cambio toca la política de falla de la ingesta) |
 | CI, contenedores o dependencias | Enlace a la ejecución del workflow en verde |
 | Documentación | Enlaces y rutas comprobados |
 

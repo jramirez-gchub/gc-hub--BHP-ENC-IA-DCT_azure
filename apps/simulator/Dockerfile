@@ -4,7 +4,7 @@
 # Two stages: `deps` has corepack and pnpm and installs the production dependencies.
 # `runtime` has only node, ffmpeg, openssl and the app (AGENTS.md section 7). It runs as `node`.
 
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS deps
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NODE_ENV=production
 RUN corepack enable
 WORKDIR /repo
@@ -15,7 +15,7 @@ RUN pnpm install --frozen-lockfile --prod --filter simulator... --ignore-scripts
 COPY packages/edge-contract packages/edge-contract
 COPY apps/simulator apps/simulator
 
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS runtime
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 ENV NODE_ENV=production
 # Remove npm, corepack and yarn of the base image (same as apps/web/Dockerfile): the app runs `node` only.
 RUN apk add --no-cache ffmpeg openssl \
@@ -29,3 +29,6 @@ USER node
 WORKDIR /repo/apps/simulator
 EXPOSE 8700
 CMD ["node", "src/main.ts"]
+# Marks the development image (the simulator never runs in production, ADR 0016): `make clean-images` removes only the
+# untagged images that carry this label.
+LABEL cl.gchub.dev-image="simulator"

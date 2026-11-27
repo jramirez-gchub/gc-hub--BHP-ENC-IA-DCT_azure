@@ -1,10 +1,14 @@
 // Live ingestion into the store (ADR 0020). Every applied message changes the store of server/store; the views of
 // P1 to P9 read the same store, so a live message reaches every screen. Times are real: no shift of the clock.
+// Every change goes through a method of the store (apply then persist: the store journals the durable changes). A
+// change of the user state inside a message (an automatic incident) goes through `applyMachineChange`.
 import type { CloudEvent, EdgeState, EvidenceManifest, Finding, Health, Inventory, Observations, StateMessage, Telemetry } from '@gchub/edge-contract'
 import { toListItem } from '../../shared/ola1-compute'
 import type { Incident, TraceEntry } from '../../shared/ola1'
 import { EVENT_TYPE_LABELS, INCIDENT_COMPONENT_LABELS } from '../../shared/ola1'
-import { ola1State, publish } from '../utils/ola1-data'
+import { applyMachineChange, nextIncidentId, ola1State, publish } from '../utils/ola1-data'
+import type { CommittedPlan } from '../persistence/journal'
+import { readBounded } from '../persistence/port'
 import { pointStatus } from '../store/status'
 import type { EvidenceExpectation, Ola1Store, PointPresence, StoredFinding, StoredOutage } from '../store/store'
 import { ola1Now, STORE_LIMITS } from '../store/store'
@@ -49,10 +53,12 @@ export interface IngestStats {
   invalid: Record<string, number>
   /** Valid messages that the cloud refused, by reason (`source_mismatch`, `unknown_point`, …). */
   rejected: Record<string, number>
+  /** Messages whose commit could never succeed: acknowledged and dropped (persistence/journal.ts, ADR 0025). */
+  quarantined: number
 }
 
 export function emptyStats(): IngestStats {
-  return { received: 0, accepted: 0, duplicates: 0, ignored: 0, gaps: 0, missing: 0, reordered: 0, late: 0, clockSkew: 0, invalid: {}, rejected: {} }
+  return { received: 0, accepted: 0, duplicates: 0, ignored: 0, gaps: 0, missing: 0, reordered: 0, late: 0, clockSkew: 0, invalid: {}, rejected: {}, quarantined: 0 }
 }
 
 const stats: IngestStats = emptyStats()
@@ -84,14 +90,12 @@ export function edgeLog(action: string, data: Record<string, string | number | b
 const iso = (ms: number) => new Date(ms).toISOString()
 
 /** Any valid message of the edge (except the Will) is a signal of life. */
-function signal(ds: Ola1Store, pointId: string, receivedMs: number): PointPresence {
+function signal(ds: Ola1Store, pointId: string, receivedMs: number): Readonly<PointPresence> {
   const p = ds.presenceOf(pointId)
-  p.live = true
   // A live message proves the link: it ends an outage of the history (P-04) or a Will. A later `state` with
   // `online: false` sets it back.
-  if (p.state?.online !== false) p.connected = true
-  p.lastSignalMs = Math.max(p.lastSignalMs, receivedMs)
-  if (ds.liveDataAsOf === null || receivedMs > ds.liveDataAsOf) ds.liveDataAsOf = receivedMs
+  ds.updatePresence(pointId, { live: true, lastSignalMs: Math.max(p.lastSignalMs, receivedMs), ...(p.state?.online !== false ? { connected: true } : {}) })
+  ds.noteLiveData(receivedMs)
   return p
 }
 
@@ -99,7 +103,7 @@ function signal(ds: Ola1Store, pointId: string, receivedMs: number): PointPresen
 export function noteSignal(ds: Ola1Store, pointId: string, receivedMs: number): void {
   if (ds.knowsPoint(pointId)) {
     const p = signal(ds, pointId, receivedMs)
-    if (p.state?.online !== false) p.connected = true
+    if (p.state?.online !== false) ds.updatePresence(pointId, { connected: true })
     refreshPoint(ds, pointId, receivedMs)
   }
 }
@@ -168,7 +172,7 @@ export function applyFinding(ds: Ola1Store, event: CloudEvent<Finding>, received
     if (known.source !== 'live' || known.pointId !== f.pointId) return { outcome: 'conflict' }
     signal(ds, f.pointId, receivedMs)
     if (f.status !== 'closed' || f.closedAt === null || known.closedAt !== null) return { outcome: 'repeated' }
-    known.closedAt = iso(Math.min(Date.parse(f.closedAt), receivedMs))
+    ds.closeFinding(known.id, iso(Math.min(Date.parse(f.closedAt), receivedMs)))
     publish({ event: 'finding.updated', data: { id: known.id, reviewStatus: known.review.status, decidedBy: known.review.decidedBy, decidedAt: known.review.decidedAt } })
     return { outcome: 'closed', finding: known }
   }
@@ -196,9 +200,8 @@ export function applyFinding(ds: Ola1Store, event: CloudEvent<Finding>, received
     clockSkewSeconds: timing.clockSkewSeconds,
     zoneSource: zone.source,
   }
-  if (!ds.addFinding(finding)) return { outcome: 'full' }
-  const evidence = ds.evidenceOf(finding.id)
-  for (const kind of EVIDENCE_KINDS) if (f.evidence[kind] !== null) evidence.announced.add(kind)
+  if (!ds.addFinding(finding, event.id)) return { outcome: 'full' }
+  ds.announceEvidence(finding.id, EVIDENCE_KINDS.filter(kind => f.evidence[kind] !== null))
   const pending = pendingManifests.get(finding.id)
   if (pending) {
     pendingManifests.delete(finding.id)
@@ -209,16 +212,13 @@ export function applyFinding(ds: Ola1Store, event: CloudEvent<Finding>, received
 }
 
 function registerManifest(ds: Ola1Store, findingId: string, manifest: EvidenceManifest): void {
-  const evidence = ds.evidenceOf(findingId)
   for (const file of manifest.files) {
     if (file.kind === 'thumbnail' && file.bytes > MAX_THUMBNAIL_BYTES) {
       edgeLog('edge_manifest_file_refused', { findingId: manifest.findingId, kind: file.kind, reason: 'thumbnail_too_large' })
       continue
     }
-    // A stored file is final. A later manifest cannot change its expected hash.
-    if (evidence.stored[file.kind]) continue
-    evidence.expected[file.kind] = { sha256: file.sha256, bytes: file.bytes, source: 'manifest' }
-    evidence.announced.add(file.kind)
+    // A stored file is final. A later manifest cannot change its expected hash (`expectEvidence` refuses it).
+    ds.expectEvidence(findingId, file.kind, { sha256: file.sha256, bytes: file.bytes, source: 'manifest' })
   }
 }
 
@@ -254,16 +254,14 @@ export function applyManifest(ds: Ola1Store, event: CloudEvent<EvidenceManifest>
  */
 export function registerFetchedEvidence(ds: Ola1Store, given: StoredFinding, kind: EvidenceKind, file: ExpectedFile & { durationMs?: number }, boxes: Finding['boxes'] | undefined, frame: { width: number, height: number }): void {
   const finding = ds.findingsById.get(given.id)
-  if (!finding) return
-  const evidence = ds.evidenceOf(finding.id)
-  if (evidence.stored[kind]) return
-  evidence.expected[kind] = {
+  if (!finding || ds.evidence.get(finding.id)?.stored[kind]) return
+  ds.expectEvidence(finding.id, kind, {
     sha256: file.sha256,
     bytes: file.bytes,
     source: 'fetch',
     ...(file.durationMs ? { durationMs: file.durationMs } : {}),
     ...(boxes ? { render: { boxes: normalizeBoxes({ boxes, frame }, ds.eventTypes.get(finding.typeId)?.label ?? finding.typeId), frame } } : {}),
-  }
+  })
 }
 
 /** The finding and its expected file for an upload of an edge. Null for an unknown finding, another point or no manifest. */
@@ -282,20 +280,21 @@ export function uploadTarget(ds: Ola1Store, findingId: string, pointId: string, 
  * `finding` must be the record of the store (`findingsById`, as `uploadTarget` returns it), never a copy.
  */
 export function markStored(ds: Ola1Store, finding: StoredFinding, kind: EvidenceKind, file: string, expected: EvidenceExpectation): void {
-  const evidence = ds.evidenceOf(finding.id)
-  evidence.stored[kind] = { file, at: iso(ola1Now()) }
-  // The expectation of a stored kind is the one its file matched (a later response may have replaced it meanwhile):
-  // an idempotent repeat of the stored file is checked against its own hash.
-  evidence.expected[kind] = expected
-  if (expected.source === 'fetch') {
-    if (kind === 'clip' && expected.durationMs) finding.evidence.clipSeconds = Math.round(expected.durationMs / 1000)
-    const render = expected.render
-    if (render && (kind === 'thumbnail' || finding.evidence.boxes.length === 0)) {
-      finding.evidence.boxes = render.boxes
-      finding.frame = render.frame
-    }
+  ds.markEvidenceStored(finding, kind, file, iso(ola1Now()), expected)
+}
+
+/**
+ * `markStored` as a plan for persist then apply (upload endpoint): the changes to commit first, and the function that
+ * applies the same values after the commit. Null when the finding left the store (a seed reload during the upload).
+ */
+export function planMarkStored(ds: Ola1Store, findingId: string, kind: EvidenceKind, file: string, expected: EvidenceExpectation): CommittedPlan | null {
+  const finding = ds.findingsById.get(findingId)
+  if (!finding) return null
+  const at = iso(ola1Now())
+  return {
+    changes: ds.evidenceStoredChanges(finding, kind, file, at, expected),
+    apply: () => ds.markEvidenceStored(finding, kind, file, at, expected),
   }
-  if (finding.source === 'live') finding.evidence.complete = [...evidence.announced].every(k => evidence.stored[k] !== undefined)
 }
 
 /** Verified file of a finding. `image` and `thumbnail` share the thumbnail of the edge. */
@@ -342,21 +341,17 @@ export function applyState(ds: Ola1Store, event: CloudEvent<StateMessage>, recei
   }
   const data = event.data
   if (!isEdgeState(data)) {
-    const p = ds.presenceOf(pointId)
-    p.connected = false
+    ds.updatePresence(pointId, { connected: false })
     refreshPoint(ds, pointId, receivedMs)
     return 'applied'
   }
   const p = signal(ds, pointId, receivedMs)
   const time = Date.parse(event.time)
   if (time < p.stateTimeMs) return 'stale'
-  p.stateTimeMs = time
-  p.state = data
-  p.connected = data.online
-  p.queuedEvents = data.queuedEvents
+  ds.updatePresence(pointId, { stateTimeMs: time, state: data, connected: data.online, queuedEvents: data.queuedEvents })
   // The schema checks the camera id format only: keep the cameras of this point.
   for (const camera of data.cameras) {
-    if (camera.cameraId.startsWith(`${pointId}-`)) p.cameras.set(camera.cameraId, camera.online)
+    if (camera.cameraId.startsWith(`${pointId}-`)) ds.setCameraOnline(pointId, camera.cameraId, camera.online)
   }
   refreshPoint(ds, pointId, receivedMs)
   return 'applied'
@@ -371,7 +366,7 @@ function openIncident(ds: Ola1Store, p: PointPresence, h: Health, receivedMs: nu
   }
   const component = HEALTH_COMPONENT[h.component]
   const incident: Incident = {
-    id: `INC-${String(ds.incidents.length + state.incidents.length + 1).padStart(4, '0')}`,
+    id: nextIncidentId(ds),
     pointId: p.pointId,
     pointName: ds.inventory.get(p.pointId)?.data.name ?? null,
     component,
@@ -394,11 +389,12 @@ function openIncident(ds: Ola1Store, p: PointPresence, h: Health, receivedMs: nu
     slaBreached: false,
     slaAtRisk: false,
   }
-  state.incidents.unshift(incident)
-  p.incidents.set(healthKey(h), incident.id)
+  const key = healthKey(h)
+  applyMachineChange(ds, { kind: 'incident.added', incident, healthKey: key })
+  ds.setHealthIncident(p.pointId, key, incident.id)
 }
 
-export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs: number, pointId: string): 'applied' | 'unknown_point' {
+export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs: number, pointId: string): 'applied' | 'duplicate' | 'unknown_point' {
   if (!ds.knowsPoint(pointId)) return 'unknown_point'
   const h = event.data
   // The health schema does not tie the camera to a point: check it against the point of the topic.
@@ -406,18 +402,18 @@ export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs
   const p = signal(ds, pointId, receivedMs)
   // The edge clock is not trusted beyond the receive time.
   const observedAt = iso(Math.min(Date.parse(h.observedAt), receivedMs))
-  ds.addHealth({ ...h, observedAt, pointId, source: 'live' })
+  // A redelivery of an event that the log holds (a reload from the database reset the dedupe of the ingestor).
+  if (!ds.addHealth({ ...h, observedAt, pointId, source: 'live' }, event.id)) return 'duplicate'
   const key = healthKey(h)
-  p.health.set(key, h)
-  if (h.cameraId !== null) p.cameras.set(h.cameraId, h.status !== 'down')
+  ds.setPresenceHealth(pointId, key, h)
+  if (h.cameraId !== null) ds.setCameraOnline(pointId, h.cameraId, h.status !== 'down')
   const open = p.incidents.get(key)
   if (h.status === 'ok' && open) {
     const incident = ola1State().incidents.find(i => i.id === open)
     if (incident && incident.status !== 'resolved') {
-      incident.status = 'resolved'
-      incident.resolvedAt = iso(receivedMs)
+      applyMachineChange(ds, { kind: 'incident.updated', incidentId: incident.id, status: 'resolved', resolvedAt: iso(receivedMs) })
     }
-    p.incidents.delete(key)
+    ds.setHealthIncident(pointId, key, null)
   }
   else if (h.status !== 'ok' && !open && ds.isActivated(pointId)) {
     openIncident(ds, p, h, receivedMs)
@@ -429,11 +425,11 @@ export function applyHealth(ds: Ola1Store, event: CloudEvent<Health>, receivedMs
 export function applyTelemetry(ds: Ola1Store, event: CloudEvent<Telemetry>, receivedMs: number, pointId: string): 'applied' | 'unknown_point' {
   if (!ds.knowsPoint(pointId)) return 'unknown_point'
   const t = event.data
-  const p = signal(ds, pointId, receivedMs)
-  p.queuedEvents = t.queueLength
+  signal(ds, pointId, receivedMs)
+  ds.updatePresence(pointId, { queuedEvents: t.queueLength })
   // The edge clock is not trusted beyond the receive time (clock skew guard).
   const at = Math.min(Date.parse(t.observedAt), receivedMs)
-  ds.latestTelemetry.set(pointId, { data: t, atMs: at })
+  ds.setLatestTelemetry(pointId, t, at)
   ds.addSample(pointId, telemetrySample(t, at))
   refreshPoint(ds, pointId, receivedMs)
   return 'applied'
@@ -453,16 +449,16 @@ export function refreshPoint(ds: Ola1Store, pointId: string, nowMs: number): voi
   const next = pointStatus(ds, pointId, nowMs)
   const wasOffline = p.published ? p.published.status === 'offline' : p.openOutage !== null
   if (next.status === 'offline' && !wasOffline && !p.openOutage && ds.isActivated(pointId)) {
-    const outage: StoredOutage = { pointId, start: iso(p.connected ? p.lastSignalMs || nowMs : nowMs), end: null, cause: 'link', note: DERIVED_NOTE, source: 'derived' }
-    if (ds.addOutage(outage)) p.openOutage = outage
+    const outage: StoredOutage = { id: crypto.randomUUID(), pointId, start: iso(p.connected ? p.lastSignalMs || nowMs : nowMs), end: null, cause: 'link', note: DERIVED_NOTE, source: 'derived' }
+    if (ds.addOutage(outage)) ds.updatePresence(pointId, { openOutage: outage })
   }
   else if (next.status !== 'offline' && p.openOutage && p.openOutage.cause !== 'maintenance' && p.live) {
-    p.openOutage.end = iso(Math.max(nowMs, Date.parse(p.openOutage.start) + 1000))
-    p.openOutage = null
+    ds.closeOutage(p.openOutage, iso(Math.max(nowMs, Date.parse(p.openOutage.start) + 1000)))
+    ds.updatePresence(pointId, { openOutage: null })
   }
   if (p.published && p.published.status === next.status && p.published.statusReason === next.statusReason) return
   if (p.published?.status !== next.status) edgeLog('edge_point_status', { pointId, status: next.status })
-  p.published = next
+  ds.updatePresence(pointId, { published: next })
   publish({ event: 'point.status', data: { id: pointId, ...next, lastSignalAt: p.lastSignalMs ? iso(p.lastSignalMs) : null } })
 }
 
@@ -494,21 +490,29 @@ export function onlineEdgePoints(ds: Ola1Store, nowMs = ola1Now()): { pointId: s
 
 // ---------------------------------------------------------------- PTZ position and snapshots read back from the edge
 export function setLivePtzPosition(ds: Ola1Store, cameraId: string, position: { panDeg: number, tiltDeg: number, zoom: number }): void {
-  ds.ptzPositions.set(cameraId, position)
+  ds.setPtzPosition(cameraId, position)
 }
 export function setLiveSnapshot(ds: Ola1Store, cameraId: string, file: string, capturedMs: number): void {
-  ds.snapshots.set(cameraId, { file, at: iso(Math.min(capturedMs, ola1Now())) })
-  recordSnapshotReceipt(ds, cameraId, ola1Now())
+  const plan = planLiveSnapshot(ds, cameraId, file, capturedMs)
+  plan.apply()
 }
 
-const RECEIPT_KEEP_MS = 2 * 24 * 3_600_000
-const RECEIPT_MAX = 6000
+/** `setLiveSnapshot` as a plan for persist then apply (snapshot upload endpoint). */
+export function planLiveSnapshot(ds: Ola1Store, cameraId: string, file: string, capturedMs: number): CommittedPlan {
+  const nowMs = ola1Now()
+  const at = iso(Math.min(capturedMs, nowMs))
+  return {
+    changes: [{ kind: 'snapshot.stored', cameraId, file, at }, { kind: 'snapshot.receipt', cameraId, at: iso(nowMs) }],
+    apply: () => {
+      ds.setSnapshot(cameraId, file, at)
+      ds.addSnapshotReceipt(cameraId, nowMs)
+    },
+  }
+}
+
 /** Counts a received snapshot (P4, IND-24). It keeps the last 2 days, at most 6000 per camera. */
 export function recordSnapshotReceipt(ds: Ola1Store, cameraId: string, nowMs: number): void {
-  const list = ds.snapshotReceipts.get(cameraId) ?? []
-  list.push(nowMs)
-  while (list.length > RECEIPT_MAX || (list[0] !== undefined && list[0] < nowMs - RECEIPT_KEEP_MS)) list.shift()
-  ds.snapshotReceipts.set(cameraId, list)
+  ds.addSnapshotReceipt(cameraId, nowMs)
 }
 /** Absolute paths of the files that the store uses: stored evidence and the last snapshot of each camera. */
 export function liveFilesInUse(ds: Ola1Store): Set<string> {
@@ -518,6 +522,25 @@ export function liveFilesInUse(ds: Ola1Store): Set<string> {
   }
   for (const shot of ds.snapshots.values()) files.add(shot.file)
   return files
+}
+
+/**
+ * The files that the clean-ups of the evidence folder must keep: the files of the store (`liveFilesInUse`) and every
+ * file that a durable row references (`Ola1Persistence.referencedFiles`, with no time window: a preserved finding older
+ * than the load window keeps its file). Null when the persistence cannot answer: the clean-up then deletes no file
+ * that may be referenced.
+ */
+export async function evidenceFilesInUse(ds: Ola1Store): Promise<Set<string> | null> {
+  const files = liveFilesInUse(ds)
+  try {
+    const referenced = await readBounded(async (persistence, options) => (persistence.referencedFiles ? persistence.referencedFiles(options) : new Set<string>()))
+    for (const file of referenced) files.add(file)
+    return files
+  }
+  catch {
+    edgeLog('edge_evidence_references_unavailable', { reason: 'persistence_read_failed' })
+    return null
+  }
 }
 
 export { formatFindingCode }

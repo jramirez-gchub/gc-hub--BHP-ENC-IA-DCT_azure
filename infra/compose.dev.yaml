@@ -4,7 +4,9 @@
 #   infra/compose.sim.yaml  The simulated world: edges, cameras, broker, link, PKI, console.
 #   infra/compose.dev.yaml  This file: the Nuxt app, the cloud media relay and the cloud side of the link.
 # There is no way to run the app without the world (ADR 0020): its only data source is the simulated world.
-# No database (ADR 0013). Local development only: plain HTTP, mock IdP and development images.
+# Database: SQL Server (ADR 0025), service `mssql` in infra/compose.yaml. `db-init` creates the logins, `db-migrate` runs the
+# migrations as `gchub_owner`, and `web` connects as `gchub_app` (no DDL rights) over TLS that it verifies with the dev CA.
+# Local development only: plain HTTP, mock IdP and development images.
 # Resource limits (mem_limit, pids_limit) are generous guesses for 4 live cameras. They are NOT tested under load.
 # Earlier runs used about 60-150 MiB (simulator) and 15-60 MiB (MediaMTX). Raise a value if a service is killed (OOM).
 # Network topology (Fase 7): `web` joins the `cloud` network, `media-relay` lives there. The `link` container
@@ -58,6 +60,66 @@ services:
       retries: 10
       start_period: 3s
 
+  # One-shot: runs the migrations as gchub_owner, then exits. The same image as `web`. It runs on every `make up`.
+  # Run it again alone with `make db-migrate`. It never gets the `sa` or the app password.
+  db-migrate:
+    image: gchub/web:dev
+    build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
+    command: ['pnpm', '--filter', 'web', 'db:migrate']
+    environment:
+      DATABASE_HOST: mssql
+      DATABASE_PORT: "1433"
+      DATABASE_NAME: gchub
+      DATABASE_USER: gchub_owner
+      DATABASE_PASSWORD: ${MSSQL_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_CA_FILE: /mssql-tls/ca.crt
+    volumes:
+      # Only the public CA certificate.
+      - type: volume
+        source: mssql-tls
+        target: /mssql-tls
+        read_only: true
+        volume: { subpath: ca }
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    restart: 'no'
+    mem_limit: 1g
+    pids_limit: 256
+    <<: *dev-hardening
+
+  # One-shot: integration tests of the database (`make test-db`, ADR 0025 section 11). Profile `test`: `make up` and
+  # `make dev` never start it. It uses the database gchub_test (created by db-init), never gchub: the tests wipe it, and
+  # every destructive helper refuses another database name. It gets the test owner login (migrations, cleanup) and the
+  # test app login (privilege tests). Those logins have no user in gchub, and the dev logins have none in gchub_test.
+  # It never gets the passwords of the dev logins. Development only.
+  db-test:
+    image: gchub/web:dev
+    build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
+    profiles: [test]
+    command: ['pnpm', '--filter', 'web', 'test:db']
+    environment:
+      DATABASE_HOST: mssql
+      DATABASE_PORT: "1433"
+      DATABASE_NAME: gchub_test
+      DATABASE_USER: gchub_test_owner
+      DATABASE_PASSWORD: ${MSSQL_TEST_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_APP_USER: gchub_test_app
+      DATABASE_APP_PASSWORD: ${MSSQL_TEST_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_CA_FILE: /mssql-tls/ca.crt
+    volumes:
+      # Only the public CA certificate.
+      - type: volume
+        source: mssql-tls
+        target: /mssql-tls
+        read_only: true
+        volume: { subpath: ca }
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    restart: 'no'
+    mem_limit: 2g
+    pids_limit: 512
+    <<: *dev-hardening
+
   web:
     image: gchub/web:dev
     build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
@@ -74,6 +136,13 @@ services:
       # Plain HTTP only in local development. Never false in production.
       NUXT_SESSION_COOKIE_SECURE: "false"
       NUXT_SESSION_NAME: gchub-session
+      # SQL Server (ADR 0025). The runtime login has no DDL rights. TLS is always verified with the dev CA below.
+      NUXT_DATABASE_HOST: mssql
+      NUXT_DATABASE_PORT: "1433"
+      NUXT_DATABASE_NAME: gchub
+      NUXT_DATABASE_USER: gchub_app
+      NUXT_DATABASE_PASSWORD: ${MSSQL_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      NUXT_DATABASE_CA_FILE: /mssql-tls/ca.crt
       # File watcher in polling mode: compose watch replaces files (ADR 0010).
       NUXT_DEV_POLLING: "true"
       # Ola 1 dashboards (ADR 0020). History: the seed that the simulator writes into the volume `sim-seed`
@@ -123,6 +192,13 @@ services:
         read_only: true
         volume:
           subpath: cloud
+      # Public certificate of the SQL Server development CA (from `mssql-tls`). Never the keys.
+      - type: volume
+        source: mssql-tls
+        target: /mssql-tls
+        read_only: true
+        volume:
+          subpath: ca
       # Seed of the history, written by the simulator. Read-only for the app.
       - type: volume
         source: sim-seed
@@ -131,13 +207,14 @@ services:
     # Nuxt dev server with hot reload. Generous limits, not tested under load.
     mem_limit: 4g
     pids_limit: 1024
-    # Evidence of live findings: in memory, lost on restart like the rest of the sim state (ADR 0013).
+    # Evidence files of live findings: tmpfs, lost on restart. The database keeps their rows (ADR 0025).
     tmpfs:
       - /evidence:uid=1000,gid=1000,mode=0700,size=512m
     depends_on:
       valkey: { condition: service_healthy }
       idp: { condition: service_started }
       pki: { condition: service_completed_successfully }
+      db-migrate: { condition: service_completed_successfully }
       mqtt: { condition: service_healthy }
     # `make up` waits for this check. The public /login page answers once the dev server is ready.
     healthcheck:
@@ -164,5 +241,7 @@ services:
 
 # The simulator writes the seed of the history into this volume (infra/compose.sim.yaml). Declared here too, so this
 # file validates with any order of the files. Compose merges both declarations.
+# The CA certificate of SQL Server is in this volume (infra/compose.yaml). Declared here too, for the same reason.
 volumes:
   sim-seed:
+  mssql-tls:

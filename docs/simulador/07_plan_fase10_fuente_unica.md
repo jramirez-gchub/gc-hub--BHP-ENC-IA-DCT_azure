@@ -58,7 +58,7 @@ Reglas del diseño:
 2. **Tres clases de dato en la aplicación:** lo que envía el borde, lo que crean los usuarios (decisiones, auditoría, configuración) y lo que la aplicación calcula. Nada más.
 3. **El historial es una "semilla de desarrollo"**: representa lo que tendría la base de datos después de 1 mes de operación. Entra por un puerto de carga del almacén, no como mensajes atrasados (así no contamina la latencia de KPI-15).
 4. **La foto, el clip y los recuadros de un hallazgo salen del mismo dibujo.** No pueden descalzar.
-5. **El almacén es la costura para el mundo real:** hoy en memoria (ADR 0013); después, la base de datos. El borde real solo debe cumplir el contrato.
+5. **El almacén es la costura para el mundo real:** en la Fase 10 estaba en memoria (ADR 0013). Desde el ADR 0025 es el modelo de lectura y SQL Server es el registro durable. El borde real solo debe cumplir el contrato.
 
 ## Etapas
 
@@ -156,11 +156,11 @@ Se reutiliza: `shared/ola1-compute.ts` y `ola1-compliance.ts` (ya calculan desde
 
 ## Límites que quedan declarados
 
-- El almacén sigue en memoria: un reinicio borra las decisiones de los usuarios y recarga el mismo historial. La base de datos es un ADR futuro (ADR 0013).
+- En la Fase 10 el almacén estaba en memoria: un reinicio borraba las decisiones de los usuarios. Desde el ADR 0025 la base de datos las conserva.
 - Los indicadores de gestión (hitos, RTO y RPO, campañas de validación de la IA) quedan en "Sin datos" hasta que exista su fuente real.
 - El historial es estadístico (no simula 30 días tick a tick). Los episodios muestran la situación del hallazgo, no una grabación del momento exacto.
 - Un solo enlace para los 4 puntos: un corte de enlace afecta a todos. El corte por punto se hace desde el borde de ese punto.
-- Para conectar el mundo real faltan: un borde real que cumpla el contrato, la base de datos, el IdP corporativo y retirar la semilla de desarrollo.
+- Para conectar el mundo real faltan: un borde real que cumpla el contrato, la base de datos de producción (Azure SQL Database, ADR 0025), el IdP corporativo y retirar la semilla de desarrollo.
 
 ## Resultado
 

@@ -128,6 +128,6 @@ Una pantalla está terminada si cumple todos estos puntos:
 
 ## 7. Fuera de este plan
 
-- Modelo de datos definitivo en la base de datos del proyecto (motor pendiente, probablemente SQL Server; ADR 0013). Depende del modelo común de datos (TBD-13). Propón el esquema en un ADR antes de crear tablas.
+- Modelo de datos en la base de datos del proyecto: decidido el 2026-11-24. El motor es SQL Server y el acceso es Kysely (ADR 0025). El modelo está en `09_modelo_de_datos.md`. Sigue pendiente la validación contra el modelo común de datos (TBD-13).
 - Integración real con el borde (MQTT) y con el VMS. Depende de TBD-12.
 - Informes en Power BI. Depende de la decisión de VIS-06.

@@ -1,5 +1,8 @@
-// Start of the seed loader of this server process. The plugin `ola1-store.ts` starts it at boot; `ola1Data()` starts
+// Start of the seed loader of this server process, WITHOUT a database (the unit tests): the history stays in memory and
+// a new bundle of the simulator replaces the store. The plugin `ola1-store.ts` starts it at boot; `ola1Data()` starts
 // it on the first request too, so the handler tests do not need Nitro plugins.
+// With a database the loader never starts: the startup imports the seed once (persistence/startup.ts, ADR 0025).
+import { dbConfigured } from '~~/server/utils/db'
 import { isProduction, seedStartDecision, sourceConfig } from './config'
 import type { SeedLoader } from './seed'
 import { seedLog, startSeedLoader } from './seed'
@@ -8,9 +11,10 @@ import { ola1Store, swapOla1Store } from './store'
 let loader: SeedLoader | null = null
 let refusedLogged = false
 
-/** Starts the seed loader once. Returns null when no seed folder is configured or in production. */
+/** Starts the seed loader once. Returns null when no seed folder is configured, in production, or with a database. */
 export function ensureSeedLoader(): SeedLoader | null {
   if (loader) return loader
+  if (dbConfigured()) return null
   const cfg = sourceConfig()
   const decision = seedStartDecision(cfg, { production: isProduction() })
   if (!decision.start) {

@@ -708,7 +708,7 @@ abbr.sigla { text-decoration: none; }
 <li>PKI real: alta y renovación con EST (RFC 7030), revocación y TPM.</li>
 <li>TLS en todos los saltos: RTSPS o SRT al relé, HTTPS al hook y a las subidas, TURN con TLS en 443 si se bloquea UDP, candidato ICE con IP o nombre público.</li>
 <li>Un token de subida por borde, o mTLS en las subidas.</li>
-<li>El IdP corporativo y una base de datos (ADR 0013: motor sin definir, probablemente SQL Server). El almacén es el punto de cambio.</li>
+<li>El IdP corporativo y la base de datos de producción (Azure SQL Database, ADR 0025). En desarrollo, SQL Server guarda cada cambio y el almacén es el modelo de lectura.</li>
 <li>Retiro de la semilla, del modo <code>sim</code> y de <code>NUXT_OLA1_DEFAULT_SCOPE=all</code>. La guardia de producción ya impide iniciar con ellos.</li>
 <li>Réplicas de la aplicación con sesiones en Valkey.</li>
 </ul></div>
@@ -869,7 +869,7 @@ const SIGLAS = {
 'SOAP': { expansion: 'Simple Object Access Protocol', significado: 'Formato XML de los servicios ONVIF.' },
 'SOI': { expansion: 'Start Of Image', significado: 'Marca inicial de un archivo JPEG (bytes FFD8). El borde la comprueba.' },
 'SpA': { expansion: 'Sociedad por Acciones', significado: 'Tipo de sociedad de GC-HUB SpA.' },
-'SQL': { expansion: 'Structured Query Language', significado: 'Lenguaje de bases de datos. El motor probable es SQL Server (ADR 0013).' },
+'SQL': { expansion: 'Structured Query Language', significado: 'Lenguaje de bases de datos. El motor de la Ola 1 es SQL Server (ADR 0025).' },
 'SRT': { expansion: 'Secure Reliable Transport', significado: 'Protocolo de video cifrado. Opción para una red real.' },
 'SRTP': { expansion: 'Secure Real-time Transport Protocol', significado: 'Medios cifrados de WebRTC.' },
 'SSE': { expansion: 'Server-Sent Events', significado: 'Flujo del servidor al navegador para alertas y estado en vivo.' },

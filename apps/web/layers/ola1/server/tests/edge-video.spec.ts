@@ -14,12 +14,14 @@ import type { LiveSession, PointDetail, PtzState } from '../../shared/ola1'
 import type { ZonesResponse } from '../../shared/ola1-config'
 import type { EdgeIngestion } from '../edge/runtime'
 import { videoSessionCount } from '../edge/video'
+import { setOla1Persistence } from '../persistence/port'
 import type { Ola1Store } from '../store/store'
 import { ola1State } from '../utils/ola1-data'
 import type { FakeBroker, PublishedMessage } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, startTestIngestion, stateData, TEST_UPLOAD_TOKEN } from './edge-helpers'
 import { USERS } from './handlers.cases'
-import { resetOla1State, resetOla1Store } from './state'
+import { recordingPersistence } from './persistence-doubles'
+import { resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /** Test values only. Not secrets of any environment. */
@@ -448,7 +450,7 @@ describe('snapshots', () => {
     expect((await request(fetch, { as: USERS.viewer, path: '/api/ola1/cameras/P-01-PTZ-1/snapshot' })).status).toBe(404)
     // Out of the point scope: 404, as before.
     const scoped: TestUser = { sub: 'u-test-p03-snap', name: 'Usuario de prueba P-03', roles: ['viewer'] }
-    ola1State().scopes.set(scoped.sub, ['P-03'])
+    writableOla1State().scopes.set(scoped.sub, ['P-03'])
     expect((await request(fetch, { as: scoped, path: '/api/ola1/cameras/P-01-PAN-1/snapshot' })).status).toBe(404)
     const detail = (await request(fetch, { as: USERS.viewer, path: '/api/ola1/points/P-01' })).json as PointDetail
     expect(detail.cameras.find(c => c.id === 'P-01-PAN-1')!.snapshot?.url).toBe('/api/ola1/cameras/P-01-PAN-1/snapshot')
@@ -463,6 +465,22 @@ describe('snapshots', () => {
     await deliver(ingestion, broker, 'state', edgeEvent('state', { online: false, reason: 'connection_lost' }, { seq: 0 }))
     await ingestion.snapshotTick()
     expect(commands('snapshot')).toHaveLength(1)
+  })
+
+  it('gives the expectation back when the commit fails: the retry of the edge is stored (not 404)', async () => {
+    await ingestion.snapshotTick()
+    const panoramic = commands('snapshot').find(c => c.event.data.cameraId === 'P-01-PAN-1')!
+    const persistence = recordingPersistence()
+    setOla1Persistence(persistence)
+    persistence.fail = true
+    expect(await upload(panoramic.event.id)).toBe(503)
+    expect(ds.snapshots.has('P-01-PAN-1')).toBe(false)
+    persistence.fail = false
+    expect(await upload(panoramic.event.id)).toBe(201)
+    expect(ds.snapshots.has('P-01-PAN-1')).toBe(true)
+    expect(persistence.changes().filter(c => c.kind === 'snapshot.stored')).toHaveLength(1)
+    // Stored once: a third upload of the same response gets 404 again.
+    expect(await upload(panoramic.event.id)).toBe(404)
   })
 
   it('answers 401 without the upload token, 404 for an unknown request or point, 422 for another file, 400 and 415', async () => {
@@ -607,5 +625,79 @@ describe('zone delivery', () => {
     broker.online = true
     broker.handlers().onStatus('connected')
     await vi.waitFor(() => expect(zonesMessages()).toHaveLength(1))
+  })
+})
+
+describe('the audit entry commits before the side effect (SEG-04)', () => {
+  const lock = '/api/ola1/cameras/P-01-PTZ-1/ptz/lock'
+  const auditLines = () => vi.mocked(console.info).mock.calls.map(c => String(c[0])).filter(l => l.includes('"type":"audit"')).map(l => JSON.parse(l) as Record<string, unknown>)
+  const failingPersistence = () => {
+    const persistence = recordingPersistence()
+    setOla1Persistence(persistence)
+    return persistence
+  }
+
+  beforeEach(() => vi.mocked(console.info).mockClear())
+
+  it('sends no PTZ command when the entry of the move does not commit', async () => {
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(200)
+    const before = commands('ptz').length
+    failingPersistence().fail = true
+    vi.mocked(console.info).mockClear()
+    const res = await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PTZ-1/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })
+    expect(res.status).toBe(500)
+    expect(commands('ptz')).toHaveLength(before)
+    // One line: the attempt, not committed. No "denied" line: the move was not refused, it was not sent.
+    expect(auditLines()).toEqual([expect.objectContaining({ action: 'ptz_move', result: 'ok', persisted: false })])
+  })
+
+  it('sends no move when the lock passed to another user while the entry of the move committed (423, "denied")', async () => {
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(200)
+    const persistence = failingPersistence()
+    persistence.hold = 1
+    const move = request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PTZ-1/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })
+    await vi.waitFor(() => expect(persistence.heldSignals).toHaveLength(1))
+    // The lock of the analyst expires and the admin takes the camera while the entry of the move commits.
+    ola1State().ptzLocks.get('P-01-PTZ-1')!.expiresAt = 0
+    expect((await request(fetch, { as: USERS.admin, method: 'POST', path: lock })).status).toBe(200)
+    const sent = commands('ptz').length
+    persistence.release()
+    expect((await move).status).toBe(423)
+    expect(commands('ptz')).toHaveLength(sent)
+    expect(auditLines().filter(l => l.action === 'ptz_move').map(l => l.result)).toEqual(['ok', 'denied'])
+  })
+
+  it('takes no lock when the entry does not commit, and writes no false "denied" entry', async () => {
+    failingPersistence().fail = true
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(500)
+    expect(ola1State().ptzLocks.size).toBe(0)
+    expect(commands('ptz')).toHaveLength(0)
+    expect(auditLines()).toEqual([expect.objectContaining({ action: 'ptz_lock', result: 'ok', persisted: false })])
+  })
+
+  it('keeps the lock and sends no "home" when the entry of the release does not commit', async () => {
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: lock })).status).toBe(200)
+    const before = commands('ptz').length
+    failingPersistence().fail = true
+    expect((await request(fetch, { as: USERS.analyst, method: 'DELETE', path: lock })).status).toBe(500)
+    expect(ola1State().ptzLocks.get('P-01-PTZ-1')?.by.sub).toBe(USERS.analyst.sub)
+    expect(commands('ptz')).toHaveLength(before)
+  })
+
+  it('opens no live session and keeps the previous one when the start entry does not commit', async () => {
+    const { session } = await openLive()
+    failingPersistence().fail = true
+    expect((await openLive()).res.status).toBe(500)
+    expect(commands('live.start')).toHaveLength(1)
+    expect(commands('live.stop')).toHaveLength(0)
+    expect([...ola1State().liveSessions.keys()]).toEqual([session.sessionId])
+  })
+
+  it('closes no live session when the end entry does not commit', async () => {
+    const { session } = await openLive()
+    failingPersistence().fail = true
+    expect((await request(fetch, { as: USERS.analyst, method: 'DELETE', path: '/api/ola1/cameras/P-01-PTZ-1/live-session' })).status).toBe(500)
+    expect(ola1State().liveSessions.has(session.sessionId)).toBe(true)
+    expect(commands('live.stop')).toHaveLength(0)
   })
 })

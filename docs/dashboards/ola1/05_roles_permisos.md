@@ -23,7 +23,7 @@ Nota: desde el ADR 0013 la matriz existe solo en `apps/web/shared/auth/permissio
 | `ola1:read` | Ver P1 a P8, hallazgos, evidencia anonimizada, zonas y modelos | Sí | Sí | Sí | VIS-13, VIS-14 |
 | `ola1-findings:review` | Confirmar, descartar, escalar y anotar un hallazgo | — | Sí | Sí | PUB-08, IA-13 |
 | `ola1-cameras:live` | Abrir video en vivo bajo demanda | — | Sí | Sí | VIS-03 |
-| `ola1-cameras:ptz` | Controlar la cámara superior | — | Sí | Sí | VIS-04 |
+| `ola1-cameras:ptz` | Controlar una cámara PTZ | — | Sí | Sí | VIS-04 |
 | `ola1-evidence:export` | Exportar evidencia con motivo. El archivo lleva una marca de agua de trazabilidad con el código de exportación, no un control de copia (ADR 0021) | — | Sí | Sí | DAT-11 |
 | `ola1-evidence:preserve` | Preservar evidencia más allá de 60 días | — | — | Sí | DAT-05 |
 | `ola1-incidents:write` | Registrar un incidente técnico | — | Sí | Sí | OPS-11 |

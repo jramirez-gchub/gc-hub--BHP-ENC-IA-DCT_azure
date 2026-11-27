@@ -60,7 +60,9 @@ interface ErrorBody {
 | 403 | Sin permiso. |
 | 404 | El recurso no existe o el usuario no tiene alcance sobre el punto. |
 | 409 | Conflicto: el hallazgo ya tiene decisión. `data.review` trae la decisión existente. |
-| 423 | La cámara superior está bloqueada por otro usuario. `data.lockedBy`, `data.lockExpiresAt`. |
+| 423 | La cámara PTZ está bloqueada por otro usuario. `data.lockedBy`, `data.lockExpiresAt`. |
+| 429 | Límite de tasa, 5 streams por usuario, o 20 acciones en espera sobre la misma clave (§5, regla 10). |
+| 503 | La fuente de datos no está lista, la base de datos no responde o un commit pasó de 10 s (§5, reglas 8 y 9). El cliente puede reintentar. |
 
 ### 1.3 Filtros comunes
 
@@ -87,7 +89,7 @@ type Condition = 'normal' | 'backlight' | 'dust' | 'night'
 type PointStatus = 'operating' | 'attention' | 'offline' | 'maintenance' | 'relocating' | 'not_activated'
 type PointActivation = 'active' | 'go_no_go_pending' | 'available'
 type ZoneKind = 'monitoring' | 'restricted' | 'exclusion' | 'operational_limit'
-type CameraKind = 'ptz_ai' | 'top_ptz'
+type CameraRole = 'panoramic' | 'ptz'   // ADR 0024. Hasta el contrato v2 el código usa `CameraKind = 'ptz_ai' | 'top_ptz'`.
 type KpiStatus = 'ok' | 'warning' | 'critical' | 'tbd' | 'neutral'
 type ReportType = 'daily' | 'weekly' | 'monthly' | 'hss_events' | 'availability' | 'timelapse'
 type Delivery = 'on_time' | 'late' | 'pending' | 'tbd'
@@ -297,7 +299,7 @@ interface PointsResponse extends Envelope { kpis: KpiTile[]; items: PointRow[]; 
 interface PointDetail extends Omit<PointRow, 'cameras'>, Envelope {   // here `cameras` is the list, not the counter
   zones: { id: string; name: string; kind: ZoneKind }[]
   cameras: {
-    id: string; code: 'PTZ-1' | 'PTZ-2' | 'PTZ-3' | 'TOP'; kind: CameraKind; label: string; online: boolean
+    id: string; code: `PAN-${1..8}` | `PTZ-${1..8}`; role: CameraRole; label: string; online: boolean
     panDeg: number; fovDeg: number; rangeM: number; protocol: string[]
     snapshot: { at: string; url: string; intervalSeconds: 30; anonymized: true }
     live: { available: boolean; maxSessionSeconds: 300; estimatedMbps: number; reasonUnavailable: string | null }
@@ -317,7 +319,8 @@ interface TelemetryResponse extends Envelope {
 
 PTZ:
 
-- `POST /ptz/lock` bloquea la cámara superior por 300 s. Si otro usuario la tiene, responde `423`. Con la ingesta en vivo, una cámara sin video o un punto sin enlace responde `409` (como todo comando PTZ).
+- Desde el [ADR 0024](../../adr/0024-camaras-por-rol.md) solo una cámara con rol `ptz` tiene el bloque `ptz`. Un comando PTZ a una cámara `panoramic` responde `409` (el borde responde `unsupported`). Hoy el código aún usa las 4 cámaras `PTZ-1` a `PTZ-3` y `TOP`.
+- `POST /ptz/lock` bloquea una cámara PTZ por 300 s. Si otro usuario la tiene, responde `423`. Con la ingesta en vivo, una cámara sin video o un punto sin enlace responde `409` (como todo comando PTZ).
 - `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home', panDelta?, tiltDelta?, zoomDelta?, presetId? }`. Responde `200` con el estado PTZ nuevo (antes `204`, cambio de la Fase 6). Sin control: `409`.
 - Signos: `panDelta` positivo gira a la derecha. `tiltDelta` positivo sube la vista y negativo la baja. `tiltDeg` es la elevación: un valor negativo mira hacia abajo.
 - `DELETE /ptz/lock` libera la cámara y la lleva a `homePreset`.
@@ -392,23 +395,26 @@ interface AuditEntry { id: string; at: string; action: string; actionLabel: stri
 
 Estado: implementado en `apps/web/layers/ola1/server/store/` y `server/edge/`. Reemplaza el modo mock del ADR 0011.
 
-Toda respuesta de la API sale de un almacén en memoria. La aplicación no lee archivos de ejemplo (`fixtures/ola1`). El almacén tiene 3 clases de dato:
+Toda respuesta de la API sale de un almacén en memoria, que es el modelo de lectura. SQL Server es el registro durable de ese estado (ADR 0025, `09_modelo_de_datos.md`). La aplicación no lee archivos de ejemplo (`fixtures/ola1`). El almacén tiene 3 clases de dato:
 
 | Clase | Origen | Ejemplos |
 | --- | --- | --- |
-| Datos del borde | Semilla de desarrollo (historial, una vez al arrancar) e ingesta en vivo (MQTT) | Inventario, hallazgos, observaciones, cortes, salud, telemetría, snapshots, evidencia |
+| Datos del borde | Semilla de desarrollo (historial, importado 1 vez a la base de datos) e ingesta en vivo (MQTT) | Inventario, hallazgos, observaciones, cortes, salud, telemetría, snapshots, evidencia |
 | Datos de los usuarios | Acciones en la aplicación | Decisiones, notas, preservaciones, auditoría, incidentes, zonas, reglas, programación de reportes, alcances, bloqueos PTZ, sesiones en vivo |
 | Datos calculados | Las vistas de `server/utils` sobre las 2 clases anteriores | KPI, cumplimiento, flota, reportes, plano |
 
 Reglas:
 
-1. El almacén es la costura hacia la base de datos futura (ADR 0013 sigue vigente). Hoy todo queda en memoria. Un reinicio borra los datos de los usuarios y carga otra vez la semilla.
+1. El almacén es el modelo de lectura. SQL Server guarda cada cambio (ADR 0025): decisiones, notas, preservaciones, auditoría, incidentes, zonas, reglas, programación de reportes, alcances y la secuencia `EXP-`. Un reinicio carga el almacén desde la base de datos y no pierde esos datos. Un reinicio pierde solo el estado efímero (`09_modelo_de_datos.md`, sección 10): bloqueos y posiciones PTZ, sesiones en vivo, cuotas por usuario, presencia, última telemetría y archivos en subida.
 2. Un punto existe cuando un `inventory` (de la semilla o del borde) lo informa. Un dato de un punto sin inventario se rechaza y se cuenta (`unknown_point`).
 3. Un inventario en vivo reemplaza al de la semilla. Un inventario de la semilla nunca reemplaza a uno en vivo.
 4. La aplicación usa la hora real en todas partes. No hay reloj de ejemplo. Los tests fijan el reloj en el "ahora" de la semilla congelada (`fixtures/seed`).
 5. `simulated` es `true` mientras la fuente es la semilla o el borde simulado. La interfaz muestra "Datos simulados" desde ese campo, no desde una variable del build.
 6. `dataAsOf` es la hora del dato más nuevo: el final de la semilla o el último mensaje en vivo.
 7. Sin ninguna fuente configurada, los handlers responden `503`.
+8. Con la base de datos configurada, los handlers responden `503` mientras el almacén no está cargado: el esquema no coincide con la última migración, la base no responde al iniciar, la semilla del simulador no está completa, la importación quedó parcial (`seed_import_partial`, `make reset`) o la carga no terminó. Una petición durante la importación o la carga espera hasta `NUXT_OLA1_SEED_WAIT_SECONDS`. Una petición con una falla activa responde `503` en el acto. La ingesta en vivo conecta con el broker solo después de la carga.
+9. Una acción de una persona confirma primero en la base de datos y después cambia la memoria. Si el commit no termina en 10 s, o la ingesta no queda sin trabajo en 5 s, responde `503` y la memoria no cambia. Si el commit falla por otra causa, responde `500`.
+10. Cada clave de acción (`finding:<id>`, `zones:<pointId>`, `scope:<sub>` y las colas globales) admite 20 acciones en espera. La siguiente recibe `429`.
 
 ### 5.1 Variables
 
@@ -418,6 +424,9 @@ Reglas:
 | `NUXT_OLA1_SEED_WAIT_SECONDS` | Espera inicial del manifiesto completo. Por defecto 60 s. |
 | `NUXT_OLA1_DEFAULT_SCOPE` | Alcance de un usuario sin alcance guardado: `all` o vacío (ningún punto). El nombre anterior `NUXT_OLA1_MOCK_DEFAULT_SCOPE` sigue funcionando. El servidor no inicia con `all` en producción. Un alcance inicial de la semilla solo puede reducir este alcance (§5.2, regla 9). |
 | `NUXT_OLA1_EDGE_*` | Ingesta en vivo (§8.1). |
+| `NUXT_DATABASE_HOST`, `NUXT_DATABASE_PORT`, `NUXT_DATABASE_NAME` | Servidor, puerto y base de SQL Server. En desarrollo: `mssql`, `1433` y `gchub`. |
+| `NUXT_DATABASE_USER`, `NUXT_DATABASE_PASSWORD` | Login de la aplicación (`gchub_app`, sin DDL) y su contraseña. Son `runtimeConfig` privado: nunca llegan al navegador. |
+| `NUXT_DATABASE_CA_FILE` | Archivo de la CA que verifica el certificado TLS del servidor. En desarrollo: `/mssql-tls/ca.crt`. La conexión siempre cifra y verifica el certificado. |
 | `NUXT_OLA1_MOCK` | Obsoleta desde el ADR 0020. No tiene efecto. El servidor la rechaza en producción. |
 | `NUXT_OLA1_FIXTURES_DIR`, `NUXT_OLA1_SYNTHETIC_MEDIA_DIR` | Eliminadas. La aplicación las ignora. |
 
@@ -425,9 +434,16 @@ ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no in
 
 ### 5.2 Carga de la semilla
 
-1. El plugin `ola1-store.ts` inicia la carga al arrancar. La primera petición espera esa carga una sola vez.
+Nota (ADR 0025, 2026-11-24): hay 2 caminos de carga.
+
+- Con la base de datos configurada (desarrollo con `make dev` y producción), el arranque (`persistence/startup.ts`) importa la semilla 1 sola vez, solo en desarrollo, y carga el almacén desde SQL Server. El cargador de la semilla (`store/loader.ts`) no arranca. No existe la revisión del manifiesto cada 30 s ni la recarga (regla 10). Un paquete nuevo del simulador se ignora (`seed_bundle_ignored`): ejecuta `make reset` para un historial nuevo. La importación es 1 transacción: si falla, no deja filas. Si la base tiene una importación a medias del código anterior, el arranque se detiene con la falla `seed_import_partial` y el log pide `make reset`.
+- Sin base de datos configurada (solo los tests unitarios), el cargador de la semilla (`store/loader.ts`) deja el historial en memoria. En ese camino sigue valiendo la regla 10: revisa el manifiesto cada 30 s y recarga.
+
+Las reglas 2 y 4 a 9 valen en los 2 caminos. La regla 3 vale en los 2 caminos con una diferencia: con base de datos, el arranque sigue en la fase `seed_waiting` y los handlers responden `503`.
+
+1. El plugin `ola1-store.ts` inicia el arranque al arrancar (con base de datos) o el cargador (sin base de datos). La primera petición espera esa carga una sola vez, hasta `NUXT_OLA1_SEED_WAIT_SECONDS`.
 2. La carga espera `manifest.json` con `complete: true`. Reintenta con espera creciente (250 ms a 5 s) hasta `NUXT_OLA1_SEED_WAIT_SECONDS`.
-3. Si el manifiesto no llega, la aplicación arranca sin historial y sigue intentando cada 30 s. El log registra la espera una sola vez (`seed_waiting`), sin la ruta.
+3. Si el manifiesto no llega en ese tiempo, sigue intentando cada 30 s. Sin base de datos, la aplicación arranca sin historial. Con base de datos, los handlers responden `503` hasta que la importación y la carga terminan. El log registra la espera una sola vez (`seed_waiting`), sin la ruta.
 4. Cada línea pasa por el esquema estricto de su archivo (`seed.parseSeedLine`). Una línea inválida se salta y se cuenta por motivo. El log tiene solo conteos y nombres de archivo.
 5. La aplicación abre cada archivo con `O_NOFOLLOW` y lo revisa con `fstat` sobre el mismo descriptor: solo un archivo regular bajo su límite de bytes. Un enlace simbólico se rechaza. Un archivo cambiado después de la revisión no se lee.
 5a. La aplicación cuenta los bytes mientras lee. Un archivo que crece sobre su límite durante la lectura se rechaza completo (`too_large`). Una línea se corta apenas pasa su límite (`too_long`), sin guardar el resto de la línea en memoria. `scopes.ndjson` se detiene en 100 líneas (`too_many_lines`).
@@ -436,14 +452,14 @@ ADVERTENCIA: la semilla y la ingesta son solo para desarrollo. El servidor no in
 7. La latencia de un hallazgo del historial es `publishedAt − capturedAt`, igual que en vivo.
 8. Los códigos `H-…` siguen el orden de captura de la semilla. Los hallazgos en vivo continúan la numeración.
 9. El alcance de un usuario sale, en este orden, de:
-   1. P9: el alcance que fija un administrador (estado de usuario). Gana siempre y se conserva al recargar la semilla.
+   1. P9: el alcance que fija un administrador (estado de usuario). Gana siempre y se conserva en la base de datos.
    2. `scopes.ndjson` de la semilla (alcance inicial de desarrollo, revisión de seguridad de la Fase 10). Cada punto debe existir en el inventario: si no, la línea se rechaza. El alcance de la semilla solo reduce el alcance por defecto: con `NUXT_OLA1_DEFAULT_SCOPE` vacío, la semilla no entrega ningún punto.
    3. El alcance por defecto (`NUXT_OLA1_DEFAULT_SCOPE`).
 
    La auditoría de la semilla nunca decide un alcance ni un permiso. Una línea `user_scope_update` de la semilla es solo texto del historial. Cada fila de la semilla lleva `source: 'seed'`. P9 la muestra con la marca "historial simulado" y la exportación CSV la indica en la columna `origen`.
-10. El simulador escribe la semilla otra vez en cada arranque. Después de la carga, la aplicación revisa el manifiesto cada 30 s. Un manifiesto completo con otro `generatedAt`, `now` o `seed` carga la semilla nueva en un almacén nuevo (`seed_reloaded`). Mientras el manifiesto falta o está incompleto, el almacén actual sigue. Los datos en vivo anteriores se descartan con el almacén anterior. El estado de los usuarios se conserva.
-10a. La recarga arma el almacén nuevo archivo por archivo: lee, aplica y libera cada archivo antes del siguiente. Pico de memoria: almacén actual + almacén nuevo + registros del archivo más grande (`observations`, máximo 64 MiB de texto). La primera carga lee la semilla completa y la aplica al almacén existente (puede tener datos en vivo).
-10b. Al cambiar el almacén, la aplicación cierra todos los streams SSE abiertos. El navegador se conecta otra vez y el stream nuevo revisa la sesión y el alcance. La aplicación también olvida los pedidos de evidencia del almacén anterior (§8.7).
+10. Solo sin base de datos (los tests unitarios): el simulador escribe la semilla otra vez en cada arranque. Después de la carga, el cargador revisa el manifiesto cada 30 s. Un manifiesto completo con otro `generatedAt`, `now` o `seed` carga la semilla nueva en un almacén nuevo (`seed_reloaded`). Mientras el manifiesto falta o está incompleto, el almacén actual sigue. Los datos en vivo anteriores se descartan con el almacén anterior. El estado de los usuarios se conserva.
+10a. Solo sin base de datos: la recarga arma el almacén nuevo archivo por archivo: lee, aplica y libera cada archivo antes del siguiente. Pico de memoria: almacén actual + almacén nuevo + registros del archivo más grande (`observations`, máximo 64 MiB de texto). La primera carga lee la semilla completa y la aplica al almacén existente (puede tener datos en vivo).
+10b. Al cambiar el almacén (recarga sin base de datos, o recarga desde la base después de una falla de la ingesta), la aplicación cierra todos los streams SSE abiertos. El navegador se conecta otra vez y el stream nuevo revisa la sesión y el alcance. La aplicación también olvida los pedidos de evidencia del almacén anterior (§8.7).
 11. La aplicación lee el manifiesto antes y después de los archivos. Si cambió durante la lectura, descarta la lectura y espera.
 
 ### 5.3 Límites del almacén
@@ -495,7 +511,7 @@ La Fase 1 está en `apps/web/layers/ola1/`. Estos puntos cambian o completan el 
 | `evidence.boxes` | Vienen del borde: con el hallazgo en vivo, o con la respuesta de `evidence.fetch` (§8.7). Salen del mismo dibujo que la foto. | El ADR 0020 eliminó las cajas calculadas desde videos sintéticos. |
 | `GET /api/ola1/stream` (límite) | Máximo 5 streams abiertos por usuario. El sexto recibe `429`. | Evita agotar memoria con conexiones abiertas. |
 | `POST /cameras/:id/live-session` (límite) | Una sesión por usuario y cámara. Una sesión nueva reemplaza la anterior. | Evita sesiones acumuladas. |
-| Estado de los usuarios | Decisiones, notas, preservaciones, bloqueos PTZ, incidentes y auditoría quedan en memoria del proceso (§5). | Se pierden al reiniciar o recargar el servidor. |
+| Estado de los usuarios | Decisiones, notas, preservaciones, incidentes y auditoría se guardan en SQL Server (§5). Los bloqueos PTZ quedan en memoria del proceso. | Los bloqueos PTZ se pierden al reiniciar el servidor. |
 
 ## 7. Cambios de la implementación (Fases 2 y 3, 11-nov-2026)
 
@@ -560,7 +576,7 @@ Las Fases 2 y 3 están en `apps/web/layers/ola1/`. Los tipos de cada pantalla es
 | `PUT /api/ola1/event-rules` | Body `{ id, severity, minConfidence, active, distanceM? }`. `minConfidence` de 0,50 a 0,99. | Edición de P9-5. |
 | `POST /api/ola1/event-rules` | Endpoint nuevo. Crea un tipo de evento en borrador, inactivo. | "Agregar tipo de evento" (P9-5). |
 | `PUT /api/ola1/users/:sub/scope` | Endpoint nuevo (`ola1-users:admin`). Body `{ pointScope: 'all' \| string[] }`. | El alcance por punto se asigna en P9. |
-| `GET /api/ola1/audit` | Endpoint nuevo (`ola1-audit:read`). Filtros `action`, `user` y `result`. Une el registro de los fixtures con las acciones de la sesión. | Pestaña Auditoría. |
+| `GET /api/ola1/audit` | Endpoint nuevo (`ola1-audit:read`). Filtros `action`, `user` y `result`. Une el historial de la semilla con las acciones de las personas que guarda el almacén. Después de una carga desde la base, el almacén recibe las entradas por la prioridad del anillo (`auditRingOf`) hasta 5000. La página paginada por SQL queda pendiente (ADR 0025). | Pestaña Auditoría. |
 | `AuditEntry` | La respuesta no tiene `ip`. | La dirección IP no es necesaria en la pantalla. Es un dato personal. |
 | `POST /api/ola1/audit/export` | Endpoint nuevo. CSV con los mismos filtros y las mismas columnas. Escribe auditoría. | La exportación debe coincidir con la tabla. |
 | `GET /api/ola1/models` | Campo nuevo `byPoint` (versión activa por punto). | Pestaña Modelos. |
@@ -582,7 +598,7 @@ Otras reglas de la revisión de seguridad del 11-nov-2026:
 - Un cambio de alcance cierra los streams SSE abiertos de ese usuario. El navegador reconecta con el alcance nuevo.
 - Límites en memoria: 50 reportes a pedido, 40 zonas por punto y 100 versiones por punto. Sobre el límite, el servidor responde `409`.
 - Ver un reporte y abrir la auditoría escriben una entrada de auditoría. Una descarga denegada por alcance también.
-- La auditoría en memoria (5000 entradas) guarda una entrada `denied` por usuario, acción y minuto. Cada petición denegada escribe igual su línea de log `audit` y el evento `scope_denied`. Con la auditoría llena, salen primero las vistas y los pedidos de evidencia, después las entradas `denied` y al final las otras. Así una petición denegada repetida (por ejemplo con cualquier id de reporte) no saca un cambio de configuración (16-nov-2026). P9 y el CSV muestran un resumen: la entrada `denied` del minuto tiene el objeto y el motivo del primer intento. El log estructurado es el registro completo de los intentos. La entrada nueva nunca sale de la auditoría en su propio recorte.
+- La auditoría en memoria (5000 entradas) guarda una entrada `denied` por usuario, acción y minuto. Cada petición denegada escribe igual su línea de log `audit` y el evento `scope_denied`. Con la auditoría llena, salen primero las vistas y los pedidos de evidencia, después las entradas `denied` y al final las otras. Así una petición denegada repetida (por ejemplo con cualquier id de reporte) no saca un cambio de configuración (16-nov-2026). P9 y el CSV muestran un resumen: la entrada `denied` del minuto tiene el objeto y el motivo del primer intento. El log estructurado es el registro completo de los intentos. La entrada nueva nunca sale de la auditoría en su propio recorte. La carga desde la base de datos aplica la misma prioridad (`auditRingOf`): la entrada más nueva, después las conservadas, las `denied` y las vistas de evidencia, hasta 5000.
 - Cada respuesta copia campo por campo desde el almacén (§5).
 
 ## 8. Ingesta en vivo del borde simulado (Fase 4 del simulador, 12-nov-2026; ADR 0020, 13-nov-2026)
@@ -599,7 +615,7 @@ Estado: implementado en `apps/web/layers/ola1/server/edge/`. La decisión del pr
 - La ingesta está apagada por defecto. "Modo `sim`" en este documento significa "ingesta en vivo activa".
 - La ingesta nunca funciona en producción. El servidor no inicia con `NUXT_OLA1_EDGE_ENABLED=true` y `NODE_ENV=production`. Ninguna variable cambia esta regla. El build de producción fija `NODE_ENV=production`.
 - Si falta una variable, la ingesta no inicia. El log indica el nombre de la variable, nunca su valor.
-- Los datos en vivo quedan en el almacén en memoria (ADR 0013). Se pierden al reiniciar.
+- Los datos en vivo se confirman en SQL Server y quedan en el almacén en memoria (ADR 0025). Un reinicio los carga otra vez desde la base de datos.
 - Toda respuesta mantiene `simulated: true`. La marca "Datos simulados" sigue visible.
 
 | Variable | Contenido |
@@ -687,10 +703,10 @@ Endpoint de máquina. Lo llama el borde, no un navegador. `kind` es `thumbnail` 
 | `507` | La carpeta de evidencia pasa la cuota, y no queda un archivo de `evidence.fetch` que pueda salir. La aplicación no lee el cuerpo. Escribe `edge_storage_quota_exceeded`. El borde reintenta. |
 
 - El servidor escribe el cuerpo en un archivo temporal de `NUXT_OLA1_EDGE_EVIDENCE_DIR`, corta al pasar el tamaño del manifiesto, verifica la suma y renombra. El nombre del archivo es el UUID del hallazgo más el tipo. La petición no elige rutas.
-- Presupuestos de la carpeta (revisión de seguridad de la Fase 10): un archivo de `evidence.fetch` usa también su propio presupuesto (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). Para hacer espacio, sale el archivo de `evidence.fetch` usado hace más tiempo (cada vista lo marca como usado). La evidencia en vivo y los snapshots nunca salen para hacer espacio. Un archivo que sale se pide otra vez al borde en la próxima vista. La salida y el cambio de nombre de una subida usan el mismo bloqueo por nombre de archivo: los bytes cuentan una sola vez. Después de una recarga de la semilla, la aplicación borra los archivos de evidencia que ningún hallazgo del almacén nuevo usa y los descuenta de la cuota (`edge_evidence_pruned`).
+- Presupuestos de la carpeta (revisión de seguridad de la Fase 10): un archivo de `evidence.fetch` usa también su propio presupuesto (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). Para hacer espacio, sale el archivo de `evidence.fetch` usado hace más tiempo (cada vista lo marca como usado). La evidencia en vivo y los snapshots nunca salen para hacer espacio. Un archivo que sale se pide otra vez al borde en la próxima vista. La salida y el cambio de nombre de una subida usan el mismo bloqueo por nombre de archivo: los bytes cuentan una sola vez. Al iniciar la ingesta y después de una carga, la aplicación borra solo los archivos `.part` y los archivos que ni el almacén ni una fila de `finding_evidence` o `camera_snapshot` referencian, y los descuenta de la cuota (`edge_evidence_pruned`). La evidencia preservada fuera de la ventana de 62 días se conserva (DAT-05). Si no puede leer la base de datos, borra solo los `.part`. Los archivos referenciados fuera de la ventana siguen en la cuota hasta que exista la purga de retención, un trabajo futuro con auditoría (DAT-06).
 - El middleware de sesión y el de origen saltan solo `PUT` en esta ruta exacta (`server/utils/machine-routes.ts`), y solo con el modo `sim` activo. Con el modo apagado, la ruta exige sesión como toda ruta de `/api`. Toda otra ruta y método siguen con sesión y verificación de origen.
 - La excepción compara el destino crudo de la petición, byte por byte, sin la consulta. Un `\`, un `%`, un `..`, una barra doble, una mayúscula o una barra final no reciben la excepción. Los tests envían la línea de la petición por un socket real.
-- Al iniciar el modo `sim`, la aplicación borra los archivos temporales `.part` de subidas interrumpidas y los archivos de hallazgos que ya no están en memoria. Los datos en vivo se pierden al reiniciar (ADR 0013).
+- Al iniciar el modo `sim`, la aplicación borra los archivos temporales `.part` de subidas interrumpidas y los archivos que ni el almacén ni una fila de `finding_evidence` o `camera_snapshot` referencian. El archivo de un hallazgo fuera de la ventana de carga queda (DAT-05). Si no puede leer la base de datos, borra solo los `.part`. Los archivos de evidencia están en un `tmpfs` de desarrollo y se pierden al reiniciar el contenedor. La base de datos conserva las filas (ADR 0025).
 - El limitador de tasa aplica un cupo propio a los endpoints de máquina: 240 peticiones por minuto e IP (antes 120 solo para la evidencia; ADR 0019).
 - El archivo esperado sale del manifiesto (`evt/evidence`) de un hallazgo en vivo, o de la respuesta de `evidence.fetch` (§8.7). Un archivo guardado es final: otro manifiesto no cambia su suma.
 - `GET /findings/:id/evidence/*` entrega la miniatura o el clip guardados, con el mismo permiso, alcance por punto y auditoría. Sin el archivo, pide la evidencia al borde (§8.7). No hay imagen de reemplazo.
@@ -848,7 +864,7 @@ Reglas:
 - El borde no publica un manifiesto `evt/evidence` para un archivo pedido: la subida se valida con la respuesta del comando.
 - El borde simulado empieza la subida después de publicar la respuesta del comando (confirmación del broker, o 2 s como máximo). Así el primer `PUT` encuentra el archivo esperado y no recibe `404`. El reintento de la subida sigue para los casos raros.
 - Los recuadros y la duración del clip del archivo guardado quedan en el registro del hallazgo del almacén, también para un hallazgo ya revisado.
-- La aplicación lee el almacén en cada paso del pedido. Si la semilla se recarga, el pedido usa el almacén nuevo y la aplicación olvida los pedidos del almacén anterior.
+- La aplicación lee el almacén en cada paso del pedido. Si el almacén se recarga, el pedido usa el almacén nuevo y la aplicación olvida los pedidos del almacén anterior.
 - La imagen puede venir de otra cámara que `finding.cameraId` cuando el sujeto no se veía desde ella. No es un error.
 - Un mensaje en vivo del punto (no un Will) prueba el enlace: cierra el corte abierto del punto a la hora de recepción.
 
@@ -886,7 +902,7 @@ Flujo:
 
 1. El navegador pide `GET .../evidence/image/status` y espera `ready` (como máximo 5 consultas, cerca de 10 s). Después descarga la imagen fija con `GET .../evidence/image`, que escribe `evidence_view_image`.
 2. Si la imagen no llega (`202`, `404`, `409`, `410`, `429`, `503`), el navegador muestra el motivo y no sigue. No hay registro ni archivo.
-3. El navegador llama a `POST .../export`. El servidor valida el motivo, crea el código de exportación y el código de verificación, agrega el paso `exported` a la trazabilidad ("Evidencia exportada", sin código, con la persona como actor) y escribe `evidence_export` con `target.exportId`, `target.verificationCode` y el motivo. La hora `at` de la entrada es igual a `exportedAt`.
+3. El navegador llama a `POST .../export`. El servidor valida el motivo, crea el código de exportación y el código de verificación, agrega el paso `exported` a la trazabilidad ("Evidencia exportada", sin código, con la persona como actor) y escribe `evidence_export` con `target.exportId`, `target.verificationCode` y el motivo. La hora `at` de la entrada es igual a `exportedAt`. El `exportId` es único: una fila con el mismo ID y otro contenido es un conflicto de escritura (`Ola1WriteConflictError`), y una fila idéntica no hace nada. Después de un commit fallido, la exportación siguiente lee primero la fila `ola1.counter` del año y responde `503` si no puede leerla.
 4. El navegador dibuja el archivo JPEG en un `canvas`: imagen, recuadros, marca de agua diagonal con los 2 códigos y franja inferior (diseño `EvidenciaExportada`). La franja muestra "Exportación `<código>` · verificación `<verificación>`". Después lo descarga con `<a download>`.
 
 Código de verificación: HMAC-SHA-256 de `exportId|findingId|sub|exportedAt`, truncado a 50 bits. La clave sale del secreto de la aplicación con HKDF (contexto `gchub/evidence-export/v1`). Solo el servidor la conoce. `verifyExportCode()` compara el código de un archivo con una entrada de auditoría. Sin el secreto de la aplicación, el endpoint responde `500` y no escribe nada. Detalle y riesgo residual: ADR 0021.

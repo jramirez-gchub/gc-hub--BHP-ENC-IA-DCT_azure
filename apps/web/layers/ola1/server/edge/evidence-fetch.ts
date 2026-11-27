@@ -23,6 +23,7 @@
 import { evidenceFetchResponseSchema } from '@gchub/edge-contract'
 import type { EvidenceFetchResponse } from '@gchub/edge-contract'
 import type { EvidenceReasonCode, EvidenceState, EvidenceViewKind } from '../../shared/ola1'
+import { enqueueIngest } from '../persistence/journal'
 import { pointStatus } from '../store/status'
 import type { StoredFinding } from '../store/store'
 import { ola1Store, onOla1StoreSwapped } from '../store/store'
@@ -31,7 +32,7 @@ import type { CommandIssuer } from './commands'
 import { edgeConfig, edgeModeActive } from './config'
 import type { EvidenceKind } from './live'
 import { onFetchedEvidenceEvicted, pruneEvidenceFiles, touchEvidenceFile } from './evidence'
-import { edgeLog, liveFilesInUse, MAX_THUMBNAIL_BYTES, registerFetchedEvidence, storedEvidenceFile } from './live'
+import { edgeLog, evidenceFilesInUse, MAX_THUMBNAIL_BYTES, registerFetchedEvidence, storedEvidenceFile } from './live'
 
 /** Longest wait of one request for the file. The browser asks again after `EVIDENCE_RETRY_AFTER_SECONDS`. */
 export const EVIDENCE_WAIT_MS = 3000
@@ -96,7 +97,7 @@ export interface EnsureResult {
   /** HTTP status of the answer: 200, 202, 404, 409, 410, 429 or 503. */
   status: 200 | 202 | 404 | 409 | 410 | 429 | 503
   retryAfterSeconds: number | null
-  /** True when this request sent a new command (the handler writes an audit entry). */
+  /** True when this request sent a new command (its audit entry committed before, `beforeRequest`). */
   requested: boolean
   /** Verified file when `ready`, else null. Read from the store of now (after a reload too). */
   file: string | null
@@ -133,18 +134,17 @@ onOla1StoreSwapped(() => {
   forgetFlights()
   if (!edgeModeActive()) return
   const since = Date.now()
-  void pruneEvidenceFiles(edgeConfig().evidenceDir, liveFilesInUse(ola1Store()), since)
+  // With a database, a file that a row references stays (a finding older than the load window, DAT-05).
+  void evidenceFilesInUse(ola1Store())
+    .then(inUse => pruneEvidenceFiles(edgeConfig().evidenceDir, inUse, since))
     .then(result => edgeLog('edge_evidence_pruned', { files: result.removed, bytes: result.bytes }))
     .catch(() => undefined)
 })
 
 // A fetched file left the folder (budget of fetched files): the store forgets it, and the next view fetches it again.
+// The store change runs in the ingest chain (a durable write of edge data, persistence/journal.ts).
 onFetchedEvidenceEvicted((findingId, kind, file) => {
-  const evidence = ola1Store().evidence.get(findingId)
-  if (evidence?.stored[kind]?.file === file) {
-    if (kind === 'clip') delete evidence.stored.clip
-    else delete evidence.stored.thumbnail
-  }
+  void enqueueIngest(async () => ola1Store(), ds => ds.forgetStoredEvidence(findingId, kind, file)).catch(() => undefined)
   flights.delete(keyOf(findingId, kind))
 })
 
@@ -281,16 +281,20 @@ async function runFetch(finding: StoredFinding, kind: EvidenceKind, issuer: Comm
       flights.set(key, { state: 'failed', untilMs: now + FAILED_MS, reason: EVIDENCE_REASONS.failed })
       return
     }
-    // The store of now: a seed reload during the command must not write into the old store.
-    const ds = ola1Store()
-    const canonical = ds.findingsById.get(finding.id)
-    if (!canonical || canonical.pointId !== finding.pointId) {
+    // The store of now: a seed reload during the command must not write into the old store. The expected file is a
+    // durable write of edge data: it runs in the ingest chain, which commits it.
+    const registered = await enqueueIngest(async () => ola1Store(), (ds) => {
+      const canonical = ds.findingsById.get(finding.id)
+      if (!canonical || canonical.pointId !== finding.pointId) return false
+      registerFetchedEvidence(ds, canonical, kind, { sha256: result.sha256, bytes: result.bytes, ...(result.durationMs ? { durationMs: result.durationMs } : {}) }, result.boxes, result.frame)
+      return true
+    })
+    if (!registered) {
       flights.delete(key)
       return
     }
-    registerFetchedEvidence(ds, canonical, kind, { sha256: result.sha256, bytes: result.bytes, ...(result.durationMs ? { durationMs: result.durationMs } : {}) }, result.boxes, result.frame)
     // The upload may have arrived while the response was on its way.
-    if (storedEvidenceFile(ds, finding.id, kind)) flights.delete(key)
+    if (storedEvidenceFile(ola1Store(), finding.id, kind)) flights.delete(key)
     else flights.set(key, { state: 'awaiting_upload', untilMs: now + UPLOAD_WAIT_MS })
     return
   }
@@ -306,17 +310,27 @@ async function runFetch(finding: StoredFinding, kind: EvidenceKind, issuer: Comm
   flights.set(key, { state: 'failed', untilMs: now + FAILED_MS, reason: outcome.kind === 'unavailable' ? EVIDENCE_REASONS.noCloudLink : EVIDENCE_REASONS.failed })
 }
 
+export interface EnsureOptions {
+  /** Longest wait for the file. */
+  waitMs?: number
+  /**
+   * Runs right before a NEW command leaves (the audit entry `evidence_request`, SEG-04). The command leaves only after it
+   * resolved. When it rejects, nothing is sent, the request is forgotten and `ensureEvidence` rejects with its error.
+   */
+  beforeRequest?: () => Promise<unknown>
+}
+
 /**
  * Makes sure the file of a finding is in the cloud, or on its way. Waits at most `waitMs` for it. Never throws for an
  * edge problem: the result carries the state, the HTTP status and a Spanish reason for the UI. The store is read at
  * every step (`ola1Store()`), so a seed reload during the wait never leaves the request on the old store.
  */
-export async function ensureEvidence(finding: StoredFinding, viewKind: EvidenceViewKind, issuer: CommandIssuer, waitMs = EVIDENCE_WAIT_MS): Promise<EnsureResult> {
+export async function ensureEvidence(finding: StoredFinding, viewKind: EvidenceViewKind, issuer: CommandIssuer, options: EnsureOptions = {}): Promise<EnsureResult> {
   const kind = edgeKindOf(viewKind)
-  return complete(await ensureAnswer(finding, kind, issuer, waitMs), finding.id, kind)
+  return complete(await ensureAnswer(finding, kind, issuer, options.waitMs ?? EVIDENCE_WAIT_MS, options.beforeRequest), finding.id, kind)
 }
 
-async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: CommandIssuer, waitMs: number): Promise<Answer> {
+async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: CommandIssuer, waitMs: number, beforeRequest?: () => Promise<unknown>): Promise<Answer> {
   const key = keyOf(finding.id, kind)
   const stored = () => storedEvidenceFile(ola1Store(), finding.id, kind) !== null
   if (stored()) return ready()
@@ -360,11 +374,24 @@ async function ensureAnswer(finding: StoredFinding, kind: EvidenceKind, issuer: 
     return { state: 'rate_limited', reason: EVIDENCE_REASONS.dailyLimit, status: 429, retryAfterSeconds: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000), requested: false }
   }
 
-  const promise = runFetch(finding, kind, issuer).catch(() => {
-    flights.set(key, { state: 'failed', untilMs: Date.now() + FAILED_MS, reason: EVIDENCE_REASONS.failed })
-  })
-  flights.set(key, { state: 'fetching', promise })
-  edgeLog('edge_evidence_fetch_sent', { pointId: finding.pointId, findingId: finding.id, kind, sub: issuer.sub })
+  // The flight is set at once (no await before it): a second viewer waits for this command instead of sending another
+  // one. The command leaves only after `beforeRequest` resolved.
+  const recorded = Promise.resolve().then(() => beforeRequest?.())
+  const promise = recorded.then(
+    () => {
+      edgeLog('edge_evidence_fetch_sent', { pointId: finding.pointId, findingId: finding.id, kind, sub: issuer.sub })
+      return runFetch(finding, kind, issuer).catch(() => {
+        flights.set(key, { state: 'failed', untilMs: Date.now() + FAILED_MS, reason: EVIDENCE_REASONS.failed })
+      })
+    },
+    () => {
+      // Nothing was sent: forget the request, so the next view asks again.
+      if (flights.get(key) === sent) flights.delete(key)
+    },
+  )
+  const sent: Flight = { state: 'fetching', promise }
+  flights.set(key, sent)
+  await recorded
   await Promise.race([promise, waitStored(key, waitMs)])
   const left = Math.max(0, waitMs - (Date.now() - now))
   if (!stored() && flights.get(key)?.state === 'awaiting_upload' && left > 0) await waitStored(key, left)

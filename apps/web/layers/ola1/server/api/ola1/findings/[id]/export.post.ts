@@ -3,7 +3,7 @@ import { requirePermission } from '~~/server/utils/authz'
 import type { EvidenceExport } from '../../../../../shared/ola1'
 import { exportBodySchema, findingIdParamsSchema } from '../../../../../shared/ola1'
 import { exportFileName, exporterRoleLabel } from '../../../../../shared/ola1-evidence'
-import { addTrace, audit, findingInScope, nextExportId, userRef } from '../../../../utils/ola1-data'
+import { auditChange, commitExport, findingInScope, requirePointInScopeNow, userRef } from '../../../../utils/ola1-data'
 import { exportCodeKeyFromConfig, exportVerificationCode } from '../../../../utils/ola1-export-code'
 
 /**
@@ -13,6 +13,8 @@ import { exportCodeKeyFromConfig, exportVerificationCode } from '../../../../uti
  * the finding in scope reads the trace. The browser then draws the file with the still image (GET .../evidence/image),
  * the boxes, the watermark and the footer band with the id and the code. The answer has the role of the user, never
  * the name (PR-1).
+ * Persist then apply: the next export sequence, the trace step and the audit entry commit together (`commitExport`).
+ * The point scope is checked again inside the export queue, right before the commit.
  */
 export default defineEventHandler(async (event): Promise<EvidenceExport> => {
   const auth = requirePermission(event, 'ola1-evidence:export')
@@ -23,10 +25,17 @@ export default defineEventHandler(async (event): Promise<EvidenceExport> => {
   // Before any record: without the app secret the export fails with a generic 500 and writes nothing.
   const key = exportCodeKeyFromConfig()
   const exportedAt = new Date(ds.now).toISOString()
-  const exportId = nextExportId(ds.now)
-  const verificationCode = exportVerificationCode(key, { exportId, findingId: id, sub: auth.user.sub, exportedAt })
-  addTrace(id, { step: 'exported', label: 'Evidencia exportada', at: exportedAt, actor: { kind: 'user', ...userRef(auth) } })
-  audit(event, auth, 'evidence_export', { kind: 'finding', id, code: finding.code, exportId, verificationCode }, reason, 'ok', exportedAt)
+  const { exportId, verificationCode } = await commitExport(ds.now, async (exportId) => {
+    await requirePointInScopeNow(ds, auth, finding.pointId, event, `finding:${id}`)
+    const verificationCode = exportVerificationCode(key, { exportId, findingId: id, sub: auth.user.sub, exportedAt })
+    return {
+      changes: [
+        { kind: 'trace.added', findingId: id, entry: { step: 'exported', label: 'Evidencia exportada', at: exportedAt, actor: { kind: 'user', ...userRef(auth) } } },
+        auditChange(event, auth, 'evidence_export', { kind: 'finding', id, code: finding.code, exportId, verificationCode }, reason, 'ok', exportedAt),
+      ],
+      result: { exportId, verificationCode },
+    }
+  })
   return {
     exportId,
     verificationCode,

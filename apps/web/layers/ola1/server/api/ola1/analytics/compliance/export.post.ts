@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     ...res.byZone.map(z => ['zona', z.pointId, z.zoneName, '', z.observations, z.complianceRate === null ? '' : Math.round((100 - z.complianceRate) * 10) / 10, z.complianceRate, '']),
     ...res.heatmap.rows.flatMap(r => r.hours.map(h => ['zona_hora', r.pointId, r.label.split(' · ')[1] ?? r.zoneId, h.hour, h.observations, h.lowSample ? '' : h.nonComplianceRate, '', h.lowSample ? 'si' : 'no'])),
   ]
-  audit(event, auth, 'compliance_export', { kind: 'analytics', id: 'compliance' })
+  await audit(event, auth, 'compliance_export', { kind: 'analytics', id: 'compliance' })
   setResponseHeaders(event, {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': 'attachment; filename="ola1-cumplimiento.csv"',

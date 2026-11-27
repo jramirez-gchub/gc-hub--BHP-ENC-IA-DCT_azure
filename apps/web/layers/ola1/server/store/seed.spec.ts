@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { seed } from '@gchub/edge-contract'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { SEED_DIR, SEED_MANIFEST } from '../tests/seed-data'
-import { buildSeedStore, importSeed, LineSplitter, readSeedFile, readSeedManifest, startSeedLoader } from './seed'
+import { buildSeedStore, importSeed, LineSplitter, normalizeSeedInstants, readSeedFile, readSeedManifest, startSeedLoader } from './seed'
 import { Ola1Store } from './store'
 
 const dirs: string[] = []
@@ -35,6 +35,30 @@ describe('the frozen bundle', () => {
     expect(store.inventory.size).toBe(SEED_MANIFEST.points.length)
     expect(store.seedScopes.get('u-analyst-03')).toEqual(['P-01', 'P-02'])
     expect(log).not.toHaveBeenCalled()
+  })
+
+  it('keeps every instant in the millisecond form of the live data and of a load (the bundle has "...45Z")', async () => {
+    const raw = await readFile(join(SEED_DIR, 'findings.ndjson'), 'utf8')
+    expect(raw).toMatch(/"capturedAt":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"/)
+    const store = new Ola1Store()
+    await importSeed(store, SEED_DIR, ((await readSeedManifest(SEED_DIR)) as { manifest: seed.SeedManifest }).manifest)
+    const instants: string[] = []
+    const walk = (value: unknown): void => {
+      if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) instants.push(value)
+      else if (Array.isArray(value)) value.forEach(walk)
+      else if (value && typeof value === 'object') Object.values(value).forEach(walk)
+    }
+    walk({ findings: store.findings, outages: store.outages, incidents: store.incidents, maintenance: store.maintenance, audit: store.seedAudit, health: [...store.healthLog.values()], samples: [...store.samples.values()] })
+    expect(instants.length).toBeGreaterThan(10_000)
+    expect(instants.filter(i => !/\.\d{3}Z$/.test(i))).toEqual([])
+  })
+})
+
+describe('normalizeSeedInstants', () => {
+  it('rewrites only UTC instants, at any depth, and leaves dates, times, offsets and invalid instants as they are', () => {
+    const record = { at: '2026-10-11T18:32:45Z', nested: { list: ['2026-10-11T18:32:45.5Z', 'x'], day: '2026-10-11', time: '06:30' }, offset: '2026-10-11T18:32:45-03:00', bad: '2026-13-45T99:99:99Z', n: 3, none: null }
+    normalizeSeedInstants(record)
+    expect(record).toEqual({ at: '2026-10-11T18:32:45.000Z', nested: { list: ['2026-10-11T18:32:45.500Z', 'x'], day: '2026-10-11', time: '06:30' }, offset: '2026-10-11T18:32:45-03:00', bad: '2026-13-45T99:99:99Z', n: 3, none: null })
   })
 })
 

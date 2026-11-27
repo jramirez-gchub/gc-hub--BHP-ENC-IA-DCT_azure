@@ -23,6 +23,7 @@ Lee los archivos en este orden:
 | 6 | [06_decisiones_abiertas.md](06_decisiones_abiertas.md) | Puntos por definir que cambian el diseño. Opción por defecto de cada uno. |
 | 7 | [07_plan_implementacion.md](07_plan_implementacion.md) | Fases, estructura del layer `ola1`, orden de trabajo y criterios de terminado. |
 | 8 | [08_estado_del_arte.md](08_estado_del_arte.md) | Patrones de diseño revisados para P3, P6, P7, P8 y P9, con su fuente y su aplicación. |
+| 9 | [09_modelo_de_datos.md](09_modelo_de_datos.md) | Tablas de SQL Server del esquema `ola1` (ADR 0025). Borrador de respuesta a TBD-13. |
 | — | [diseno/torre_control_hss.html](diseno/torre_control_hss.html) | Maquetas navegables de las 9 pantallas. Abre el archivo en un navegador. |
 | — | [diseno/canvas/](diseno/README.md) | Fuente de los diseños de P3 y P6 a P9 (6 diseños, tema oscuro y claro). |
 

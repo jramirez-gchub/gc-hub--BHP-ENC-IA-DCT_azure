@@ -22,7 +22,7 @@ import { DOWNLOAD_LIMIT_REASON, DOWNLOADS_PER_MINUTE } from '../utils/ola1-repor
 import type { CaseRequest, HandlerCase } from './handlers.cases'
 import { FINDING_P01_PENDING, FINDING_P03, HANDLER_CASES, MACHINE_HANDLER_CASES, REPORT, SCOPED_POINTS, storeTestFile, USERS } from './handlers.cases'
 import { SEED_NOW } from './seed-data'
-import { resetOla1State, resetOla1Store } from './state'
+import { resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /**
@@ -42,7 +42,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await resetOla1Store()
   resetOla1State()
-  ola1State().scopes.set(USERS.scopedAdmin.sub, [...SCOPED_POINTS])
+  writableOla1State().scopes.set(USERS.scopedAdmin.sub, [...SCOPED_POINTS])
 })
 
 afterEach(() => {
@@ -117,7 +117,8 @@ describe('coverage of the Ola 1 handlers', () => {
     if (/readValidatedBody|getValidatedQuery|getValidatedRouterParams/.test(source)) {
       expect(row.invalid, 'the handler validates input: the row needs an `invalid` request').toBeDefined()
     }
-    if (/\baudit\(event/.test(source)) {
+    // `audit(event, …)` alone, or `auditChange(event, …)` committed with the action (persist then apply).
+    if (/\baudit(?:Change)?\(event/.test(source)) {
       expect(row.audit, 'the handler writes audit: the row needs the `audit` action').toBeDefined()
     }
     const usesScope = /pointScope\(|InScope\(|requireFullScope\(|hasFullScope\(/.test(source)
@@ -374,7 +375,7 @@ describe('more cases of the Ola 1 handlers', () => {
     const at = new Date(SEED_NOW - 3_600_000).toISOString()
     const entry = (i: number, action: string, result: AuditEntry['result']): AuditEntry => ({ id: `e-${i}`, at, action, user: { sub: 'u', name: 'U', initials: 'U' }, role: 'admin', target: null, reason: null, result })
     // Newest first: views, then denied entries, then the oldest configuration changes.
-    const state = ola1State()
+    const state = writableOla1State()
     state.audit = [
       ...Array.from({ length: 2 }, (_, i) => entry(i, 'evidence_view_image', 'ok')),
       ...Array.from({ length: AUDIT_MAX - 12 }, (_, i) => entry(100 + i, 'report_view', 'denied')),
@@ -392,7 +393,7 @@ describe('more cases of the Ola 1 handlers', () => {
 
   it('keeps a new "denied" entry or a new view when the audit ring is full of other entries', async () => {
     const at = new Date(SEED_NOW - 3_600_000).toISOString()
-    const state = ola1State()
+    const state = writableOla1State()
     state.audit = Array.from({ length: AUDIT_MAX }, (_, i): AuditEntry => ({ id: `e-${i}`, at, action: 'zone_publish', user: { sub: 'u', name: 'U', initials: 'U' }, role: 'admin', target: null, reason: null, result: 'ok' }))
     expect((await request(fetch, { as: USERS.scopedAnalyst, path: '/api/ola1/reports/RPT-FLOOD-1' })).status).toBe(404)
     expect(state.audit).toHaveLength(AUDIT_MAX)

@@ -99,47 +99,47 @@ describe('zones (P9)', () => {
     expect(zoneVersions(ds, 'P-01').map(v => [v.version, v.status, v.by.sub])).toEqual([[3, 'delivered', 'system']])
   })
 
-  it('keeps a change as a draft until it is published', () => {
+  it('keeps a change as a draft until it is published', async () => {
     const before = publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-BER')!
     const moved = before.polygon.map((p, i) => (i === 0 ? [p[0] + 2, p[1]] : p)) as [number, number][]
-    expect(saveZone(ds, 'Z-P02-BER', { name: before.name, kind: before.kind, polygon: moved, activeEventTypeIds: before.activeEventTypeIds, schedule: before.schedule })).toBe(true)
+    expect(await saveZone(ds, 'Z-P02-BER', { name: before.name, kind: before.kind, polygon: moved, activeEventTypeIds: before.activeEventTypeIds, schedule: before.schedule })).toBe(true)
     expect(zonesView(ds, 'P-02').draft).toEqual({ version: 3, changes: [`Edita 1 vértice de ${before.name}`] })
     // The published version, used by the other screens, did not change.
     expect(publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-BER')!.polygon).toEqual(before.polygon)
 
-    const version = publishZones(ds, auth, 'P-02', 'Ajuste por avance del frente.')
+    const version = await publishZones(ds, auth, 'P-02', 'Ajuste por avance del frente.')
     expect(version).toMatchObject({ version: 3, status: 'delivered', reason: 'Ajuste por avance del frente.', by: { sub: 'admin' } })
     expect(publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-BER')!.polygon).toEqual(moved)
     expect(zonesView(ds, 'P-02')).toMatchObject({ publishedVersion: 3, draft: null })
-    expect(publishZones(ds, auth, 'P-02', 'Sin cambios nuevos.')).toBeNull()
+    expect(await publishZones(ds, auth, 'P-02', 'Sin cambios nuevos.')).toBeNull()
   })
 
-  it('drops a draft that is equal to the published version', () => {
+  it('drops a draft that is equal to the published version', async () => {
     const z = publishedZones(ds, 'P-03')[0]!
-    saveZone(ds, z.id, { name: 'Z-Otro nombre', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
+    await saveZone(ds, z.id, { name: 'Z-Otro nombre', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
     expect(zonesView(ds, 'P-03').draft).not.toBeNull()
-    saveZone(ds, z.id, { name: z.name, kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
+    await saveZone(ds, z.id, { name: z.name, kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
     expect(zonesView(ds, 'P-03').draft).toBeNull()
-    expect(saveZone(ds, 'Z-P03-XXX', { name: 'Z-Nada', kind: 'monitoring', polygon: z.polygon, activeEventTypeIds: [], schedule: 'always' })).toBe(false)
+    expect(await saveZone(ds, 'Z-P03-XXX', { name: 'Z-Nada', kind: 'monitoring', polygon: z.polygon, activeEventTypeIds: [], schedule: 'always' })).toBe(false)
   })
 
-  it('creates, deletes and discards zones in the draft', () => {
+  it('creates, deletes and discards zones in the draft', async () => {
     const count = publishedZones(ds, 'P-02').length
     const removed = publishedZones(ds, 'P-02').find(z => z.id === 'Z-P02-CAM')!
-    const created = createZone(ds, { pointId: 'P-02', name: 'Z-Bodega', kind: 'restricted', polygon: [[0, 0], [10, 0], [10, 10]], activeEventTypeIds: ['restricted_zone_entry'], schedule: 'always' })
+    const created = await createZone(ds, { pointId: 'P-02', name: 'Z-Bodega', kind: 'restricted', polygon: [[0, 0], [10, 0], [10, 10]], activeEventTypeIds: ['restricted_zone_entry'], schedule: 'always' })
     expect(created?.id).toBe('Z-P02-BOD')
     expect(created?.cameraIds).toEqual(ds.inventory.get('P-02')!.data.cameras.map(c => c.cameraId))
     expect(created?.cameraIds.length).toBeGreaterThan(1)
-    expect(deleteZone(ds, 'Z-P02-CAM')).toBe(true)
+    expect(await deleteZone(ds, 'Z-P02-CAM')).toBe(true)
     expect(zonesView(ds, 'P-02').draft?.changes).toEqual(['Crea la zona Z-Bodega (zona restringida, 3 vértices)', `Elimina la zona ${removed.name}`])
-    expect(discardDraft(ds, 'P-02')).toBe(true)
+    expect(await discardDraft(ds, 'P-02')).toBe(true)
     expect(zonesView(ds, 'P-02').draft).toBeNull()
     expect(publishedZones(ds, 'P-02')).toHaveLength(count)
   })
 
-  it('hides the draft from users without the configuration permission', () => {
+  it('hides the draft from users without the configuration permission', async () => {
     const z = publishedZones(ds, 'P-01')[0]!
-    saveZone(ds, z.id, { name: 'Z-Borrador', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
+    await saveZone(ds, z.id, { name: 'Z-Borrador', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
     const reader = zonesView(ds, 'P-01', false)
     expect(reader.draft).toBeNull()
     expect(reader.items).toEqual(reader.published)
@@ -147,63 +147,63 @@ describe('zones (P9)', () => {
     expect(zonesView(ds, 'P-01').draft).not.toBeNull()
   })
 
-  it('creates zones with the same start of the name up to the limit of zones per point', () => {
+  it('creates zones with the same start of the name up to the limit of zones per point', async () => {
     const start = publishedZones(ds, 'P-02').length
     let created = 0
-    while (createZone(ds, { pointId: 'P-02', name: `Z-Lim ${created}`, kind: 'monitoring', polygon: [[0, 0], [5, 0], [5, 5]], activeEventTypeIds: [], schedule: 'always' })) created++
+    while (await createZone(ds, { pointId: 'P-02', name: `Z-Lim ${created}`, kind: 'monitoring', polygon: [[0, 0], [5, 0], [5, 5]], activeEventTypeIds: [], schedule: 'always' })) created++
     expect(created).toBe(MAX_ZONES_PER_POINT - start)
   })
 
-  it('limits the zones of a point', () => {
+  it('limits the zones of a point', async () => {
     const zone = { pointId: 'P-02', name: 'Z-Extra', kind: 'monitoring' as const, polygon: [[0, 0], [5, 0], [5, 5]] as [number, number][], activeEventTypeIds: [], schedule: 'always' }
     const start = publishedZones(ds, 'P-02').length
     let created = 0
     const name = (i: number) => `Z-${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}Q`
-    while (createZone(ds, { ...zone, name: name(created) })) created++
+    while (await createZone(ds, { ...zone, name: name(created) })) created++
     expect(created).toBe(MAX_ZONES_PER_POINT - start)
   })
 
-  it('leaves the version pending if the point has no link (P-04 at the end of the history)', () => {
+  it('leaves the version pending if the point has no link (P-04 at the end of the history)', async () => {
     const z = publishedZones(ds, 'P-04')[0]!
-    saveZone(ds, z.id, { name: z.name, kind: z.kind, polygon: z.polygon, activeEventTypeIds: [], schedule: z.schedule })
+    await saveZone(ds, z.id, { name: z.name, kind: z.kind, polygon: z.polygon, activeEventTypeIds: [], schedule: z.schedule })
     expect(zonesView(ds, 'P-04').pointOnline).toBe(false)
-    expect(publishZones(ds, auth, 'P-04', 'Desactiva reglas en mantención.')?.status).toBe('pending_delivery')
+    expect((await publishZones(ds, auth, 'P-04', 'Desactiva reglas en mantención.'))?.status).toBe('pending_delivery')
     expect(zonesView(ds, 'P-04').delivery).toBe('pending_delivery')
   })
 
-  it('restores a version that has stored zones, as a draft', () => {
+  it('restores a version that has stored zones, as a draft', async () => {
     const z = publishedZones(ds, 'P-03')[0]!
-    saveZone(ds, z.id, { name: 'Z-Acopio nuevo', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
-    publishZones(ds, auth, 'P-03', 'Cambio de nombre de prueba.')
+    await saveZone(ds, z.id, { name: 'Z-Acopio nuevo', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule })
+    await publishZones(ds, auth, 'P-03', 'Cambio de nombre de prueba.')
     expect(zoneVersions(ds, 'P-03').map(v => [v.version, v.restorable])).toEqual([[2, false], [1, true]])
-    expect(restoreVersion(ds, 'P-03', 1)).toBe(true)
+    expect(await restoreVersion(ds, 'P-03', 1)).toBe(true)
     expect(zonesView(ds, 'P-03').draft?.changes).toEqual([`Cambia el nombre de Z-Acopio nuevo a ${z.name}`])
     // A version that the server never stored cannot be restored.
-    expect(restoreVersion(ds, 'P-01', 1)).toBe(false)
+    expect(await restoreVersion(ds, 'P-01', 1)).toBe(false)
   })
 
-  it('does not restore the published version, which the history marks as not restorable (D-TD-03)', () => {
+  it('does not restore the published version, which the history marks as not restorable (D-TD-03)', async () => {
     const published = zonesView(ds, 'P-03').publishedVersion
     expect(zoneVersions(ds, 'P-03').find(v => v.version === published)?.restorable).toBe(false)
-    expect(restoreVersion(ds, 'P-03', published)).toBe(false)
+    expect(await restoreVersion(ds, 'P-03', published)).toBe(false)
     expect(zonesView(ds, 'P-03').draft).toBeNull()
   })
 
-  it('names the user who last changed the draft in the draft row of the history (D-TD-04)', () => {
+  it('names the user who last changed the draft in the draft row of the history (D-TD-04)', async () => {
     const z = publishedZones(ds, 'P-03')[0]!
     const ana = { sub: 'admin', name: 'Ana Admin', initials: 'AA' }
     const otro = { sub: 'u-test-admin-2', name: 'Otra Admin', initials: 'OA' }
-    saveZone(ds, z.id, { name: 'Z-Borrador uno', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule }, ana)
+    await saveZone(ds, z.id, { name: 'Z-Borrador uno', kind: z.kind, polygon: z.polygon, activeEventTypeIds: z.activeEventTypeIds, schedule: z.schedule }, ana)
     expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: ana })
-    createZone(ds, { pointId: 'P-03', name: 'Z-Nueva', kind: 'monitoring', polygon: [[0, 0], [5, 0], [5, 5]], activeEventTypeIds: [], schedule: 'always' }, otro)
+    await createZone(ds, { pointId: 'P-03', name: 'Z-Nueva', kind: 'monitoring', polygon: [[0, 0], [5, 0], [5, 5]], activeEventTypeIds: [], schedule: 'always' }, otro)
     expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: otro })
     // A new draft after a discard has a new author.
-    discardDraft(ds, 'P-03')
-    deleteZone(ds, z.id, ana)
+    await discardDraft(ds, 'P-03')
+    await deleteZone(ds, z.id, ana)
     expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: ana })
-    publishZones(ds, auth, 'P-03', 'Publicación de prueba.')
+    await publishZones(ds, auth, 'P-03', 'Publicación de prueba.')
     expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'delivered', by: { sub: 'admin' } })
-    restoreVersion(ds, 'P-03', 1, otro)
+    await restoreVersion(ds, 'P-03', 1, otro)
     expect(zoneVersions(ds, 'P-03')[0]).toMatchObject({ status: 'draft', by: otro })
   })
 
@@ -230,7 +230,8 @@ describe('audit actions', () => {
     const sources = readdirSync(root, { recursive: true, withFileTypes: true })
       .filter(e => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.spec.ts') && !e.parentPath.includes('tests'))
       .map(e => readFileSync(join(e.parentPath, e.name), 'utf8'))
-    const literal = sources.flatMap(text => [...text.matchAll(/audit\(event, auth, '([a-z_.]+)'/g)].map(m => m[1]!))
+    // `audit`, `auditDenied` (refused requests) and `auditChange` (an entry in the commit of its action).
+    const literal = sources.flatMap(text => [...text.matchAll(/audit(?:Denied|Change)?\(event, auth, '([a-z_.]+)'/g)].map(m => m[1]!))
     // Actions built from a template in the handlers.
     const built = ['evidence_view_image', 'evidence_view_clip', 'evidence_view_thumbnail', 'finding_confirmed', 'finding_dismissed', 'finding_escalated', 'ptz_move', 'ptz_zoom', 'ptz_preset', 'ptz_home']
     const seeded = ds.seedAudit.map(e => e.action)

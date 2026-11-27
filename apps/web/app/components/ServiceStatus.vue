@@ -2,10 +2,11 @@
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
-const { data, status } = useApi<Record<'web' | 'cache', 'ok' | 'error'>>('/api/health')
+const { data, status } = useApi<Record<'web' | 'cache' | 'db', 'ok' | 'error'>>('/api/health')
 const ROWS = [
   { key: 'web', label: 'Nuxt (web y BFF)' },
   { key: 'cache', label: 'Valkey (sesiones)' },
+  { key: 'db', label: 'Base de datos' },
 ] as const
 </script>
 

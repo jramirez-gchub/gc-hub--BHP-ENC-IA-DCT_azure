@@ -19,7 +19,7 @@ El flujo completo está en `AGENTS.md` sección 4.1. Resumen:
 1. Actualiza `main` y crea una rama: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/ola1-p6-filtro-zona`.
 2. Haz commits con Conventional Commits en español y en imperativo.
 3. Para un endpoint nuevo, agrega su fila de tests (`apps/web/AGENTS.md` sección 8.1).
-4. Ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`.
+4. Ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`. Si el cambio toca el esquema o la persistencia, ejecuta también `make test-db` (necesita Docker).
 5. Valida el cambio con evidencia (sección 4 de esta guía).
 6. Comprueba la "Definición de terminado" de `AGENTS.md` sección 10.
 7. Abre un pull request con la plantilla `.github/pull_request_template.md`.
@@ -84,7 +84,7 @@ Como revisor:
 
 | Ayuda | Tipo | Cuándo usarla |
 | --- | --- | --- |
-| `security-reviewer` | Subagente | Antes de terminar un cambio de autenticación, autorización, validación, secretos, CI, contenedores o IA |
+| `security-reviewer` | Subagente | Antes de terminar un cambio de autenticación, autorización, validación, base de datos, secretos, CI, contenedores o IA |
 | `prove-it-validation` | Skill | Antes de informar que un cambio funciona o de abrir un pull request |
 
 - Un agente no aprueba ni fusiona un pull request. Una persona lo hace.

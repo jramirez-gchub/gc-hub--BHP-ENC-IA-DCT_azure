@@ -72,8 +72,8 @@ check "/api/me lector" 200 "$(req lector GET /api/me)"
 check "Lector sin ola1-findings:review" False "$(json "'ola1-findings:review' in d['permissions']" < "$WORK/out.json")"
 check "Módulo Proyectos retirado (404)" 404 "$(req admin GET /api/projects)"
 check "Módulo Análisis IA retirado (404)" 404 "$(req admin GET /api/ai/jobs)"
-check "Health de dependencias (web, Valkey)" "ok ok" "$(req admin GET /api/health >/dev/null; json "' '.join([d['web'], d['cache']])" < "$WORK/out.json")"
-check "Health sin base de datos ni IA" "['cache', 'web']" "$(json "sorted(d)" < "$WORK/out.json")"
+check "Health de dependencias (web, Valkey, base de datos)" "ok ok ok" "$(req admin GET /api/health >/dev/null; json "' '.join([d['web'], d['cache'], d['db']])" < "$WORK/out.json")"
+check "Health con las claves cache, db y web" "['cache', 'db', 'web']" "$(json "sorted(d)" < "$WORK/out.json")"
 
 echo "4. CSRF (verificación de origen)"
 incident='{"pointId":"P-01","component":"link","description":"Prueba CSRF desde el smoke test"}'
@@ -176,15 +176,20 @@ check "P8: destinatario con nombre de persona (400)" 400 "$(req admin PUT /api/o
 check "P8: admin guarda la programación (200)" "200 06:30" "$(req admin PUT /api/ola1/report-schedules '{"type":"daily","time":"06:30","language":"es","recipients":["role:hss_bhp","role:control_tower"],"publishToSharePoint":true,"active":true}') $(json "[s['time'] for s in d['items'] if s['type'] == 'daily'][0]" < "$WORK/out.json")"
 check "P8: time-lapse por definir (409)" 409 "$(req admin POST /api/ola1/reports/generate '{"type":"timelapse"}')"
 check "P8: admin genera un reporte (202)" 202 "$(req admin POST /api/ola1/reports/generate '{"type":"weekly"}')"
-# The last vertex changes in every run: a draft equal to the published zone is not a change, and the run can repeat.
-# The polygon keeps the shape of the berma of P-02 (41 to 49 never equals the 40 of the scenario): the zone stays in the
-# simulator volume, and `make sim-e2e` needs the stationary workers of P-02 inside it (a smaller polygon breaks it).
-zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-110,14],[110,18],[110,46],[-110,'$((RANDOM % 9 + 41))']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
 check "P9: zonas de P-02 (200)" "200 True" "$(req lector GET '/api/ola1/zones?pointId=P-02') $(json "len(d['items']) > 0" < "$WORK/out.json")"
 # The zone named like the draft below, so the rename never collides with another zone of the point.
 zid=$(json "next((z['id'] for z in d['items'] if z['name'] == 'Z-Berma y señalero'), d['items'][0]['id'])" < "$WORK/out.json")
 pv=$(json "d['publishedVersion']" < "$WORK/out.json")
 npv=$((pv + 1))
+# The last vertex changes in every run, so the draft always differs from the published zone and the run can repeat on
+# the state that an earlier run left (the published zones persist). It cycles through 41..49: a vertex equal to the
+# published one is not a change (no draft), and 41 to 49 never equals the 40 of the scenario.
+# The polygon keeps the shape of the berma of P-02: the zone stays in the simulator volume, and `make sim-e2e` needs the
+# stationary workers of P-02 inside it (a smaller polygon breaks it).
+# The vertex is read from the same zone as `zid` (the berma is not the first zone of the list).
+last=$(json "abs(int(next((z for z in d['items'] if z['name'] == 'Z-Berma y señalero'), d['items'][0])['polygon'][-1][1]))" < "$WORK/out.json")
+next=$(( (last >= 41 && last < 49) ? last + 1 : 41 ))
+zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-110,14],[110,18],[110,46],[-110,'$next']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
 check "P9: alcance, zonas de P-03 (404)" 404 "$(req u-analyst-03 GET '/api/ola1/zones?pointId=P-03')"
 check "P9: analista no guarda zonas (403)" 403 "$(req analista PUT /api/ola1/zones/$zid "$zone")"
 check "P9: polígono con 2 vértices (400)" 400 "$(req admin PUT /api/ola1/zones/$zid '{"name":"Z-Berma","kind":"monitoring","polygon":[[0,0],[1,1]],"activeEventTypeIds":[],"schedule":"always"}')"

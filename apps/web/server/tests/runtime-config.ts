@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 export const testRuntimeConfig = {
   // App secret (NUXT_APP_SECRET): random per test run, never a fixed value. The evidence export derives its key from it.
   appSecret: randomBytes(32).toString('hex'),
+  // No database in the handler tests: the specs mock the db utility.
+  database: { host: '', port: 1433, name: '', user: '', password: '', caFile: '' },
   public: { appOrigin: 'http://localhost:3100' },
   // Session cookie of nuxt-auth-utils, as in the dev .env (plain HTTP). Tests that seal a session pass their own password.
   session: { name: 'gchub-session', maxAge: 60 * 60 * 8, cookie: { secure: false, sameSite: 'lax' as const, httpOnly: true, path: '/' } },

@@ -1,6 +1,6 @@
-// DEVELOPMENT ONLY. Schemas of the "seed bundle": a folder that a simulator writes and the app reads once at startup.
-// It stands for what the cloud database would hold after a month of operation. It is not part of the edge to cloud
-// protocol and a real edge never sends it. Remove it when the real database exists (ADR 0020).
+// DEVELOPMENT ONLY. Schemas of the "seed bundle": a folder that a simulator writes and the app imports once into its
+// development database (ADR 0025). It stands for what the cloud database would hold after a month of operation. It is not
+// part of the edge to cloud protocol and a real edge never sends it. It stays as the development history.
 //
 // Format: `manifest.json` plus NDJSON files (one JSON object per line). The app waits for `complete: true`.
 // PRIVACY: reviewers and actors are application users (test users of the development IdP), never workers.
