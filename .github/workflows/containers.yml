@@ -2,9 +2,11 @@ name: containers
 
 on:
   pull_request:
-    paths: ['apps/web/**', 'packages/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.dockerignore']
+    paths: ['apps/web/**', 'packages/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.dockerignore', '.github/workflows/containers.yml']
   push:
     branches: [main]
+  schedule:
+    - cron: '43 6 * * *' # daily: new CVEs appear in the base image for unchanged code (ADR 0026)
 
 permissions: {}
 
