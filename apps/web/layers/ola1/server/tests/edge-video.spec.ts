@@ -684,6 +684,17 @@ describe('the audit entry commits before the side effect (SEG-04)', () => {
     expect(commands('ptz')).toHaveLength(before)
   })
 
+  it('refuses PTZ on a panoramic camera with 409 also when the "denied" entry does not commit (ADR 0024)', async () => {
+    const before = commands('ptz').length
+    failingPersistence().fail = true
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/lock' })).status).toBe(409)
+    expect((await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/ola1/cameras/P-01-PAN-1/ptz/command', body: { action: 'move', panDelta: 10, tiltDelta: 0 } })).status).toBe(409)
+    expect(ola1State().ptzLocks.has('P-01-PAN-1')).toBe(false)
+    expect(commands('ptz')).toHaveLength(before)
+    // The attempts stay in the log, marked as not committed.
+    expect(auditLines()).toEqual([expect.objectContaining({ action: 'ptz_lock', result: 'denied', persisted: false }), expect.objectContaining({ action: 'ptz_move', result: 'denied', persisted: false })])
+  })
+
   it('opens no live session and keeps the previous one when the start entry does not commit', async () => {
     const { session } = await openLive()
     failingPersistence().fail = true

@@ -26,6 +26,12 @@ describe('berma polygon of the smoke test', () => {
     expect(cycle?.[3]).toBe(cycle?.[1])
   })
 
+  it('reads the last vertex from the zone that the draft changes (the same selection as `zid`)', () => {
+    const selection = (name: string) => /next\(\((.+?) for z in d\['items'\] (if .+?)\), d\['items'\]\[0\]/.exec(lines.find(l => l.startsWith(`${name}=`)) ?? '')?.[2]
+    expect(selection('zid')).toBe(`if z['name'] == 'Z-Berma y señalero'`)
+    expect(selection('last')).toBe(selection('zid'))
+  })
+
   it('keeps every stationary worker of P-02 inside the berma for every vertex of the cycle, and differs from the scenario', () => {
     const scenario = shippedScenario('p02-camino-acarreo')
     const original = scenario.zones.find(z => z.id === 'berma')?.polygon ?? []
