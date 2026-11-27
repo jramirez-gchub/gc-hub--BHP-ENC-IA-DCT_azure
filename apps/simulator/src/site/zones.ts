@@ -139,7 +139,7 @@ export function worldCameras(world: Pick<World, 'cameras'>, scenario: Scenario):
   for (const camera of world.cameras) {
     const configured = scenario.cameras.find(c => c.id === camera.id)
     const candidate = configured === undefined
-      ? cameraSchema.safeParse({ id: camera.id, label: camera.label, x: camera.x, y: camera.y, height: camera.height, pan: camera.pan, tilt: camera.tilt, hfov: camera.hfov, limits: camera.limits, maxSpeed: camera.maxSpeed })
+      ? cameraSchema.safeParse({ id: camera.id, label: camera.label, x: camera.x, y: camera.y, height: camera.height, pan: camera.pan, tilt: camera.tilt, hfov: camera.hfov, limits: camera.limits, maxSpeed: camera.maxSpeed, role: camera.role, projection: camera.projection })
       : { success: true as const, data: { ...configured, x: camera.x, y: camera.y, height: camera.height, limits: { ...camera.limits } } }
     if (candidate.success) out.push(candidate.data)
   }

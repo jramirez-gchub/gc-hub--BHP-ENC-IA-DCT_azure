@@ -56,6 +56,8 @@ export const viewQuery = z.strictObject({
   height: queryNumber(0.5, 500),
   pan: queryNumber(-360, 360),
   tilt: queryNumber(-90, 90),
-  hfov: queryNumber(1, 170),
+  hfov: queryNumber(1, 180),
+  /** `panorama` allows an hfov up to 180. */
+  projection: z.enum(['pinhole', 'panorama']).optional(),
   w: previewWidth.default(640),
-})
+}).refine(q => q.hfov <= 170 || q.projection === 'panorama', { message: 'hfov above 170 needs projection panorama', path: ['hfov'] })
