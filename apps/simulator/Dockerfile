@@ -29,3 +29,6 @@ USER node
 WORKDIR /repo/apps/simulator
 EXPOSE 8700
 CMD ["node", "src/main.ts"]
+# Marks the development image (the simulator never runs in production, ADR 0016): `make clean-images` removes only the
+# untagged images that carry this label.
+LABEL cl.gchub.dev-image="simulator"

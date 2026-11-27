@@ -1,7 +1,7 @@
 # Local development. `make dev` prepares what is missing and starts the app together with the simulated world.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
 # The app has one data source: the simulated world (ADR 0020). No target starts the app without it.
-.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e sim-env db-migrate test-db
+.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e sim-env db-migrate test-db clean-images
 
 # Optional: length in seconds of a PPE observation period of the simulated worlds (60 or more; the default is 300).
 # Example: `make up OBSERVATION_PERIOD=60`. The origin test of `make sim-e2e` needs 60.
@@ -14,6 +14,8 @@ endif
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.sim.yaml -f infra/compose.dev.yaml
 # The simulated world alone, for work on the simulator.
 SIM_COMPOSE := docker compose --env-file .env -f infra/compose.sim.yaml
+# Removes the untagged development images of this project (label set in the Dockerfiles). Prints the reclaimed space.
+PRUNE_DEV_IMAGES := docker image prune --force --filter "label=cl.gchub.dev-image" | tail -n 1
 # Same image and digest as apps/web/Dockerfile.
 NODE_IMAGE := node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
 
@@ -24,6 +26,7 @@ help:
 	@echo "make reset    Detiene los contenedores y borra los volúmenes (PKI, historial, sesiones y la base de datos SQL Server)"
 	@echo "make logs     Muestra los logs de todos los servicios"
 	@echo "make ps       Muestra el estado de los servicios"
+	@echo "make clean-images  Borra las imágenes de desarrollo sin etiqueta de este proyecto (up, down, reset y test-db ya lo hacen)"
 	@echo "make sim      Levanta solo el simulador, sin la aplicación (RTSP en rtsp://127.0.0.1:8554, Ctrl+C detiene)"
 	@echo "make db-migrate  Ejecuta otra vez las migraciones de la base de datos (necesita make up)"
 	@echo "make test-db  Tests de integración con SQL Server en la base gchub_test (la borra; nunca toca gchub). Levanta mssql si falta"
@@ -42,17 +45,27 @@ sim-env:
 	docker run --rm --user "$$(id -u):$$(id -g)" --volume "$(CURDIR):/repo" --workdir /repo \
 		$(NODE_IMAGE) node scripts/generate-dev-env.mjs --add-missing
 
-dev: .env sim-env
+# Every build with changed code leaves the development image of before without a tag. These targets remove those
+# images again (`clean-images`): `dev` and `sim` before they start (they block the terminal), the others at the end.
+dev: .env sim-env clean-images
 	$(COMPOSE) up --build --watch
 
 up: .env sim-env
 	$(COMPOSE) up --build --detach --wait
+	@$(PRUNE_DEV_IMAGES)
 
 down:
 	$(COMPOSE) down
+	@$(PRUNE_DEV_IMAGES)
 
 reset:
 	$(COMPOSE) down --volumes
+	@$(PRUNE_DEV_IMAGES)
+
+# Removes the untagged development images of this project only: the label is set in apps/web/Dockerfile (stage `dev`)
+# and apps/simulator/Dockerfile. An image that a container still uses stays. Images of other projects are not touched.
+clean-images:
+	@$(PRUNE_DEV_IMAGES)
 
 logs:
 	$(COMPOSE) logs --follow
@@ -66,9 +79,9 @@ db-migrate: .env sim-env
 # Integration tests of the database (ADR 0025 section 11). Database gchub_test only: the tests wipe it. Rebuilds the
 # dev image so the tests run the current code. Service `db-test`, profile `test`.
 test-db: .env sim-env
-	$(COMPOSE) --profile test run --rm --build db-test
+	@$(COMPOSE) --profile test run --rm --build db-test; status=$$?; $(PRUNE_DEV_IMAGES); exit $$status
 
-sim: .env sim-env
+sim: .env sim-env clean-images
 	$(SIM_COMPOSE) up --build --watch
 
 smoke:

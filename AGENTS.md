@@ -116,6 +116,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Detener el stack | `make down` (`make reset` borra también los volúmenes, la base de datos incluida) |
 | Levantar el stack en segundo plano, sin hot reload, y esperar que esté sano | `make up` (con `OBSERVATION_PERIOD=60` acorta el período de observación EPP) |
 | Ver los logs o el estado de los servicios | `make logs`, `make ps` |
+| Borrar las imágenes de desarrollo sin etiqueta de este proyecto | `make clean-images` (`make up`, `make down`, `make reset` y `make test-db` ya lo ejecutan) |
 | Crear `.env` de desarrollo (secretos aleatorios) | `pnpm setup:env` |
 | Instalar dependencias JS | `pnpm install --frozen-lockfile` |
 | Lint | `pnpm lint` |
@@ -139,6 +140,8 @@ Si la tarea toca el esquema o la persistencia, ejecuta también `make test-db`.
 - `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
 - El smoke test necesita `bash`, `curl` y `python3`.
 - PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
+- Usa solo las etiquetas de imagen del repositorio (`gchub/web:dev`, `gchub-simulator:dev`). No crees etiquetas ni proyectos de Compose propios para una prueba.
+- Si una prueba necesita otro proyecto de Compose, termina con `docker compose -p <proyecto> down --volumes --rmi local`.
 - PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`.
 - PRECAUCIÓN: un cambio en `apps/web/package.json` o en `pnpm-lock.yaml` reconstruye el contenedor `web` de `make dev`.
 
