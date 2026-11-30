@@ -38,7 +38,7 @@ Prefijo: `gchub/v2/{pointId}`. `{name}` es `ptz`, `live.start`, `live.stop`, `sn
 ### IDs
 
 - Punto: `P-01` a `P-99`. Cámara: `P-01-PAN-1` a `P-01-PAN-8` o `P-01-PTZ-1` a `P-01-PTZ-8`. Zona: `Z-P01-ACC`.
-- Las expresiones regulares son las de `apps/web/layers/ola1/shared/ola1.ts`. El paquete las copia.
+- Las expresiones regulares son las de `apps/web/layers/tower/shared/tower.ts`. El paquete las copia.
 - Un borde solo publica en los temas de su punto. El `source` de un mensaje debe coincidir con el tema (`expectedSource`).
 
 ### Sobre y tamaño
@@ -177,7 +177,7 @@ Una semilla es una carpeta que un simulador escribe y la aplicación lee una vez
 - `seed.parseSeedLine(schema, line, maxBytes?)` no lanza errores. Devuelve `{ ok: true, value }` o `{ ok: false, reason, issues }`. Los `issues` llevan rutas y mensajes, nunca valores.
 - `seed.seedLine(schema, record, maxBytes?)` valida y serializa una línea (sin salto de línea). Lanza `RangeError` si el registro es inválido.
 - `seed.parseSeedManifest(text)` valida el manifiesto.
-- `finding` y `review` usan los mismos valores literales que `shared/ola1.ts` de la aplicación. El paquete los copia.
+- `finding` y `review` usan los mismos valores literales que `shared/tower.ts` de la aplicación. El paquete los copia.
 - El historial no lleva campo de latencia: la aplicación la calcula con `detectedAt` y `publishedAt`.
 - PRIVACIDAD: los revisores y los actores son usuarios de la aplicación (usuarios de prueba del IdP de desarrollo), nunca trabajadores. Ningún esquema tiene un identificador de trabajador.
 

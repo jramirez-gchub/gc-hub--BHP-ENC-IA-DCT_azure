@@ -5,7 +5,7 @@ import unit from './vitest.config'
 // in the `db-test` service. Only `*.db.spec.ts`. The normal suite (vitest.config.ts) excludes them.
 // The files share one database (`gchub_test`) and wipe it: they run one at a time.
 // Same aliases (`~~`, `#shared`, the h3 of Nitro) and the same Nitro globals as the unit suite: the persistence tests
-// of the Ola 1 layer run the real store, state and handlers against the database.
+// of the tower layer run the real store, state and handlers against the database.
 // Not `mergeConfig`: it would join the `include` and `exclude` lists, and the unit suite excludes `*.db.spec.ts`.
 export default defineConfig({
   resolve: unit.resolve,

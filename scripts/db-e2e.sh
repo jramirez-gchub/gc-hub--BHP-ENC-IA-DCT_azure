@@ -52,7 +52,7 @@ num() {
 
 # ident <kind> <name> <value>: prints the value when it has the shape of the kind, otherwise stops the script. Ids go
 # into URLs and into request bodies, so they pass here first. Kinds: uuid (finding), inc, exp, point, zone, code
-# (verification code: Crockford alphabet of ola1-export-code.ts, format XXXX-XXXX-XX), safe (opaque id of the audit).
+# (verification code: Crockford alphabet of tower-export-code.ts, format XXXX-XXXX-XX), safe (opaque id of the audit).
 ident() {
   local re
   case "$1" in
@@ -72,7 +72,7 @@ ident() {
 # login <user> <name> <role>: full Authorization Code + PKCE flow against the dev IdP.
 login() {
   local jar="$WORK/$1.jar" authorize callback
-  authorize=$(curl -s -o /dev/null -c "$jar" -w '%{redirect_url}' "$APP/auth/login?returnTo=/app/ola1")
+  authorize=$(curl -s -o /dev/null -c "$jar" -w '%{redirect_url}' "$APP/auth/login?returnTo=/app/tower")
   callback=$(curl -s -o /dev/null -w '%{redirect_url}' "$authorize" \
     --data-urlencode "username=$1" \
     --data-urlencode "claims={\"name\":\"$2\",\"email\":\"$1@gchub.local\",\"roles\":[\"$3\"]}")
@@ -92,15 +92,15 @@ req() { # user method path [body] -> prints status code; body in $WORK/out.json
 login_retry() {
   local r
   r=$(login "$@")
-  if [[ "$r" != "302 $APP/app/ola1" ]]; then sleep 65; r=$(login "$@"); fi
+  if [[ "$r" != "302 $APP/app/tower" ]]; then sleep 65; r=$(login "$@"); fi
   echo "$r"
 }
 
 # Opens the three test users of the smoke test (admin, analyst, and the specialist with a point scope).
 login_all() {
-  check "Login admin ($1)" "302 $APP/app/ola1" "$(login_retry admin 'Ana Admin' admin)"
-  check "Login analista ($1)" "302 $APP/app/ola1" "$(login_retry analista 'Andrés Analista' analyst)"
-  check "Login especialista ($1)" "302 $APP/app/ola1" "$(login_retry u-analyst-03 'Especialista HSS 01' analyst)"
+  check "Login admin ($1)" "302 $APP/app/tower" "$(login_retry admin 'Ana Admin' admin)"
+  check "Login analista ($1)" "302 $APP/app/tower" "$(login_retry analista 'Andrés Analista' analyst)"
+  check "Login especialista ($1)" "302 $APP/app/tower" "$(login_retry u-analyst-03 'Especialista HSS 01' analyst)"
 }
 
 # Findings of the last 59 days (the maximum period is 60): the total does not depend on the sliding 30-day window.
@@ -108,7 +108,7 @@ total_findings() {
   local from to
   from=$(date -u -d '59 days ago' +%Y-%m-%dT%H:%M:%SZ)
   to=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)
-  req admin GET "/api/ola1/findings?period=custom&from=$from&to=$to&pageSize=1" >/dev/null
+  req admin GET "/api/tower/findings?period=custom&from=$from&to=$to&pageSize=1" >/dev/null
   num total "$(json "d['total']" < "$WORK/out.json")"
 }
 
@@ -122,7 +122,7 @@ sql() {
 sql_count() { num "sql: $1" "$(sql "$1")"; }
 
 # Writes the audit entries with the given action (newest first, at most 100) into $WORK/audit.json.
-audit_of() { req admin GET "/api/ola1/audit?action=$1&pageSize=100" >/dev/null; cp "$WORK/out.json" "$WORK/audit.json"; }
+audit_of() { req admin GET "/api/tower/audit?action=$1&pageSize=100" >/dev/null; cp "$WORK/out.json" "$WORK/audit.json"; }
 audit_count() { # action python-condition-over-row-r (fixed literal; the data goes in the arguments, as a[0], a[1]...) [value...]
   local action=$1 cond=$2
   shift 2
@@ -138,7 +138,7 @@ wait_healthy() {
     if [[ "$code" == 401 && $((SECONDS - last_login)) -ge 10 ]]; then login admin 'Ana Admin' admin >/dev/null || true; last_login=$SECONDS; fi
     if [[ "$code" == 200 ]]; then
       state=$(json "d['web'] + ' ' + d['cache'] + ' ' + d['db']" < "$WORK/out.json" 2>/dev/null || true)
-      if [[ "$state" == "ok ok ok" && "$(req admin GET /api/ola1/summary 2>/dev/null || echo 000)" == 200 ]]; then return 0; fi
+      if [[ "$state" == "ok ok ok" && "$(req admin GET /api/tower/summary 2>/dev/null || echo 000)" == 200 ]]; then return 0; fi
     fi
     sleep 3
   done
@@ -148,13 +148,13 @@ wait_healthy() {
 echo "0. Requisitos"
 login_all inicial
 check "Health inicial: web, Valkey y base de datos" "ok ok ok" "$(req admin GET /api/health >/dev/null; json "d['web'] + ' ' + d['cache'] + ' ' + d['db']" < "$WORK/out.json")"
-check "Consulta SQL a la base gchub" True "$([[ "$(sql 'SELECT COUNT(*) FROM ola1.finding')" =~ ^[0-9]+$ ]] && echo True || echo False)"
+check "Consulta SQL a la base gchub" True "$([[ "$(sql 'SELECT COUNT(*) FROM tower.finding')" =~ ^[0-9]+$ ]] && echo True || echo False)"
 
 echo "1. Acciones antes del reinicio"
 START_TS=$(date -u -d '5 seconds ago' +%Y-%m-%dT%H:%M:%S)
 total_before=$(total_findings)
 note "Hallazgos antes: $total_before"
-req analista GET '/api/ola1/findings?review=pending&period=30d&pageSize=30&pointIds=P-01' >/dev/null
+req analista GET '/api/tower/findings?review=pending&period=30d&pageSize=30&pointIds=P-01' >/dev/null
 check "Hay al menos 3 hallazgos pendientes en P-01" True "$(json "len(d['items']) >= 3" < "$WORK/out.json")"
 fid=$(ident uuid fid "$(json "d['items'][0]['id']" < "$WORK/out.json")")
 xid=$(ident uuid xid "$(json "d['items'][2]['id']" < "$WORK/out.json")")
@@ -164,32 +164,32 @@ mapfile -t cands < <(json "'\n'.join(i['id'] for i in d['items'][3:])" < "$WORK/
 for cand in "${cands[@]}"; do
   [[ -n "$cand" ]] || continue
   ident uuid cand "$cand" >/dev/null
-  req admin GET "/api/ola1/findings/$cand" >/dev/null
+  req admin GET "/api/tower/findings/$cand" >/dev/null
   if [[ "$(json "d['preserved']" < "$WORK/out.json")" == False ]]; then pid=$cand; break; fi
 done
 check "Hay un hallazgo pendiente sin preservar" True "$([[ -n "$pid" ]] && echo True || echo False)"
 
 NOTE='Revisión de la señalética: "área" d'"'"'acceso — ñandú ✓'
 body=$(python3 -c "import json,sys; print(json.dumps({'decision': 'confirm', 'note': sys.argv[1]}, ensure_ascii=False))" "$NOTE")
-check "Analista confirma con una nota con tildes y comilla simple (200)" 200 "$(req analista POST "/api/ola1/findings/$fid/decision" "$body")"
+check "Analista confirma con una nota con tildes y comilla simple (200)" 200 "$(req analista POST "/api/tower/findings/$fid/decision" "$body")"
 decided_at=$(json "d['review']['decidedAt']" < "$WORK/out.json")
 decided_by=$(json "d['review']['decidedBy']['sub']" < "$WORK/out.json")
 check "La respuesta trae la nota igual a la enviada" "$NOTE" "$(json "d['review']['note']" < "$WORK/out.json")"
 
-check "Admin preserva un hallazgo (200)" 200 "$(req admin POST "/api/ola1/findings/$pid/preserve" '{"reason":"investigation"}')"
-check "Admin exporta la evidencia (200)" 200 "$(req admin POST "/api/ola1/findings/$xid/export" '{"reason":"Prueba de persistencia db-e2e."}')"
+check "Admin preserva un hallazgo (200)" 200 "$(req admin POST "/api/tower/findings/$pid/preserve" '{"reason":"investigation"}')"
+check "Admin exporta la evidencia (200)" 200 "$(req admin POST "/api/tower/findings/$xid/export" '{"reason":"Prueba de persistencia db-e2e."}')"
 exp1=$(ident exp exp1 "$(json "d['exportId']" < "$WORK/out.json")")
 code1=$(ident code code1 "$(json "d['verificationCode']" < "$WORK/out.json")")
 check "El id de exportación tiene el formato EXP-AAAA-NNNNNN" True "$([[ "$exp1" =~ ^EXP-[0-9]{4}-[0-9]{6,9}$ ]] && echo True || echo False)"
 note "Exportación: $exp1, código $code1"
 
-check "Analista registra un incidente (201 o 200)" True "$(c=$(req analista POST /api/ola1/incidents '{"pointId":"P-01","component":"link","description":"Incidente de la prueba db-e2e de persistencia."}'); [[ "$c" == 200 || "$c" == 201 ]] && echo True || echo "False($c)")"
+check "Analista registra un incidente (201 o 200)" True "$(c=$(req analista POST /api/tower/incidents '{"pointId":"P-01","component":"link","description":"Incidente de la prueba db-e2e de persistencia."}'); [[ "$c" == 200 || "$c" == 201 ]] && echo True || echo "False($c)")"
 inc1=$(ident inc inc1 "$(json "d['id']" < "$WORK/out.json")")
 note "Incidente: $inc1"
 
-check "Admin fija el alcance del especialista en P-01 (200)" 200 "$(req admin PUT /api/ola1/users/u-analyst-03/scope '{"pointScope":["P-01"]}')"
+check "Admin fija el alcance del especialista en P-01 (200)" 200 "$(req admin PUT /api/tower/users/u-analyst-03/scope '{"pointScope":["P-01"]}')"
 
-req admin GET '/api/ola1/zones?pointId=P-02' >/dev/null
+req admin GET '/api/tower/zones?pointId=P-02' >/dev/null
 zid=$(ident zone zid "$(json "d['items'][0]['id']" < "$WORK/out.json")")
 pv=$(num pv "$(json "d['publishedVersion']" < "$WORK/out.json")")
 npv=$((pv + 1))
@@ -199,11 +199,11 @@ last=$(num last "$(json "abs(int(d['items'][0]['polygon'][-1][1]))" < "$WORK/out
 next=$(( (last >= 2 && last < 8) ? last + 1 : 2 ))
 zone='{"name":"Z-Berma y señalero","kind":"monitoring","polygon":[[-20,10],[20,12],[22,-8],[-18,-'$next']],"activeEventTypeIds":["no_helmet","no_vest"],"schedule":"always"}'
 ZREASON="Prueba db-e2e: persistencia de la versión $npv."
-check "Admin guarda un borrador de zona (200)" "200 $npv" "$(req admin PUT "/api/ola1/zones/$zid" "$zone") $(json "d['draft']['version']" < "$WORK/out.json")"
+check "Admin guarda un borrador de zona (200)" "200 $npv" "$(req admin PUT "/api/tower/zones/$zid" "$zone") $(json "d['draft']['version']" < "$WORK/out.json")"
 zbody=$(python3 -c "import json,sys; print(json.dumps({'pointId': 'P-02', 'reason': sys.argv[1]}, ensure_ascii=False))" "$ZREASON")
-check "Admin publica la versión $npv (200)" "200 $npv" "$(req admin POST /api/ola1/zones/publish "$zbody") $(json "d['publishedVersion']" < "$WORK/out.json")"
+check "Admin publica la versión $npv (200)" "200 $npv" "$(req admin POST /api/tower/zones/publish "$zbody") $(json "d['publishedVersion']" < "$WORK/out.json")"
 
-check "Admin lee la primera página de la auditoría (200)" 200 "$(req admin GET '/api/ola1/audit?pageSize=100')"
+check "Admin lee la primera página de la auditoría (200)" 200 "$(req admin GET '/api/tower/audit?pageSize=100')"
 audit_total_before=$(num audit_total_before "$(json "d['total']" < "$WORK/out.json")")
 note "Entradas de auditoría antes: $audit_total_before"
 
@@ -218,15 +218,15 @@ echo "3. Estado después del reinicio"
 old_session=$(req admin GET /api/me)
 note "La sesión anterior responde $old_session (la sesión vive en Valkey; se abre otra de todos modos)"
 login_all despues
-check "Hallazgo decidido: estado, usuario y hora" "confirmed $decided_by $decided_at" "$(req analista GET "/api/ola1/findings/$fid" >/dev/null; json "d['review']['status'] + ' ' + d['review']['decidedBy']['sub'] + ' ' + d['review']['decidedAt']" < "$WORK/out.json")"
+check "Hallazgo decidido: estado, usuario y hora" "confirmed $decided_by $decided_at" "$(req analista GET "/api/tower/findings/$fid" >/dev/null; json "d['review']['status'] + ' ' + d['review']['decidedBy']['sub'] + ' ' + d['review']['decidedAt']" < "$WORK/out.json")"
 check "La nota vuelve byte a byte igual" "$NOTE" "$(json "d['review']['note']" < "$WORK/out.json")"
-check "La segunda decisión sigue dando 409" 409 "$(req admin POST "/api/ola1/findings/$fid/decision" '{"decision":"dismiss","reason":"duplicate"}')"
-check "Hallazgo preservado" True "$(req admin GET "/api/ola1/findings/$pid" >/dev/null; json "d['preserved']" < "$WORK/out.json")"
-check "Preservar otra vez da 409" 409 "$(req admin POST "/api/ola1/findings/$pid/preserve" '{"reason":"investigation"}')"
-check "Incidente $inc1 presente" True "$(req admin GET '/api/ola1/incidents?pageSize=100' >/dev/null; jsonv "a[0] in [i['id'] for i in d['items']]" "$inc1" < "$WORK/out.json")"
-check "Alcance del especialista" "['P-01']" "$(req admin GET /api/ola1/users >/dev/null; json "[u['pointScope'] for u in d['items'] if u['sub'] == 'u-analyst-03'][0]" < "$WORK/out.json")"
-check "Zonas: versión publicada $npv" "$npv" "$(req admin GET '/api/ola1/zones?pointId=P-02' >/dev/null; json "d['publishedVersion']" < "$WORK/out.json")"
-check "Historial de zonas: versión $npv con su motivo" "$npv $ZREASON" "$(req admin GET '/api/ola1/zones/versions?pointId=P-02' >/dev/null; json "str(d['items'][0]['version']) + ' ' + str(d['items'][0]['reason'])" < "$WORK/out.json")"
+check "La segunda decisión sigue dando 409" 409 "$(req admin POST "/api/tower/findings/$fid/decision" '{"decision":"dismiss","reason":"duplicate"}')"
+check "Hallazgo preservado" True "$(req admin GET "/api/tower/findings/$pid" >/dev/null; json "d['preserved']" < "$WORK/out.json")"
+check "Preservar otra vez da 409" 409 "$(req admin POST "/api/tower/findings/$pid/preserve" '{"reason":"investigation"}')"
+check "Incidente $inc1 presente" True "$(req admin GET '/api/tower/incidents?pageSize=100' >/dev/null; jsonv "a[0] in [i['id'] for i in d['items']]" "$inc1" < "$WORK/out.json")"
+check "Alcance del especialista" "['P-01']" "$(req admin GET /api/tower/users >/dev/null; json "[u['pointScope'] for u in d['items'] if u['sub'] == 'u-analyst-03'][0]" < "$WORK/out.json")"
+check "Zonas: versión publicada $npv" "$npv" "$(req admin GET '/api/tower/zones?pointId=P-02' >/dev/null; json "d['publishedVersion']" < "$WORK/out.json")"
+check "Historial de zonas: versión $npv con su motivo" "$npv $ZREASON" "$(req admin GET '/api/tower/zones/versions?pointId=P-02' >/dev/null; json "str(d['items'][0]['version']) + ' ' + str(d['items'][0]['reason'])" < "$WORK/out.json")"
 check "Auditoría: confirmación del hallazgo" 1 "$(audit_count finding_confirmed "r['target'] and r['target']['id'] == a[0]" "$fid")"
 check "Auditoría: preservación del hallazgo" 1 "$(audit_count evidence_preserve "r['target'] and r['target']['id'] == a[0]" "$pid")"
 check "Auditoría: incidente $inc1" 1 "$(audit_count incident_create "r['target'] and r['target']['id'] == a[0]" "$inc1")"
@@ -234,37 +234,37 @@ check "Auditoría: cambio de alcance" True "$(audit_of user_scope_update; jsonv 
 check "Auditoría: publicación de la versión $npv con su motivo" "1" "$(audit_count zone_publish "r['target'] and r['target']['id'] == a[0] and r['reason'] == a[1]" "P-02:v$npv" "$ZREASON")"
 check "Auditoría: exportación con el mismo id y código" "1" "$(audit_count evidence_export "r['target'] and r['target'].get('exportId') == a[0] and r['target'].get('verificationCode') == a[1]" "$exp1" "$code1")"
 
-check "La exportación siguiente es una más (mismo año)" "200 +1" "$(c=$(req admin POST "/api/ola1/findings/$xid/export" '{"reason":"Segunda exportación de la prueba db-e2e."}'); python3 -c "
+check "La exportación siguiente es una más (mismo año)" "200 +1" "$(c=$(req admin POST "/api/tower/findings/$xid/export" '{"reason":"Segunda exportación de la prueba db-e2e."}'); python3 -c "
 import re, sys
 a = re.match(r'EXP-(\d{4})-(\d+)$', sys.argv[1]); b = re.match(r'EXP-(\d{4})-(\d+)$', sys.argv[2])
 print(sys.argv[3], '+1' if a and b and a[1] == b[1] and int(b[2]) == int(a[2]) + 1 else sys.argv[2])" "$exp1" "$(json "d['exportId']" < "$WORK/out.json")" "$c")"
-check "El incidente siguiente tiene un id mayor" True "$(c=$(req analista POST /api/ola1/incidents '{"pointId":"P-01","component":"link","description":"Segundo incidente de la prueba db-e2e."}'); [[ "$c" == 200 || "$c" == 201 ]] && python3 -c "import sys; print(int(sys.argv[2].split('-')[1]) > int(sys.argv[1].split('-')[1]))" "$inc1" "$(json "d['id']" < "$WORK/out.json")" || echo "False($c)")"
+check "El incidente siguiente tiene un id mayor" True "$(c=$(req analista POST /api/tower/incidents '{"pointId":"P-01","component":"link","description":"Segundo incidente de la prueba db-e2e."}'); [[ "$c" == 200 || "$c" == 201 ]] && python3 -c "import sys; print(int(sys.argv[2].split('-')[1]) > int(sys.argv[1].split('-')[1]))" "$inc1" "$(json "d['id']" < "$WORK/out.json")" || echo "False($c)")"
 total_after=$(total_findings)
 check "El total de hallazgos no bajó ($total_before -> $total_after)" True "$([[ "$total_after" -ge "$total_before" ]] && echo True || echo False)"
-audit_total_after=$(req admin GET '/api/ola1/audit?pageSize=1' >/dev/null; num audit_total_after "$(json "d['total']" < "$WORK/out.json")")
+audit_total_after=$(req admin GET '/api/tower/audit?pageSize=1' >/dev/null; num audit_total_after "$(json "d['total']" < "$WORK/out.json")")
 check "La auditoría no perdió entradas ($audit_total_before -> $audit_total_after)" True "$([[ "$audit_total_after" -ge "$audit_total_before" ]] && echo True || echo False)"
 
 "${COMPOSE[@]}" logs --no-color --since "$RESTART_TS" web > "$WORK/web.log" 2>&1 || true
-check "Log de web desde el reinicio: ola1_loaded" True "$(grep -q 'ola1_loaded' "$WORK/web.log" && echo True || echo False)"
-check "Log de web desde el reinicio: ola1_ready" True "$(grep -q 'ola1_ready' "$WORK/web.log" && echo True || echo False)"
+check "Log de web desde el reinicio: tower_loaded" True "$(grep -q 'tower_loaded' "$WORK/web.log" && echo True || echo False)"
+check "Log de web desde el reinicio: tower_ready" True "$(grep -q 'tower_ready' "$WORK/web.log" && echo True || echo False)"
 check "Log de web desde el reinicio: sin seed_imported" 0 "$(grep -c 'seed_imported' "$WORK/web.log" || true)"
-grep -E 'ola1_loaded|ola1_ready|seed_bundle_ignored' "$WORK/web.log" | cut -c1-220 | while IFS= read -r l; do note "$l"; done
+grep -E 'tower_loaded|tower_ready|seed_bundle_ignored' "$WORK/web.log" | cut -c1-220 | while IFS= read -r l; do note "$l"; done
 
 echo "4. La auditoría no tiene ruta de escritura"
-req admin GET '/api/ola1/audit?pageSize=1' >/dev/null
+req admin GET '/api/tower/audit?pageSize=1' >/dev/null
 entry=$(ident safe entry "$(json "d['items'][0]['id']" < "$WORK/out.json")")
-for path in /api/ola1/audit "/api/ola1/audit/$entry"; do
+for path in /api/tower/audit "/api/tower/audit/$entry"; do
   for method in PUT PATCH DELETE; do
     code=$(req admin "$method" "$path" '{"result":"denied"}')
     check "$method $path -> 404 o 405" True "$([[ "$code" == 404 || "$code" == 405 ]] && echo True || echo "False($code)")"
     check "$method $path sin rutas ni trazas internas" 0 "$(grep -ciE 'node_modules|/app/|\.ts:|\.mjs|"stack": *\[?"|sqlcmd|mssql' "$WORK/out.json" || true)"
   done
 done
-check "La entrada de auditoría sigue en su lugar" 200 "$(req admin GET '/api/ola1/audit?pageSize=1')"
+check "La entrada de auditoría sigue en su lugar" 200 "$(req admin GET '/api/tower/audit?pageSize=1')"
 
 echo "5. Restauración del estado de la prueba"
-check "Admin restaura el alcance del especialista (200)" 200 "$(req admin PUT /api/ola1/users/u-analyst-03/scope '{"pointScope":["P-01","P-02"]}')"
-check "Alcance restaurado" "['P-01', 'P-02']" "$(req admin GET /api/ola1/users >/dev/null; json "[u['pointScope'] for u in d['items'] if u['sub'] == 'u-analyst-03'][0]" < "$WORK/out.json")"
+check "Admin restaura el alcance del especialista (200)" 200 "$(req admin PUT /api/tower/users/u-analyst-03/scope '{"pointScope":["P-01","P-02"]}')"
+check "Alcance restaurado" "['P-01', 'P-02']" "$(req admin GET /api/tower/users >/dev/null; json "[u['pointScope'] for u in d['items'] if u['sub'] == 'u-analyst-03'][0]" < "$WORK/out.json")"
 
 if (( DRILL )); then
   echo "6. Falla de la base de datos (SQL Server detenido unos 60 s)"
@@ -278,20 +278,20 @@ if (( DRILL )); then
   # Starts the guided demo of P-01: 3 findings at about 20 s, 45 s and 75 s.
   simc POST /api/faults/stop-all >/dev/null
   check "Simulador: escenario de demostración cargado (200)" 200 "$(simc POST /api/scenario '{"id":"p01-demo-guiado"}' | cut -d' ' -f1)"
-  base=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
+  base=$(sql_count "SELECT COUNT(*) FROM tower.finding")
   check "Simulador: inicio de la simulación (200)" 200 "$(simc POST /api/sim/start | cut -d' ' -f1)"
   note "Hallazgos en SQL al empezar: $base; por la API: $(total_findings)"
   end=$((SECONDS + 300)); grew=0
   while (( SECONDS < end )); do
-    cur=$(sql_count 'SELECT COUNT(*) FROM ola1.finding')
+    cur=$(sql_count 'SELECT COUNT(*) FROM tower.finding')
     (( cur > base )) && { grew=1; break; }
     sleep 3
   done
   check "Llegan hallazgos en vivo antes de la falla (5 min)" 1 "$grew"
   if (( grew )); then
-    count_before=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
+    count_before=$(sql_count "SELECT COUNT(*) FROM tower.finding")
     api_before=$(total_findings)
-    req analista GET '/api/ola1/findings?review=pending&period=30d&pageSize=30&pointIds=P-01' >/dev/null
+    req analista GET '/api/tower/findings?review=pending&period=30d&pageSize=30&pointIds=P-01' >/dev/null
     nid=$(ident uuid nid "$(json "d['items'][0]['id']" < "$WORK/out.json")")
     web_started=$(docker inspect -f '{{.State.StartedAt}}' "$("${COMPOSE[@]}" ps -q web)")
     note "Antes de la falla: SQL $count_before, API $api_before"
@@ -309,18 +309,18 @@ if (( DRILL )); then
     check "Log: edge_ingest_stopped" True "$(grep -q 'edge_ingest_stopped' "$WORK/web-down.log" && echo True || echo False)"
     grep -E 'edge_commit_retry|edge_ingest_stopped|edge_broker|mqtt' "$WORK/web-down.log" | head -8 | cut -c1-260 | while IFS= read -r l; do note "$l"; done
     check "Health con la base detenida: db = error" error "$(req admin GET /api/health >/dev/null; json "d['db']" < "$WORK/out.json")"
-    check "Una lectura sigue respondiendo (200)" 200 "$(req admin GET /api/ola1/summary)"
-    wcode=$(num wcode "$(req analista POST "/api/ola1/findings/$nid/notes" '{"note":"Nota durante la falla de la base."}')")
+    check "Una lectura sigue respondiendo (200)" 200 "$(req admin GET /api/tower/summary)"
+    wcode=$(num wcode "$(req analista POST "/api/tower/findings/$nid/notes" '{"note":"Nota durante la falla de la base."}')")
     check "Escritura humana con la base detenida: error 5xx" True "$([[ "$wcode" -ge 500 ]] && echo True || echo "False($wcode)")"
-    check "El hallazgo no cambió" pending "$(req analista GET "/api/ola1/findings/$nid" >/dev/null; json "d['review']['status']" < "$WORK/out.json")"
+    check "El hallazgo no cambió" pending "$(req analista GET "/api/tower/findings/$nid" >/dev/null; json "d['review']['status']" < "$WORK/out.json")"
     while (( $(date +%s) < $(date -u -d "$OUT_START" +%s) + 60 )); do sleep 2; done
     "${COMPOSE[@]}" start mssql >/dev/null 2>&1
     RECOVER_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     note "SQL Server iniciado a las $RECOVER_TS"
     if wait_healthy; then check "Health vuelve a ok (3 min)" ok ok; else check "Health vuelve a ok (3 min)" ok "no sano"; fi
     "${COMPOSE[@]}" logs --no-color --since "$RECOVER_TS" web > "$WORK/web-up.log" 2>&1 || true
-    for k in ola1_reloaded edge_ingest_resumed edge_broker_connected; do check "Log: $k" True "$(grep -q "$k" "$WORK/web-up.log" && echo True || echo False)"; done
-    grep -E 'ola1_reloaded|edge_ingest_resumed|edge_broker' "$WORK/web-up.log" | head -8 | cut -c1-260 | while IFS= read -r l; do note "$l"; done
+    for k in tower_reloaded edge_ingest_resumed edge_broker_connected; do check "Log: $k" True "$(grep -q "$k" "$WORK/web-up.log" && echo True || echo False)"; done
+    grep -E 'tower_reloaded|edge_ingest_resumed|edge_broker' "$WORK/web-up.log" | head -8 | cut -c1-260 | while IFS= read -r l; do note "$l"; done
     # The 3 findings of the demo are delivered at the latest 90 s after the start: wait until none is pending.
     end=$((SECONDS + 180)); pending=x
     while (( SECONDS < end )); do
@@ -330,24 +330,24 @@ if (( DRILL )); then
       sleep 5
     done
     note "Simulador (pendientes/generados): $pending"
-    sql "SELECT CONVERT(varchar(36), finding_id) FROM ola1.finding" | sort > "$WORK/sql-ids.txt"
+    sql "SELECT CONVERT(varchar(36), finding_id) FROM tower.finding" | sort > "$WORK/sql-ids.txt"
     check "Todos los hallazgos del simulador están en SQL" 0 "$(json "'\n'.join(sorted(f['findingId'] for f in d['findings']))" < "$WORK/recon.json" | sort | comm -23 - <(tr 'A-F' 'a-f' < "$WORK/sql-ids.txt" | sort) | grep -c . || true)"
-    count_after=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
+    count_after=$(sql_count "SELECT COUNT(*) FROM tower.finding")
     note "SQL: $count_before antes, $count_after después. API: $api_before antes, $(total_findings) después"
-    check "Sin hallazgos duplicados (finding_id)" 0 "$(sql 'SELECT COUNT(*) FROM (SELECT finding_id FROM ola1.finding GROUP BY finding_id HAVING COUNT(*) > 1) t')"
-    check "Sin hallazgos duplicados (event_id)" 0 "$(sql 'SELECT COUNT(*) FROM (SELECT event_id FROM ola1.finding WHERE event_id IS NOT NULL GROUP BY event_id HAVING COUNT(*) > 1) t')"
+    check "Sin hallazgos duplicados (finding_id)" 0 "$(sql 'SELECT COUNT(*) FROM (SELECT finding_id FROM tower.finding GROUP BY finding_id HAVING COUNT(*) > 1) t')"
+    check "Sin hallazgos duplicados (event_id)" 0 "$(sql 'SELECT COUNT(*) FROM (SELECT event_id FROM tower.finding WHERE event_id IS NOT NULL GROUP BY event_id HAVING COUNT(*) > 1) t')"
     [[ "$RECOVER_TS" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || die "RECOVER_TS inválido: $RECOVER_TS"
-    late=$(sql_count "SELECT COUNT(*) FROM ola1.finding WHERE live_received_at >= DATEADD(second, -120, CONVERT(datetime2, '${RECOVER_TS%Z}', 126))")
+    late=$(sql_count "SELECT COUNT(*) FROM tower.finding WHERE live_received_at >= DATEADD(second, -120, CONVERT(datetime2, '${RECOVER_TS%Z}', 126))")
     check "Hallazgos recibidos desde la recuperación (live_received_at)" True "$([[ "$late" -ge 1 ]] && echo True || echo "False($late)")"
     note "Hallazgos con live_received_at desde 2 min antes de la recuperación: $late"
     # New findings after the recovery: run the guided demo again (a new run of the simulator) and wait for the first one.
-    c1=$(sql_count "SELECT COUNT(*) FROM ola1.finding")
+    c1=$(sql_count "SELECT COUNT(*) FROM tower.finding")
     simc POST /api/faults/stop-all >/dev/null
     simc POST /api/scenario '{"id":"p01-demo-guiado"}' >/dev/null
     simc POST /api/sim/start >/dev/null
     end=$((SECONDS + 150)); c2=$c1
     while (( SECONDS < end )); do
-      c2=$(sql_count "SELECT COUNT(*) FROM ola1.finding"); (( c2 > c1 )) && break; sleep 3
+      c2=$(sql_count "SELECT COUNT(*) FROM tower.finding"); (( c2 > c1 )) && break; sleep 3
     done
     check "Llegan hallazgos nuevos después de la recuperación ($c1 -> $c2)" True "$([[ "$c2" -gt "$c1" ]] && echo True || echo False)"
     check "El proceso web no se reinició" "$web_started" "$(docker inspect -f '{{.State.StartedAt}}' "$("${COMPOSE[@]}" ps -q web)")"

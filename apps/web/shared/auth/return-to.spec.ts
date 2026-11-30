@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { safeReturnTo } from './return-to'
 
 describe('safeReturnTo', () => {
-  it.each(['/app', '/app/ola1', '/app/ola1/alerts'])('accepts internal path %s', (path) => {
+  it.each(['/app', '/app/tower', '/app/tower/alerts'])('accepts internal path %s', (path) => {
     expect(safeReturnTo(path)).toBe(path)
   })
 

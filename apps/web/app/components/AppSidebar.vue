@@ -29,27 +29,27 @@ import { initials, ROLE_LABELS } from '@/lib/format'
 
 interface NavItem { title: string, to: string, icon: Component, permission?: Permission }
 
-// Ola 1 · Torre de Control HSS (docs/dashboards/ola1). P9 is visible only with ola1-config:write.
-const OLA1_NAV: NavItem[] = [
-  { title: 'P1 · Resumen', to: '/app/ola1', icon: Gauge, permission: 'ola1:read' },
-  { title: 'P2 · Alertas', to: '/app/ola1/alerts', icon: TriangleAlert, permission: 'ola1:read' },
-  { title: 'P3 · Vista espacial', to: '/app/ola1/spatial', icon: MapIcon, permission: 'ola1:read' },
-  { title: 'P4 · Flota', to: '/app/ola1/points', icon: RadioTower, permission: 'ola1:read' },
-  { title: 'P5 · Punto y cámaras', to: '/app/ola1/points/P-01', icon: Cctv, permission: 'ola1:read' },
-  { title: 'P6 · Cumplimiento EPP', to: '/app/ola1/compliance', icon: HardHat, permission: 'ola1:read' },
-  { title: 'P7 · Desempeño', to: '/app/ola1/performance', icon: ChartLine, permission: 'ola1:read' },
-  { title: 'P8 · Reportes', to: '/app/ola1/reports', icon: FileText, permission: 'ola1-reports:read' },
-  { title: 'P9 · Configuración', to: '/app/ola1/config/zones', icon: Settings, permission: 'ola1-config:write' },
+// Torre de Control HSS (docs/dashboards/tower). P9 is visible only with tower-config:write.
+const TOWER_NAV: NavItem[] = [
+  { title: 'P1 · Resumen', to: '/app/tower', icon: Gauge, permission: 'tower:read' },
+  { title: 'P2 · Alertas', to: '/app/tower/alerts', icon: TriangleAlert, permission: 'tower:read' },
+  { title: 'P3 · Vista espacial', to: '/app/tower/spatial', icon: MapIcon, permission: 'tower:read' },
+  { title: 'P4 · Flota', to: '/app/tower/points', icon: RadioTower, permission: 'tower:read' },
+  { title: 'P5 · Punto y cámaras', to: '/app/tower/points/P-01', icon: Cctv, permission: 'tower:read' },
+  { title: 'P6 · Cumplimiento EPP', to: '/app/tower/compliance', icon: HardHat, permission: 'tower:read' },
+  { title: 'P7 · Desempeño', to: '/app/tower/performance', icon: ChartLine, permission: 'tower:read' },
+  { title: 'P8 · Reportes', to: '/app/tower/reports', icon: FileText, permission: 'tower-reports:read' },
+  { title: 'P9 · Configuración', to: '/app/tower/config/zones', icon: Settings, permission: 'tower-config:write' },
 ]
 
 const route = useRoute()
 const { user, fetch: refreshSession } = useUserSession()
 const { can } = useCan()
-const ola1Items = computed(() => OLA1_NAV.filter(item => !item.permission || can(item.permission)))
+const towerItems = computed(() => TOWER_NAV.filter(item => !item.permission || can(item.permission)))
 const isActive = (to: string) => {
-  if (to === '/app/ola1' || to === '/app/ola1/points') return route.path === to
-  if (to.startsWith('/app/ola1/points/')) return route.path.startsWith('/app/ola1/points/')
-  if (to.startsWith('/app/ola1/config')) return route.path.startsWith('/app/ola1/config')
+  if (to === '/app/tower' || to === '/app/tower/points') return route.path === to
+  if (to.startsWith('/app/tower/points/')) return route.path.startsWith('/app/tower/points/')
+  if (to.startsWith('/app/tower/config')) return route.path.startsWith('/app/tower/config')
   return route.path.startsWith(to)
 }
 // Theme preference stays in this browser (class "dark" on <html>).
@@ -73,14 +73,14 @@ async function logout() {
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarMenuButton size="lg" as-child>
-            <NuxtLink to="/app/ola1">
+            <NuxtLink to="/app/tower">
               <!-- The wrapper keeps the menu button from forcing its 1rem icon size on the logo. -->
               <span class="flex shrink-0 items-center">
                 <AppLogo variant="mark" class="h-8 group-data-[collapsible=icon]:h-5" />
               </span>
               <div class="grid flex-1 gap-0.5 text-left leading-tight group-data-[collapsible=icon]:hidden">
                 <span class="truncate text-sm font-semibold">Torre de Control HSS</span>
-                <span class="truncate text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">GC-HUB · Ola 1</span>
+                <span class="truncate text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">GC-HUB</span>
               </div>
             </NuxtLink>
           </SidebarMenuButton>
@@ -89,10 +89,10 @@ async function logout() {
     </SidebarHeader>
 
     <SidebarContent>
-      <SidebarGroup v-if="ola1Items.length">
-        <SidebarGroupLabel>Ola 1 · Torre HSS</SidebarGroupLabel>
+      <SidebarGroup v-if="towerItems.length">
+        <SidebarGroupLabel>Pantallas</SidebarGroupLabel>
         <SidebarMenu>
-          <SidebarMenuItem v-for="item in ola1Items" :key="item.to">
+          <SidebarMenuItem v-for="item in towerItems" :key="item.to">
             <SidebarMenuButton as-child :is-active="isActive(item.to)" :tooltip="item.title">
               <NuxtLink :to="item.to">
                 <component :is="item.icon" />

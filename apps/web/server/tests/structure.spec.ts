@@ -38,7 +38,7 @@ describe('server entry points', () => {
     expect(files(`${server}/tasks`)).toEqual([])
     // Known files of the layers. A new middleware or plugin runs on every request: review it.
     expect({ middleware: files(`${server}/middleware`), plugins: files(`${server}/plugins`) }).toEqual(
-      layer === 'ola1' ? { middleware: ['ola1-no-store.ts'], plugins: ['ola1-edge.ts', 'ola1-guard.ts', 'ola1-store.ts'] } : { middleware: [], plugins: [] },
+      layer === 'tower' ? { middleware: ['tower-no-store.ts'], plugins: ['tower-edge.ts', 'tower-guard.ts', 'tower-store.ts'] } : { middleware: [], plugins: [] },
     )
     expect(existsSync(dir(`${server}/tests/handlers.spec.ts`)) || files(`${server}/api`).length === 0, 'a layer with handlers needs server/tests/handlers.spec.ts').toBe(true)
   })

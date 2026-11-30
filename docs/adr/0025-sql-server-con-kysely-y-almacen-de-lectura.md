@@ -4,7 +4,7 @@
 - Fecha: 2026-11-24
 - Resuelve: el "Pendiente" de [0013](0013-retiro-postgresql-y-servicio-ia.md) (motor, driver, roles y migraciones).
 - Modifica: [0018](0018-protocolo-borde-nube.md) (la sesión de la nube dura 3.600 s), [0020](0020-fuente-unica-de-datos-y-almacen.md) (la semilla se importa 1 vez; se retira la recarga cada 30 s), [0021](0021-exportacion-de-evidencia-con-marca-de-agua.md) (la secuencia y el registro de exportación pasan a la base de datos).
-- Modelo de datos: [`docs/dashboards/ola1/09_modelo_de_datos.md`](../dashboards/ola1/09_modelo_de_datos.md).
+- Modelo de datos: [`docs/dashboards/ola1/09_modelo_de_datos.md`](../dashboards/tower/09_modelo_de_datos.md).
 
 ## Contexto
 

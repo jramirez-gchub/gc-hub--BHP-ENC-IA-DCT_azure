@@ -53,7 +53,7 @@ describe('raw SQL lint rule', () => {
   })
 
   const good: [string, string][] = [
-    ['the sql template tag with an interpolated value', `import { sql } from 'kysely'\ndeclare const id: string\nsql\`SELECT * FROM ola1.point WHERE point_id = \${id}\`\n`],
+    ['the sql template tag with an interpolated value', `import { sql } from 'kysely'\ndeclare const id: string\nsql\`SELECT * FROM tower.point WHERE point_id = \${id}\`\n`],
     ['eb.fn.count', `declare const eb: any\neb.fn.count('x')\n`],
     ['eb.fn with a literal name', `declare const eb: any\neb.fn('lower', ['x'])\n`],
     ['eb.fn.agg with a literal name', `declare const eb: any\neb.fn.agg('count', ['x'])\n`],

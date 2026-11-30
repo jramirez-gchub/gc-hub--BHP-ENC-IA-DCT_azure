@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>P9 · Configuración · Zonas</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hss" data-theme="{{theme}}">
+<aside class="side">
+  <div class="brand"><div class="brand-mark">GC</div><div><div style="font-weight: 600">GC-HUB</div><small>Torre de Control HSS</small></div></div>
+  <div class="nav-label">Torre de Control HSS</div>
+  <nav class="nav" aria-label="Pantallas de la Torre de Control HSS">
+    <a href="#p1">P1 · Resumen</a>
+    <a href="#p2">P2 · Alertas</a>
+    <a href="Main.dc.html">P3 · Vista espacial</a>
+    <a href="#p4">P4 · Flota</a>
+    <a href="#p5">P5 · Punto y cámaras</a>
+    <a href="P6.dc.html">P6 · Cumplimiento EPP</a>
+    <a href="P7.dc.html">P7 · Desempeño</a>
+    <a href="P8.dc.html">P8 · Reportes</a>
+    <a href="P9-zonas.dc.html" aria-current="page">P9 · Configuración</a>
+  </nav>
+</aside>
+<main class="main">
+  <div class="row between">
+    <div class="crumb">Torre de Control / <b>Configuración</b></div>
+    <div class="row">
+      <span class="badge sim">Datos simulados</span>
+      <button class="btn ghost" type="button">Actualizar</button>
+    </div>
+  </div>
+  <div class="strip"><span>Imágenes anonimizadas en el origen · Uso preventivo. No disciplinario. · La IA sugiere. Una persona decide.</span><span>Su acceso queda registrado.</span></div>
+
+  <div>
+    <h2>Configuración</h2>
+    <p class="sub">Cada cambio crea una versión. El punto aplica solo la versión publicada. Cada cambio queda en la auditoría.</p>
+  </div>
+
+  <nav class="tabs" aria-label="Pestañas de configuración">
+    <a href="P9-zonas.dc.html" aria-current="page">Zonas y polígonos</a>
+    <a href="P9-auditoria.dc.html">Reglas de eventos</a>
+    <a href="#usuarios">Usuarios y roles</a>
+    <a href="#modelos">Modelos y versiones</a>
+    <a href="P9-auditoria.dc.html">Auditoría</a>
+  </nav>
+
+  <section class="card" aria-label="Versión y publicación" style="flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between">
+    <div class="row">
+      <button class="sel" type="button"><span>Punto</span> P-01 · Frente Norte · Plataforma 1</button>
+      <span class="st ok"><i></i>Publicada: versión 13 · entregada al punto</span>
+      <span class="st warn"><i></i>Borrador: versión 14 · 2 cambios sin publicar</span>
+    </div>
+    <div class="row">
+      <button class="btn ghost" type="button">Ver historial</button>
+      <button class="btn ghost" type="button">Descartar borrador</button>
+      <button class="btn" type="button">Guardar borrador</button>
+      <button class="btn primary" type="button">Publicar en el punto</button>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="card" aria-label="Zonas del punto" style="flex: 1 1 220px; max-width: 280px">
+      <div class="row between"><h3>Zonas</h3><span class="sub">3</span></div>
+      <div class="stack" style="gap: 6px">
+        <button class="btn" type="button" style="justify-content: space-between; height: auto; padding: 8px 10px; text-align: left"><span>Z-Acceso<br><small class="muted">Monitoreo · 4 vértices</small></span></button>
+        <button class="btn" type="button" style="justify-content: space-between; height: auto; padding: 8px 10px; text-align: left; background: var(--muted); border-color: var(--muted-fg)"><span><b>Z-Excavación</b><br><small class="muted">Monitoreo · 5 vértices</small></span><span class="badge warn">Borrador</span></button>
+        <button class="btn" type="button" style="justify-content: space-between; height: auto; padding: 8px 10px; text-align: left"><span>Z-Exclusión excavadora<br><small class="muted">Exclusión · 16 vértices</small></span><span class="badge warn">Borrador</span></button>
+      </div>
+      <button class="btn" type="button" style="justify-content: center">Dibujar polígono</button>
+      <p class="sub">Clic agrega un vértice. Doble clic o Enter cierra la zona. Esc cancela.</p>
+    </section>
+
+    <section class="card grow" aria-label="Editor de polígonos" style="flex-basis: 480px">
+      <div class="row between">
+        <div><h3>Editor de polígonos</h3><p class="sub">plano del punto en metros · cobertura de PTZ-2 y PTZ-3 como referencia</p></div>
+        <div class="row">
+          <button class="btn sm" type="button" aria-pressed="true" style="background: var(--muted)">Editar vértices</button>
+          <button class="btn sm" type="button">Eliminar vértice</button>
+          <button class="btn sm" type="button">Eliminar zona</button>
+        </div>
+      </div>
+      <svg viewBox="0 0 600 600" role="img" aria-label="Editor: la zona Z-Excavación está seleccionada, con 5 vértices. Un vértice está en movimiento." style="width: 100%; height: auto; max-height: 560px; display: block; border-radius: 8px">
+        <defs>
+          <pattern id="p9-grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" class="grid-line"></path></pattern>
+          <pattern id="p9-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" class="hatch-line"></line></pattern>
+          <clipPath id="p9-clip"><rect width="600" height="600" rx="8"></rect></clipPath>
+        </defs>
+        <g clip-path="url(#p9-clip)">
+          <rect width="600" height="600" class="plan-bg"></rect>
+          <rect width="600" height="600" fill="url(#p9-grid)"></rect>
+          <path d="M300 300L480 611.8A360 360 0 0 0 660 300Z" class="cov"></path>
+          <path d="M300 300L480 -11.8A360 360 0 0 0 120 -11.8Z" class="cov"></path>
+          <polygon points="30,120 240,108 252,300 36,312" class="z-mon" style="opacity: 0.45"></polygon>
+          <circle cx="480" cy="276" r="72" fill="url(#p9-hatch)" class="z-exc" style="opacity: 0.6"></circle>
+          <polygon points="360,132 588,156 564,420 372,396" class="z-mon" style="opacity: 0.35; stroke-dasharray: 4 4"></polygon>
+          <polygon points="360,132 520,120 588,156 564,420 372,396" class="z-mon" style="stroke-width: 3"></polygon>
+          <text x="372" y="112" class="lbl">Z-Excavación · borrador</text>
+          <text x="40" y="100" class="lbl-m">Z-Acceso</text>
+          <g>
+            <rect x="352" y="124" width="16" height="16" rx="3" class="pt" style="stroke: var(--bg); stroke-width: 2"></rect>
+            <rect x="580" y="148" width="16" height="16" rx="3" class="pt" style="stroke: var(--bg); stroke-width: 2"></rect>
+            <rect x="556" y="412" width="16" height="16" rx="3" class="pt" style="stroke: var(--bg); stroke-width: 2"></rect>
+            <rect x="364" y="388" width="16" height="16" rx="3" class="pt" style="stroke: var(--bg); stroke-width: 2"></rect>
+            <circle cx="520" cy="120" r="18" class="sel-ring"></circle>
+            <rect x="510" y="110" width="20" height="20" rx="3" style="fill: var(--s1); stroke: var(--fg); stroke-width: 2"></rect>
+            <text x="446" y="96" class="lbl">x 36,7 m · y 30,0 m</text>
+          </g>
+          <g style="opacity: 0.8">
+            <circle cx="440" cy="126" r="6" class="eq"></circle>
+            <circle cx="554" cy="138" r="6" class="eq"></circle>
+            <circle cx="576" cy="288" r="6" class="eq"></circle>
+            <circle cx="468" cy="408" r="6" class="eq"></circle>
+            <circle cx="366" cy="264" r="6" class="eq"></circle>
+          </g>
+          <circle cx="300" cy="300" r="7" class="pt"></circle>
+          <text x="312" y="318" class="lbl-m">Carro P-01</text>
+          <line x1="24" y1="572" x2="144" y2="572" style="stroke: var(--fg); stroke-width: 2"></line>
+          <text x="66" y="564" class="lbl-m">20 m</text>
+        </g>
+      </svg>
+      <div class="legend">
+        <span><svg width="14" height="14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="2" class="pt"></rect></svg>Vértice: arrastra para mover</span>
+        <span><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" class="eq"></circle></svg>Punto medio: clic inserta un vértice</span>
+        <span>Línea punteada: versión publicada</span>
+        <span>Flechas: mueven 1 m · Supr: elimina el vértice</span>
+      </div>
+    </section>
+
+    <div class="aside stack" style="flex-basis: 320px">
+      <section class="card" aria-label="Propiedades de la zona">
+        <div class="row between"><h3>Propiedades de la zona</h3><span class="badge warn">Borrador</span></div>
+        <div><label for="p9-nombre">Nombre</label><input id="p9-nombre" class="input" value="Z-Excavación"></div>
+        <div><label for="p9-tipo">Tipo de zona</label><button id="p9-tipo" class="sel" type="button" style="width: 100%; justify-content: space-between">Zona de monitoreo <span>▾</span></button></div>
+        <div>
+          <label>Reglas activas en la zona</label>
+          <div class="stack" style="gap: 8px">
+            <div class="row between"><span>Sin casco</span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Sin casco"></button></div>
+            <div class="row between"><span>Sin chaleco reflectante</span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Sin chaleco reflectante"></button></div>
+            <div class="row between"><span>Uso de celular</span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Uso de celular"></button></div>
+            <div class="row between"><span>Persona a menos de 12 m de equipo móvil</span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Persona cerca de equipo móvil"></button></div>
+            <div class="row between"><span>Ingreso a zona restringida</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Ingreso a zona restringida"></button></div>
+          </div>
+        </div>
+        <div class="row" style="align-items: flex-end">
+          <div style="flex: 1"><label for="p9-horario">Horario</label><button id="p9-horario" class="sel" type="button" style="width: 100%; justify-content: space-between">Siempre <span>▾</span></button></div>
+        </div>
+        <dl class="dl"><dt>Cámaras</dt><dd>PTZ-2 · PTZ-3</dd><dt>Vértices</dt><dd class="num">5 (máximo 24)</dd></dl>
+      </section>
+
+      <section class="card" aria-label="Cambios sin publicar">
+        <h3>Cambios sin publicar</h3>
+        <ol style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px">
+          <li>Agrega 1 vértice a Z-Excavación</li>
+          <li>Activa "Uso de celular" en Z-Exclusión excavadora</li>
+        </ol>
+        <p class="sub">Publicar pide un motivo. Si el punto no tiene enlace, la versión queda "Pendiente de envío".</p>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'dark' };
+}
+}
+</script>
+</body>
+</html>

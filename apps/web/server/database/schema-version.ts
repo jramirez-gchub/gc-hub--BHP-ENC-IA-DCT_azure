@@ -1,5 +1,5 @@
 // Schema version check (ADR 0025 section 9). The app reads the newest applied migration with its own login
-// (`gchub_app`, role ola1_app: SELECT on `migration.kysely_migration` only, see `migrateToLatest`). No Nuxt code here.
+// (`gchub_app`, role tower_app: SELECT on `migration.kysely_migration` only, see `migrateToLatest`). No Nuxt code here.
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import { LATEST_MIGRATION } from './migrations/latest'

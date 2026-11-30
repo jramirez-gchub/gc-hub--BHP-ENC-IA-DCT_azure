@@ -17,7 +17,7 @@ const user = { sub: 'u-test-01', name: 'Usuario de prueba', roles: ['viewer'] }
 
 const router = createRouter()
 router.get('/api/_auth/session', defineEventHandler(() => ({ user })))
-router.get('/api/ola1/points', defineEventHandler(() => ({ ok: true })))
+router.get('/api/tower/points', defineEventHandler(() => ({ ok: true })))
 const h3 = createApp()
 h3.use(authMiddleware)
 h3.use(router)
@@ -36,8 +36,8 @@ beforeEach(() => {
 
 describe('session cookie of a request without a login', () => {
   it.each([
-    ['OPTIONS', '/api/ola1/points', 401],
-    ['GET', '/api/ola1/points', 401],
+    ['OPTIONS', '/api/tower/points', 401],
+    ['GET', '/api/tower/points', 401],
     ['DELETE', '/api/_auth/session', 401],
   ])('%s %s answers %i without reading the session', async (method, path, status) => {
     const res = await send(path, { method })
@@ -54,14 +54,14 @@ describe('session cookie of a request without a login', () => {
   })
 
   it('treats an empty cookie as no cookie', async () => {
-    expect((await send('/api/ola1/points', { headers: { cookie: 'gchub-session=' } })).status).toBe(401)
+    expect((await send('/api/tower/points', { headers: { cookie: 'gchub-session=' } })).status).toBe(401)
     expect(getUserSession).not.toHaveBeenCalled()
   })
 
   it('expires a cookie without a user (bad seal, old secret) on the API and on the session route', async () => {
     getUserSession.mockResolvedValue({ id: 'new-empty-session' })
     const headers = { cookie: 'gchub-session=Fe26.2**not-a-valid-seal' }
-    expect((await send('/api/ola1/points', { headers })).status).toBe(401)
+    expect((await send('/api/tower/points', { headers })).status).toBe(401)
     const session = await send('/api/_auth/session', { headers })
     expect(session.status).toBe(200)
     expect(await session.json()).toEqual({})
@@ -71,7 +71,7 @@ describe('session cookie of a request without a login', () => {
   it('lets a valid session through, on the API and on the session route', async () => {
     getUserSession.mockResolvedValue({ user, secure: { sid: 'sid-1' } })
     const headers = { cookie: 'gchub-session=Fe26.2**valid' }
-    expect((await send('/api/ola1/points', { headers })).status).toBe(200)
+    expect((await send('/api/tower/points', { headers })).status).toBe(200)
     expect(await (await send('/api/_auth/session', { headers })).json()).toEqual({ user })
     expect(clearUserSession).not.toHaveBeenCalled()
   })

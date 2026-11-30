@@ -17,7 +17,7 @@ export const DEFAULT_BODY_LIMIT = 1_000_000
 export const MACHINE_BODY_LIMITS = { evidence: 500_000_000, snapshot: 1_048_576, relay_auth: 16_384, release_artifact: 0 } as const
 /** WHEP offer of the browser: an SDP of at most 32 768 characters (ADR 0019). */
 export const WHEP_BODY_LIMIT = 32_768
-const WHEP_PATH = /^\/api\/ola1\/cameras\/[^/]+\/live\/whep$/
+const WHEP_PATH = /^\/api\/tower\/cameras\/[^/]+\/live\/whep$/
 
 /** Body limit of a request, in bytes. A larger limit needs the exact machine route (sim mode only). */
 export function bodyLimitOf(event: H3Event): number {

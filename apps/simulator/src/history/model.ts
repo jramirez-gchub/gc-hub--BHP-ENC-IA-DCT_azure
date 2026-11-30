@@ -1,5 +1,5 @@
 /**
- * Statistical model of the history (ported from the example-data script of the Ola 1, removed in Fase 10.6). Every rate and factor of the
+ * Statistical model of the history (ported from the example-data script of the control tower, removed in Fase 10.6). Every rate and factor of the
  * month lives here or in the point profile of `faena/faena.json`. Documented in `docs/simulador/08_faena_e_historial.md`.
  */
 import type { Condition, EventTypeId, Severity } from '@gchub/edge-contract'

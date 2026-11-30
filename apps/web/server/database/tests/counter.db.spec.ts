@@ -1,4 +1,4 @@
-// ola1.counter hands out distinct consecutive numbers inside the transaction of the action (data model 1.5 and 9.3).
+// tower.counter hands out distinct consecutive numbers inside the transaction of the action (data model 1.5 and 9.3).
 import { sql } from 'kysely'
 import type { Kysely, Transaction } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -12,7 +12,7 @@ let app: Kysely<Database>
 
 /** The pattern of the data model: UPDATE ... OUTPUT inserted.last_value, inside the transaction of the action. */
 async function nextValue(trx: Transaction<Database>, name: string, scopeYear = 0): Promise<number> {
-  const row = await trx.updateTable('ola1.counter')
+  const row = await trx.updateTable('tower.counter')
     .set({ last_value: sql<string>`last_value + 1` })
     .output('inserted.last_value')
     .where('name', '=', name)
@@ -37,7 +37,7 @@ afterAll(async () => {
   await owner?.destroy()
 })
 
-describe('ola1.counter', () => {
+describe('tower.counter', () => {
   it(`hands out ${CONCURRENT} distinct consecutive numbers to ${CONCURRENT} concurrent transactions`, async () => {
     const values = await Promise.all(Array.from({ length: CONCURRENT }, () => app.transaction().execute(async (trx) => {
       const value = await nextValue(trx, 'incident')
@@ -46,7 +46,7 @@ describe('ola1.counter', () => {
       return value
     })))
     expect([...values].sort((a, b) => a - b)).toEqual(Array.from({ length: CONCURRENT }, (_, i) => i + 1))
-    const row = await app.selectFrom('ola1.counter').select('last_value').where('name', '=', 'incident').executeTakeFirstOrThrow()
+    const row = await app.selectFrom('tower.counter').select('last_value').where('name', '=', 'incident').executeTakeFirstOrThrow()
     expect(row.last_value).toBe(String(CONCURRENT))
   })
 
@@ -60,7 +60,7 @@ describe('ola1.counter', () => {
   })
 
   it('starts the export sequence of a new local year at 1', async () => {
-    await app.insertInto('ola1.counter').values({ name: 'export', scope_year: 2027, last_value: 0 }).execute()
+    await app.insertInto('tower.counter').values({ name: 'export', scope_year: 2027, last_value: 0 }).execute()
     expect(await app.transaction().execute(trx => nextValue(trx, 'export', 2027))).toBe(1)
     expect(await app.transaction().execute(trx => nextValue(trx, 'export', 2027))).toBe(2)
     expect(await app.transaction().execute(trx => nextValue(trx, 'finding'))).toBe(1)

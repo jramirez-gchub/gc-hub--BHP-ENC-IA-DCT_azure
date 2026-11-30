@@ -26,7 +26,7 @@ Este documento describe 2 piezas del simulador:
 | P-10 | Acceso principal | Acceso | Sin activar | — | — |
 
 - La activación es a las 09:00, hora local, `activatedDaysAgo` días de calendario antes de "ahora". Las fechas siguen a "ahora".
-- Los nombres y frentes de P-01 a P-04 son los de los archivos de ejemplo anteriores (el script `scripts/ola1-fixtures/generate.mjs` se eliminó en la etapa 10.6).
+- Los nombres y frentes de P-01 a P-04 son los de los archivos de ejemplo anteriores (el script `scripts/tower-fixtures/generate.mjs` se eliminó en la etapa 10.6).
 - Las coordenadas de los 10 puntos son ficticias: un punto en el océano Pacífico (−30,0000; −100,0000) y desplazamientos pequeños entre puntos. No uses coordenadas de una faena real en este archivo.
 - Un punto sin activar publica solo su `inventory`: sin cámaras, sin zonas y con `activatedAt: null`.
 - Cada punto operando tiene 4 cámaras: `pNN-ptz1`, `pNN-ptz2`, `pNN-ptz3` y `pNN-top` (en el contrato: `P-NN-PTZ-1` a `P-NN-TOP`).
@@ -118,7 +118,7 @@ Reglas:
 - Los recuadros quedan vacíos (`boxes: []`) y `evidence` no tiene archivos. La foto, el clip y los recuadros salen del episodio que el borde dibuja bajo demanda (etapa 10.3, `evidence.fetch`).
 - Los revisores y actores son los usuarios de prueba del IdP de desarrollo: `admin` (Ana Admin), `analista` (Andrés Analista), `lector` (Laura Lectora) y `u-analyst-03` (Especialista HSS 01, solo P-01 y P-02).
 - El alcance de `u-analyst-03` está en `scopes.ndjson` (`seedScopes()` de `src/history/users.ts`). Los usuarios con todos los puntos no tienen línea. La línea `user_scope_update` de `audit.ndjson` es solo historial: la aplicación nunca lee un alcance desde la auditoría (revisión de seguridad de la Fase 10).
-- La aplicación aplica `scopes.ndjson` solo como alcance inicial de desarrollo: comprueba los puntos con el inventario, nunca amplía el alcance por defecto (`NUXT_OLA1_DEFAULT_SCOPE`) y un alcance fijado por un administrador en P9 gana (`docs/dashboards/ola1/04_contrato_api.md` §5.2).
+- La aplicación aplica `scopes.ndjson` solo como alcance inicial de desarrollo: comprueba los puntos con el inventario, nunca amplía el alcance por defecto (`NUXT_TOWER_DEFAULT_SCOPE`) y un alcance fijado por un administrador en P9 gana (`docs/dashboards/tower/04_contrato_api.md` §5.2).
 - Un período de observación dentro de un corte de enlace en curso no está en la semilla: la nube aún no lo recibe.
 - `detectedAt` es la hora de detección en el borde (0,4 a 1,8 s después de la captura).
 
@@ -177,7 +177,7 @@ Un hallazgo del historial no tiene imagen. Cuando alguien lo abre, el borde dibu
 - **Caché:** `<cacheDir>/<punto>/<uuid>.<jpg|mp4>` y un `.json` con hash, tamaño y recuadros. Límite de 1 GiB con expulsión del menos usado. Una llamada repetida lee la caché. Dos llamadas a la vez dibujan una sola vez.
 - **Clave de dibujo:** el `.json` guarda también una clave: SHA-256 de la receta, del tamaño del cuadro, de la faena y de `RENDER_REVISION` (`src/episodes/render.ts`). La caché entrega un archivo solo con la misma clave. Motivo: el UUID de un hallazgo del historial no cambia entre semillas (`deterministicUuid(seed, punto, índice)`), pero una semilla nueva le da otro episodio, y la caché vive en el volumen `sim-data`. Sin la clave, la caché entregaba la foto, el clip y los recuadros del episodio de una semilla anterior. Un `.json` sin clave cuenta como ausente. Si un cambio del renderizador cambia los píxeles o los recuadros, sube `RENDER_REVISION`.
 - **Orden de la respuesta y la subida:** el borde publica primero la respuesta de `evidence.fetch` (con hash y tamaño) y después empieza la subida (`afterResponse` de `CommandOutcome`). Espera la confirmación del broker, como máximo 2 s (`RESPONSE_PUBLISH_WAIT_MS`). Antes, la subida salía primero, el primer `PUT` recibía `404` y el reintento esperaba 1 s. Medida con el enlace y la nube simulados (`src/edge/evidence-fetch-order.spec.ts`): el primer `PUT` sale 2 a 11 ms después del comando y la nube lo acepta (`201`).
-- **Nube:** los archivos pedidos usan un presupuesto propio en la carpeta de evidencia de la aplicación (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`). El archivo usado hace más tiempo sale primero; la próxima vista lo pide otra vez. Cada usuario tiene un máximo de 30 pedidos nuevos por minuto y 400 por día UTC.
+- **Nube:** los archivos pedidos usan un presupuesto propio en la carpeta de evidencia de la aplicación (`NUXT_TOWER_EDGE_EVIDENCE_FETCHED_BYTES`). El archivo usado hace más tiempo sale primero; la próxima vista lo pide otra vez. Cada usuario tiene un máximo de 30 pedidos nuevos por minuto y 400 por día UTC.
 
 Revisión visual:
 

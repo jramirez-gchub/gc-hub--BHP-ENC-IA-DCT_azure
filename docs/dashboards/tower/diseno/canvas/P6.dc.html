@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>P6 · Cumplimiento EPP y conductas</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hss" data-theme="{{theme}}">
+<aside class="side">
+  <div class="brand"><div class="brand-mark">GC</div><div><div style="font-weight: 600">GC-HUB</div><small>Torre de Control HSS</small></div></div>
+  <div class="nav-label">Torre de Control HSS</div>
+  <nav class="nav" aria-label="Pantallas de la Torre de Control HSS">
+    <a href="#p1">P1 · Resumen</a>
+    <a href="#p2">P2 · Alertas</a>
+    <a href="Main.dc.html">P3 · Vista espacial</a>
+    <a href="#p4">P4 · Flota</a>
+    <a href="#p5">P5 · Punto y cámaras</a>
+    <a href="P6.dc.html" aria-current="page">P6 · Cumplimiento EPP</a>
+    <a href="P7.dc.html">P7 · Desempeño</a>
+    <a href="P8.dc.html">P8 · Reportes</a>
+    <a href="P9-zonas.dc.html">P9 · Configuración</a>
+  </nav>
+</aside>
+<main class="main">
+  <div class="row between">
+    <div class="crumb">Torre de Control / <b>Cumplimiento EPP</b></div>
+    <div class="row">
+      <span class="badge sim">Datos simulados</span>
+      <span class="sub"><span class="t-ok">●</span> Último cálculo 14:32</span>
+      <button class="btn ghost" type="button">Actualizar</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Período">
+      <button type="button" aria-pressed="false">Hoy</button>
+      <button type="button" aria-pressed="true">7 días</button>
+      <button type="button" aria-pressed="false">30 días</button>
+      <button type="button" aria-pressed="false">Personalizado</button>
+    </div>
+    <button class="sel" type="button"><span>Turno</span> Todos</button>
+    <button class="sel" type="button"><span>Punto</span> Todos</button>
+    <button class="sel" type="button"><span>Zona</span> Todas</button>
+    <button class="sel" type="button"><span>Tipo</span> Todos</button>
+    <button class="sel" type="button"><span>Condición</span> Todas</button>
+    <span style="flex: 1"></span>
+    <button class="btn" type="button">Exportar XLSX</button>
+  </div>
+  <div class="strip"><span>Imágenes anonimizadas en el origen · Uso preventivo. No disciplinario. · La IA sugiere. Una persona decide.</span><span>Su acceso queda registrado.</span></div>
+
+  <div>
+    <h2>Cumplimiento EPP y conductas</h2>
+    <p class="sub">5 – 11 feb · Agregado por zona, turno, hora y condición. Esta pantalla no tiene datos por persona.</p>
+  </div>
+
+  <section class="tiles" aria-label="Indicadores del período">
+    <div class="tile warn"><div class="k"><span>Cumplimiento EPP</span><span class="t-warn">En riesgo</span></div><div class="v">91,5<small> %</small></div><div class="s">▲ 0,5 pts vs período anterior · ref. 95 %</div></div>
+    <div class="tile"><div class="k"><span>Observaciones</span></div><div class="v">8.252</div><div class="s">personas detectadas, sin identificar</div></div>
+    <div class="tile crit"><div class="k"><span>Incumplimientos EPP</span></div><div class="v">697</div><div class="s">99,6 % revisados · 10,5 % descartados</div></div>
+    <div class="tile"><div class="k"><span>Día vs noche</span></div><div class="v">92,1<small> % / </small>90,1<small> %</small></div><div class="s">la noche baja 2 pts</div></div>
+    <div class="tile"><div class="k"><span>Ingresos a zona restringida</span></div><div class="v">24</div><div class="s">en 4 puntos</div></div>
+    <div class="tile"><div class="k"><span>Persona-equipo móvil</span><span class="t-warn">Regla por definir</span></div><div class="v">20</div><div class="s">a menos de 12 m</div></div>
+  </section>
+
+  <section class="card" aria-label="Mapa de calor zona por hora">
+    <div class="row between">
+      <div><h3>Incumplimiento por zona y hora</h3><p class="sub">% de observaciones con incumplimiento · un tono más intenso indica más incumplimiento</p></div>
+      <div class="legend">
+        <span>Menos</span>
+        <span style="gap: 2px"><i class="b0" style="width: 22px; height: 12px; display: inline-block"></i><i class="b1" style="width: 22px; height: 12px; display: inline-block"></i><i class="b2" style="width: 22px; height: 12px; display: inline-block"></i><i class="b3" style="width: 22px; height: 12px; display: inline-block"></i><i class="b4" style="width: 22px; height: 12px; display: inline-block"></i><i class="b5" style="width: 22px; height: 12px; display: inline-block"></i></span>
+        <span>Más · &lt; 2 · 4 · 6 · 9 · 12 % o más</span>
+        <span><i class="hm-cell low" style="width: 22px; height: 12px; display: inline-block"></i>Menos de 20 observaciones</span>
+        <span><i style="width: 3px; height: 14px; background: var(--fg); display: inline-block"></i>Cambio de turno</span>
+      </div>
+    </div>
+    <div class="scroll">
+      <div class="hm">
+        <sc-for list="{{ rows }}" as="row" hint-placeholder-count="5">
+          <div class="hm-row">
+            <span>{{ row.label }}</span>
+            <sc-for list="{{ row.cells }}" as="c" hint-placeholder-count="24">
+              <div class="{{ c.cls }}" title="{{ c.title }}"></div>
+            </sc-for>
+          </div>
+        </sc-for>
+        <div class="hm-row hm-axis"><span></span><span>00</span><span></span><span>02</span><span></span><span>04</span><span></span><span>06</span><span></span><span>08</span><span></span><span>10</span><span></span><span>12</span><span></span><span>14</span><span></span><span>16</span><span></span><span>18</span><span></span><span>20</span><span></span><span>22</span><span></span></div>
+      </div>
+    </div>
+    <p class="sub">Turno día 08:00–20:00. Clic en una celda abre Alertas con la zona y la hora.</p>
+  </section>
+
+  <div class="cols">
+    <section class="card grow" aria-label="Cumplimiento diario" style="flex-basis: 420px">
+      <div><h3>Cumplimiento diario por turno</h3><p class="sub">casco y chaleco · referencia 95 % (el mandante define la meta)</p></div>
+      <svg viewBox="0 0 540 210" role="img" aria-label="Cumplimiento diario del 5 al 11 de febrero. Día entre 91,2 y 93,2 %. Noche entre 88,5 y 92,7 %. Referencia 95 %." style="width: 100%; height: auto; display: block">
+        <line x1="40" y1="20" x2="40" y2="170" class="axis"></line>
+        <line x1="40" y1="170" x2="520" y2="170" class="axis"></line>
+        <line x1="40" y1="95" x2="520" y2="95" class="axis" style="opacity: 0.5"></line>
+        <text x="8" y="174" class="lbl-m">86 %</text><text x="8" y="99" class="lbl-m">91 %</text><text x="8" y="24" class="lbl-m">96 %</text>
+        <line x1="40" y1="35" x2="520" y2="35" class="ref"></line>
+        <text x="446" y="29" class="lbl-m">ref. 95 %</text>
+        <polyline points="55,80 130,74 205,84.5 280,86 355,62 430,92 505,69.5" class="l1"></polyline>
+        <polyline points="55,113 130,87.5 205,116 280,126.5 355,132.5 430,104 505,69.5" class="l2"></polyline>
+        <g class="f1"><circle cx="55" cy="80" r="4"></circle><circle cx="130" cy="74" r="4"></circle><circle cx="205" cy="84.5" r="4"></circle><circle cx="280" cy="86" r="4"></circle><circle cx="355" cy="62" r="4"></circle><circle cx="430" cy="92" r="4"></circle><circle cx="505" cy="69.5" r="4"></circle></g>
+        <g class="f2"><rect x="51" y="109" width="8" height="8"></rect><rect x="126" y="83.5" width="8" height="8"></rect><rect x="201" y="112" width="8" height="8"></rect><rect x="276" y="122.5" width="8" height="8"></rect><rect x="351" y="128.5" width="8" height="8"></rect><rect x="426" y="100" width="8" height="8"></rect></g>
+        <text x="362" y="56" class="lbl">Día 93,2</text>
+        <text x="362" y="150" class="lbl">Noche 88,5</text>
+        <text x="42" y="190" class="lbl-m">vie 5</text><text x="117" y="190" class="lbl-m">sáb 6</text><text x="190" y="190" class="lbl-m">dom 7</text><text x="266" y="190" class="lbl-m">lun 8</text><text x="340" y="190" class="lbl-m">mar 9</text><text x="416" y="190" class="lbl-m">mié 10</text><text x="488" y="190" class="lbl-m">jue 11</text>
+      </svg>
+      <div class="legend"><span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4" class="f1"></circle></svg>Turno día</span><span><svg width="12" height="12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" class="f2"></rect></svg>Turno noche</span><span><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" class="ref"></line></svg>Referencia</span></div>
+    </section>
+
+    <section class="card grow" aria-label="Hallazgos por tipo" style="flex-basis: 340px">
+      <div><h3>Hallazgos por tipo</h3><p class="sub">total del período · clic filtra la pantalla</p></div>
+      <div>
+        <sc-for list="{{ types }}" as="t" hint-placeholder-count="6">
+          <div class="kv">
+            <span>{{ t.label }}</span>
+            <div class="track"><div class="bar" style="width: {{ t.pct }}%"></div></div>
+            <b class="num">{{ t.count }}</b>
+          </div>
+        </sc-for>
+      </div>
+      <p class="sub">"Uso de celular" es no crítico. Va solo al reporte diario.</p>
+    </section>
+
+    <section class="card grow" aria-label="Por condición de captura" style="flex-basis: 340px">
+      <div><h3>Por condición de captura</h3><p class="sub">un descarte alto indica que el modelo o la regla necesita un ajuste</p></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Condición</th><th class="r">Hallazgos</th><th>Descartados</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>Normal · sol</td><td class="r num">371</td><td><div class="row" style="flex-wrap: nowrap"><div class="track" style="width: 80px"><div class="bar muted" style="width: 20%"></div></div><span class="num">5,0 %</span></div></td><td></td></tr>
+            <tr><td>Contraluz</td><td class="r num">43</td><td><div class="row" style="flex-wrap: nowrap"><div class="track" style="width: 80px"><div class="bar muted" style="width: 46%"></div></div><span class="num">11,6 %</span></div></td><td></td></tr>
+            <tr><td>Polvo en suspensión</td><td class="r num">138</td><td><div class="row" style="flex-wrap: nowrap"><div class="track" style="width: 80px"><div class="bar warn" style="width: 76%"></div></div><span class="num">19,1 %</span></div></td><td><span class="badge warn">Revisar modelo</span></td></tr>
+            <tr><td>Noche · torres</td><td class="r num">236</td><td><div class="row" style="flex-wrap: nowrap"><div class="track" style="width: 80px"><div class="bar muted" style="width: 56%"></div></div><span class="num">14,0 %</span></div></td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="Comparación por zona">
+    <div class="row between">
+      <div><h3>Comparación por zona</h3><p class="sub">de menor a mayor cumplimiento · no existe una vista por persona</p></div>
+      <span class="badge muted">Agregación: zona · turno · hora</span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Zona</th><th>Cumplimiento</th><th>Tendencia 7 días</th><th class="r">Observaciones</th><th class="r">Incumplimientos</th><th class="r">Ingresos restringidos del punto</th><th></th></tr></thead>
+        <tbody>
+          <sc-for list="{{ zones }}" as="z" hint-placeholder-count="5">
+            <tr>
+              <td><span class="mono">{{ z.point }}</span> · {{ z.name }}</td>
+              <td><div class="row" style="flex-wrap: nowrap"><div class="track" style="width: 120px"><div class="{{ z.barCls }}" style="width: {{ z.pct }}%"></div><i style="position: absolute; left: 64%; top: -3px; width: 2px; height: 16px; background: var(--fg)"></i></div><b class="num">{{ z.rate }} %</b></div></td>
+              <td><svg width="110" height="26" viewBox="0 0 110 26" aria-hidden="true"><polyline points="{{ z.spark }}" class="spark"></polyline></svg></td>
+              <td class="r num">{{ z.obs }}</td>
+              <td class="r num">{{ z.nc }}</td>
+              <td class="r num">{{ z.restricted }}</td>
+              <td class="r"><a class="btn sm ghost" href="Main.dc.html">Ver en plano</a></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <p class="sub">La marca vertical es la referencia de 95 %. La barra muestra el rango 86–100 %.</p>
+  </section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1330}}'>
+class Component extends DCLogic {
+renderVals() {
+var L = null;
+var data = [
+['P-01 · Z-Acceso', [0, 11.4, 6.4, 4.4, 2.4, 7.1, 9.8, 3.9, 8.9, 5.3, 6.5, 6.8, 4.7, 2.5, 3.7, 6.5, 8, 5.1, 5.9, 12, 10.7, 1.5, 3.3, 2.6]],
+['P-01 · Z-Excavación', [7.5, 2.5, 12.1, 5.4, 2.9, 16.2, 16.7, 7.7, 16.5, 12.1, 10.6, 4.9, 0.8, 8.2, 3.9, 5.9, 8.5, 6.1, 8.8, 8.8, 16.7, 8.6, 9.9, 15.6]],
+['P-02 · Z-Berma y señalero', [0, 4.3, 14.8, 10.7, 6.5, 17.6, 6.2, 11.5, 6.4, 2.5, 4.4, 8.5, 9.7, 3.1, 4.6, 3.6, 8.1, 4.2, 4.8, 12, 8.7, 4.9, 19.5, 18.5]],
+['P-03 · Z-Acopio Sur', [L, 6.2, 8.8, 17.2, 17.1, 3.1, 12.5, 14.3, 17.4, 13.5, 12.4, 13.5, 9.5, 21.4, 10, 11.6, 11.8, 7.3, 10.8, 10.5, 19.4, 10, 10.6, 6.2]],
+['P-04 · Z-Plataforma 3', [6.9, 16.2, 13.8, 21.6, 20, 15.6, 3.7, 6.9, 11.3, 7.3, 4.8, 7.4, 7, 6.9, 5.5, 10.7, 3.3, 7.7, 2.2, 9.3, 11.8, 17.6, 14, 4.8]]
+];
+var bins = [2, 4, 6, 9, 12];
+var rows = data.map(function (r) {
+  return { label: r[0], cells: r[1].map(function (v, h) {
+    var shift = (h === 8 || h === 20) ? ' shift' : '';
+    var hh = (h < 10 ? '0' : '') + h + ':00';
+    if (v === null) return { cls: 'hm-cell low' + shift, title: hh + ' · menos de 20 observaciones' };
+    var b = 0; bins.forEach(function (x) { if (v >= x) b++; });
+    return { cls: 'hm-cell b' + b + shift, title: hh + ' · ' + String(v).replace('.', ',') + ' % de incumplimiento' };
+  }) };
+});
+var types = [['Sin casco', 399], ['Sin chaleco reflectante', 298], ['Uso de celular', 45], ['Ingreso a zona restringida', 24], ['Persona a menos de 12 m de equipo móvil', 20], ['Uso de celular en zona prohibida', 2]]
+  .map(function (t) { return { label: t[0], count: t[1], pct: Math.max(1, Math.round(t[1] / 399 * 100)) }; });
+var zs = [
+['P-03', 'Z-Acopio Sur', 87.9, [86.2, 87.5, 88.8, 87.4, 88.2, 88.8, 89.6], '1.567', 189, 2],
+['P-04', 'Z-Plataforma 3', 91.4, [91.3, 92.6, 91, 91, 91, 91.2, 91.7], '1.589', 137, 6],
+['P-01', 'Z-Excavación', 91.5, [92.4, 93, 89.2, 89.7, 93.4, 89.7, 91.7], '1.781', 152, 3],
+['P-02', 'Z-Berma y señalero', 92.6, [92.2, 92, 96.4, 90.9, 91.1, 92.5, 95.6], '1.343', 99, 13],
+['P-01', 'Z-Acceso', 93.9, [94.3, 94.6, 91.1, 94.6, 94.4, 92.7, 95.1], '1.972', 121, 3]
+];
+var zones = zs.map(function (z) {
+  var spark = z[3].map(function (v, i) { return (4 + i * 17) + ',' + (24 - (v - 85) / 12 * 22).toFixed(1); }).join(' ');
+  return { point: z[0], name: z[1], rate: String(z[2]).replace('.', ','), pct: Math.round((z[2] - 86) / 14 * 100), barCls: z[2] < 90 ? 'bar crit' : 'bar warn', spark: spark, obs: z[4], nc: z[5], restricted: z[6] };
+});
+return { theme: this.props.theme ?? 'dark', rows: rows, types: types, zones: zones };
+}
+}
+</script>
+</body>
+</html>

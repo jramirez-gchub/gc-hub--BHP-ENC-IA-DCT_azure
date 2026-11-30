@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>P9 · Configuración · Reglas y auditoría</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hss" data-theme="{{theme}}">
+<aside class="side">
+  <div class="brand"><div class="brand-mark">GC</div><div><div style="font-weight: 600">GC-HUB</div><small>Torre de Control HSS</small></div></div>
+  <div class="nav-label">Torre de Control HSS</div>
+  <nav class="nav" aria-label="Pantallas de la Torre de Control HSS">
+    <a href="#p1">P1 · Resumen</a>
+    <a href="#p2">P2 · Alertas</a>
+    <a href="Main.dc.html">P3 · Vista espacial</a>
+    <a href="#p4">P4 · Flota</a>
+    <a href="#p5">P5 · Punto y cámaras</a>
+    <a href="P6.dc.html">P6 · Cumplimiento EPP</a>
+    <a href="P7.dc.html">P7 · Desempeño</a>
+    <a href="P8.dc.html">P8 · Reportes</a>
+    <a href="P9-zonas.dc.html" aria-current="page">P9 · Configuración</a>
+  </nav>
+</aside>
+<main class="main">
+  <div class="row between">
+    <div class="crumb">Torre de Control / <b>Configuración</b></div>
+    <div class="row">
+      <span class="badge sim">Datos simulados</span>
+      <button class="btn ghost" type="button">Actualizar</button>
+    </div>
+  </div>
+  <div class="strip"><span>Imágenes anonimizadas en el origen · Uso preventivo. No disciplinario. · La IA sugiere. Una persona decide.</span><span>Su acceso queda registrado.</span></div>
+
+  <section class="card" aria-label="Reglas de eventos">
+    <div class="row between">
+      <div><h3>Reglas de eventos</h3><p class="sub">tipos de evento, severidad, confianza mínima y estado · clic en una fila para editar</p></div>
+      <div class="row"><span class="badge warn">Lista propuesta · por acordar (TBD-02)</span><button class="btn" type="button">Agregar tipo de evento</button></div>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Tipo de evento</th><th>Severidad</th><th>Regla</th><th class="r">Confianza mínima</th><th>Estado</th><th></th></tr></thead>
+        <tbody>
+          <sc-for list="{{ rules }}" as="r" hint-placeholder-count="6">
+            <tr>
+              <td><b>{{ r.label }}</b></td>
+              <td><span class="{{ r.sevCls }}">{{ r.sev }}</span></td>
+              <td>{{ r.rule }}</td>
+              <td class="r num">{{ r.conf }}</td>
+              <td><span class="st ok"><i></i>Activa</span></td>
+              <td class="r"><button class="btn sm ghost" type="button">Editar</button></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Auditoría">
+    <div class="row between">
+      <div><h3>Auditoría</h3><p class="sub">accesos, vistas de evidencia, exportaciones, PTZ y cambios · 160 registros</p></div>
+      <div class="row">
+        <button class="sel" type="button"><span>Acción</span> Todas</button>
+        <button class="sel" type="button"><span>Usuario</span> Todos</button>
+        <button class="sel" type="button"><span>Resultado</span> Todos</button>
+        <button class="btn" type="button">Exportar CSV</button>
+      </div>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Fecha y hora</th><th>Acción</th><th>Usuario</th><th>Rol</th><th>Objeto</th><th>Motivo</th><th>Resultado</th></tr></thead>
+        <tbody>
+          <sc-for list="{{ audit }}" as="a" hint-placeholder-count="8">
+            <tr>
+              <td class="num">{{ a.at }}</td>
+              <td>{{ a.action }}</td>
+              <td>{{ a.user }}</td>
+              <td><span class="badge muted">{{ a.role }}</span></td>
+              <td class="mono">{{ a.target }}</td>
+              <td>{{ a.reason }}</td>
+              <td><span class="{{ a.cls }}"><i></i>{{ a.result }}</span></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <div class="row between"><span class="sub">1–8 de 160 · la exportación tiene las mismas columnas y los mismos filtros</span><div class="row"><button class="btn sm" type="button" disabled>Anterior</button><button class="btn sm" type="button">Siguiente</button></div></div>
+  </section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+var rules = [
+['Sin casco', 'c', 'Persona sin casco durante 3 s o más en zona de monitoreo', '0,80'],
+['Sin chaleco reflectante', 'c', 'Persona sin chaleco durante 3 s o más en zona de monitoreo', '0,80'],
+['Ingreso a zona restringida', 'c', 'Centro de la persona dentro de un polígono restringido o de exclusión', '0,70'],
+['Persona a menos de 12 m de equipo móvil', 'c', 'Distancia menor que 12 m con un equipo en movimiento', '0,70'],
+['Uso de celular en zona prohibida', 'c', 'Uso de celular dentro de una zona marcada como prohibida', '0,75'],
+['Uso de celular', 'n', 'Uso de celular fuera de zona prohibida. Va solo al reporte diario.', '0,75']
+].map(function (r) { return { label: r[0], sev: r[1] === 'c' ? 'Crítico' : 'No crítico', sevCls: r[1] === 'c' ? 'badge crit' : 'badge muted', rule: r[2], conf: r[3] }; });
+var audit = [
+['11 feb, 14:29', 'Ver evidencia', 'Evaluador 01', 'viewer', 'H-02291', '—', 'ok'],
+['11 feb, 12:22', 'Ver evidencia', 'Analista Torre 01', 'analyst', 'H-02605', '—', 'ok'],
+['11 feb, 11:48', 'Decisión sobre hallazgo', 'Analista Torre 02', 'analyst', 'H-02598', 'Falso positivo', 'ok'],
+['11 feb, 10:05', 'Tomar control PTZ', 'Analista Torre 01', 'analyst', 'P-01-TOP', '—', 'ok'],
+['10 feb, 18:40', 'Publicar versión de zonas', 'Operación 01', 'admin', 'P-01 · v13', 'Ajuste del borde de Z-Excavación', 'ok'],
+['10 feb, 16:12', 'Exportar evidencia', 'Ejecutivo 01', 'viewer', 'H-02411', '—', 'denied'],
+['10 feb, 15:03', 'Descargar reporte', 'Evaluador 01', 'viewer', 'RPT-D-2027-02-09', 'pdf', 'ok'],
+['10 feb, 09:30', 'Preservar evidencia', 'Operación 01', 'admin', 'H-02377', 'Investigación', 'ok']
+].map(function (a) { return { at: a[0], action: a[1], user: a[2], role: a[3], target: a[4], reason: a[5], cls: a[6] === 'ok' ? 'st ok' : 'st crit', result: a[6] === 'ok' ? 'Correcto' : 'Denegado' }; });
+return { theme: this.props.theme ?? 'dark', rules: rules, audit: audit };
+}
+}
+</script>
+</body>
+</html>

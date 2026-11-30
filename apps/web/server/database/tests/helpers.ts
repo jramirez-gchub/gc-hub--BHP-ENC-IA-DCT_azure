@@ -30,7 +30,7 @@ export function ownerSettings(): DatabaseSettings {
   return { ...settings, appName: 'gchub-db-test' }
 }
 
-/** Settings of the runtime login (`gchub_test_app`, member of ola1_app). Same server, database and CA as the owner. */
+/** Settings of the runtime login (`gchub_test_app`, member of tower_app). Same server, database and CA as the owner. */
 export function appSettings(): DatabaseSettings {
   const user = (process.env.DATABASE_APP_USER ?? '').trim()
   const password = process.env.DATABASE_APP_PASSWORD ?? ''
@@ -54,36 +54,36 @@ export async function assertConnectedToTestDatabase(db: Kysely<Database>): Promi
 
 /** Order that respects the foreign keys: children first. */
 export const DELETE_ORDER: readonly TableName[] = [
-  'ola1.edge_release',
-  'ola1.evidence_export',
-  'ola1.finding_evidence',
-  'ola1.finding_review',
-  'ola1.finding_preservation',
-  'ola1.finding_trace',
-  'ola1.finding',
-  'ola1.observation_period',
-  'ola1.zone',
-  'ola1.camera',
-  'ola1.user_scope_point',
-  'ola1.user_scope',
-  'ola1.zone_version',
-  'ola1.zone_draft',
-  'ola1.point_zone_state',
-  'ola1.outage',
-  'ola1.incident',
-  'ola1.maintenance',
-  'ola1.health_event',
-  'ola1.telemetry_sample',
-  'ola1.audit_entry',
-  'ola1.app_user',
-  'ola1.event_rule',
-  'ola1.report_schedule_version',
-  'ola1.report_request',
-  'ola1.camera_snapshot',
-  'ola1.snapshot_receipt',
-  'ola1.seed_import',
-  'ola1.counter',
-  'ola1.point',
+  'tower.edge_release',
+  'tower.evidence_export',
+  'tower.finding_evidence',
+  'tower.finding_review',
+  'tower.finding_preservation',
+  'tower.finding_trace',
+  'tower.finding',
+  'tower.observation_period',
+  'tower.zone',
+  'tower.camera',
+  'tower.user_scope_point',
+  'tower.user_scope',
+  'tower.zone_version',
+  'tower.zone_draft',
+  'tower.point_zone_state',
+  'tower.outage',
+  'tower.incident',
+  'tower.maintenance',
+  'tower.health_event',
+  'tower.telemetry_sample',
+  'tower.audit_entry',
+  'tower.app_user',
+  'tower.event_rule',
+  'tower.report_schedule_version',
+  'tower.report_request',
+  'tower.camera_snapshot',
+  'tower.snapshot_receipt',
+  'tower.seed_import',
+  'tower.counter',
+  'tower.point',
 ]
 
 /** DESTRUCTIVE. Drops every table of the migrations and the migrator tables: an empty database. */
@@ -107,13 +107,13 @@ export async function migrateToLatest(owner: Kysely<Database>): Promise<void> {
   if (error !== undefined) throw error
 }
 
-/** DESTRUCTIVE. Deletes every row of schema ola1 and puts the counters back at 0. */
+/** DESTRUCTIVE. Deletes every row of schema tower and puts the counters back at 0. */
 export async function resetData(owner: Kysely<Database>): Promise<void> {
   assertTestDatabaseName(ownerSettings().database)
   await assertConnectedToTestDatabase(owner)
   await owner.transaction().execute(async (trx) => {
     for (const table of DELETE_ORDER) await trx.deleteFrom(table).execute()
-    await trx.insertInto('ola1.counter').values([
+    await trx.insertInto('tower.counter').values([
       { name: 'finding', scope_year: 0, last_value: 0 },
       { name: 'incident', scope_year: 0, last_value: 0 },
     ]).execute()

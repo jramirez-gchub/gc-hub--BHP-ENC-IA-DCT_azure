@@ -3,7 +3,7 @@
 > Confidencial. Uso interno bajo el NDA con GC-HUB SpA.
 > Todos los valores son SIMULADOS. No representan datos reales del proyecto ENC.
 
-Estado: etapas 10.4 y 10.5 implementadas en `apps/web/layers/ola1`. La etapa 10.6 corrigió la extensión del plano de P3, el estilo de los recuadros y el IND-24. Decisión: [ADR 0020](../adr/0020-fuente-unica-de-datos-y-almacen.md). Contrato de la API: [04_contrato_api.md](../dashboards/ola1/04_contrato_api.md) §5 y §8.
+Estado: etapas 10.4 y 10.5 implementadas en `apps/web/layers/tower`. La etapa 10.6 corrigió la extensión del plano de P3, el estilo de los recuadros y el IND-24. Decisión: [ADR 0020](../adr/0020-fuente-unica-de-datos-y-almacen.md). Contrato de la API: [04_contrato_api.md](../dashboards/tower/04_contrato_api.md) §5 y §8.
 
 Este documento dice de dónde sale cada dato de las pantallas P1 a P9. La aplicación tiene 3 clases de dato:
 
@@ -21,7 +21,7 @@ Un **cálculo** combina las 3 clases. Ningún dato sale de un archivo de ejemplo
 | Hora "ahora" | Reloj real del servidor. Los tests fijan el `now` de `fixtures/seed/manifest.json`. |
 | `dataAsOf` | Cálculo: el `now` de la semilla o la hora del último mensaje en vivo, el más nuevo. |
 | Marca "Datos simulados" | Cálculo: `simulated` es `true` con semilla o ingesta en vivo. |
-| Alcance por punto | Estado de usuario (P9), si no el último `user_scope_update` de `audit.ndjson`, si no `NUXT_OLA1_DEFAULT_SCOPE`. |
+| Alcance por punto | Estado de usuario (P9), si no el último `user_scope_update` de `audit.ndjson`, si no `NUXT_TOWER_DEFAULT_SCOPE`. |
 | Estado del punto | Cálculo: activación del `inventory`, mantención abierta de `maintenance.ndjson`, presencia (`state`, Will, latido de 2 períodos), cámaras y salud (`state`, `health`, `health.ndjson`). Sin ingesta en vivo, el estado del final de la semilla. |
 | Cortes | `outages.ndjson` más cortes derivados de la presencia (Will o latido vencido abre; el primer estado en línea cierra). |
 
@@ -79,7 +79,7 @@ Un **cálculo** combina las 3 clases. Ningún dato sale de un archivo de ejemplo
 | Última señal, cola local | Presencia; `tel.queueLength` o `state.queuedEvents`. |
 | Disponibilidad del mes (KPI-11) | Cálculo sobre los cortes. |
 | IND-20 Cámaras en línea | Cálculo. |
-| IND-24 Imágenes recibidas | Cálculo: snapshots recibidos hoy contra los esperados. Se espera 1 por cámara de los puntos con enlace cada `NUXT_OLA1_EDGE_SNAPSHOT_SECONDS` (30 s), desde el inicio del día local o desde el arranque del programador, el más tardío. Antes del primer período: "Sin datos". El conteo queda en memoria (2 días, hasta 6000 por cámara). |
+| IND-24 Imágenes recibidas | Cálculo: snapshots recibidos hoy contra los esperados. Se espera 1 por cámara de los puntos con enlace cada `NUXT_TOWER_EDGE_SNAPSHOT_SECONDS` (30 s), desde el inicio del día local o desde el arranque del programador, el más tardío. Antes del primer período: "Sin datos". El conteo queda en memoria (2 días, hasta 6000 por cámara). |
 | IND-25 Almacenamiento | `tel.storageUsedPct` (máximo de los puntos). |
 | IND-31 Incidentes abiertos | `incidents.ndjson`, incidentes de `health` en vivo y de usuarios. |
 | Mantenciones | `maintenance.ndjson`. |
@@ -135,7 +135,7 @@ Un indicador "Sin datos" devuelve `value: null`, `status: 'no_data'` y `noDataRe
 | --- | --- |
 | Zonas (versión inicial) | `inventory.zones`, con su `zonesVersion` (mínimo 1). |
 | Borradores, versiones, entrega | Estado de usuario. Entrega por `cfg/zones` y confirmación por `cfg/ack`. |
-| Reglas de eventos | Catálogo en código (`shared/ola1-catalog.ts`) y cambios del estado de usuario. |
+| Reglas de eventos | Catálogo en código (`shared/tower-catalog.ts`) y cambios del estado de usuario. |
 | Modelos y versiones | Versiones de `inventory`, `state` y de los hallazgos (primera y última vez vistas). Aprobación de BHP: **Sin datos**. |
 | Usuarios | Actores de `audit.ndjson` y revisores de `findings.ndjson`, más cada usuario con sesión. Roles: sesión del IdP o rol del historial. |
 | Alcances | Estado de usuario y último cambio de alcance de `audit.ndjson`. |

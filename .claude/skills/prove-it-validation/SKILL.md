@@ -16,7 +16,7 @@ La regla está en `AGENTS.md` sección 11. Este skill la aplica paso a paso. Si 
 
 ## Procedimiento para cada afirmación
 
-1. Escribe la afirmación exacta. Ejemplo: "`POST /api/ola1/findings/:id/decision` responde 409 si el hallazgo ya tiene decisión".
+1. Escribe la afirmación exacta. Ejemplo: "`POST /api/tower/findings/:id/decision` responde 409 si el hallazgo ya tiene decisión".
 2. Elige la prueba más simple que puede demostrar que la afirmación es falsa.
 3. Ejecuta la prueba. No predigas ni simules la salida.
 4. Copia la salida real. Marca la parte que demuestra la afirmación.
@@ -30,7 +30,7 @@ La regla está en `AGENTS.md` sección 11. Este skill la aplica paso a paso. Si 
 | Lo mismo, sin Node en el equipo (`make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Un solo archivo de tests | `pnpm --filter web exec vitest run <ruta>` |
 | Stack completo: OIDC, permisos, CSRF, alcance por punto | `make smoke` |
-| Datos simulados | `node scripts/ola1-fixtures/generate.mjs` y `git diff fixtures/ola1` |
+| Datos simulados | Semilla regenerada por el simulador (`fixtures/seed/README.md`) y `git diff fixtures/seed` |
 
 PRECAUCIÓN: el último paso de `make smoke` activa el rate limit. El login queda bloqueado cerca de 1 min.
 
@@ -50,7 +50,7 @@ Prueba también el caso de error: sin sesión (401), sin permiso (403), punto fu
 
 Usa una captura si el cambio es visual. Usa una grabación corta si el cambio es un flujo con varios pasos.
 
-ADVERTENCIA: usa solo datos simulados (`fixtures/ola1`). No captures datos reales ni imágenes de personas reales. Los datos están bajo NDA.
+ADVERTENCIA: usa solo datos simulados (`fixtures/seed` y el mundo simulado). No captures datos reales ni imágenes de personas reales. Los datos están bajo NDA.
 
 1. Levanta el stack con `make dev`.
 2. Abre <http://localhost:3100> y entra con un usuario de prueba del IdP local.

@@ -1,4 +1,4 @@
-// ADR 0025 section 6: the runtime login of the test database (`gchub_test_app`, role ola1_app) has DML on schema ola1, no DDL, insert only on
+// ADR 0025 section 6: the runtime login of the test database (`gchub_test_app`, role tower_app) has DML on schema tower, no DDL, insert only on
 // the audit and the export register, and on schema `migration` only SELECT on the table of applied migrations.
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
@@ -35,14 +35,14 @@ describe('runtime login gchub_test_app', () => {
   })
 
   it('cannot run DDL', async () => {
-    const create = await refusal(sql`CREATE TABLE ola1.probe (a int)`.execute(app))
+    const create = await refusal(sql`CREATE TABLE tower.probe (a int)`.execute(app))
     expect(create.number).toBe(262)
     expect(create.message).toMatch(/CREATE TABLE permission denied in database 'gchub_test'/)
 
-    const alter = await refusal(sql`ALTER TABLE ola1.point ADD probe int NULL`.execute(app))
+    const alter = await refusal(sql`ALTER TABLE tower.point ADD probe int NULL`.execute(app))
     expect(alter.number).toBe(1088)
 
-    const drop = await refusal(sql`DROP TABLE ola1.point`.execute(app))
+    const drop = await refusal(sql`DROP TABLE tower.point`.execute(app))
     expect(drop.number).toBe(3701)
 
     const schema = await refusal(sql`CREATE SCHEMA probe`.execute(app))
@@ -66,49 +66,49 @@ describe('runtime login gchub_test_app', () => {
     expect(actual).toEqual(declared)
   })
 
-  it('runs normal DML on schema ola1', async () => {
-    await app.insertInto('ola1.point').values(pointRow()).execute()
-    await app.updateTable('ola1.point').set({ name: 'Punto renombrado' }).where('point_id', '=', 'P-01').execute()
-    const row = await app.selectFrom('ola1.point').select('name').where('point_id', '=', 'P-01').executeTakeFirstOrThrow()
+  it('runs normal DML on schema tower', async () => {
+    await app.insertInto('tower.point').values(pointRow()).execute()
+    await app.updateTable('tower.point').set({ name: 'Punto renombrado' }).where('point_id', '=', 'P-01').execute()
+    const row = await app.selectFrom('tower.point').select('name').where('point_id', '=', 'P-01').executeTakeFirstOrThrow()
     expect(row.name).toBe('Punto renombrado')
-    await app.deleteFrom('ola1.point').where('point_id', '=', 'P-01').execute()
-    expect(await app.selectFrom('ola1.point').selectAll().execute()).toEqual([])
+    await app.deleteFrom('tower.point').where('point_id', '=', 'P-01').execute()
+    expect(await app.selectFrom('tower.point').selectAll().execute()).toEqual([])
   })
 
   it('inserts and reads the audit, but cannot update or delete it', async () => {
     const entry = auditRow()
-    await app.insertInto('ola1.audit_entry').values(entry).execute()
-    const read = await app.selectFrom('ola1.audit_entry').select('audit_id').where('audit_id', '=', entry.audit_id).execute()
+    await app.insertInto('tower.audit_entry').values(entry).execute()
+    const read = await app.selectFrom('tower.audit_entry').select('audit_id').where('audit_id', '=', entry.audit_id).execute()
     expect(read).toHaveLength(1)
 
-    const update = await refusal(app.updateTable('ola1.audit_entry').set({ reason: 'cambio' }).where('audit_id', '=', entry.audit_id).execute())
+    const update = await refusal(app.updateTable('tower.audit_entry').set({ reason: 'cambio' }).where('audit_id', '=', entry.audit_id).execute())
     expect(update.number).toBe(229)
-    expect(update.message).toMatch(/The UPDATE permission was denied on the object 'audit_entry', database 'gchub_test', schema 'ola1'/)
+    expect(update.message).toMatch(/The UPDATE permission was denied on the object 'audit_entry', database 'gchub_test', schema 'tower'/)
 
-    const remove = await refusal(app.deleteFrom('ola1.audit_entry').where('audit_id', '=', entry.audit_id).execute())
+    const remove = await refusal(app.deleteFrom('tower.audit_entry').where('audit_id', '=', entry.audit_id).execute())
     expect(remove.number).toBe(229)
-    expect(remove.message).toMatch(/The DELETE permission was denied on the object 'audit_entry', database 'gchub_test', schema 'ola1'/)
+    expect(remove.message).toMatch(/The DELETE permission was denied on the object 'audit_entry', database 'gchub_test', schema 'tower'/)
 
-    expect(await refusal(sql`TRUNCATE TABLE ola1.audit_entry`.execute(app))).toMatchObject({ number: 1088 })
+    expect(await refusal(sql`TRUNCATE TABLE tower.audit_entry`.execute(app))).toMatchObject({ number: 1088 })
   })
 
   it('inserts an export record, but cannot update or delete it', async () => {
-    await app.insertInto('ola1.point').values(pointRow()).execute()
-    await app.insertInto('ola1.zone').values(zoneRow()).execute()
+    await app.insertInto('tower.point').values(pointRow()).execute()
+    await app.insertInto('tower.zone').values(zoneRow()).execute()
     const finding = findingRow('H-00001')
-    await app.insertInto('ola1.finding').values(finding).execute()
+    await app.insertInto('tower.finding').values(finding).execute()
     const entry = auditRow()
-    await app.insertInto('ola1.audit_entry').values(entry).execute()
+    await app.insertInto('tower.audit_entry').values(entry).execute()
     const record = exportRow(finding.finding_id, entry.audit_id, 1)
-    await app.insertInto('ola1.evidence_export').values(record).execute()
+    await app.insertInto('tower.evidence_export').values(record).execute()
 
-    const update = await refusal(app.updateTable('ola1.evidence_export').set({ reason: 'cambio' }).where('export_id', '=', record.export_id).execute())
+    const update = await refusal(app.updateTable('tower.evidence_export').set({ reason: 'cambio' }).where('export_id', '=', record.export_id).execute())
     expect(update.number).toBe(229)
-    expect(update.message).toMatch(/The UPDATE permission was denied on the object 'evidence_export', database 'gchub_test', schema 'ola1'/)
+    expect(update.message).toMatch(/The UPDATE permission was denied on the object 'evidence_export', database 'gchub_test', schema 'tower'/)
 
-    const remove = await refusal(app.deleteFrom('ola1.evidence_export').where('export_id', '=', record.export_id).execute())
+    const remove = await refusal(app.deleteFrom('tower.evidence_export').where('export_id', '=', record.export_id).execute())
     expect(remove.number).toBe(229)
-    expect(remove.message).toMatch(/The DELETE permission was denied on the object 'evidence_export', database 'gchub_test', schema 'ola1'/)
+    expect(remove.message).toMatch(/The DELETE permission was denied on the object 'evidence_export', database 'gchub_test', schema 'tower'/)
   })
 
   it('reads the applied migrations, but cannot change them or read the lock table', async () => {

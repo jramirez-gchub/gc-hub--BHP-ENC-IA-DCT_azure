@@ -90,7 +90,7 @@ ADVERTENCIA: el simulador no es evidencia de aceptación. Toda pantalla y toda p
 | Enlace | Toxiproxy (MIT) | Corte, latencia, ancho de banda y reinicio de conexiones TCP. |
 | Broker MQTT | Mosquitto 2.1.2 | MQTT 5, mTLS y ACL por punto. |
 | Relé de medios | MediaMTX (MIT) | Recibe el video del borde y lo entrega al navegador por WHEP. |
-| Ingesta | Plugin de Nitro en `apps/web` | Lee MQTT, valida con Zod y actualiza el estado de la Ola 1 en memoria. |
+| Ingesta | Plugin de Nitro en `apps/web` | Lee MQTT, valida con Zod y actualiza el estado de la Torre de Control HSS en memoria. |
 
 ### 2.2 Ubicación en el repositorio
 
@@ -248,7 +248,7 @@ Detalle en `04_mundo_3d.md`, sección 10.
 ### Fase 4. Ingesta en la aplicación (3 días)
 
 - `infra/compose.sim.yaml`: broker MQTT y Toxiproxy.
-- Plugin de Nitro: se conecta al broker, valida, descarta duplicados y actualiza el estado de la Ola 1.
+- Plugin de Nitro: se conecta al broker, valida, descarta duplicados y actualiza el estado de la Torre de Control HSS.
 - Modo `sim`: P1, P2 y P4 muestran los datos del borde simulado. El SSE existente los entrega.
 - Cálculo de la latencia (KPI-15) con las 3 horas del mensaje.
 - Verificación: test de conciliación. Lo que envió el simulador es igual a lo que registró la aplicación, con corte de enlace incluido.

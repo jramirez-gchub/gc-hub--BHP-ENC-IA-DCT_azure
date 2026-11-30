@@ -1,5 +1,5 @@
 // The tables in the database match schema.ts (TABLE_COLUMNS), and the general rules of the data model hold
-// (docs/dashboards/ola1/09_modelo_de_datos.md section 1): collation, no varchar, datetime2(3), JSON checks, source.
+// (docs/dashboards/tower/09_modelo_de_datos.md section 1): collation, no varchar, datetime2(3), JSON checks, source.
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -25,7 +25,7 @@ beforeAll(async () => {
   const { rows } = await sql<ColumnInfo>`
     SELECT TABLE_NAME AS [table], COLUMN_NAME AS [column], DATA_TYPE AS type, CHARACTER_MAXIMUM_LENGTH AS length,
            DATETIME_PRECISION AS precision, COLLATION_NAME AS collation
-    FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = N'ola1' ORDER BY TABLE_NAME, ORDINAL_POSITION`.execute(owner)
+    FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = N'tower' ORDER BY TABLE_NAME, ORDINAL_POSITION`.execute(owner)
   columns = rows
 })
 
@@ -33,10 +33,10 @@ afterAll(async () => {
   await owner?.destroy()
 })
 
-describe('schema ola1', () => {
+describe('schema tower', () => {
   it('has exactly the tables and columns of schema.ts, in the same order', () => {
     const actual: Record<string, string[]> = {}
-    for (const { table, column } of columns) (actual[`ola1.${table}`] ??= []).push(column)
+    for (const { table, column } of columns) (actual[`tower.${table}`] ??= []).push(column)
     const expected = Object.fromEntries(Object.entries(TABLE_COLUMNS).map(([table, list]) => [table, [...list]]))
     expect(Object.keys(actual).sort()).toEqual(Object.keys(expected).sort())
     expect(actual).toEqual(expected)
@@ -67,7 +67,7 @@ describe('schema ola1', () => {
   it('checks every JSON column with ISJSON', async () => {
     const { rows } = await sql<{ table: string, definition: string }>`
       SELECT OBJECT_NAME(parent_object_id) AS [table], definition FROM sys.check_constraints
-      WHERE SCHEMA_NAME(schema_id) = N'ola1' AND definition LIKE N'%isjson%'`.execute(owner)
+      WHERE SCHEMA_NAME(schema_id) = N'tower' AND definition LIKE N'%isjson%'`.execute(owner)
     const checked = new Set(rows.map(row => `${row.table}.${/isjson\(\[(\w+)\]\)/i.exec(row.definition)?.[1]}`))
     const maxColumns = columns.filter(c => c.type === 'nvarchar' && c.length === -1).map(c => `${c.table}.${c.column}`)
     expect(maxColumns.length).toBe(rows.length)
@@ -77,7 +77,7 @@ describe('schema ola1', () => {
   it('checks the values of every source column', async () => {
     const { rows } = await sql<{ table: string }>`
       SELECT OBJECT_NAME(parent_object_id) AS [table] FROM sys.check_constraints
-      WHERE SCHEMA_NAME(schema_id) = N'ola1' AND name LIKE N'ck[_]%[_]source'`.execute(owner)
+      WHERE SCHEMA_NAME(schema_id) = N'tower' AND name LIKE N'ck[_]%[_]source'`.execute(owner)
     const withSource = columns.filter(c => c.column === 'source').map(c => c.table).sort()
     expect(rows.map(row => row.table).sort()).toEqual(withSource)
   })
@@ -86,7 +86,7 @@ describe('schema ola1', () => {
     const { rows } = await sql<{ name: string }>`
       SELECT fk.name FROM sys.foreign_key_columns fkc
       JOIN sys.foreign_keys fk ON fk.object_id = fkc.constraint_object_id
-      WHERE fkc.parent_object_id = OBJECT_ID(N'ola1.finding') AND COL_NAME(fkc.parent_object_id, fkc.parent_column_id) = N'camera_id'`.execute(owner)
+      WHERE fkc.parent_object_id = OBJECT_ID(N'tower.finding') AND COL_NAME(fkc.parent_object_id, fkc.parent_column_id) = N'camera_id'`.execute(owner)
     expect(rows).toEqual([])
   })
 

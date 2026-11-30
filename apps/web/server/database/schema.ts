@@ -1,4 +1,4 @@
-// Kysely types of the SQL schema `ola1` (ADR 0025, docs/dashboards/ola1/09_modelo_de_datos.md).
+// Kysely types of the SQL schema `tower` (ADR 0025, docs/dashboards/tower/09_modelo_de_datos.md).
 // The migrations in ./migrations create these tables. A test compares this file with the database
 // (tests/schema.db.spec.ts): a column added here without a migration, or the reverse, fails that test.
 //
@@ -121,7 +121,7 @@ export interface FindingEvidenceTable {
   expected_source: string | null
   duration_ms: number | null
   render: string | null
-  /** Relative to the evidence folder (NUXT_OLA1_EDGE_EVIDENCE_DIR). The loader refuses a path that leaves it. */
+  /** Relative to the evidence folder (NUXT_TOWER_EDGE_EVIDENCE_DIR). The loader refuses a path that leaves it. */
   stored_path: string | null
   stored_at: NullableInstant
   source: DataSourceValue
@@ -457,7 +457,7 @@ export interface EdgeReleaseTable {
   by_name: string
   by_initials: string
   reason: string
-  /** `ReleaseStatus` of shared/ola1-releases.ts. */
+  /** `ReleaseStatus` of shared/tower-releases.ts. */
   status: string
   phase: string | null
   progress_pct: number | null
@@ -466,38 +466,38 @@ export interface EdgeReleaseTable {
   source: DataSourceValue
 }
 
-/** Kysely database of the app. Table names carry the schema: `db.selectFrom('ola1.finding')`. */
+/** Kysely database of the app. Table names carry the schema: `db.selectFrom('tower.finding')`. */
 export interface Database {
-  'ola1.point': PointTable
-  'ola1.camera': CameraTable
-  'ola1.zone': ZoneTable
-  'ola1.finding': FindingTable
-  'ola1.finding_evidence': FindingEvidenceTable
-  'ola1.finding_review': FindingReviewTable
-  'ola1.finding_preservation': FindingPreservationTable
-  'ola1.finding_trace': FindingTraceTable
-  'ola1.observation_period': ObservationPeriodTable
-  'ola1.outage': OutageTable
-  'ola1.health_event': HealthEventTable
-  'ola1.telemetry_sample': TelemetrySampleTable
-  'ola1.incident': IncidentTable
-  'ola1.maintenance': MaintenanceTable
-  'ola1.audit_entry': AuditEntryTable
-  'ola1.evidence_export': EvidenceExportTable
-  'ola1.app_user': AppUserTable
-  'ola1.user_scope': UserScopeTable
-  'ola1.user_scope_point': UserScopePointTable
-  'ola1.zone_version': ZoneVersionTable
-  'ola1.zone_draft': ZoneDraftTable
-  'ola1.point_zone_state': PointZoneStateTable
-  'ola1.event_rule': EventRuleTable
-  'ola1.report_schedule_version': ReportScheduleVersionTable
-  'ola1.report_request': ReportRequestTable
-  'ola1.camera_snapshot': CameraSnapshotTable
-  'ola1.snapshot_receipt': SnapshotReceiptTable
-  'ola1.counter': CounterTable
-  'ola1.seed_import': SeedImportTable
-  'ola1.edge_release': EdgeReleaseTable
+  'tower.point': PointTable
+  'tower.camera': CameraTable
+  'tower.zone': ZoneTable
+  'tower.finding': FindingTable
+  'tower.finding_evidence': FindingEvidenceTable
+  'tower.finding_review': FindingReviewTable
+  'tower.finding_preservation': FindingPreservationTable
+  'tower.finding_trace': FindingTraceTable
+  'tower.observation_period': ObservationPeriodTable
+  'tower.outage': OutageTable
+  'tower.health_event': HealthEventTable
+  'tower.telemetry_sample': TelemetrySampleTable
+  'tower.incident': IncidentTable
+  'tower.maintenance': MaintenanceTable
+  'tower.audit_entry': AuditEntryTable
+  'tower.evidence_export': EvidenceExportTable
+  'tower.app_user': AppUserTable
+  'tower.user_scope': UserScopeTable
+  'tower.user_scope_point': UserScopePointTable
+  'tower.zone_version': ZoneVersionTable
+  'tower.zone_draft': ZoneDraftTable
+  'tower.point_zone_state': PointZoneStateTable
+  'tower.event_rule': EventRuleTable
+  'tower.report_schedule_version': ReportScheduleVersionTable
+  'tower.report_request': ReportRequestTable
+  'tower.camera_snapshot': CameraSnapshotTable
+  'tower.snapshot_receipt': SnapshotReceiptTable
+  'tower.counter': CounterTable
+  'tower.seed_import': SeedImportTable
+  'tower.edge_release': EdgeReleaseTable
 }
 
 export type TableName = keyof Database
@@ -508,36 +508,36 @@ export type TableName = keyof Database
  * that the interface does not have.
  */
 export const TABLE_COLUMNS = {
-  'ola1.point': ['point_id', 'name', 'front', 'activation', 'activated_at', 'lat', 'lon', 'software_version', 'model_version', 'rules_version', 'zones_version', 'inventory_doc', 'received_at', 'source'],
-  'ola1.camera': ['camera_id', 'point_id', 'code', 'role', 'label', 'in_inventory', 'source'],
-  'ola1.zone': ['zone_id', 'point_id', 'name', 'kind', 'polygon', 'camera_ids', 'active_event_type_ids', 'published_version', 'in_inventory', 'source'],
-  'ola1.finding': ['finding_id', 'code', 'event_type_id', 'severity', 'point_id', 'zone_id', 'camera_id', 'captured_at', 'detected_at', 'published_at', 'latency_seconds', 'published_on_time', 'queued_locally', 'shift', 'local_date', 'condition', 'confidence', 'model_version', 'rules_version', 'location_x', 'location_y', 'location_lat', 'location_lon', 'location_estimated', 'group_size', 'clip_seconds', 'evidence_complete', 'boxes', 'frame_width', 'frame_height', 'closed_at', 'live_received_at', 'live_captured_at_edge', 'live_clock_skew_seconds', 'live_zone_source', 'event_id', 'source'],
-  'ola1.finding_evidence': ['finding_id', 'kind', 'announced', 'expected_sha256', 'expected_bytes', 'expected_source', 'duration_ms', 'render', 'stored_path', 'stored_at', 'source'],
-  'ola1.finding_review': ['finding_id', 'status', 'decided_at', 'decided_by_sub', 'decided_by_name', 'decided_by_initials', 'reason', 'note', 'escalated_to', 'source'],
-  'ola1.finding_preservation': ['finding_id', 'reason', 'at', 'by_sub', 'by_name', 'by_initials', 'source'],
-  'ola1.finding_trace': ['trace_id', 'finding_id', 'step', 'label', 'at', 'actor_kind', 'actor_id', 'actor_sub', 'actor_name', 'actor_initials', 'detail', 'source'],
-  'ola1.observation_period': ['zone_id', 'period_start', 'period_end', 'point_id', 'hour_start', 'shift', 'condition', 'observations', 'compliant', 'no_helmet', 'no_vest', 'data_gap', 'source'],
-  'ola1.outage': ['outage_id', 'point_id', 'start_at', 'end_at', 'cause', 'note', 'source'],
-  'ola1.health_event': ['health_id', 'event_id', 'point_id', 'component', 'camera_id', 'status', 'reason', 'observed_at', 'source'],
-  'ola1.telemetry_sample': ['point_id', 'minute_start', 'at', 'no_data', 'reason', 'battery_soc_pct', 'solar_w', 'load_w', 'link_type', 'link_latency_ms', 'edge_temp_c', 'inference_fps', 'cameras_online', 'link_tx_kb', 'storage_used_pct', 'source'],
-  'ola1.incident': ['incident_id', 'point_id', 'component', 'title', 'note', 'opened_at', 'status', 'resolved_at', 'root_cause', 'corrective_action', 'assignee_sub', 'assignee_name', 'assignee_initials', 'sla_response_minutes', 'sla_resolution_minutes', 'response_due_at', 'resolution_due_at', 'sla_proposal', 'sla_tbd_id', 'health_key', 'source'],
-  'ola1.maintenance': ['maintenance_id', 'point_id', 'kind', 'title', 'start_at', 'end_at', 'impact', 'status', 'excluded_from_availability', 'source'],
-  'ola1.audit_entry': ['audit_seq', 'audit_id', 'at', 'action', 'user_sub', 'user_name', 'user_initials', 'role', 'target_kind', 'target_id', 'target_code', 'target_version', 'export_id', 'verification_code', 'reason', 'result', 'source'],
-  'ola1.evidence_export': ['export_id', 'local_year', 'sequence', 'finding_id', 'exported_at', 'by_sub', 'by_name', 'by_initials', 'exporter_role', 'reason', 'verification_code', 'audit_id', 'source'],
-  'ola1.app_user': ['sub', 'name', 'initials', 'roles', 'last_seen_at', 'is_seed_actor', 'source'],
-  'ola1.user_scope': ['sub', 'source', 'all_points', 'updated_at'],
-  'ola1.user_scope_point': ['sub', 'source', 'point_id'],
-  'ola1.zone_version': ['point_id', 'version', 'published_at', 'by_sub', 'by_name', 'by_initials', 'reason', 'status', 'changes', 'zones', 'source'],
-  'ola1.zone_draft': ['point_id', 'zones', 'by_sub', 'by_name', 'by_initials', 'updated_at', 'source'],
-  'ola1.point_zone_state': ['point_id', 'delivery', 'updated_at', 'source'],
-  'ola1.event_rule': ['rule_id', 'label', 'severity', 'rule_text', 'min_confidence', 'active', 'requirement_ids', 'params', 'is_draft', 'position', 'updated_at', 'source'],
-  'ola1.report_schedule_version': ['version_id', 'report_type', 'since', 'time', 'time_zone', 'language', 'recipients', 'publish_to_sharepoint', 'active', 'tbd_id', 'source'],
-  'ola1.report_request': ['report_id', 'report_type', 'label', 'period_from', 'period_to', 'requested_at', 'generated_at', 'delivery', 'languages', 'formats', 'summary', 'source'],
-  'ola1.camera_snapshot': ['camera_id', 'stored_path', 'captured_at', 'source'],
-  'ola1.snapshot_receipt': ['camera_id', 'received_at', 'source'],
-  'ola1.counter': ['name', 'scope_year', 'last_value'],
-  'ola1.seed_import': ['import_id', 'seed_now', 'generated_at', 'seed', 'window_days', 'counts', 'imported_at'],
-  'ola1.edge_release': ['release_id', 'point_id', 'sequence', 'software_version', 'software_artifact', 'software_sha256', 'software_bytes', 'model_version', 'model_artifact', 'model_sha256', 'model_bytes', 'min_battery_pct', 'published_at', 'by_sub', 'by_name', 'by_initials', 'reason', 'status', 'phase', 'progress_pct', 'error_code', 'updated_at', 'source'],
+  'tower.point': ['point_id', 'name', 'front', 'activation', 'activated_at', 'lat', 'lon', 'software_version', 'model_version', 'rules_version', 'zones_version', 'inventory_doc', 'received_at', 'source'],
+  'tower.camera': ['camera_id', 'point_id', 'code', 'role', 'label', 'in_inventory', 'source'],
+  'tower.zone': ['zone_id', 'point_id', 'name', 'kind', 'polygon', 'camera_ids', 'active_event_type_ids', 'published_version', 'in_inventory', 'source'],
+  'tower.finding': ['finding_id', 'code', 'event_type_id', 'severity', 'point_id', 'zone_id', 'camera_id', 'captured_at', 'detected_at', 'published_at', 'latency_seconds', 'published_on_time', 'queued_locally', 'shift', 'local_date', 'condition', 'confidence', 'model_version', 'rules_version', 'location_x', 'location_y', 'location_lat', 'location_lon', 'location_estimated', 'group_size', 'clip_seconds', 'evidence_complete', 'boxes', 'frame_width', 'frame_height', 'closed_at', 'live_received_at', 'live_captured_at_edge', 'live_clock_skew_seconds', 'live_zone_source', 'event_id', 'source'],
+  'tower.finding_evidence': ['finding_id', 'kind', 'announced', 'expected_sha256', 'expected_bytes', 'expected_source', 'duration_ms', 'render', 'stored_path', 'stored_at', 'source'],
+  'tower.finding_review': ['finding_id', 'status', 'decided_at', 'decided_by_sub', 'decided_by_name', 'decided_by_initials', 'reason', 'note', 'escalated_to', 'source'],
+  'tower.finding_preservation': ['finding_id', 'reason', 'at', 'by_sub', 'by_name', 'by_initials', 'source'],
+  'tower.finding_trace': ['trace_id', 'finding_id', 'step', 'label', 'at', 'actor_kind', 'actor_id', 'actor_sub', 'actor_name', 'actor_initials', 'detail', 'source'],
+  'tower.observation_period': ['zone_id', 'period_start', 'period_end', 'point_id', 'hour_start', 'shift', 'condition', 'observations', 'compliant', 'no_helmet', 'no_vest', 'data_gap', 'source'],
+  'tower.outage': ['outage_id', 'point_id', 'start_at', 'end_at', 'cause', 'note', 'source'],
+  'tower.health_event': ['health_id', 'event_id', 'point_id', 'component', 'camera_id', 'status', 'reason', 'observed_at', 'source'],
+  'tower.telemetry_sample': ['point_id', 'minute_start', 'at', 'no_data', 'reason', 'battery_soc_pct', 'solar_w', 'load_w', 'link_type', 'link_latency_ms', 'edge_temp_c', 'inference_fps', 'cameras_online', 'link_tx_kb', 'storage_used_pct', 'source'],
+  'tower.incident': ['incident_id', 'point_id', 'component', 'title', 'note', 'opened_at', 'status', 'resolved_at', 'root_cause', 'corrective_action', 'assignee_sub', 'assignee_name', 'assignee_initials', 'sla_response_minutes', 'sla_resolution_minutes', 'response_due_at', 'resolution_due_at', 'sla_proposal', 'sla_tbd_id', 'health_key', 'source'],
+  'tower.maintenance': ['maintenance_id', 'point_id', 'kind', 'title', 'start_at', 'end_at', 'impact', 'status', 'excluded_from_availability', 'source'],
+  'tower.audit_entry': ['audit_seq', 'audit_id', 'at', 'action', 'user_sub', 'user_name', 'user_initials', 'role', 'target_kind', 'target_id', 'target_code', 'target_version', 'export_id', 'verification_code', 'reason', 'result', 'source'],
+  'tower.evidence_export': ['export_id', 'local_year', 'sequence', 'finding_id', 'exported_at', 'by_sub', 'by_name', 'by_initials', 'exporter_role', 'reason', 'verification_code', 'audit_id', 'source'],
+  'tower.app_user': ['sub', 'name', 'initials', 'roles', 'last_seen_at', 'is_seed_actor', 'source'],
+  'tower.user_scope': ['sub', 'source', 'all_points', 'updated_at'],
+  'tower.user_scope_point': ['sub', 'source', 'point_id'],
+  'tower.zone_version': ['point_id', 'version', 'published_at', 'by_sub', 'by_name', 'by_initials', 'reason', 'status', 'changes', 'zones', 'source'],
+  'tower.zone_draft': ['point_id', 'zones', 'by_sub', 'by_name', 'by_initials', 'updated_at', 'source'],
+  'tower.point_zone_state': ['point_id', 'delivery', 'updated_at', 'source'],
+  'tower.event_rule': ['rule_id', 'label', 'severity', 'rule_text', 'min_confidence', 'active', 'requirement_ids', 'params', 'is_draft', 'position', 'updated_at', 'source'],
+  'tower.report_schedule_version': ['version_id', 'report_type', 'since', 'time', 'time_zone', 'language', 'recipients', 'publish_to_sharepoint', 'active', 'tbd_id', 'source'],
+  'tower.report_request': ['report_id', 'report_type', 'label', 'period_from', 'period_to', 'requested_at', 'generated_at', 'delivery', 'languages', 'formats', 'summary', 'source'],
+  'tower.camera_snapshot': ['camera_id', 'stored_path', 'captured_at', 'source'],
+  'tower.snapshot_receipt': ['camera_id', 'received_at', 'source'],
+  'tower.counter': ['name', 'scope_year', 'last_value'],
+  'tower.seed_import': ['import_id', 'seed_now', 'generated_at', 'seed', 'window_days', 'counts', 'imported_at'],
+  'tower.edge_release': ['release_id', 'point_id', 'sequence', 'software_version', 'software_artifact', 'software_sha256', 'software_bytes', 'model_version', 'model_artifact', 'model_sha256', 'model_bytes', 'min_battery_pct', 'published_at', 'by_sub', 'by_name', 'by_initials', 'reason', 'status', 'phase', 'progress_pct', 'error_code', 'updated_at', 'source'],
 } as const satisfies { [T in TableName]: readonly (keyof Database[T] & string)[] }
 
 /** Columns of an interface that its list in TABLE_COLUMNS misses. `never` when every list is complete. */
@@ -546,7 +546,7 @@ type MissingColumns = { [T in TableName]: Exclude<keyof Database[T], (typeof TAB
 export const TABLE_COLUMNS_COMPLETE: [MissingColumns] extends [never] ? true : false = true
 
 /**
- * DML that the runtime role ola1_app must have on each table, declared by hand. The migration grants DML on the whole
+ * DML that the runtime role tower_app must have on each table, declared by hand. The migration grants DML on the whole
  * schema and denies UPDATE and DELETE on the insert-only tables, so a new table is writable unless its migration adds
  * a DENY. Every table is classified here: a table missing from this object fails the type check, and
  * tests/privileges.db.spec.ts compares the matrix with HAS_PERMS_BY_NAME as the app login.
@@ -554,36 +554,36 @@ export const TABLE_COLUMNS_COMPLETE: [MissingColumns] extends [never] ? true : f
  *   insert-only  SELECT and INSERT (audit trail and export register: no UPDATE, no DELETE).
  */
 export const TABLE_PRIVILEGES = {
-  'ola1.point': 'full',
-  'ola1.camera': 'full',
-  'ola1.zone': 'full',
-  'ola1.finding': 'full',
-  'ola1.finding_evidence': 'full',
-  'ola1.finding_review': 'full',
-  'ola1.finding_preservation': 'full',
-  'ola1.finding_trace': 'full',
-  'ola1.observation_period': 'full',
-  'ola1.outage': 'full',
-  'ola1.health_event': 'full',
-  'ola1.telemetry_sample': 'full',
-  'ola1.incident': 'full',
-  'ola1.maintenance': 'full',
-  'ola1.audit_entry': 'insert-only',
-  'ola1.evidence_export': 'insert-only',
-  'ola1.app_user': 'full',
-  'ola1.user_scope': 'full',
-  'ola1.user_scope_point': 'full',
-  'ola1.zone_version': 'full',
-  'ola1.zone_draft': 'full',
-  'ola1.point_zone_state': 'full',
-  'ola1.event_rule': 'full',
-  'ola1.report_schedule_version': 'full',
-  'ola1.report_request': 'full',
-  'ola1.camera_snapshot': 'full',
-  'ola1.snapshot_receipt': 'full',
-  'ola1.counter': 'full',
-  'ola1.seed_import': 'full',
-  'ola1.edge_release': 'full',
+  'tower.point': 'full',
+  'tower.camera': 'full',
+  'tower.zone': 'full',
+  'tower.finding': 'full',
+  'tower.finding_evidence': 'full',
+  'tower.finding_review': 'full',
+  'tower.finding_preservation': 'full',
+  'tower.finding_trace': 'full',
+  'tower.observation_period': 'full',
+  'tower.outage': 'full',
+  'tower.health_event': 'full',
+  'tower.telemetry_sample': 'full',
+  'tower.incident': 'full',
+  'tower.maintenance': 'full',
+  'tower.audit_entry': 'insert-only',
+  'tower.evidence_export': 'insert-only',
+  'tower.app_user': 'full',
+  'tower.user_scope': 'full',
+  'tower.user_scope_point': 'full',
+  'tower.zone_version': 'full',
+  'tower.zone_draft': 'full',
+  'tower.point_zone_state': 'full',
+  'tower.event_rule': 'full',
+  'tower.report_schedule_version': 'full',
+  'tower.report_request': 'full',
+  'tower.camera_snapshot': 'full',
+  'tower.snapshot_receipt': 'full',
+  'tower.counter': 'full',
+  'tower.seed_import': 'full',
+  'tower.edge_release': 'full',
 } as const satisfies { [T in TableName]: 'full' | 'insert-only' }
 
 // Row types: what a select returns, what an insert takes, what an update takes.

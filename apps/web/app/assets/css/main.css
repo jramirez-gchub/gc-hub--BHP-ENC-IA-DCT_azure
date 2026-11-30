@@ -44,7 +44,7 @@
   --sidebar-border: #D9E0E9;
   --sidebar-ring: #2671CB;
   /* Brand rule: blue = action and navigation, slate = structure. Status colors are only for safety state. */
-  /* Ola 1 states (01_principios.md §4). Each state also has text; color is never the only signal. */
+  /* Torre de Control HSS states (01_principios.md §4). Each state also has text; color is never the only signal. */
   --status-ok: #1A7F4B;
   --status-warning: #A85B00;
   --status-critical: #C2332B;

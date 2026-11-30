@@ -21,10 +21,10 @@ export function authFor(user: TestUser): AuthContext {
 }
 
 export interface HandlerRoute {
-  /** File path relative to `server/api`, with `/` separators. Example: `ola1/findings/[id]/index.get.ts`. */
+  /** File path relative to `server/api`, with `/` separators. Example: `tower/findings/[id]/index.get.ts`. */
   file: string
   method: RouterMethod | 'all'
-  /** h3 route path. Example: `/api/ola1/findings/:id`. */
+  /** h3 route path. Example: `/api/tower/findings/:id`. */
   path: string
 }
 

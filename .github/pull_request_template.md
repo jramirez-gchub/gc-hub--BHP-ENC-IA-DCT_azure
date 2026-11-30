@@ -1,4 +1,4 @@
-<!-- Título: Conventional Commits en español. Ejemplo: fix(ola1): corrige el filtro de turno en P6 -->
+<!-- Título: Conventional Commits en español. Ejemplo: fix(tower): corrige el filtro de turno en P6 -->
 
 ## Qué cambia
 

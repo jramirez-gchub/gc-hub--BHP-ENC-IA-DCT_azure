@@ -7,7 +7,7 @@ Las reglas obligatorias están en [AGENTS.md](AGENTS.md). Esta guía no las repi
 ## 1. Antes de empezar
 
 1. Lee [AGENTS.md](AGENTS.md) y [apps/web/AGENTS.md](apps/web/AGENTS.md).
-2. Para una pantalla de la Ola 1, lee [docs/dashboards/ola1](docs/dashboards/ola1/README.md) en el orden que indica.
+2. Para una pantalla de la Torre de Control HSS, lee [docs/dashboards/tower](docs/dashboards/tower/README.md) en el orden que indica.
 3. Si el cambio toca el trabajo de otra persona del equipo, coordina con esa persona antes de programar.
 4. Si el cambio define una interfaz entre componentes, acuerda primero el contrato. Registra el contrato en `docs/` o en un ADR antes del código.
 5. Levanta el entorno local con `make dev` (ver [README.md](README.md)).
@@ -16,7 +16,7 @@ Las reglas obligatorias están en [AGENTS.md](AGENTS.md). Esta guía no las repi
 
 El flujo completo está en `AGENTS.md` sección 4.1. Resumen:
 
-1. Actualiza `main` y crea una rama: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/ola1-p6-filtro-zona`.
+1. Actualiza `main` y crea una rama: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/tower-p6-filtro-zona`.
 2. Haz commits con Conventional Commits en español y en imperativo.
 3. Para un endpoint nuevo, agrega su fila de tests (`apps/web/AGENTS.md` sección 8.1).
 4. Ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`. Si el cambio toca el esquema o la persistencia, ejecuta también `make test-db` (necesita Docker).
@@ -43,9 +43,9 @@ Un pull request se integra solo si su evidencia demuestra que el cambio funciona
 Agrega el bloque de evidencia en la sección "Verificación" del pull request:
 
 ```text
-Afirmación: GET /api/ola1/points/:id responde 404 a un usuario sin alcance sobre el punto
-Prueba:     pnpm --filter web exec vitest run layers/ola1/server/tests/handlers.spec.ts -t "points/\[id\]/index"
-Resultado:  ✓ ola1/points/[id]/index.get.ts > answers 404 for an object out of the point scope, and works inside the scope
+Afirmación: GET /api/tower/points/:id responde 404 a un usuario sin alcance sobre el punto
+Prueba:     pnpm --filter web exec vitest run layers/tower/server/tests/handlers.spec.ts -t "points/\[id\]/index"
+Resultado:  ✓ tower/points/[id]/index.get.ts > answers 404 for an object out of the point scope, and works inside the scope
 Captura:    no aplica
 Veredicto:  VERIFICADO
 ```

@@ -40,7 +40,7 @@ export default defineNuxtConfig({
       security: { requestSizeLimiter: { maxRequestSizeInBytes: 500_000_001, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
     },
     // WHEP offer of the browser (sim mode, ADR 0019): an SDP of at most 32 KiB.
-    '/api/ola1/cameras/*/live/whep': {
+    '/api/tower/cameras/*/live/whep': {
       security: { requestSizeLimiter: { maxRequestSizeInBytes: 33_000, maxUploadFileRequestInBytes: 1 }, xssValidator: false },
     },
     // Snapshot of the edge (sim mode, ADR 0019): at most 1 MiB, the contract limit of a thumbnail.
@@ -65,11 +65,11 @@ export default defineNuxtConfig({
     trustedProxies: '',
     // allowInsecureLocalIdp: plain HTTP to a local dev IdP. Only `make dev` and the dev .env set it (ADR 0010).
     oidc: { issuer: '', clientId: '', clientSecret: '', redirectUri: '', allowInsecureLocalIdp: false },
-    // Ola 1 dashboards (ADR 0020): every datum comes from the simulated world, through the store of the layer.
+    // Torre de Control HSS dashboards (ADR 0020): every datum comes from the simulated world, through the store of the layer.
     // Development sources only: the seed of the simulator (seedDir) and the live ingestion (edge). Without a source
     // the API answers 503. The server refuses to start with seedDir, edge.enabled or mock in production
-    // (layers/ola1/server/plugins/ola1-guard.ts).
-    ola1: {
+    // (layers/tower/server/plugins/tower-guard.ts).
+    tower: {
       // Folder of the development seed (manifest.json + NDJSON). `make dev` mounts the simulator volume at /seed.
       seedDir: '',
       // At startup the app waits this long for a complete manifest, then starts empty and retries in the background.
@@ -78,12 +78,12 @@ export default defineNuxtConfig({
       // simulator volume at /releases (read-only). Empty: no catalog, publishing a release answers 503.
       releaseDir: '',
       // Point scope of a user without a stored scope: 'all' or '' (no points, deny by default). Only `make dev` and
-      // the dev .env set 'all'. NUXT_OLA1_MOCK_DEFAULT_SCOPE (old name) still works.
+      // the dev .env set 'all'. NUXT_TOWER_MOCK_DEFAULT_SCOPE (old name) still works.
       defaultScope: '',
       mockDefaultScope: '',
-      // Deprecated since ADR 0020: no effect. Kept so the guard still refuses NUXT_OLA1_MOCK=true in production.
+      // Deprecated since ADR 0020: no effect. Kept so the guard still refuses NUXT_TOWER_MOCK=true in production.
       mock: false,
-      // Live ingestion of the simulated edges (docs/dashboards/ola1/04_contrato_api.md §8): MQTT 5 with mutual TLS.
+      // Live ingestion of the simulated edges (docs/dashboards/tower/04_contrato_api.md §8): MQTT 5 with mutual TLS.
       // Off by default. Never in production.
       edge: {
         enabled: false,
@@ -102,7 +102,7 @@ export default defineNuxtConfig({
         evidenceQuotaBytes: 10_000_000_000,
         // Bytes of the files of evidence.fetch, inside the quota. Least recently used ones leave first. 2 GB.
         evidenceFetchedBytes: 2_000_000_000,
-        // Bearer token of PUT /api/edge/v1/evidence. Secret: only from NUXT_OLA1_EDGE_UPLOAD_TOKEN.
+        // Bearer token of PUT /api/edge/v1/evidence. Secret: only from NUXT_TOWER_EDGE_UPLOAD_TOKEN.
         uploadToken: '',
         // Presence: no message for 2 periods sets the point "offline".
         heartbeatSeconds: 30,

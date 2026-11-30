@@ -10,31 +10,32 @@ IF USER_ID(N'$(AppLogin)') IS NULL
     CREATE USER $(AppLogin) FOR LOGIN $(AppLogin);
 GO
 
--- The first migration also creates this role when it is missing (Azure SQL Database has no db-init).
+-- Migration 0001 creates the old role ola1_app when it is missing (Azure SQL Database has no db-init). Migration 0002
+-- renames it to tower_app, or moves its members to this role when this script made it first.
 -- The membership needs the role before the first migration.
-IF DATABASE_PRINCIPAL_ID(N'ola1_app') IS NULL
-    CREATE ROLE ola1_app;
+IF DATABASE_PRINCIPAL_ID(N'tower_app') IS NULL
+    CREATE ROLE tower_app;
 GO
 
 IF NOT EXISTS (
     SELECT 1 FROM sys.database_role_members m
-    WHERE m.role_principal_id = DATABASE_PRINCIPAL_ID(N'ola1_app') AND m.member_principal_id = DATABASE_PRINCIPAL_ID(N'$(AppLogin)'))
-    ALTER ROLE ola1_app ADD MEMBER $(AppLogin);
+    WHERE m.role_principal_id = DATABASE_PRINCIPAL_ID(N'tower_app') AND m.member_principal_id = DATABASE_PRINCIPAL_ID(N'$(AppLogin)'))
+    ALTER ROLE tower_app ADD MEMBER $(AppLogin);
 GO
 
 -- CREATE SCHEMA must be the only statement of its batch, so it runs through EXEC.
-IF SCHEMA_ID(N'ola1') IS NULL
-    EXEC(N'CREATE SCHEMA ola1 AUTHORIZATION $(OwnerLogin)');
+IF SCHEMA_ID(N'tower') IS NULL
+    EXEC(N'CREATE SCHEMA tower AUTHORIZATION $(OwnerLogin)');
 GO
 
--- Moves schema ownership to $(OwnerLogin): schema ola1 if an older version of this script made it with another owner,
+-- Moves schema ownership to $(OwnerLogin): schema tower if an older version of this script made it with another owner,
 -- and every schema of the users of the other database (they are dropped below). ALTER AUTHORIZATION drops the
--- permissions on the schema and on its objects (the GRANTs and DENYs of role ola1_app, made by the migrations), so the
+-- permissions on the schema and on its objects (the GRANTs and DENYs of role tower_app, made by the migrations), so the
 -- script saves and restores them.
 DECLARE @schema sysname, @schema_id int, @move nvarchar(max);
 DECLARE moved_schemas CURSOR LOCAL FAST_FORWARD FOR
     SELECT s.name, s.schema_id FROM sys.schemas s
-    WHERE (s.name = N'ola1' AND s.principal_id <> DATABASE_PRINCIPAL_ID(N'$(OwnerLogin)'))
+    WHERE (s.name = N'tower' AND s.principal_id <> DATABASE_PRINCIPAL_ID(N'$(OwnerLogin)'))
        OR s.principal_id IN (DATABASE_PRINCIPAL_ID(N'$(ForeignOwner)'), DATABASE_PRINCIPAL_ID(N'$(ForeignApp)'));
 OPEN moved_schemas;
 FETCH NEXT FROM moved_schemas INTO @schema, @schema_id;
@@ -64,13 +65,13 @@ CLOSE moved_schemas;
 DEALLOCATE moved_schemas;
 GO
 
-ALTER USER $(OwnerLogin) WITH DEFAULT_SCHEMA = ola1;
-ALTER USER $(AppLogin) WITH DEFAULT_SCHEMA = ola1;
+ALTER USER $(OwnerLogin) WITH DEFAULT_SCHEMA = tower;
+ALTER USER $(AppLogin) WITH DEFAULT_SCHEMA = tower;
 GO
 
 -- The migrations run as a member of db_owner of this database only (ADR 0025 section 6): the Kysely migrator takes its
 -- lock with sp_getapplock @DbPrincipal = 'dbo', and it creates its own schema `migration`. The runtime user gets CONNECT
--- and the role ola1_app, nothing else. The migrations own every GRANT and DENY of ola1_app.
+-- and the role tower_app, nothing else. The migrations own every GRANT and DENY of tower_app.
 GRANT CONNECT TO $(OwnerLogin);
 GRANT CONNECT TO $(AppLogin);
 IF IS_ROLEMEMBER(N'db_owner', N'$(OwnerLogin)') = 0

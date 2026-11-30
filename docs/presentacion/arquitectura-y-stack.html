@@ -263,7 +263,7 @@ abbr.sigla { text-decoration: none; }
 <section class="slide" id="s1" data-titulo="Portada">
 <svg class="portada-logo" viewBox="0 0 360 110" role="img" aria-label="GC-HUB"><g fill="none" class="iso-arc" stroke-width="9"><path d="M56 8A47 47 0 0 0 9 55A47 47 0 0 0 56 102"/><path d="M51.5 27V106.5"/><path d="M118 8A47 47 0 0 0 71 55A47 47 0 0 0 118 102"/></g><circle cx="120" cy="55" r="33" class="iso-disc"/><path d="M102 48V62M110 48V62M102 55H110M116 48V60.4H124V48M130 49.6H137.5V60.4H130ZM130 55H137.5" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round"/><g transform="translate(172 38.5) scale(.33)" fill="none" class="logo-word" stroke-width="22" stroke-linejoin="round"><path d="M81 34V11H11V89H81V50H46"/><path d="M185 34V11H115V89H185V66"/><path d="M216 50H260"/><path d="M287 0V100M357 0V100M287 50H357"/><path d="M391 0V89H461V0"/><path d="M495 11H562V89H495ZM495 50H562"/></g></svg>
 <p class="small muted">Confidencial. Uso interno bajo el NDA con GC-HUB SpA.</p>
-<p class="kicker">GC-HUB · Torre de Control HSS · Ola 1</p>
+<p class="kicker">GC-HUB · Torre de Control HSS</p>
 <h1>Arquitectura, stack y conexión con el borde</h1>
 <p class="lead">Qué es cada pieza, cómo trabajamos y cómo el borde y la aplicación intercambian datos: protocolos, formatos, seguridad y reparto interno. Es la base para conectar un borde real.</p>
 <div class="card aviso avisos">
@@ -307,7 +307,7 @@ abbr.sigla { text-decoration: none; }
 <section class="slide" id="a-proyecto" data-titulo="El proyecto">
   <p class="kicker">Parte 1 · Arquitectura y stack</p>
   <h2>Qué es GC-HUB hoy</h2>
-  <p class="lead">Un sistema web interno con un dominio: la Torre de Control HSS de la Ola 1. Muestra hallazgos de seguridad que detectan cámaras con IA en puntos de monitoreo.</p>
+  <p class="lead">Un sistema web interno con un dominio: la Torre de Control HSS. Muestra hallazgos de seguridad que detectan cámaras con IA en puntos de monitoreo.</p>
   <div class="grid g3">
     <div class="card"><h3>9 pantallas (P1 a P9)</h3><p class="small muted">Resumen, alertas, vista espacial, flota, punto y cámaras, cumplimiento EPP, desempeño, reportes y configuración.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="VIS-05">VIS-05</span> <span class="ref req" data-ref="VIS-08">VIS-08</span> <span class="ref req" data-ref="VIS-09">VIS-09</span> <span class="ref rule" data-ref="Plan · pantallas">Plan · pantallas</span></p></div>
     <div class="card"><h3>Mundo simulado y SQL Server</h3><p class="small muted">Todo dato nace en el mundo simulado de 10 puntos: una semilla de 1 mes y la ingesta en vivo por el contrato de borde. SQL Server guarda cada cambio. Un almacén en memoria es el modelo de lectura.</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0020">ADR 0020</span> <span class="ref adr" data-ref="ADR 0025">ADR 0025</span></p></div>
@@ -336,7 +336,7 @@ abbr.sigla { text-decoration: none; }
     <text x="324" y="166" font-weight="600">BFF</text>
     <text class="t-muted" x="324" y="187">Login OIDC, sesión y tokens en el servidor</text>
     <rect class="box" x="310" y="208" width="290" height="58" rx="8"></rect>
-    <text x="324" y="232" font-weight="600">API de datos · /api/ola1</text>
+    <text x="324" y="232" font-weight="600">API de datos · /api/tower</text>
     <text class="t-muted" x="324" y="253">Permiso, validación, alcance y auditoría</text>
     <rect class="box" x="310" y="274" width="290" height="58" rx="8"></rect>
     <text x="324" y="298" font-weight="600">Ingesta y almacén de lectura</text>
@@ -497,7 +497,7 @@ abbr.sigla { text-decoration: none; }
     <pre>apps/web/              Nuxt: la aplicación
   app/                 Cliente común: layouts, login
     components/ui/     Componentes de shadcn
-  layers/ola1/         Dominio Ola 1 completo
+  layers/tower/         Dominio Torre de Control HSS completo
     app/               Páginas y componentes
     server/api/        54 handlers (3 rutas de máquina)
     server/edge/       Ingesta MQTT, comandos y video
@@ -656,9 +656,9 @@ scripts/               .env, smoke y pruebas de extremo a extremo
   <p class="kicker">Flujo de desarrollo</p>
   <h2>Cómo trabajamos: ramas, CI y dependencias</h2>
   <div class="flow">
-    <div class="step"><span class="n">1</span><b>Rama</b><span>Corta, desde <code>main</code> actualizado.</span><span class="code"><code>feat/ola1-p6-filtro</code></span></div>
+    <div class="step"><span class="n">1</span><b>Rama</b><span>Corta, desde <code>main</code> actualizado.</span><span class="code"><code>feat/tower-p6-filtro</code></span></div>
     <div class="step"><span class="n">2</span><b>Código y tests</b><span>En el mismo cambio. <code>lint</code>, <code>typecheck</code> y <code>test</code> en local.</span></div>
-    <div class="step"><span class="n">3</span><b>Commit</b><span>Conventional Commits, en español.</span><span class="code"><code>fix(ola1): corrige…</code></span></div>
+    <div class="step"><span class="n">3</span><b>Commit</b><span>Conventional Commits, en español.</span><span class="code"><code>fix(tower): corrige…</code></span></div>
     <div class="step"><span class="n">4</span><b>Push</b><span>De la rama. Nunca directo a <code>main</code>.</span></div>
     <div class="step"><span class="n">5</span><b>Pull request</b><span>Uno por cambio, con la plantilla.</span></div>
     <div class="step"><span class="n">6</span><b>CI</b><span>Los workflows corren solos.</span></div>
@@ -668,7 +668,7 @@ scripts/               .env, smoke y pruebas de extremo a extremo
   <p class="origin flow-origin"><b>Origen del flujo</b> <span class="ref req" data-ref="ARQ-14">ARQ-14</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span> <span class="ref std" data-ref="Conventional Commits">Conventional Commits</span></p>
     <div class="grid g2">
     <div class="card"><h3>Ramas y commits</h3><ul class="small">
-      <li>Rama <code>&lt;tipo&gt;/&lt;descripción-en-kebab-case&gt;</code>. Tipos de Conventional Commits; scope opcional <code>ola1</code>, <code>auth</code>, <code>infra</code>, <code>ci</code>, <code>docs</code> o <code>sim</code>.</li>
+      <li>Rama <code>&lt;tipo&gt;/&lt;descripción-en-kebab-case&gt;</code>. Tipos de Conventional Commits; scope opcional <code>tower</code>, <code>auth</code>, <code>infra</code>, <code>ci</code>, <code>docs</code> o <code>sim</code>.</li>
       <li>El pull request dice qué cambia, por qué y la verificación con resultados reales.</li>
       <li>Sin force push: para actualizar una rama, merge de <code>main</code>. Un agente no hace push sin una orden, y no aprueba ni fusiona.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span> <span class="ref std" data-ref="Conventional Commits">Conventional Commits</span></p></div>
@@ -740,7 +740,7 @@ make dev
         <li><code>README.md</code>: arranque, puertos y problemas comunes.</li>
         <li><code>AGENTS.md</code> y <code>apps/web/AGENTS.md</code>: todas las reglas.</li>
         <li><code>docs/adr/</code>: cada decisión y su motivo.</li>
-        <li><code>docs/dashboards/ola1/</code>: plan, pantallas y contrato de la API.</li>
+        <li><code>docs/dashboards/tower/</code>: plan, pantallas y contrato de la API.</li>
         <li><code>docs/simulador/</code> y <code>packages/edge-contract</code>: simulador y contrato borde–nube.</li>
         <li><code>docs/requerimientos/ola1/</code>: requerimientos y trazabilidad.</li>
       </ul></div>
@@ -773,8 +773,8 @@ make dev
 <h3>Tres clases de datos en la aplicación</h3>
 <div class="grid g3">
 <div class="card"><h3>Lo que envía el borde</h3><p class="small">Estado, inventario, observaciones EPP, hallazgos, manifiestos de evidencia, salud, telemetría, respuestas de comandos, confirmaciones de configuración y archivos (fotos, clips, snapshots).</p></div>
-<div class="card"><h3>Lo que crean las personas</h3><p class="small">Decisiones sobre hallazgos, notas, preservaciones, zonas, reglas, alcances, bloqueos PTZ, sesiones de video y auditoría. Están en <code>Ola1State</code>, no vienen del borde.</p></div>
-<div class="card"><h3>Lo que calcula la aplicación</h3><p class="small">Estado del punto, cortes derivados, latencia, indicadores IND y KPI, cumplimiento EPP, mapa de calor y reportes. Las funciones están en <code>layers/ola1/server/utils/ola1-*.ts</code>.</p></div>
+<div class="card"><h3>Lo que crean las personas</h3><p class="small">Decisiones sobre hallazgos, notas, preservaciones, zonas, reglas, alcances, bloqueos PTZ, sesiones de video y auditoría. Están en <code>TowerState</code>, no vienen del borde.</p></div>
+<div class="card"><h3>Lo que calcula la aplicación</h3><p class="small">Estado del punto, cortes derivados, latencia, indicadores IND y KPI, cumplimiento EPP, mapa de calor y reportes. Las funciones están en <code>layers/tower/server/utils/tower-*.ts</code>.</p></div>
 </div>
 <p class="fuente">Fuente: <code>docs/adr/0018-protocolo-borde-nube.md</code>, <code>docs/adr/0019-video-en-vivo-por-webrtc-y-rele.md</code>, <code>docs/adr/0020-fuente-unica-de-datos-y-almacen.md</code>, <code>packages/edge-contract/src/envelope.ts</code>, <code>infra/sim/mosquitto.conf</code>, <code>infra/sim/toxiproxy.json</code>.</p>
 </section>
@@ -849,7 +849,7 @@ make dev
 <div class="panel" id="panel1" aria-live="polite"></div>
 </div>
 </div>
-<p class="fuente">Fuente: <code>docs/simulador/02_propuesta_protocolo_seguridad.md</code>, <code>docs/adr/0024-camaras-por-rol.md</code>, <code>infra/compose.yaml</code>, <code>infra/compose.sim.yaml</code>, <code>infra/compose.dev.yaml</code>, <code>infra/sim/*</code>, <code>apps/simulator/src/edge/*</code>, <code>apps/web/layers/ola1/server/edge/*</code>, <code>packages/edge-contract/src/*</code>, <code>docs/adr/0018</code> a <code>docs/adr/0020</code>.</p>
+<p class="fuente">Fuente: <code>docs/simulador/02_propuesta_protocolo_seguridad.md</code>, <code>docs/adr/0024-camaras-por-rol.md</code>, <code>infra/compose.yaml</code>, <code>infra/compose.sim.yaml</code>, <code>infra/compose.dev.yaml</code>, <code>infra/sim/*</code>, <code>apps/simulator/src/edge/*</code>, <code>apps/web/layers/tower/server/edge/*</code>, <code>packages/edge-contract/src/*</code>, <code>docs/adr/0018</code> a <code>docs/adr/0020</code>.</p>
 </section>
 
 <!-- 19 -->
@@ -871,7 +871,7 @@ make dev
 <div class="panel" id="panel2" aria-live="polite"></div>
 </div>
 </div>
-<p class="fuente">Fuente: <code>apps/web/layers/ola1/server/edge/runtime.ts</code>, <code>edge/ingest.ts</code>, <code>edge/live.ts</code>, <code>store/store.ts</code>, <code>store/seed.ts</code>, <code>utils/ola1-*.ts</code>, <code>api/ola1/stream.get.ts</code>, <code>docs/simulador/09_dato_a_origen.md</code>.</p>
+<p class="fuente">Fuente: <code>apps/web/layers/tower/server/edge/runtime.ts</code>, <code>edge/ingest.ts</code>, <code>edge/live.ts</code>, <code>store/store.ts</code>, <code>store/seed.ts</code>, <code>utils/tower-*.ts</code>, <code>api/tower/stream.get.ts</code>, <code>docs/simulador/09_dato_a_origen.md</code>.</p>
 </section>
 
 <!-- 20 -->
@@ -1000,7 +1000,7 @@ make dev
 <tr><td class="nw">C3</td><td>Borde → Nuxt</td><td><code>PUT /api/edge/v1/evidence/{findingId}/{thumbnail|clip}</code></td><td>Contrato: HTTPS. Compose: HTTP plano por <code>link</code>. <code>redirect: 'error'</code></td><td class="nw">3100/TCP</td><td><code>Authorization: Bearer</code> compartido, <code>X-Point-Id</code>, <code>X-Content-SHA256</code></td><td><code>image/jpeg</code> o <code>video/mp4</code>, sin multipart</td><td>Foto y clip de un hallazgo</td></tr>
 <tr><td class="nw">C4</td><td>Borde → Nuxt</td><td><code>PUT /api/edge/v1/snapshots/{requestId}</code></td><td>Igual que C3</td><td class="nw">3100/TCP</td><td>Igual que C3</td><td><code>image/jpeg</code>, ≤ 1 MiB</td><td>Último JPEG de cada cámara</td></tr>
 <tr><td class="nw">C5</td><td>Relé → Nuxt</td><td><code>POST /api/edge/v1/relay/auth</code>, HTTP/1.1</td><td>HTTP plano en la red <code>cloud</code></td><td class="nw">3100/TCP</td><td>Basic <code>mediamtx:&lt;SIM_RELAY_HOOK_SECRET&gt;</code></td><td>JSON ≤ 16 384 B; respuesta <code>{ expireAt }</code></td><td>Autoriza cada publicación y cada lectura</td></tr>
-<tr><td class="nw">C6</td><td>Navegador → Nuxt</td><td>WHEP: <code>POST /api/ola1/cameras/:id/live/whep?session=…</code>, sin trickle ICE</td><td>Un solo origen, cookie de sesión, verificación de origen</td><td class="nw">3100/TCP</td><td>Sesión, permiso <code>ola1-cameras:live</code>, alcance por punto, dueño de la sesión</td><td>SDP ASCII ≤ 32 768 caracteres</td><td>Oferta y respuesta WebRTC</td></tr>
+<tr><td class="nw">C6</td><td>Navegador → Nuxt</td><td>WHEP: <code>POST /api/tower/cameras/:id/live/whep?session=…</code>, sin trickle ICE</td><td>Un solo origen, cookie de sesión, verificación de origen</td><td class="nw">3100/TCP</td><td>Sesión, permiso <code>tower-cameras:live</code>, alcance por punto, dueño de la sesión</td><td>SDP ASCII ≤ 32 768 caracteres</td><td>Oferta y respuesta WebRTC</td></tr>
 <tr><td class="nw">C7</td><td>Nuxt → relé</td><td>WHEP sobre HTTP: <code>POST {relayWhepUrl}/live/&lt;sessionId&gt;/whep</code>; <code>DELETE</code> al cerrar</td><td>HTTP plano, <code>redirect: 'manual'</code></td><td class="nw">8889/TCP</td><td>Bearer con el token de lectura de la sesión. No sale del servidor</td><td>SDP</td><td>Reenvía la oferta. Reintenta hasta 12 s si el relé responde 404</td></tr>
 <tr><td class="nw">C8</td><td>Relé → navegador</td><td>WebRTC: ICE y DTLS-SRTP. Un candidato <code>127.0.0.1:8190/UDP</code>, sin STUN ni TURN</td><td>DTLS-SRTP. No pasa por <code>link</code></td><td class="nw">8190/UDP</td><td>Credenciales ICE en la respuesta SDP, solo para el dueño</td><td>H.264 copiado de la cámara</td><td>Video en vivo</td></tr>
 <tr><td class="nw">C9</td><td>Borde → relé (por <code>link</code>)</td><td>RTSP por TCP: <code>rtsp://&lt;P-0X&gt;:&lt;token&gt;@media-relay:8554/live/&lt;sessionId&gt;</code></td><td>Sin TLS. El ADR 0019 lo acepta solo dentro de Compose</td><td class="nw">8554/TCP</td><td>Basic: usuario = ID del punto, contraseña = <code>publishToken</code> de un solo uso</td><td>H.264 sin recodificar (<code>-c copy</code>)</td><td>Entrega el video al relé</td></tr>
@@ -1009,13 +1009,13 @@ make dev
 <tr><td class="nw">C20</td><td>Nube → borde: versión deseada</td><td>MQTT 5, <code>cfg/release</code> retenido</td><td>TLS 1.3 y mTLS, como C1 y C2</td><td class="nw">8883/TCP</td><td>JWS <code>gchub-release+jws</code> con la llave de versiones</td><td>CloudEvents JSON</td><td>Actualización del borde (ADR 0028)</td></tr>
 <tr><td class="nw">C21</td><td>Borde → Nuxt: descarga</td><td><code>GET /api/edge/v1/releases/{releaseId}/artifacts/{name}</code>, <code>Range</code></td><td>Contrato: HTTPS. Compose: HTTP plano por el enlace. Sin redirecciones</td><td class="nw">3100/TCP</td><td>Bearer de borde y <code>X-Point-Id</code>; 404 si la versión no es del punto</td><td>Bytes del archivo y <code>X-Content-SHA256</code></td><td>Software y modelo de una versión</td></tr>
 <tr><td class="nw">C14</td><td>Navegador ↔ Nuxt</td><td>HTTP/1.1 en desarrollo; HTTPS con HSTS en producción</td><td>Cookie sellada <code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> solo en producción; verificación de origen</td><td class="nw">3100/TCP</td><td>Sesión en Valkey: inactividad 30 min, vida absoluta 8 h</td><td>JSON</td><td>Todas las pantallas</td></tr>
-<tr><td class="nw">C15</td><td>Nuxt → navegador</td><td>SSE: <code>GET /api/ola1/stream</code></td><td>Igual que C14</td><td class="nw">3100/TCP</td><td>Permiso <code>ola1:read</code>; solo eventos del alcance del usuario</td><td><code>text/event-stream</code>: <code>finding.created</code>, <code>finding.updated</code>, <code>point.status</code>, <code>kpi.refreshed</code>, <code>heartbeat</code></td><td>Alertas y estado de puntos en vivo</td></tr>
+<tr><td class="nw">C15</td><td>Nuxt → navegador</td><td>SSE: <code>GET /api/tower/stream</code></td><td>Igual que C14</td><td class="nw">3100/TCP</td><td>Permiso <code>tower:read</code>; solo eventos del alcance del usuario</td><td><code>text/event-stream</code>: <code>finding.created</code>, <code>finding.updated</code>, <code>point.status</code>, <code>kpi.refreshed</code>, <code>heartbeat</code></td><td>Alertas y estado de puntos en vivo</td></tr>
 <tr><td class="nw">C16</td><td>Nuxt ↔ Valkey</td><td>RESP (<code>ioredis ^5.11.1</code>)</td><td>Sin TLS en desarrollo</td><td class="nw">6379/TCP</td><td>Contraseña (<code>--requirepass</code>)</td><td>Texto y JSON</td><td>Sesiones (30 min), estado PKCE (600 s), límite de tasa</td></tr>
 <tr><td class="nw">C17</td><td>Nuxt ↔ IdP</td><td>OIDC Authorization Code con PKCE <code>S256</code>, <code>state</code> y <code>nonce</code></td><td>HTTP plano solo con <code>NUXT_OIDC_ALLOW_INSECURE_LOCAL_IDP=true</code></td><td class="nw">8090/TCP</td><td>Cliente <code>gchub-web</code> con <code>NUXT_OIDC_CLIENT_SECRET</code></td><td>JSON y JWT</td><td>Login y renovación. Los tokens no llegan al navegador</td></tr>
 </tbody>
 </table></div>
 <p class="small muted">Redes: <code>site</code> = <code>simulator</code>, <code>mediamtx</code>, <code>link</code> (subred 10.231.77.0/24). <code>cloud</code> = <code>mqtt</code>, <code>web</code>, <code>media-relay</code>, <code>link</code>. <code>default</code> = <code>valkey</code>, <code>idp</code>, <code>web</code>. El simulador llega a la nube solo por <code>link</code>, que responde a los nombres <code>mqtt</code>, <code>web</code> y <code>media-relay</code>.</p>
-<p class="fuente">Fuente: <code>apps/simulator/src/edge/link.ts</code>, <code>apps/web/layers/ola1/server/edge/mqtt.ts</code>, <code>apps/simulator/src/edge/uploader.ts</code>, <code>apps/web/layers/ola1/server/edge/video.ts</code>, <code>infra/sim/media-relay.yml</code>, <code>infra/sim/mediamtx.yml</code>, <code>apps/web/server/middleware/*</code>, <code>infra/compose*.yaml</code>.</p>
+<p class="fuente">Fuente: <code>apps/simulator/src/edge/link.ts</code>, <code>apps/web/layers/tower/server/edge/mqtt.ts</code>, <code>apps/simulator/src/edge/uploader.ts</code>, <code>apps/web/layers/tower/server/edge/video.ts</code>, <code>infra/sim/media-relay.yml</code>, <code>infra/sim/mediamtx.yml</code>, <code>apps/web/server/middleware/*</code>, <code>infra/compose*.yaml</code>.</p>
 </section>
 
 <!-- 24 -->
@@ -1075,7 +1075,7 @@ make dev
 <p class="small muted">Broker: <code>message_size_limit 65536</code>, <code>max_packet_size 70000</code>, <code>max_inflight_messages 20</code>, <code>max_queued_messages 2000</code>, <code>persistent_client_expiration 2d</code>, <code>autosave_interval 30</code>.</p>
 </div>
 </div>
-<p class="fuente">Fuente: <code>packages/edge-contract/src/topics.ts</code>, <code>infra/sim/mosquitto.acl</code>, <code>infra/sim/mosquitto.conf</code>, <code>apps/simulator/src/edge/pki-init.ts</code>, <code>apps/simulator/src/edge/link.ts</code>, <code>apps/simulator/src/edge/index.ts</code>, <code>apps/web/layers/ola1/server/edge/mqtt.ts</code>, <code>apps/web/layers/ola1/server/edge/runtime.ts</code>.</p>
+<p class="fuente">Fuente: <code>packages/edge-contract/src/topics.ts</code>, <code>infra/sim/mosquitto.acl</code>, <code>infra/sim/mosquitto.conf</code>, <code>apps/simulator/src/edge/pki-init.ts</code>, <code>apps/simulator/src/edge/link.ts</code>, <code>apps/simulator/src/edge/index.ts</code>, <code>apps/web/layers/tower/server/edge/mqtt.ts</code>, <code>apps/web/layers/tower/server/edge/runtime.ts</code>.</p>
 </section>
 
 <!-- 25 -->
@@ -1154,7 +1154,7 @@ make dev
 </div>
 </div>
 <p class="small muted">No tienen tipo propio: el cierre de un hallazgo (<code>finding</code> con <code>status: "closed"</code>), la sesión de video y el aviso de snapshot (comandos y sus respuestas) y la posición PTZ (respuesta de <code>ptz</code>).</p>
-<p class="fuente">Fuente: <code>packages/edge-contract/src/envelope.ts</code>, <code>src/messages.ts</code>, <code>src/inventory.ts</code>, <code>src/version.ts</code>, <code>src/sign.ts</code>, <code>README.md</code>, <code>asyncapi.yaml</code>; <code>apps/simulator/src/edge/agent.ts</code>; <code>apps/web/layers/ola1/server/edge/commands.ts</code>; <code>docs/adr/0018-protocolo-borde-nube.md</code>.</p>
+<p class="fuente">Fuente: <code>packages/edge-contract/src/envelope.ts</code>, <code>src/messages.ts</code>, <code>src/inventory.ts</code>, <code>src/version.ts</code>, <code>src/sign.ts</code>, <code>README.md</code>, <code>asyncapi.yaml</code>; <code>apps/simulator/src/edge/agent.ts</code>; <code>apps/web/layers/tower/server/edge/commands.ts</code>; <code>docs/adr/0018-protocolo-borde-nube.md</code>.</p>
 </section>
 
 <!-- 26 -->
@@ -1199,14 +1199,14 @@ make dev
 <li>El contrato no declara la convención de <code>panDeg</code>. La aplicación supone 0 = norte, sentido horario.</li>
 </ul></div>
 </div>
-<p class="fuente">Fuente: <code>packages/edge-contract/src/envelope.ts</code>, <code>src/seed/schemas.ts</code>, <code>src/seed/io.ts</code>, <code>src/ids.ts</code>, <code>src/sign.ts</code>; <code>apps/simulator/src/edge/snapshots.ts</code>, <code>src/evidence/recorder.ts</code>; <code>infra/sim/mediamtx.yml</code>; <code>apps/web/layers/ola1/server/edge/video.ts</code>, <code>edge/map.ts</code>; <code>docs/dashboards/ola1/04_contrato_api.md</code> §8.8.</p>
+<p class="fuente">Fuente: <code>packages/edge-contract/src/envelope.ts</code>, <code>src/seed/schemas.ts</code>, <code>src/seed/io.ts</code>, <code>src/ids.ts</code>, <code>src/sign.ts</code>; <code>apps/simulator/src/edge/snapshots.ts</code>, <code>src/evidence/recorder.ts</code>; <code>infra/sim/mediamtx.yml</code>; <code>apps/web/layers/tower/server/edge/video.ts</code>, <code>edge/map.ts</code>; <code>docs/dashboards/tower/04_contrato_api.md</code> §8.8.</p>
 </section>
 
 <!-- 27 -->
 <section class="slide alto" id="s10" data-titulo="Evidencia: estados y códigos">
 <p class="kicker">Especificación</p>
 <h2>Evidencia: estados y códigos</h2>
-<p class="small">Petición del navegador: <code>GET /api/ola1/findings/:id/evidence/:kind[/status]</code>. Cada petición espera 3 s como máximo y después responde <code>pending</code>.</p>
+<p class="small">Petición del navegador: <code>GET /api/tower/findings/:id/evidence/:kind[/status]</code>. Cada petición espera 3 s como máximo y después responde <code>pending</code>.</p>
 <div class="tabla"><table>
 <thead><tr><th class="nw">HTTP</th><th><code>state</code></th><th><code>code</code></th><th>Caso</th><th>Retención del resultado</th></tr></thead>
 <tbody>
@@ -1243,7 +1243,7 @@ make dev
 <li>Auditoría: <code>evidence_request</code> al pedir; <code>evidence_view_&lt;kind&gt;</code> solo con respuesta 200.</li>
 </ul></div>
 </div>
-<p class="fuente">Fuente: <code>apps/web/layers/ola1/server/edge/evidence-fetch.ts</code>, <code>edge/evidence.ts</code>, <code>edge/config.ts</code>, <code>api/edge/v1/evidence/[findingId]/[kind].put.ts</code>, <code>api/ola1/findings/[id]/evidence/[kind].get.ts</code>; <code>apps/simulator/src/edge/uploader.ts</code>, <code>src/edge/evidence-fetch.ts</code>, <code>src/episodes/cache.ts</code>; <code>docs/dashboards/ola1/04_contrato_api.md</code> §8.7.</p>
+<p class="fuente">Fuente: <code>apps/web/layers/tower/server/edge/evidence-fetch.ts</code>, <code>edge/evidence.ts</code>, <code>edge/config.ts</code>, <code>api/edge/v1/evidence/[findingId]/[kind].put.ts</code>, <code>api/tower/findings/[id]/evidence/[kind].get.ts</code>; <code>apps/simulator/src/edge/uploader.ts</code>, <code>src/edge/evidence-fetch.ts</code>, <code>src/episodes/cache.ts</code>; <code>docs/dashboards/tower/04_contrato_api.md</code> §8.7.</p>
 </section>
 
 <!-- 28 -->
@@ -1264,7 +1264,7 @@ make dev
 <div class="capa"><h3>3. Identidad</h3><ul>
 <li>PKI de desarrollo: CA privada, curva <code>prime256v1</code>, vida 30 días. La llave de la CA no se monta en otro contenedor. Llaves con modo 0600.</li>
 <li>CN del certificado = usuario MQTT = ID del punto. La ACL limita al borde a <code>gchub/v2/%u/…</code>.</li>
-<li>Subidas: token Bearer compartido (<code>NUXT_OLA1_EDGE_UPLOAD_TOKEN</code>, ≥ 32 caracteres), comparado en tiempo constante. Hook del relé: Basic con <code>NUXT_OLA1_EDGE_RELAY_HOOK_SECRET</code> (≥ 32 caracteres).</li>
+<li>Subidas: token Bearer compartido (<code>NUXT_TOWER_EDGE_UPLOAD_TOKEN</code>, ≥ 32 caracteres), comparado en tiempo constante. Hook del relé: Basic con <code>NUXT_TOWER_EDGE_RELAY_HOOK_SECRET</code> (≥ 32 caracteres).</li>
 <li>Personas: OIDC con PKCE <code>S256</code>, <code>state</code> y <code>nonce</code>. Los tokens quedan en Valkey. Sesión de 30 min de inactividad y 8 h de vida.</li>
 </ul></div>
 <div class="capa"><h3>4. Integridad y firma</h3><ul>
@@ -1281,14 +1281,14 @@ make dev
 <div class="capa"><h3>6. Autorización y auditoría</h3><ul>
 <li>Rutas de máquina: solo 3 rutas exactas, solo con el modo <code>sim</code> activo. Una ruta con <code>\</code>, <code>%</code>, <code>..</code>, <code>//</code>, mayúsculas o <code>/</code> final no recibe la excepción.</li>
 <li>Límite de tasa en Valkey, ventana de 60 s por IP: <code>auth</code> 20, <code>api</code> 300, <code>edge</code> 240. Falla abierto si Valkey cae.</li>
-<li>WHEP: sesión, permiso <code>ola1-cameras:live</code>, alcance por punto, dueño y vencimiento (404 uniforme). Tokens de 256 bits; la nube guarda solo su SHA-256.</li>
+<li>WHEP: sesión, permiso <code>tower-cameras:live</code>, alcance por punto, dueño y vencimiento (404 uniforme). Tokens de 256 bits; la nube guarda solo su SHA-256.</li>
 <li>Auditoría en la aplicación: <code>live_session_start</code>, <code>ptz_lock</code>, <code>evidence_request</code>, <code>zone_publish</code> y otras. En el borde: <code>edge/audit/commands.jsonl</code>, sin tokens.</li>
 <li>Eventos de seguridad: <code>edge_message_spoofed</code>, <code>edge_command_refused</code>, <code>edge_evidence_rejected</code>, <code>edge_auth_failed</code>, <code>relay_auth_failed</code>, <code>request_body_rejected</code> y otros.</li>
 </ul></div>
 <div class="capa"><h3>7. Privacidad</h3><ul>
 <li><code>finding.anonymized: true</code> y <code>anonymizedAt: "edge"</code> son literales. Ningún esquema tiene campo de persona. <code>personId</code> y <code>trackId</code> se rechazan.</li>
 <li><code>observations</code> trae solo conteos. <code>groupSize</code> es un número. El mundo dibuja personas como cajas sin rasgos.</li>
-<li>Reglas PR-1 a PR-6 de la Ola 1. El video en vivo del simulador no pasa por un anonimizador (TBD-04 abierto).</li>
+<li>Reglas PR-1 a PR-6 de la Torre de Control HSS. El video en vivo del simulador no pasa por un anonimizador (TBD-04 abierto).</li>
 </ul></div>
 </div>
 <h3>Brechas declaradas</h3>
@@ -1310,7 +1310,7 @@ make dev
 <div class="card brecha small"><span class="etiqueta warn">Brecha</span> Sin hora autenticada (NTS). El borde usa el reloj del equipo.</div>
 <div class="card brecha small"><span class="etiqueta warn">Brecha</span> Consola del simulador sin autenticación por defecto (<code>SIM_CONTROL_AUTH=off</code>, riesgo aceptado).</div>
 </div>
-<p class="fuente">Fuente: <code>infra/sim/mosquitto.conf</code>, <code>infra/sim/mosquitto.acl</code>, <code>packages/edge-contract/src/sign.ts</code>, <code>src/dedup.ts</code>, <code>apps/simulator/src/edge/pki-init.ts</code>, <code>src/edge/replay.ts</code>, <code>apps/web/server/utils/machine-routes.ts</code>, <code>server/middleware/*</code>, <code>apps/web/layers/ola1/server/edge/auth.ts</code>, <code>edge/video.ts</code>, <code>docs/adr/0016</code>, <code>0018</code>, <code>0019</code>, <code>0020</code>, <code>0023</code>.</p>
+<p class="fuente">Fuente: <code>infra/sim/mosquitto.conf</code>, <code>infra/sim/mosquitto.acl</code>, <code>packages/edge-contract/src/sign.ts</code>, <code>src/dedup.ts</code>, <code>apps/simulator/src/edge/pki-init.ts</code>, <code>src/edge/replay.ts</code>, <code>apps/web/server/utils/machine-routes.ts</code>, <code>server/middleware/*</code>, <code>apps/web/layers/tower/server/edge/auth.ts</code>, <code>edge/video.ts</code>, <code>docs/adr/0016</code>, <code>0018</code>, <code>0019</code>, <code>0020</code>, <code>0023</code>.</p>
 </section>
 
 <!-- 29 -->
@@ -1332,7 +1332,7 @@ make dev
 <li>La actualización A/B validada en el equipo real, con un corte de energía durante la actualización (ADR 0028, FAT del 21 al 23-dic).</li>
 <li>Las brechas de la diapositiva «Seguridad» cerradas: PKI real, TLS en todos los saltos, un token de subida por borde y firma de <code>cfg/*</code>.</li>
 <li>El IdP corporativo y la base de datos de producción (Azure SQL Database, ADR 0025). En desarrollo, SQL Server guarda cada cambio y el almacén es el modelo de lectura.</li>
-<li>Retiro de la semilla, del modo <code>sim</code> y de <code>NUXT_OLA1_DEFAULT_SCOPE=all</code>. La guardia de producción ya impide iniciar con ellos.</li>
+<li>Retiro de la semilla, del modo <code>sim</code> y de <code>NUXT_TOWER_DEFAULT_SCOPE=all</code>. La guardia de producción ya impide iniciar con ellos.</li>
 <li>Réplicas de la aplicación con sesiones en Valkey.</li>
 </ul></div>
 </div>
@@ -1390,7 +1390,7 @@ const SIGLAS = {
 'OFL': { expansion: 'SIL Open Font License', significado: 'Licencia de fuentes tipográficas: permite usarlas y embeberlas.' },
 'AKS': { expansion: 'Azure Kubernetes Service', significado: 'Servicio de Kubernetes administrado de Azure. Destino propuesto de los contenedores del núcleo GC-HUB en la nube.' },
 'AWS': { expansion: 'Amazon Web Services', significado: 'Nube de Amazon. El contrato acepta AWS o Azure; BHP valida la opción (ARQ-05).' },
-'ENC': { expansion: 'Proyecto ENC de BHP', significado: 'Proyecto de BHP al que sirve la Ola 1.' },
+'ENC': { expansion: 'Proyecto ENC de BHP', significado: 'Proyecto de BHP al que sirve la Torre de Control HSS.' },
 'TPCRM': { expansion: 'Proceso TPCRM de BHP', significado: 'Evaluación de riesgo de terceros que BHP aplica a GC-HUB, a sus subcontratistas y a sus servicios cloud.' },
 'BI': { expansion: 'Business Intelligence', significado: 'Aquí: Power BI, la herramienta de dashboards que nombra el contrato.' },
 'DDL': { expansion: 'Data Definition Language', significado: 'Sentencias SQL que crean o cambian tablas. Solo las migraciones las usan.' },
@@ -1444,7 +1444,7 @@ const SIGLAS = {
 'GOP': { expansion: 'Group of Pictures', significado: 'Cuadros entre dos cuadros clave. El video usa un GOP de 15 cuadros (1 s).' },
 'H.264': { expansion: 'Norma de video H.264 (Advanced Video Coding)', significado: 'Códec de video de las cámaras, del clip de evidencia y del video en vivo.' },
 'HMAC': { expansion: 'Hash-based Message Authentication Code', significado: 'Código de verificación de una exportación de evidencia (ADR 0021).' },
-'HSS': { expansion: 'Health, Safety and Security', significado: 'Salud, seguridad y seguridad física. Dominio de la Torre de Control de la Ola 1. El repositorio usa la sigla y no escribe su expansión: confirma el término con el cliente.' },
+'HSS': { expansion: 'Health, Safety and Security', significado: 'Salud, seguridad y seguridad física. Dominio de la Torre de Control HSS. El repositorio usa la sigla y no escribe su expansión: confirma el término con el cliente.' },
 'HSTS': { expansion: 'HTTP Strict Transport Security', significado: 'Cabecera que obliga al navegador a usar HTTPS. Solo en producción.' },
 'HTTP': { expansion: 'Hypertext Transfer Protocol', significado: 'Protocolo de la API, de las subidas, de WHEP y del hook del relé.' },
 'HTTPS': { expansion: 'HTTP over TLS', significado: 'HTTP cifrado. El contrato lo exige. Compose usa HTTP plano.' },
@@ -1487,7 +1487,7 @@ const SIGLAS = {
 'PKCE': { expansion: 'Proof Key for Code Exchange', significado: 'Protección del código de autorización OIDC, con el método S256.' },
 'PKCS': { expansion: 'Public-Key Cryptography Standards', significado: 'Familia de normas. Las llaves usan PKCS#8.' },
 'PKI': { expansion: 'Public Key Infrastructure', significado: 'CA, certificados y llaves del borde, del broker y de la nube.' },
-'PR': { expansion: 'Privacidad (prefijo de regla)', significado: 'Reglas de privacidad PR-1 a PR-6 de la Ola 1.' },
+'PR': { expansion: 'Privacidad (prefijo de regla)', significado: 'Reglas de privacidad PR-1 a PR-6 de la Torre de Control HSS.' },
 'PTZ': { expansion: 'Pan-Tilt-Zoom', significado: 'Cámara que gira, inclina y hace zoom. También el comando ptz.' },
 'PUBACK': { expansion: 'Publish Acknowledgement', significado: 'Confirmación del broker de un mensaje QoS 1. El borde borra el evento del outbox al recibirla.' },
 'QoS': { expansion: 'Quality of Service', significado: 'Nivel de entrega MQTT: 0 sin confirmación, 1 al menos una vez.' },
@@ -1506,7 +1506,7 @@ const SIGLAS = {
 'SOAP': { expansion: 'Simple Object Access Protocol', significado: 'Formato XML de los servicios ONVIF.' },
 'SOI': { expansion: 'Start Of Image', significado: 'Marca inicial de un archivo JPEG (bytes FFD8). El borde la comprueba.' },
 'SpA': { expansion: 'Sociedad por Acciones', significado: 'Tipo de sociedad de GC-HUB SpA.' },
-'SQL': { expansion: 'Structured Query Language', significado: 'Lenguaje de bases de datos. El motor de la Ola 1 es SQL Server (ADR 0025).' },
+'SQL': { expansion: 'Structured Query Language', significado: 'Lenguaje de bases de datos. El motor de la Torre de Control HSS es SQL Server (ADR 0025).' },
 'SRT': { expansion: 'Secure Reliable Transport', significado: 'Protocolo de video cifrado. Opción para una red real.' },
 'SRTP': { expansion: 'Secure Real-time Transport Protocol', significado: 'Medios cifrados de WebRTC.' },
 'SSE': { expansion: 'Server-Sent Events', significado: 'Flujo del servidor al navegador para alertas y estado en vivo.' },
@@ -1643,24 +1643,24 @@ fuente: '`infra/compose.dev.yaml`, `infra/sim/media-relay.yml`, `docs/adr/0019-v
 N('mqttc', 1095, 97, 250, 46, ['Cliente MQTT cloud'], {
 titulo: 'Cliente MQTT del servidor (connectMqtt)', rol: 'CN `cloud`, `clientId` `gchub-cloud-web`. Se suscribe a 9 filtros. Publica comandos y `cfg/zones`. Cola de ingesta: 5000 mensajes y 16 MiB como máximo; el exceso se descarta y se registra.',
 lenguaje: 'TypeScript, librería `mqtt ^5.16.1`.', version: 'Dentro de `web`.', red: '`cloud`.', puertos: 'Solo conexión saliente a `mqtts://mqtt:8883`.', conecta: 'Broker.',
-fuente: '`apps/web/layers/ola1/server/edge/mqtt.ts`, `edge/runtime.ts`' }),
+fuente: '`apps/web/layers/tower/server/edge/mqtt.ts`, `edge/runtime.ts`' }),
 N('ingesta', 1095, 160, 250, 46, ['Ingesta (createIngestor)'], {
 titulo: 'Ingesta (createIngestor)', rol: 'Valida, deduplica, ordena y aplica al almacén. Orden: `parseTopic` → dirección → `parseEvent` → `source` → `pointId` → `SeenSet` → `SequenceGapDetector` → `apply*`.',
 lenguaje: 'TypeScript; usa `@gchub/edge-contract` y Zod `^4.6.7`.', version: 'Dentro de `web`.', red: '—', puertos: '—', conecta: 'Cola de mensajes de `runtime.ts`.',
-fuente: '`apps/web/layers/ola1/server/edge/ingest.ts`, `packages/edge-contract/src/dedup.ts`' }),
+fuente: '`apps/web/layers/tower/server/edge/ingest.ts`, `packages/edge-contract/src/dedup.ts`' }),
 N('rutas', 1095, 245, 250, 46, ['Rutas de máquina'], {
 titulo: 'Rutas de máquina', rol: 'Las únicas excepciones a la sesión: `PUT /api/edge/v1/evidence/<uuid>/(thumbnail|clip)`, `PUT /api/edge/v1/snapshots/<uuid>` y `POST /api/edge/v1/relay/auth`. Existen solo con el modo `sim` activo.',
 lenguaje: 'TypeScript (Nitro).', version: 'Dentro de `web`.', red: '`cloud`.', puertos: '3100/TCP.', conecta: 'Borde (por `link`) y relé (hook).',
-fuente: '`apps/web/server/utils/machine-routes.ts`, `apps/web/layers/ola1/server/api/edge/v1/**`, `edge/auth.ts`' }),
-N('almacen', 1095, 315, 250, 46, ['Almacén Ola 1 (memoria)'], {
-titulo: 'Almacén Ola 1 (Ola1Store)', rol: 'Estado en memoria: inventario, hallazgos, observaciones, cortes, salud, telemetría, evidencia esperada y guardada, presencia. Límites: 20 puntos; hallazgos 10 000 por punto y 200 000 en total.',
+fuente: '`apps/web/server/utils/machine-routes.ts`, `apps/web/layers/tower/server/api/edge/v1/**`, `edge/auth.ts`' }),
+N('almacen', 1095, 315, 250, 46, ['Almacén Torre de Control HSS (memoria)'], {
+titulo: 'Almacén Torre de Control HSS (TowerStore)', rol: 'Estado en memoria: inventario, hallazgos, observaciones, cortes, salud, telemetría, evidencia esperada y guardada, presencia. Límites: 20 puntos; hallazgos 10 000 por punto y 200 000 en total.',
 lenguaje: 'TypeScript', version: 'Dentro de `web`.', red: '—', puertos: '—', conecta: 'Ingesta, cargador de la semilla, rutas de máquina, handlers de la API y vistas P1 a P9.',
-fuente: '`apps/web/layers/ola1/server/store/store.ts`, `docs/adr/0020-fuente-unica-de-datos-y-almacen.md`' }),
+fuente: '`apps/web/layers/tower/server/store/store.ts`, `docs/adr/0020-fuente-unica-de-datos-y-almacen.md`' }),
 N('api', 1095, 390, 250, 56, ['API, SSE y comandos', '3100/TCP'], {
-titulo: 'API, SSE y comandos', rol: 'API `/api/ola1/**`, flujo SSE `GET /api/ola1/stream`, `EdgeCommander` (firma y envía comandos), programador de snapshots y sesiones de video.',
+titulo: 'API, SSE y comandos', rol: 'API `/api/tower/**`, flujo SSE `GET /api/tower/stream`, `EdgeCommander` (firma y envía comandos), programador de snapshots y sesiones de video.',
 lenguaje: 'TypeScript; Nuxt `^4.6.4`, Nitro.', version: '`gchub/web:dev` (build local, target `dev`).', red: '`default` y `cloud`.',
 puertos: '3100/TCP → 127.0.0.1:3100 (HTTP plano en desarrollo).', conecta: 'Navegador, Valkey, IdP, relé (WHEP) y cliente MQTT.',
-fuente: '`apps/web/layers/ola1/server/api/ola1/**`, `edge/commands.ts`, `edge/snapshots.ts`, `edge/video.ts`' }),
+fuente: '`apps/web/layers/tower/server/api/tower/**`, `edge/commands.ts`, `edge/snapshots.ts`, `edge/video.ts`' }),
 N('valkey', 840, 690, 200, 56, ['Valkey 9.1.3', '6379/TCP'], {
 titulo: 'Valkey 9.1.3', rol: 'Sesiones del servidor, estado del login OIDC y contadores del límite de tasa.',
 lenguaje: 'Valkey', version: '`valkey/valkey:9.1.3-alpine` con digest fijo. `--requirepass`, `--appendonly yes`.', red: '`default`',
@@ -1713,7 +1713,7 @@ A('e_agente_updater', 'agente', 'updater', 'internal', 'M560 704 H604 V140 H575'
 A('e_updater_link', 'updater', 'link', 'upload', 'M560 726 H650 V380', { x: 658, y: 560, a: 'start', t: 'HTTPS GET · descarga' }, {
 titulo: 'C21 · Borde → nube: descarga de la versión', protocolo: '`GET /api/edge/v1/releases/{releaseId}/artifacts/{name}`. `Range: bytes=N-` para reanudar (206).', seguridad: 'HTTPS en el contrato; HTTP plano en Compose. `redirect: \'error\'`. La nube responde 404 si la versión no es del punto.',
 autenticacion: 'Bearer de borde y `X-Point-Id`, como las subidas.', formato: 'Bytes del archivo; `X-Content-SHA256` en la respuesta. El borde compara el SHA-256 y el tamaño con la versión firmada.', puerto: '3100/TCP.',
-proposito: 'Lleva el software y el modelo de una versión al borde.', fuente: '`docs/adr/0028-actualizacion-del-borde.md`, `apps/web/layers/ola1/server/api/edge/v1/releases/**`' }),
+proposito: 'Lleva el software y el modelo de una versión al borde.', fuente: '`docs/adr/0028-actualizacion-del-borde.md`, `apps/web/layers/tower/server/api/edge/v1/releases/**`' }),
 A('e_agente_outbox', 'agente', 'outbox', 'internal', 'M455 148 V166', null, interno('Agente ↔ outbox', 'El agente encola cada evento validado. Al conectar, vacía el outbox en orden de `seq`.', '`apps/simulator/src/edge/agent.ts`, `edge/outbox.ts`')),
 A('e_agente_subidor', 'agente', 'subidor', 'internal', 'M568 148 V252 H560', null, interno('Agente → subidor', 'El agente encola un trabajo de subida por archivo y pide snapshots.', '`apps/simulator/src/edge/agent.ts`')),
 A('e_agente_live', 'agente', 'live', 'internal', 'M568 148 V326 H560', null, interno('Agente → video en vivo', 'El agente inicia o detiene una sesión de ffmpeg por comando.', '`apps/simulator/src/edge/live.ts`')),
@@ -1737,22 +1737,22 @@ autenticacion: 'La del certificado del borde.', formato: 'Bytes TCP sin cambio.'
 A('e_broker_mqttc', 'broker', 'mqttc', 'mqtt', 'M985 120 H1095', { x: 1040, y: 112, a: 'middle', t: 'MQTT 5 · mTLS' }, {
 titulo: 'C2 · Nuxt ↔ broker', protocolo: 'MQTT 5, `clean: false`, `sessionExpiryInterval` 600 s, `maximumPacketSize` = 64 KiB + 2048, keepalive 30 s, `connectTimeout` 10 s.',
 seguridad: 'TLS 1.3 mínimo, mTLS, `rejectUnauthorized: true`.', autenticacion: 'Certificado CN `cloud`. Los comandos van firmados además con JWS.', formato: 'CloudEvents 1.0 JSON.',
-puerto: '8883/TCP, directo en la red `cloud` (`mqtts://mqtt:8883`).', proposito: 'Recibe todo lo del borde (9 filtros). Publica comandos y `cfg/zones`.', fuente: '`apps/web/layers/ola1/server/edge/mqtt.ts`, `edge/runtime.ts`' }),
+puerto: '8883/TCP, directo en la red `cloud` (`mqtts://mqtt:8883`).', proposito: 'Recibe todo lo del borde (9 filtros). Publica comandos y `cfg/zones`.', fuente: '`apps/web/layers/tower/server/edge/mqtt.ts`, `edge/runtime.ts`' }),
 A('e_link_rutas', 'link', 'rutas', 'upload', 'M780 268 H1095', { x: 900, y: 260, a: 'middle', t: 'HTTP PUT · 3100/TCP' }, {
 titulo: 'C3 y C4 · Enlace → rutas de máquina', protocolo: 'Proxy TCP: 10.231.77.2:3100 → `cloud-web:3100`. HTTP/1.1.', seguridad: 'Límite de cuerpo antes de leer; límite de tasa `edge` 240 por minuto e IP.',
 autenticacion: 'Bearer comparado en tiempo constante (401 y `edge_auth_failed` si falla).', formato: '`image/jpeg` (≤ 1 MiB) o `video/mp4` (≤ 500 000 000 B).', puerto: '3100/TCP.', proposito: 'Lleva las subidas al servidor Nuxt.',
-fuente: '`infra/sim/toxiproxy.json`, `apps/web/server/utils/body-limit.ts`, `apps/web/layers/ola1/server/edge/auth.ts`' }),
+fuente: '`infra/sim/toxiproxy.json`, `apps/web/server/utils/body-limit.ts`, `apps/web/layers/tower/server/edge/auth.ts`' }),
 A('e_link_relay', 'link', 'relay', 'media', 'M780 348 H815', null, {
 titulo: 'C9 · Enlace → relé', protocolo: 'Proxy TCP: 10.231.77.2:8554 → `cloud-relay:8554`.', seguridad: 'RTSP plano.', autenticacion: 'El relé pregunta a Nuxt por cada publicación.', formato: 'Bytes TCP sin cambio.',
 puerto: '8554/TCP.', proposito: 'Lleva el RTSP del sitio a la nube.', fuente: '`infra/sim/toxiproxy.json`, `infra/sim/media-relay.yml`' }),
 A('e_relay_rutas', 'relay', 'rutas', 'control', 'M985 334 H1035 V282 H1095', { x: 990, y: 300, a: 'start', t: 'hook HTTP' }, {
 titulo: 'C5 · Relé → Nuxt (hook de autenticación)', protocolo: '`POST /api/edge/v1/relay/auth`, HTTP/1.1.', seguridad: 'HTTP plano en la red `cloud`. Nuxt compara usuario y secreto siempre, en tiempo constante. 404 si el modo `sim` o el relé están apagados.',
 autenticacion: 'Basic `mediamtx:<SIM_RELAY_HOOK_SECRET>`, en la URL de `MTX_AUTHHTTPADDRESS`.', formato: 'JSON `relayAuthBodySchema` (≤ 16 384 B). Respuesta 200 `{ expireAt }`.', puerto: '3100/TCP.',
-proposito: 'Autoriza cada publicación RTSP y cada lectura WebRTC.', fuente: '`apps/web/layers/ola1/server/api/edge/v1/relay/auth.post.ts`, `edge/video.ts`' }),
+proposito: 'Autoriza cada publicación RTSP y cada lectura WebRTC.', fuente: '`apps/web/layers/tower/server/api/edge/v1/relay/auth.post.ts`, `edge/video.ts`' }),
 A('e_api_relay', 'api', 'relay', 'control', 'M1095 410 H1010 V362 H985', { x: 992, y: 398, a: 'start', t: 'WHEP 8889' }, {
 titulo: 'C7 · Nuxt → relé (WHEP)', protocolo: 'WHEP sobre HTTP: `POST {relayWhepUrl}/live/<sessionId>/whep`; `DELETE` del recurso al cerrar.', seguridad: 'HTTP plano en la red `cloud`, `redirect: \'manual\'`.',
 autenticacion: 'Bearer con el token de lectura de la sesión. No sale del servidor.', formato: 'SDP.', puerto: '8889/TCP (interno).', proposito: 'Reenvía la oferta del navegador. Reintenta cada 250 ms hasta 12 s si el relé responde 404.',
-fuente: '`apps/web/layers/ola1/server/edge/video.ts`' }),
+fuente: '`apps/web/layers/tower/server/edge/video.ts`' }),
 A('e_relay_nav', 'relay', 'navegador', 'media', 'M900 376 V585 H1490 V480', { x: 1200, y: 577, a: 'middle', t: 'WebRTC · 8190/UDP · DTLS-SRTP' }, {
 titulo: 'C8 · Relé → navegador (medios)', protocolo: 'WebRTC: ICE y DTLS-SRTP. Un candidato ICE `127.0.0.1:8190/UDP`. Sin STUN ni TURN.', seguridad: 'DTLS-SRTP. El UDP no pasa por `link`.',
 autenticacion: 'Credenciales ICE en la respuesta SDP, entregada solo al dueño de la sesión.', formato: 'H.264 copiado de la cámara.', puerto: '8190/UDP → 127.0.0.1:8190.', proposito: 'Video en vivo.',
@@ -1762,14 +1762,14 @@ titulo: 'C14 y C6 · Navegador ↔ Nuxt (API y WHEP)', protocolo: 'HTTP/1.1 en d
 autenticacion: 'Sesión del servidor en Valkey: 30 min de inactividad, 8 h de vida. Permiso por handler y alcance por punto (404 fuera del alcance).', formato: 'JSON; SDP ≤ 32 768 caracteres en WHEP.', puerto: '3100/TCP.',
 proposito: 'Todas las pantallas, comandos de las personas y la señalización del video.', fuente: '`apps/web/server/middleware/01.auth.ts`, `02.origin.ts`, `apps/web/server/utils/session-store.ts`' }),
 A('e_sse_nav', 'api', 'navegador', 'control', 'M1345 432 H1410', { x: 1377, y: 450, a: 'middle', t: 'SSE' }, {
-titulo: 'C15 · Nuxt → navegador (SSE)', protocolo: 'Server-Sent Events: `GET /api/ola1/stream`, `text/event-stream`.', seguridad: 'Igual que la API. Un cambio de alcance o una recarga de la semilla cierra los flujos del usuario.',
-autenticacion: 'Permiso `ola1:read`. Solo eventos dentro del alcance del usuario.', formato: 'Eventos `finding.created`, `finding.updated`, `point.status`, `kpi.refreshed` y `heartbeat`.', puerto: '3100/TCP.',
-proposito: 'Alertas y estado de puntos en vivo. Latido cada 25 s. El flujo cierra a los 5 min. 5 flujos por usuario como máximo (429).', fuente: '`apps/web/layers/ola1/server/api/ola1/stream.get.ts`, `apps/web/layers/ola1/shared/ola1.ts`' }),
-A('e_mqttc_ingesta', 'mqttc', 'ingesta', 'internal', 'M1220 143 V160', null, interno('Cliente MQTT → ingesta', 'Cada mensaje entra a una cola (5000 mensajes, 16 MiB) y pasa a `createIngestor().handle`.', '`apps/web/layers/ola1/server/edge/runtime.ts`')),
-A('e_ingesta_almacen', 'ingesta', 'almacen', 'internal', 'M1345 183 H1354 V330 H1345', null, interno('Ingesta → almacén', 'Las funciones `apply*` de `edge/live.ts` escriben el almacén.', '`apps/web/layers/ola1/server/edge/live.ts`')),
-A('e_rutas_almacen', 'rutas', 'almacen', 'internal', 'M1220 291 V315', null, interno('Rutas de máquina → almacén', '`markStored` y `setLiveSnapshot` registran los archivos verificados.', '`apps/web/layers/ola1/server/api/edge/v1/**`')),
-A('e_almacen_api', 'almacen', 'api', 'internal', 'M1220 361 V390', null, interno('Almacén → API y SSE', 'Las vistas de `utils/ola1-*.ts` leen el almacén. `publish()` emite los eventos SSE.', '`apps/web/layers/ola1/server/utils/ola1-data.ts`')),
-A('e_api_mqttc', 'api', 'mqttc', 'internal', 'M1095 425 H1087 V132 H1095', null, interno('API → cliente MQTT', '`EdgeCommander.send` firma el comando y lo publica. `deliverZones` publica `cfg/zones`.', '`apps/web/layers/ola1/server/edge/commands.ts`, `edge/zones.ts`')),
+titulo: 'C15 · Nuxt → navegador (SSE)', protocolo: 'Server-Sent Events: `GET /api/tower/stream`, `text/event-stream`.', seguridad: 'Igual que la API. Un cambio de alcance o una recarga de la semilla cierra los flujos del usuario.',
+autenticacion: 'Permiso `tower:read`. Solo eventos dentro del alcance del usuario.', formato: 'Eventos `finding.created`, `finding.updated`, `point.status`, `kpi.refreshed` y `heartbeat`.', puerto: '3100/TCP.',
+proposito: 'Alertas y estado de puntos en vivo. Latido cada 25 s. El flujo cierra a los 5 min. 5 flujos por usuario como máximo (429).', fuente: '`apps/web/layers/tower/server/api/tower/stream.get.ts`, `apps/web/layers/tower/shared/tower.ts`' }),
+A('e_mqttc_ingesta', 'mqttc', 'ingesta', 'internal', 'M1220 143 V160', null, interno('Cliente MQTT → ingesta', 'Cada mensaje entra a una cola (5000 mensajes, 16 MiB) y pasa a `createIngestor().handle`.', '`apps/web/layers/tower/server/edge/runtime.ts`')),
+A('e_ingesta_almacen', 'ingesta', 'almacen', 'internal', 'M1345 183 H1354 V330 H1345', null, interno('Ingesta → almacén', 'Las funciones `apply*` de `edge/live.ts` escriben el almacén.', '`apps/web/layers/tower/server/edge/live.ts`')),
+A('e_rutas_almacen', 'rutas', 'almacen', 'internal', 'M1220 291 V315', null, interno('Rutas de máquina → almacén', '`markStored` y `setLiveSnapshot` registran los archivos verificados.', '`apps/web/layers/tower/server/api/edge/v1/**`')),
+A('e_almacen_api', 'almacen', 'api', 'internal', 'M1220 361 V390', null, interno('Almacén → API y SSE', 'Las vistas de `utils/tower-*.ts` leen el almacén. `publish()` emite los eventos SSE.', '`apps/web/layers/tower/server/utils/tower-data.ts`')),
+A('e_api_mqttc', 'api', 'mqttc', 'internal', 'M1095 425 H1087 V132 H1095', null, interno('API → cliente MQTT', '`EdgeCommander.send` firma el comando y lo publica. `deliverZones` publica `cfg/zones`.', '`apps/web/layers/tower/server/edge/commands.ts`, `edge/zones.ts`')),
 A('e_api_valkey', 'api', 'valkey', 'control', 'M1150 446 V622 H940 V690', { x: 946, y: 676, a: 'start', t: 'RESP 6379' }, {
 titulo: 'C16 · Nuxt ↔ Valkey', protocolo: 'RESP (`ioredis ^5.11.1`).', seguridad: 'Sin TLS en desarrollo. Red `default`.', autenticacion: 'Contraseña (`--requirepass`).', formato: 'Texto y JSON.', puerto: '6379/TCP.',
 proposito: 'Sesiones (30 min), estado PKCE (`gchub:oidc:*`, 600 s) y límite de tasa (`gchub:rl:*`).', fuente: '`infra/compose.yaml`, `apps/web/server/utils/session-store.ts`, `apps/web/server/middleware/00.rate-limit.ts`' }),
@@ -1888,7 +1888,7 @@ formato: 'NDJSON: una línea JSON por registro, esquemas estrictos.', puerto: '�
 A('e_seed_almacen', 'volsemilla', 'app', 'file', 'M840 618 H1230 V270', { x: 1035, y: 610, a: 'middle', t: 'solo lectura · /seed' }, {
 titulo: 'C13 · Volumen sim-seed → Nuxt', protocolo: 'Lectura de archivos.', seguridad: 'Volumen de solo lectura. Lectura con `O_NOFOLLOW`, `fstat` sobre el mismo descriptor y conteo de bytes. Solo fuera de producción.',
 autenticacion: 'Permisos del volumen.', formato: 'NDJSON con esquema estricto por archivo. Una línea inválida se salta y se cuenta.', puerto: '—', proposito: 'Carga el historial en el almacén sin pasar por la ingesta.',
-fuente: '`apps/web/layers/ola1/server/store/seed.ts`, `store/loader.ts`' }),
+fuente: '`apps/web/layers/tower/server/store/seed.ts`, `store/loader.ts`' }),
 A('s_onvif_mundo', 'onvif', 'mundo', 'internal', 'M325 308 H282 V124 H270', null, interno('Dispositivo ONVIF → mundo', 'Un movimiento PTZ mueve la cámara del mundo. El renderizador dibuja la vista nueva.', '`apps/simulator/src/onvif/server.ts`')),
 A('s_bsim_link', 'borde_sim', 'link', 'mqtt', 'M850 190 H900', null, {
 titulo: 'Borde simulado → enlace link', protocolo: 'MQTT 5 (8883/TCP), HTTP PUT (3100/TCP) y RTSP (8554/TCP).', seguridad: 'Igual que en la diapositiva «Diagrama de relación»: TLS 1.3 y mTLS en MQTT.',
@@ -1963,7 +1963,7 @@ const REFS = {
 ],
 "ADR 0011": [
 "Decisión del proyecto · docs/adr · Propuesta",
-"Datos simulados y modo mock para los dashboards de la Ola 1."
+"Datos simulados y modo mock para los dashboards de la Torre de Control HSS."
 ],
 "ADR 0013": [
 "Decisión del proyecto · docs/adr · Aceptada",
@@ -2043,7 +2043,7 @@ const REFS = {
 ],
 "VIS-14": [
 "Contrato · SoW p.15–16, §7.5.2; p.29, §9.3",
-"La plataforma tiene usuarios, perfiles y niveles de visualización configurados para la Ola 1."
+"La plataforma tiene usuarios, perfiles y niveles de visualización configurados para la Torre de Control HSS."
 ],
 "OWASP ASVS 5.0": [
 "Norma adoptada · AGENTS.md sección 5",
@@ -2170,7 +2170,7 @@ const REFS = {
 "La plataforma tiene dashboards operacionales y ejecutivos en Power BI, con KPI HSS por frente de trabajo."
 ],
 "Plan · pantallas": [
-"Plan de dashboards · docs/dashboards/ola1/03_pantallas.md",
+"Plan de dashboards · docs/dashboards/tower/03_pantallas.md",
 "Define las 9 pantallas, cada componente con su función y los requerimientos que cubre."
 ],
 "AGENTS §8": [
@@ -2210,7 +2210,7 @@ const REFS = {
 "Autorización: denegar por defecto, permiso en cada handler, comprobar la propiedad del objeto (IDOR) y responder 404 para un objeto ajeno. El middleware del navegador es solo experiencia de uso."
 ],
 "Plan · roles §3": [
-"Plan de dashboards · docs/dashboards/ola1/05_roles_permisos.md sección 3",
+"Plan de dashboards · docs/dashboards/tower/05_roles_permisos.md sección 3",
 "Alcance por punto: un usuario ve todos los puntos o una lista. El servidor filtra en cada consulta. Un recurso fuera de alcance responde 404."
 ],
 "AGENTS web §3": [
@@ -2219,10 +2219,10 @@ const REFS = {
 ],
 "AGENTS web §9": [
 "Regla del proyecto · apps/web/AGENTS.md sección 9",
-"Layer ola1: sin campos por persona, filtro por alcance en cada lectura y escritura, auditoría de las acciones sensibles y gráficos propios en SVG."
+"Layer tower: sin campos por persona, filtro por alcance en cada lectura y escritura, auditoría de las acciones sensibles y gráficos propios en SVG."
 ],
 "Plan · principios": [
-"Plan de dashboards · docs/dashboards/ola1/01_principios.md",
+"Plan de dashboards · docs/dashboards/tower/01_principios.md",
 "Reglas obligatorias de privacidad (PR-1 a PR-6), revisión humana (RH-1 a RH-4), frescura del dato y uso del color. Cada regla cita sus requerimientos."
 ],
 "AGENTS §5.6": [
@@ -2295,7 +2295,7 @@ const REFS = {
 ],
 "ALC-11": [
 "Contrato · SoW p.15, §7.5.2; p.32, §9.9",
-"Si BHP no continúa la Ola 1, GC-HUB retira solo sus activos propios. GC-HUB mantiene la solución disponible hasta que BHP confirme el cierre o la transferencia."
+"Si BHP no continúa el servicio, GC-HUB retira solo sus activos propios. GC-HUB mantiene la solución disponible hasta que BHP confirme el cierre o la transferencia."
 ],
 "ARQ-03": [
 "Contrato · SoW p.22, §7.5.5; KOM L.10; L.31",
@@ -2311,7 +2311,7 @@ const REFS = {
 ],
 "HW-61": [
 "Contrato · SoW p.11, §7.5.1; p.32, §9.9; p.41",
-"Los equipos de la Ola 1 quedan en propiedad de BHP."
+"Los equipos de la Torre de Control HSS quedan en propiedad de BHP."
 ],
 "SEG-05": [
 "Contrato · SoW p.27, §9.1",
@@ -2359,8 +2359,8 @@ seguridad: 'Si `source` o `pointId` no coinciden con el tema, la ingesta rechaza
 P(['ingesta', 'almacen'], 'applyFinding guarda el hallazgo', { canal: 'Llamada interna.', envia: 'Hallazgo validado.',
 receptor: 'Zona: la del mensaje si está en el inventario actual; si no, la zona por defecto del punto. Latencia = recepción − `capturedAt`. `publishedOnTime` si es ≤ 120 s. `queuedLocally` si `sentat − capturedAt` > 10 s. Código `H-nnnnnn`. Revisión `pending`.',
 seguridad: 'El punto debe estar activado. Si `capturedAt` supera la recepción en más de 30 s, la hora de captura toma la hora de recepción.', tiempos: '10 000 hallazgos por punto como máximo.' }),
-P(['almacen', 'api', 'navegador'], 'El navegador recibe la alerta', { canal: 'SSE en 3100/TCP.', tema: 'GET /api/ola1/stream', envia: 'Evento `finding.created` con el ítem de la lista.',
-receptor: 'P1, P2, P3, P6 y P7 cambian con el hallazgo nuevo.', seguridad: 'Permiso `ola1:read`. El evento llega solo a usuarios con el punto en su alcance.',
+P(['almacen', 'api', 'navegador'], 'El navegador recibe la alerta', { canal: 'SSE en 3100/TCP.', tema: 'GET /api/tower/stream', envia: 'Evento `finding.created` con el ítem de la lista.',
+receptor: 'P1, P2, P3, P6 y P7 cambian con el hallazgo nuevo.', seguridad: 'Permiso `tower:read`. El evento llega solo a usuarios con el punto en su alcance.',
 tiempos: 'Latido cada 25 s. El flujo cierra a los 5 min. 5 flujos por usuario como máximo (429).' }, { aristas: ['e_almacen_api', 'e_sse_nav'] }),
 P(['inferencia', 'agente', 'link', 'broker', 'mqttc', 'ingesta', 'almacen'], 'El hallazgo se cierra', { canal: 'Igual que la apertura: MQTT 5, QoS 1.', tema: 'gchub/v2/P-01/evt/finding',
 envia: 'El mismo `findingId` con `status: "closed"` y `closedAt`. No existe un tipo de mensaje aparte para el cierre.',
@@ -2377,7 +2377,7 @@ P(['agente', 'subidor'], 'El agente encola la subida', { canal: 'Disco: un traba
 receptor: 'El subidor ejecuta `runDue()`. Los trabajos sobreviven a un reinicio del borde.', seguridad: '—', tiempos: '—' }),
 P(['subidor', 'link', 'rutas'], 'El borde sube el archivo', { canal: 'HTTP PUT en 3100/TCP por el enlace. El contrato pide HTTPS. Compose usa HTTP plano.', tema: 'PUT /api/edge/v1/evidence/{findingId}/{thumbnail|clip}',
 envia: 'Cuerpo crudo `image/jpeg` o `video/mp4` con `Authorization: Bearer`, `Content-Type`, `Content-Length`, `X-Content-SHA256` y `X-Point-Id`.',
-ejemplo: 'PUT /api/edge/v1/evidence/b7e0c2a4-91d3-4f5e-8a26-3c4d5e6f7081/clip\nAuthorization: Bearer <NUXT_OLA1_EDGE_UPLOAD_TOKEN>\nContent-Type: video/mp4\nContent-Length: 1843200\nX-Content-SHA256: 9f2c…(64 hex)…ab\nX-Point-Id: P-01',
+ejemplo: 'PUT /api/edge/v1/evidence/b7e0c2a4-91d3-4f5e-8a26-3c4d5e6f7081/clip\nAuthorization: Bearer <NUXT_TOWER_EDGE_UPLOAD_TOKEN>\nContent-Type: video/mp4\nContent-Length: 1843200\nX-Content-SHA256: 9f2c…(64 hex)…ab\nX-Point-Id: P-01',
 receptor: 'La ruta de máquina recibe el cuerpo.', seguridad: '`redirect: \'error\'`: el token no sigue una redirección.', tiempos: '30 s por intento.' }),
 P(['rutas'], 'La nube verifica el archivo', { canal: 'Handler de la ruta de máquina.', envia: '—',
 receptor: 'Orden: token (404 sin modo `sim`; 401) → 411 sin `Content-Length` → 400 cabeceras → 415 tipo → 404 hallazgo desconocido o sin archivo esperado → 200 misma suma ya guardada o 409 otra suma → 409 otra subida en curso → 413 tamaño mayor → `storeEvidence`: escribe `.part`, comprueba tamaño y SHA-256, renombra con modo 0600 → 422 si difiere → 507 sobre la cuota → 201.',
@@ -2389,8 +2389,8 @@ receptor: '200, 201 o 409 = hecho. 404, 408, 425, 429, 5xx o error de red = rein
 tiempos: 'Espera `min(60 s, 1 s × 2^(n−1))`. 8 intentos como máximo.' })
 ] },
 { id: 'pedido', nombre: 'Evidencia a pedido', resumen: 'Un usuario abre la evidencia de un hallazgo del historial. La nube la pide al borde con evidence.fetch.', pasos: [
-P(['navegador', 'api'], 'El usuario abre la evidencia', { canal: 'HTTP en 3100/TCP con cookie de sesión.', tema: 'GET /api/ola1/findings/:id/evidence/:kind[/status]', envia: 'Petición del archivo o de su estado.',
-receptor: 'El handler comprueba el permiso y el alcance antes de cualquier comando. Si la nube tiene el archivo verificado: 200 `ready`.', seguridad: 'Permiso `ola1:read`. Un hallazgo fuera del alcance responde 404.', tiempos: '—' }),
+P(['navegador', 'api'], 'El usuario abre la evidencia', { canal: 'HTTP en 3100/TCP con cookie de sesión.', tema: 'GET /api/tower/findings/:id/evidence/:kind[/status]', envia: 'Petición del archivo o de su estado.',
+receptor: 'El handler comprueba el permiso y el alcance antes de cualquier comando. Si la nube tiene el archivo verificado: 200 `ready`.', seguridad: 'Permiso `tower:read`. Un hallazgo fuera del alcance responde 404.', tiempos: '—' }),
 P(['api'], 'La nube comprueba las condiciones', { canal: 'Llamada interna (`ensureEvidence`).', envia: '—',
 receptor: 'Vuelo único por hallazgo y tipo. Si es un hallazgo en vivo con el archivo anunciado hace menos de 120 s, espera primero su subida propia.',
 seguridad: 'Sin broker o sin modo `sim`: 503. Punto sin enlace: 409 `point_offline`. Presupuesto por usuario: 30 por minuto (429, `Retry-After: 10`) y 400 por día UTC (429).', tiempos: '`OWN_UPLOAD_GRACE_MS = 120 000`.' }),
@@ -2413,9 +2413,9 @@ P(['api', 'navegador'], 'El navegador recibe el resultado', { canal: 'HTTP en 31
 receptor: 'La pantalla P2 muestra el archivo o el estado.', seguridad: 'La aplicación audita `evidence_view_<kind>` solo con respuesta 200.', tiempos: 'Cada petición espera 3 s como máximo (`EVIDENCE_WAIT_MS`).' })
 ] },
 { id: 'ptz', nombre: 'Comando PTZ', resumen: 'Un usuario mueve una cámara. La nube firma el comando y el borde lo ejecuta por ONVIF.', pasos: [
-P(['navegador', 'api'], 'El usuario pide el movimiento', { canal: 'HTTP en 3100/TCP con cookie de sesión.', tema: 'POST /api/ola1/cameras/:id/ptz/command', envia: 'Acción PTZ (`move`, `zoom`, `preset` o `home`).',
+P(['navegador', 'api'], 'El usuario pide el movimiento', { canal: 'HTTP en 3100/TCP con cookie de sesión.', tema: 'POST /api/tower/cameras/:id/ptz/command', envia: 'Acción PTZ (`move`, `zoom`, `preset` o `home`).',
 receptor: 'El handler exige el bloqueo PTZ del usuario. `ptzOnEdge` exige que la cámara tenga video y que el punto esté en línea (si no, 409).',
-seguridad: 'Permiso `ola1-cameras:ptz` y alcance por punto. Bloqueo por usuario de 300 s. Otro usuario recibe 423. Sin control: 409.', tiempos: '`PTZ_LOCK_SECONDS = 300`.' }),
+seguridad: 'Permiso `tower-cameras:ptz` y alcance por punto. Bloqueo por usuario de 300 s. Otro usuario recibe 423. Sin control: 409.', tiempos: '`PTZ_LOCK_SECONDS = 300`.' }),
 P(['api', 'mqttc'], 'La nube construye y firma el comando', { canal: 'Llamada interna (`EdgeCommander.send`).', envia: 'Evento con `source: "gchub/cloud"`, `seq` propio, `time` = ahora, `expiresAt` = ahora + 30 s, `jti` nuevo e `issuedBy`.',
 receptor: 'Valida el evento con el esquema del comando (500 si falla). Firma con `signCommand`: JWS separado con EdDSA sobre el JSON canónico del evento completo.',
 seguridad: 'Sin llave de firma, sin conexión o con 500 comandos pendientes: 503. La llave privada está solo en la nube.', tiempos: '`COMMAND_TTL_MS = 30 000`.' }),
@@ -2434,8 +2434,8 @@ receptor: 'La nube valida la posición con `z.strictObject`. Errores: sin broker
 seguridad: 'Auditoría `ptz_lock` y `ptz_release`.', tiempos: 'Espera total de 15 s (`PTZ_TIMEOUT_MS`).' }, { aristas: [null, 'e_api_nav'] })
 ] },
 { id: 'zonas', nombre: 'Publicar zonas', resumen: 'Un administrador publica zonas en P9. La nube envía cfg/zones retenido y el borde confirma con cfg/ack.', pasos: [
-P(['navegador', 'api'], 'El administrador publica las zonas', { canal: 'HTTP en 3100/TCP.', tema: 'POST /api/ola1/zones/publish', envia: 'Versión nueva de las zonas del punto.',
-receptor: 'La versión queda `pending_delivery`. Si el punto informa desde un borde en vivo, la nube llama a `deliverZones`.', seguridad: 'Permiso `ola1-config:write`. Auditoría `zone_publish`.', tiempos: '—' }),
+P(['navegador', 'api'], 'El administrador publica las zonas', { canal: 'HTTP en 3100/TCP.', tema: 'POST /api/tower/zones/publish', envia: 'Versión nueva de las zonas del punto.',
+receptor: 'La versión queda `pending_delivery`. Si el punto informa desde un borde en vivo, la nube llama a `deliverZones`.', seguridad: 'Permiso `tower-config:write`. Auditoría `zone_publish`.', tiempos: '—' }),
 P(['api', 'mqttc', 'broker'], 'La nube publica cfg/zones', { canal: 'MQTT 5, QoS 1, retenido.', tema: 'gchub/v2/P-01/cfg/zones', envia: 'Configuración deseada `cl.gchub.cloud.cfg.zones.v1`.', ejemplo: EJ.zonas,
 receptor: 'El broker guarda el mensaje retenido. Si el broker no está disponible, la versión queda pendiente y se envía al reconectar.', seguridad: 'Validado con `cfgZonesEventSchema`. Sin firma: lo protege la ACL (brecha declarada).', tiempos: '—' }),
 P(['broker', 'link', 'agente'], 'El broker entrega la configuración', { canal: 'MQTT 5, QoS 1.', tema: 'gchub/v2/P-01/cfg/zones', envia: 'El mensaje retenido.',
@@ -2451,9 +2451,9 @@ receptor: 'Marca la versión `delivered` solo con `applied` de esa versión. `re
 seguridad: 'ADVERTENCIA: la aplicación no publica `cfg/rules`. Los cambios de reglas de P9 no llegan al borde.', tiempos: 'Después de un reinicio, la nube envía de nuevo las versiones pendientes en cada conexión.' })
 ] },
 { id: 'video', nombre: 'Video en vivo', resumen: 'El borde publica RTSP en el relé y el navegador lo recibe por WebRTC. Nuxt autoriza cada paso.', pasos: [
-P(['navegador', 'api'], 'El usuario abre una sesión de video', { canal: 'HTTP en 3100/TCP.', tema: 'POST /api/ola1/cameras/:id/live-session', envia: 'Pedido de sesión para una cámara.',
+P(['navegador', 'api'], 'El usuario abre una sesión de video', { canal: 'HTTP en 3100/TCP.', tema: 'POST /api/tower/cameras/:id/live-session', envia: 'Pedido de sesión para una cámara.',
 receptor: 'Reemplaza la sesión anterior del mismo usuario y cámara. `openVideoSession` crea 2 tokens aleatorios de 256 bits (publicación y lectura) y guarda solo su SHA-256.',
-seguridad: 'Permiso `ola1-cameras:live` y alcance por punto. 409 si el punto no tiene enlace o la cámara no tiene video. Auditoría `live_session_start`.', tiempos: 'Duración de 20 a 300 s (300 s por defecto).' }),
+seguridad: 'Permiso `tower-cameras:live` y alcance por punto. 409 si el punto no tiene enlace o la cámara no tiene video. Auditoría `live_session_start`.', tiempos: 'Duración de 20 a 300 s (300 s por defecto).' }),
 P(['api', 'mqttc', 'broker', 'link', 'agente'], 'La nube envía live.start', { canal: 'MQTT 5, QoS 1, comando firmado.', tema: 'gchub/v2/P-01/cmd/live.start/req',
 envia: 'Comando con `cameraId`, `sessionId`, `publishPath`, `publishToken` y `sessionExpiresAt`. El host del relé no viaja en el comando.',
 ejemplo: { cameraId: 'P-01-PTZ-1', sessionId: 'c2a1…-uuid', publishPath: 'live/c2a1…-uuid', publishToken: '<base64url de 43 caracteres; no se registra>', sessionExpiresAt: '2026-11-16T14:08:07.000Z', issuedBy: '{ … }', reason: null, expiresAt: '…', jti: '…' },
@@ -2472,7 +2472,7 @@ P(['relay', 'rutas'], 'Nuxt autoriza la publicación', { canal: 'HTTP en 3100/TC
 envia: 'JSON del hook: `{ user, password, token, ip, action, path, protocol, id, query }`.',
 receptor: '`relayDecision`: `publish` solo con `protocol === "rtsp"`, `user` = punto de la cámara y SHA-256 de `password` igual al token de la sesión. `read` solo con `protocol === "webrtc"` y token de lectura correcto. Todo lo demás: 403.',
 seguridad: 'Basic `mediamtx:<secreto>`, comparado en tiempo constante. Cuerpo ≤ 16 384 B.', tiempos: 'Respuesta 200 `{ expireAt }` = fin de la sesión. El relé cierra los 2 lados a esa hora.' }),
-P(['navegador', 'api'], 'El navegador envía la oferta WHEP', { canal: 'HTTP en 3100/TCP, `application/sdp`.', tema: 'POST /api/ola1/cameras/:id/live/whep?session=…', envia: 'Oferta SDP que empieza con `v=0`.',
+P(['navegador', 'api'], 'El navegador envía la oferta WHEP', { canal: 'HTTP en 3100/TCP, `application/sdp`.', tema: 'POST /api/tower/cameras/:id/live/whep?session=…', envia: 'Oferta SDP que empieza con `v=0`.',
 receptor: 'Nuxt valida sesión, permiso, alcance, dueño y vencimiento.', seguridad: '404 uniforme si algo falla. Una segunda oferta en la misma sesión responde 409.', tiempos: 'SDP de 32 768 caracteres como máximo.' }),
 P(['api', 'relay'], 'Nuxt reenvía la oferta al relé', { canal: 'WHEP sobre HTTP en 8889/TCP.', tema: 'POST {relayWhepUrl}/live/<sessionId>/whep', envia: 'Oferta SDP con Bearer de lectura.',
 receptor: 'El relé consulta el hook (`read`, `webrtc`) y responde 201 con SDP y `Location`.', seguridad: 'El token de lectura no sale del servidor. `redirect: \'manual\'`.', tiempos: 'Si el relé responde 404, Nuxt reintenta cada 250 ms hasta 12 s; después responde 504.' }),
@@ -2487,7 +2487,7 @@ seguridad: 'Auditoría `live_session_end` solo con un cierre real. El borde deti
 { id: 'snapshot', nombre: 'Snapshot', resumen: 'Cada 30 s la nube pide una imagen por cámara. El borde responde el hash y sube el JPEG.', pasos: [
 P(['api', 'mqttc', 'broker', 'link', 'agente'], 'La nube pide un snapshot', { canal: 'MQTT 5, QoS 1, comando firmado.', tema: 'gchub/v2/P-01/cmd/snapshot/req',
 envia: 'Comando `snapshot` con `cameraId`. `issuedBy.sub` = `system:snapshot`.', ejemplo: { cameraId: 'P-01-PTZ-1', issuedBy: { sub: 'system:snapshot', name: '…' }, reason: null, expiresAt: '…', jti: '…' },
-receptor: 'El programador envía un comando por cámara a la vez, solo para puntos en vivo, activados y en línea, y cámaras no caídas.', seguridad: 'Solo con llave de firma.', tiempos: 'Cada `NUXT_OLA1_EDGE_SNAPSHOT_SECONDS` (30 s; 0 lo apaga). Espera de 20 s.' }),
+receptor: 'El programador envía un comando por cámara a la vez, solo para puntos en vivo, activados y en línea, y cámaras no caídas.', seguridad: 'Solo con llave de firma.', tiempos: 'Cada `NUXT_TOWER_EDGE_SNAPSHOT_SECONDS` (30 s; 0 lo apaga). Espera de 20 s.' }),
 P(['pan_rtsp', 'subidor'], 'El borde toma la imagen de la cámara', { canal: 'Llamada interna (`Snapshots.take`).', envia: '—',
 receptor: 'Toma un cuadro de la cámara a 640 px de ancho. En el simulador, el renderizador dibuja el cuadro. Codifica JPEG con ffmpeg desde stdin (`-q:v 6`, unos 30 KB). Valida la marca SOI `FFD8` y el tamaño. Calcula el SHA-256.',
 seguridad: 'Rechaza `camera_offline`, `unknown_camera` o `busy`.', tiempos: '1 MiB como máximo.' }),
@@ -2500,7 +2500,7 @@ receptor: 'Bearer, 411, cabeceras, tipo (415), expectativa (404 si es desconocid
 seguridad: 'Token Bearer compartido.', tiempos: 'Empieza 400 ms después de la respuesta. 4 intentos (400 ms × intento), 10 s por intento.' }),
 P(['rutas', 'almacen'], 'La nube guarda la imagen', { canal: 'Llamada interna.', envia: '—', receptor: '`setLiveSnapshot` guarda `<cámara>.jpg` y `recordSnapshotReceipt` cuenta el recibo. El borde borra el JPEG local: un snapshot no es evidencia.',
 seguridad: 'Los snapshots no salen de la carpeta para hacer espacio.', tiempos: 'Recibos de 2 días, 6000 por cámara como máximo.' }),
-P(['almacen', 'api', 'navegador'], 'P4 y P5 muestran la imagen', { canal: 'HTTP en 3100/TCP.', tema: 'GET /api/ola1/cameras/:id/snapshot', envia: 'Último JPEG verificado.',
+P(['almacen', 'api', 'navegador'], 'P4 y P5 muestran la imagen', { canal: 'HTTP en 3100/TCP.', tema: 'GET /api/tower/cameras/:id/snapshot', envia: 'Último JPEG verificado.',
 receptor: 'P5 muestra la imagen (404 → «Sin imagen»). P4 calcula IND-24 = recibidos / esperados.', seguridad: 'Permiso y alcance por punto.', tiempos: '—' })
 ] },
 { id: 'latido', nombre: 'Latido y telemetría', resumen: 'El borde publica telemetría, estado y salud. La nube calcula el estado del punto.', pasos: [
@@ -2513,8 +2513,8 @@ receptor: 'Todo mensaje válido del borde, salvo el Will, es señal de vida: `pr
 seguridad: 'La hora del borde no se acepta más allá de la hora de recepción.', tiempos: '1440 muestras por punto como máximo.' }),
 P(['almacen'], 'La nube calcula el estado del punto', { canal: 'Temporizador (`refreshPresence`).', envia: '—',
 receptor: '`offline` sin conexión (Will) o con más de 2 × 30 s sin señal. Si no: `attention` con una cámara caída o un componente de salud no `ok`. Si no: `operating`. Al pasar a `offline` abre un corte derivado.',
-seguridad: '—', tiempos: 'Cada 5 s como máximo. Umbral de 60 s con `NUXT_OLA1_EDGE_HEARTBEAT_SECONDS = 30`.' }),
-P(['almacen', 'api', 'navegador'], 'El navegador recibe el estado', { canal: 'SSE en 3100/TCP.', tema: 'GET /api/ola1/stream', envia: 'Evento `point.status`.',
+seguridad: '—', tiempos: 'Cada 5 s como máximo. Umbral de 60 s con `NUXT_TOWER_EDGE_HEARTBEAT_SECONDS = 30`.' }),
+P(['almacen', 'api', 'navegador'], 'El navegador recibe el estado', { canal: 'SSE en 3100/TCP.', tema: 'GET /api/tower/stream', envia: 'Evento `point.status`.',
 receptor: 'P1, P4 y P5 muestran el estado.', seguridad: 'Solo puntos del alcance del usuario.', tiempos: 'Solo cuando cambia el estado o el motivo.' }, { aristas: ['e_almacen_api', 'e_sse_nav'] }),
 P(['camlink', 'agente', 'link', 'broker', 'mqttc', 'ingesta', 'almacen'], 'El borde informa un cambio de salud', { canal: 'MQTT 5, QoS 1.', tema: 'gchub/v2/P-01/evt/health', envia: 'Cambio de salud de una cámara (eventos ONVIF de la cámara), del enlace, de la energía o del borde.', ejemplo: EJ.salud,
 receptor: '`applyHealth` guarda el cambio y abre un incidente automático en el primer estado no `ok`. Lo resuelve al llegar `ok`.', seguridad: 'La cámara debe pertenecer al punto del tema.',
@@ -2531,7 +2531,7 @@ receptor: 'La nube recibe el mensaje.', seguridad: 'El esquema rechaza `personId
 P(['mqttc', 'ingesta', 'almacen'], 'La nube suma los conteos', { canal: 'Llamada interna (`applyObservations`).', envia: '—',
 receptor: 'Punto activado; zona del inventario o de la versión publicada. `mergeObservations` suma al bloque zona × hora. El mismo período reemplaza al anterior solo si empezó hace menos de 2 h.',
 seguridad: 'Ventana: `periodEnd` ≤ recepción + 5 min y `periodStart` ≥ recepción − 62 días. Si no: `out_of_window`. Períodos cruzados: `observations_overlap`.', tiempos: '60 períodos por bloque y 7500 bloques por punto como máximo.' }),
-P(['almacen', 'api', 'navegador'], 'P1 y P6 muestran el cumplimiento', { canal: 'HTTP en 3100/TCP.', tema: 'GET /api/ola1/analytics/compliance', envia: 'IND-03, IND-09 y series.',
+P(['almacen', 'api', 'navegador'], 'P1 y P6 muestran el cumplimiento', { canal: 'HTTP en 3100/TCP.', tema: 'GET /api/tower/analytics/compliance', envia: 'IND-03, IND-09 y series.',
 receptor: 'IND-03 = Σ `compliant` / Σ `observations` en zonas con `no_helmet` activo.', seguridad: 'Permiso y alcance por punto.', tiempos: '—' })
 ] },
 { id: 'arranque', nombre: 'Arranque e inventario', resumen: 'El borde lee su registro de cámaras, se conecta a cada cámara y al broker, y publica su inventario.', pasos: [
@@ -2555,8 +2555,8 @@ P(['mqttc', 'broker'], 'La nube envía las zonas pendientes', { canal: 'MQTT 5, 
 receptor: 'El broker las retiene para el borde.', seguridad: '—', tiempos: 'En cada conexión de la nube al broker.' })
 ] },
 { id: 'actualizacion', nombre: 'Actualización del borde', resumen: 'Un administrador publica una versión. La nube envía la versión deseada firmada; el borde descarga, verifica, instala en el slot inactivo y vuelve atrás si la prueba de salud falla (ADR 0028).', pasos: [
-P(['navegador', 'api'], 'El administrador publica una versión', { canal: 'HTTP en 3100/TCP con cookie de sesión.', tema: 'POST /api/ola1/releases/publish', envia: 'Software, modelo, puntos, batería mínima y motivo.',
-receptor: 'La nube guarda la versión con su secuencia en SQL Server, con la entrada `release_publish` de la auditoría, en el mismo commit.', seguridad: 'Permiso `ola1-config:write` (solo admin), alcance por punto y motivo obligatorio.', tiempos: '—' }),
+P(['navegador', 'api'], 'El administrador publica una versión', { canal: 'HTTP en 3100/TCP con cookie de sesión.', tema: 'POST /api/tower/releases/publish', envia: 'Software, modelo, puntos, batería mínima y motivo.',
+receptor: 'La nube guarda la versión con su secuencia en SQL Server, con la entrada `release_publish` de la auditoría, en el mismo commit.', seguridad: 'Permiso `tower-config:write` (solo admin), alcance por punto y motivo obligatorio.', tiempos: '—' }),
 P(['api', 'mqttc', 'broker', 'link', 'agente'], 'La nube publica la versión deseada firmada', { canal: 'MQTT 5, QoS 1, retenido.', tema: 'gchub/v2/P-01/cfg/release', envia: 'Versión deseada `cl.gchub.cloud.cfg.release.v1`.', ejemplo: EJ.release,
 receptor: 'El broker la retiene: un punto sin enlace la recibe al conectar.', seguridad: 'JWS separado `gchub-release+jws` con la llave de versiones, distinta de la llave de comandos.', tiempos: '—' }),
 P(['agente', 'updater'], 'El borde verifica la versión', { canal: 'Llamada interna.', envia: '—',
@@ -2569,8 +2569,8 @@ P(['updater'], 'El borde ejecuta la prueba de salud', { canal: 'Llamada interna.
 receptor: 'Enlace MQTT conectado, al menos 1 cámara en línea y modelo cargado. Si pasa, la versión queda aplicada. Si falla, vuelve al slot anterior.', seguridad: '—', tiempos: '120 s como máximo.' }),
 P(['agente', 'link', 'broker', 'mqttc', 'ingesta', 'almacen'], 'El borde informa el resultado', { canal: 'MQTT 5, QoS 1.', tema: 'gchub/v2/P-01/evt/update', envia: 'Fase `applied` o `rolled_back`, con las versiones que corren.', ejemplo: EJ.update,
 receptor: 'La nube guarda el avance de la versión. El borde publica de nuevo `state` e `inventory` con las versiones nuevas.', seguridad: 'Solo el borde del punto escribe su `evt/update` (ACL).', tiempos: '—' }),
-P(['almacen', 'api', 'navegador'], 'P9 muestra el avance', { canal: 'HTTP en 3100/TCP.', tema: 'GET /api/ola1/releases', envia: 'Versión actual y deseada de cada punto, fase y error.',
-receptor: 'La pestaña «Versiones del borde» consulta cada 10 s mientras una versión está en curso.', seguridad: 'Permiso `ola1:read` y alcance por punto.', tiempos: '—' })
+P(['almacen', 'api', 'navegador'], 'P9 muestra el avance', { canal: 'HTTP en 3100/TCP.', tema: 'GET /api/tower/releases', envia: 'Versión actual y deseada de cada punto, fase y error.',
+receptor: 'La pestaña «Versiones del borde» consulta cada 10 s mientras una versión está en curso.', seguridad: 'Permiso `tower:read` y alcance por punto.', tiempos: '—' })
 ] },
 { id: 'corte', nombre: 'Corte del enlace y recuperación', resumen: 'El enlace del sitio se corta. El borde guarda los eventos en disco y los envía al volver.', pasos: [
 P(['link'], 'El enlace del sitio se corta', { canal: 'WAN del punto. En el simulador, la falla `link_down` de Toxiproxy (diapositiva «Entorno simulado»).', envia: '—',
@@ -2629,8 +2629,8 @@ envia: 'Inventario. Un punto no activado publica solo `inventory` y `state`.', e
 P(['historial', 'volsemilla'], 'El simulador escribe el paquete', { canal: 'Volumen `sim-seed`.', envia: 'Líneas validadas y `manifest.json`.',
 receptor: '`writeSeedBundle` escribe `complete: true` al final, con archivo temporal y renombrado.', seguridad: 'Cada línea pasa por el esquema del contrato.', tiempos: '—' }),
 P(['volsemilla', 'app'], 'Nuxt espera el manifiesto', { canal: 'Volumen de solo lectura en `/seed`.', envia: '`manifest.json`.',
-receptor: '`ensureSeedLoader()` corre si existe `NUXT_OLA1_SEED_DIR` y no es producción. Espera `complete: true`. Sin manifiesto, la aplicación arranca vacía y reintenta cada 30 s.',
-seguridad: 'La guardia de producción impide iniciar con `NUXT_OLA1_SEED_DIR`.', tiempos: 'Espera creciente de 250 ms a 5 s, hasta 60 s.' }),
+receptor: '`ensureSeedLoader()` corre si existe `NUXT_TOWER_SEED_DIR` y no es producción. Espera `complete: true`. Sin manifiesto, la aplicación arranca vacía y reintenta cada 30 s.',
+seguridad: 'La guardia de producción impide iniciar con `NUXT_TOWER_SEED_DIR`.', tiempos: 'Espera creciente de 250 ms a 5 s, hasta 60 s.' }),
 P(['volsemilla', 'app'], 'Nuxt lee los archivos', { canal: 'Lectura de archivos.', envia: 'Archivos NDJSON (primero `inventory`).',
 receptor: 'Cada línea pasa por el esquema estricto de su archivo. Una línea inválida se salta y se cuenta. Lee el manifiesto antes y después; si cambió, descarta la lectura.',
 seguridad: '`O_NOFOLLOW`, `fstat` sobre el mismo descriptor, conteo de bytes. Un archivo que crece sobre su límite se rechaza completo.', tiempos: 'Cede el event loop cada 8 ms (`SLICE_MS`).' }),
@@ -2666,36 +2666,36 @@ c2: [['ap_inv', 'applyInventory'], ['ap_state', 'applyState'], ['ap_obs', 'apply
 ['ap_tel', 'applyTelemetry'], ['ap_cmdres', 'handleResponse (comandos)'], ['ap_cfgack', 'applyCfgAck'], ['ap_store', 'storeEvidence y markStored'], ['ap_snap', 'setLiveSnapshot'], ['ap_seed', 'importSeed']],
 c3: [['st_inv', 'ds.inventory y ds.points'], ['st_presence', 'ds.presence'], ['st_outages', 'ds.outages (cortes)'], ['st_buckets', 'ds.buckets (zona × hora)'], ['st_findings', 'ds.findings'],
 ['st_evidence', 'ds.evidence'], ['st_health', 'ds.health e incidentes'], ['st_tel', 'ds.latestTelemetry y muestras'], ['st_snap', 'ds.snapshots y recibos'], ['st_zones', 'Zonas: versiones y entrega'], ['st_waits', 'Esperas de comandos']],
-c4: [['k_views', 'ola1-views.ts'], ['k_kpis', 'ola1-kpis.ts'], ['k_compliance', 'ola1-compliance.ts'], ['k_spatial', 'ola1-spatial.ts'], ['k_reports', 'ola1-reports.ts'], ['k_config', 'ola1-config.ts'], ['k_publish', 'publish(): eventos SSE']],
+c4: [['k_views', 'tower-views.ts'], ['k_kpis', 'tower-kpis.ts'], ['k_compliance', 'tower-compliance.ts'], ['k_spatial', 'tower-spatial.ts'], ['k_reports', 'tower-reports.ts'], ['k_config', 'tower-config.ts'], ['k_publish', 'publish(): eventos SSE']],
 c5: [['s_p1', 'P1 · Resumen'], ['s_p2', 'P2 · Alertas'], ['s_p3', 'P3 · Vista espacial'], ['s_p4', 'P4 · Flota'], ['s_p5', 'P5 · Punto'], ['s_p6', 'P6 · Cumplimiento'], ['s_p7', 'P7 · Desempeño'],
-['s_p8', 'P8 · Reportes'], ['s_p9', 'P9 · Configuración'], ['s_sse', 'SSE /api/ola1/stream']]
+['s_p8', 'P8 · Reportes'], ['s_p9', 'P9 · Configuración'], ['s_sse', 'SSE /api/tower/stream']]
 };
 const MQ = ['i_cola', 'i_topic', 'i_event', 'i_source', 'i_seen', 'i_seq'];
 const MENSAJES = [
 { id: 'inventory', nombre: 'inventory', ruta: [['in_inv'], MQ, ['ap_inv'], ['st_inv', 'st_presence'], ['k_views', 'k_spatial', 'k_config', 'k_publish'], ['s_p1', 's_p3', 's_p4', 's_p5', 's_p9', 's_sse']],
-tema: '`gchub/v2/{pointId}/inventory`, QoS 1, retenido.', validacion: '`inventoryEventSchema` (estricto, 64 KiB); `source` y `pointId` iguales al tema.', funcion: '`live.ts:applyInventory` → `Ola1Store.setInventory`.',
+tema: '`gchub/v2/{pointId}/inventory`, QoS 1, retenido.', validacion: '`inventoryEventSchema` (estricto, 64 KiB); `source` y `pointId` iguales al tema.', funcion: '`live.ts:applyInventory` → `TowerStore.setInventory`.',
 coleccion: '`ds.inventory` (punto, cámaras, zonas, plano), `ds.zonesById`, `ds.points`. Activa `presence.live`. 20 puntos como máximo.', sse: '`point.status` (por `refreshPoint`).',
 vistas: 'Estado del punto, cobertura de cámaras, plano (caja de zonas y cámaras + 20 m, mínimo 80 m), versión inicial de zonas de P9.',
-pantallas: 'P1 (mapa), P3 (`GET /api/ola1/spatial`), P4 y P5 (`GET /api/ola1/points`, `/points/:id`), P9 (`GET /api/ola1/zones`).' },
+pantallas: 'P1 (mapa), P3 (`GET /api/tower/spatial`), P4 y P5 (`GET /api/tower/points`, `/points/:id`), P9 (`GET /api/tower/zones`).' },
 { id: 'state', nombre: 'state y Will', ruta: [['in_state'], MQ, ['ap_state'], ['st_presence', 'st_outages'], ['k_views', 'k_kpis', 'k_publish'], ['s_p1', 's_p4', 's_p5', 's_p7', 's_sse']],
 tema: '`gchub/v2/{pointId}/state`, QoS 1, retenido. El broker publica el Will.', validacion: '`stateEventSchema`. Un Will solo con `seq` 0. Descarta un estado más antiguo por `time`.', funcion: '`applyState` (con estados en espera).',
 coleccion: '`ds.presence[punto]`: `state`, `connected`, `cameras`, `queuedEvents`, `stateTimeMs`. Cortes derivados en `ds.outages`.', sse: '`point.status`.',
 vistas: 'Estado del punto, cortes derivados, KPI-11 (disponibilidad), KPI-04.', pantallas: 'P1, P4, P5 y P7.' },
 { id: 'obs', nombre: 'obs', ruta: [['in_obs'], MQ, ['ap_obs'], ['st_buckets'], ['k_compliance', 'k_reports'], ['s_p1', 's_p6', 's_p8']],
-tema: '`gchub/v2/{pointId}/obs`, QoS 1.', validacion: '`observationsEventSchema`; zona del inventario o de la versión publicada; ventana −62 días / +5 min; solape; `stale`.', funcion: '`applyObservations` → `Ola1Store.mergeObservations`.',
-coleccion: '`ds.buckets` (zona × hora): 60 períodos por bloque, 7500 bloques por punto.', sse: 'Ninguno.', vistas: 'IND-03, IND-09 y serie de cumplimiento (`ola1-compliance.compliance`).',
-pantallas: 'P1 (IND-03), P6 (`GET /api/ola1/analytics/compliance`), P8 (`reportContent`).' },
+tema: '`gchub/v2/{pointId}/obs`, QoS 1.', validacion: '`observationsEventSchema`; zona del inventario o de la versión publicada; ventana −62 días / +5 min; solape; `stale`.', funcion: '`applyObservations` → `TowerStore.mergeObservations`.',
+coleccion: '`ds.buckets` (zona × hora): 60 períodos por bloque, 7500 bloques por punto.', sse: 'Ninguno.', vistas: 'IND-03, IND-09 y serie de cumplimiento (`tower-compliance.compliance`).',
+pantallas: 'P1 (IND-03), P6 (`GET /api/tower/analytics/compliance`), P8 (`reportContent`).' },
 { id: 'finding', nombre: 'evt/finding', ruta: [['in_finding'], MQ, ['ap_finding'], ['st_findings'], ['k_views', 'k_kpis', 'k_compliance', 'k_spatial', 'k_reports', 'k_publish'], ['s_p1', 's_p2', 's_p3', 's_p6', 's_p7', 's_p8', 's_sse']],
 tema: '`gchub/v2/{pointId}/evt/finding`, QoS 1.', validacion: '`findingEventSchema`; punto activado; zona resuelta (`chooseZone`); el cierre exige un hallazgo en vivo del mismo punto (si no: `conflict`).', funcion: '`applyFinding` → `ds.addFinding` (abierto) o `known.closedAt` (cerrado).',
 coleccion: '`ds.findings` y `ds.findingsById` con `source: "live"`, `live.receivedMs`, `clockSkewSeconds`, `zoneSource`. 10 000 por punto.', sse: '`finding.created` (abierto) y `finding.updated` (cerrado).',
 vistas: 'IND-01, IND-10, KPI-12, KPI-15 (latencia), KPI-17 (evidencia), mapa de calor por `location`, trazabilidad.',
-pantallas: 'P1 (`GET /summary`), P2 (`GET /findings`, `/findings/:id`), P3, P6, P7 (`ola1-kpis.kpis`), P8.' },
+pantallas: 'P1 (`GET /summary`), P2 (`GET /findings`, `/findings/:id`), P3, P6, P7 (`tower-kpis.kpis`), P8.' },
 { id: 'evidence', nombre: 'evt/evidence', ruta: [['in_evidence'], MQ, ['ap_manifest'], ['st_evidence'], ['k_views', 'k_kpis'], ['s_p2', 's_p7']],
 tema: '`gchub/v2/{pointId}/evt/evidence`, QoS 1.', validacion: '`evidenceEventSchema`; punto conocido; mismo punto y cámara que el hallazgo; miniatura ≤ 1 MiB; 50 pendientes por punto.', funcion: '`applyManifest` → `registerManifest`.',
 coleccion: '`ds.evidence[findingId].expected` y `announced`.', sse: 'Ninguno.', vistas: 'KPI-17 al completar (`markStored`).', pantallas: 'P2 (evidencia) y P7 (KPI-17).' },
 { id: 'health', nombre: 'evt/health', ruta: [['in_health'], MQ, ['ap_health'], ['st_health', 'st_presence'], ['k_views', 'k_kpis', 'k_publish'], ['s_p1', 's_p4', 's_p5', 's_p7', 's_sse']],
 tema: '`gchub/v2/{pointId}/evt/health`, QoS 1.', validacion: '`healthEventSchema`; la cámara pertenece al punto del tema; la hora no supera la recepción.', funcion: '`applyHealth`.',
-coleccion: '`ds.addHealth`, `presence.health` e incidentes automáticos en `Ola1State.incidents`.', sse: '`point.status`.', vistas: 'Salud de P4 (cámaras, enlace, energía, borde), IND-20, IND-31, KPI-07.',
+coleccion: '`ds.addHealth`, `presence.health` e incidentes automáticos en `TowerState.incidents`.', sse: '`point.status`.', vistas: 'Salud de P4 (cámaras, enlace, energía, borde), IND-20, IND-31, KPI-07.',
 pantallas: 'P1 (salud), P4, P5 y P7 (KPI-07).' },
 { id: 'tel', nombre: 'tel', ruta: [['in_tel'], MQ, ['ap_tel'], ['st_tel'], ['k_views', 'k_publish'], ['s_p4', 's_p5', 's_sse']],
 tema: '`gchub/v2/{pointId}/tel`, QoS 0.', validacion: '`telemetryEventSchema`; la hora no supera la recepción.', funcion: '`applyTelemetry`.',
@@ -2710,7 +2710,7 @@ tema: '`gchub/v2/{pointId}/cfg/ack`, QoS 1.', validacion: '`cfgAckEventSchema`.'
 coleccion: 'Estado de zonas de usuario (`versions`, `delivery`). `delivered` solo con `applied` de la versión vigente.', sse: 'Ninguno.', vistas: 'Estado de entrega de zonas.', pantallas: 'P9 (`GET /zones`, `/zones/versions`).' },
 { id: 'putev', nombre: 'PUT de evidencia', ruta: [['in_putev'], ['i_rutas'], ['ap_store'], ['st_evidence', 'st_findings'], ['k_views', 'k_kpis'], ['s_p2', 's_p7']],
 tema: '`PUT /api/edge/v1/evidence/{findingId}/{thumbnail|clip}` en 3100/TCP.', validacion: 'Bearer, cabeceras (`edgeUploadHeadersSchema`), tipo MIME, tamaño y SHA-256 contra lo esperado, cuota.', funcion: '`uploadTarget` → `storeEvidence` → `markStored`.',
-coleccion: '`ds.evidence[].stored`, archivos en `NUXT_OLA1_EDGE_EVIDENCE_DIR`; recuadros y `frame` del hallazgo.', sse: 'Ninguno. Despierta las peticiones en espera.', vistas: '`FindingDetail.evidence` (`stored` u `on_demand`), recuadros, KPI-17.',
+coleccion: '`ds.evidence[].stored`, archivos en `NUXT_TOWER_EDGE_EVIDENCE_DIR`; recuadros y `frame` del hallazgo.', sse: 'Ninguno. Despierta las peticiones en espera.', vistas: '`FindingDetail.evidence` (`stored` u `on_demand`), recuadros, KPI-17.',
 pantallas: 'P2 (`GET /findings/:id/evidence/:kind`) y P7.' },
 { id: 'putsnap', nombre: 'PUT de snapshot', ruta: [['in_putsnap'], ['i_rutas'], ['ap_snap'], ['st_snap'], ['k_views'], ['s_p4', 's_p5']],
 tema: '`PUT /api/edge/v1/snapshots/{requestId}` en 3100/TCP.', validacion: 'Bearer, cabeceras, tipo `image/jpeg`, expectativa de la respuesta del comando, tamaño y SHA-256.', funcion: '`setLiveSnapshot` y `recordSnapshotReceipt`.',
@@ -3335,7 +3335,7 @@ const d = h('dl');
 panel2.appendChild(d);
 const p = h('p', 'cap');
 p.appendChild(document.createTextNode('Fuente: '));
-p.appendChild(rico('`apps/web/layers/ola1/server/edge/ingest.ts`, `edge/live.ts`, `store/store.ts`, `utils/ola1-*.ts`, `docs/simulador/09_dato_a_origen.md`.'));
+p.appendChild(rico('`apps/web/layers/tower/server/edge/ingest.ts`, `edge/live.ts`, `store/store.ts`, `utils/tower-*.ts`, `docs/simulador/09_dato_a_origen.md`.'));
 panel2.appendChild(p);
 envolverSiglas(panel2);
 }

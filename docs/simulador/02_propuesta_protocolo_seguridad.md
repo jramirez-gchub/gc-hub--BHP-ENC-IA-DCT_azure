@@ -85,7 +85,7 @@ Prefijo: `gchub/v1/{pointId}`. Ejemplo: `gchub/v1/P-01`.
 
 ## 5. Interfaz I2: video en vivo bajo demanda
 
-1. El usuario abre una sesión: `POST /api/ola1/cameras/:id/live-session` (permiso `ola1-cameras:live`). Esto ya existe.
+1. El usuario abre una sesión: `POST /api/tower/cameras/:id/live-session` (permiso `tower-cameras:live`). Esto ya existe.
 2. Nuxt escribe la auditoría y envía el comando firmado `live.start` al borde, con `sessionId` y vencimiento de 300 s.
 3. El borde lee el flujo secundario de la cámara por RTSP. Aplica la anonimización (TBD-04).
 4. El borde publica el video en el relé de medios de la nube. Primera opción: WebRTC con WHIP (RFC 9725).
@@ -152,7 +152,7 @@ La elección depende de la red de BHP. El simulador prueba las 3 rutas. El contr
 
 ## 10. Diferencias entre el borrador y lo construido
 
-Fecha de la comparación: 2026-11-12. Fuente: código de `packages/edge-contract`, `apps/simulator/src/edge` y `apps/web/layers/ola1/server/edge`.
+Fecha de la comparación: 2026-11-12. Fuente: código de `packages/edge-contract`, `apps/simulator/src/edge` y `apps/web/layers/tower/server/edge`.
 
 | Tema | Borrador | Construido |
 | --- | --- | --- |
@@ -161,10 +161,10 @@ Fecha de la comparación: 2026-11-12. Fuente: código de `packages/edge-contract
 | Confirmación de la configuración | El borde confirma en `…/state` | El borde confirma en `…/cfg/ack` |
 | Subida del clip | HTTPS con reanudación (tus 1.0.0) | `PUT` simple con token bearer. Sin reanudación. 8 intentos con espera exponencial. |
 | Manifiesto de evidencia | Firmado | Sin firma. Lo protegen mTLS y la ACL. |
-| Autenticación de la subida | mTLS, o token ligado al certificado | Token bearer compartido (`NUXT_OLA1_EDGE_UPLOAD_TOKEN`) |
+| Autenticación de la subida | mTLS, o token ligado al certificado | Token bearer compartido (`NUXT_TOWER_EDGE_UPLOAD_TOKEN`) |
 | Miniatura del hallazgo | Viaja con el hallazgo | Viaja como archivo, con descriptores en el hallazgo y manifiesto aparte |
 | Vencimiento del comando | No fijado | 30 s en la nube. El contrato admite 300 s como máximo. Message Expiry de 10 s. |
-| Presencia | 2 latidos perdidos o Will | Will, o más de 2 × 30 s sin un mensaje válido (`NUXT_OLA1_EDGE_HEARTBEAT_SECONDS`). Cualquier mensaje cuenta. |
+| Presencia | 2 latidos perdidos o Will | Will, o más de 2 × 30 s sin un mensaje válido (`NUXT_TOWER_EDGE_HEARTBEAT_SECONDS`). Cualquier mensaje cuenta. |
 | Cola del borde | Descarta primero la telemetría. Nunca los hallazgos críticos. | Descarta primero la telemetría y después cualquier clase, excepto hallazgos. Ningún hallazgo se descarta. Límite de 5000 eventos. |
 | Video en vivo | WHIP del borde al relé (primera opción) | RTSP por TCP del borde al relé, WHEP al navegador (ADR 0019). WHIP, SRT y RTSPS no se probaron. |
 | Snapshots | No previstos | Comando `snapshot` cada 30 s y subida `PUT` (ADR 0019) |
