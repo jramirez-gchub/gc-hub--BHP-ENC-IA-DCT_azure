@@ -6,7 +6,8 @@ import { countByStatus, histogramPosition, kpiMargin, kpisQuerySchema } from '..
 import type { Ola1Store } from '../store/store'
 import { resetOla1State, resetOla1Store } from '../tests/state'
 import { SEED_NOW, seedFindings, seedMonths } from '../tests/seed-data'
-import { kpis, monthRange, monthsWithData } from './ola1-kpis'
+import { kpis, monthOf, monthRange, monthsWithData } from './ola1-kpis'
+import { monthStartOf } from './ola1-points'
 
 let ds: Ola1Store
 beforeEach(async () => {
@@ -48,6 +49,20 @@ describe('kpi helpers', () => {
   it('gives the local month range', () => {
     expect(new Date(monthRange('2026-11').from).toISOString()).toBe('2026-11-01T03:00:00.000Z')
     expect(new Date(monthRange('2026-12').to).toISOString()).toBe('2027-01-01T03:00:00.000Z')
+  })
+})
+
+describe('local month of now (America/Santiago)', () => {
+  // The last day of a month, after 12:00 UTC (09:00 or 08:00 local), shifting UTC by 12 h gave the next month.
+  it.each([
+    ['2026-11-30T15:56:00Z', '2026-11'],
+    ['2026-11-30T23:59:00Z', '2026-11'],
+    ['2026-12-01T02:59:00Z', '2026-11'],
+    ['2026-12-01T03:00:00Z', '2026-12'],
+    ['2027-01-31T20:00:00Z', '2027-01'],
+    ['2026-12-31T12:30:00Z', '2026-12'],
+  ])('at %s the month is %s', (at, month) => {
+    expect(monthOf(monthStartOf(Date.parse(at)))).toBe(month)
   })
 })
 

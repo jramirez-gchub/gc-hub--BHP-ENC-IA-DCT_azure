@@ -3,7 +3,7 @@
 // availability (KPI-11); snapshots give the last image. A value without a source is null ("Sin datos").
 import type { InventoryCamera } from '@gchub/edge-contract'
 import type { DatasetPoint, PointScope } from '../../shared/ola1-compute'
-import { availability, DAY, formatHourMinute, inScope, localDayStart } from '../../shared/ola1-compute'
+import { availability, DAY, formatHourMinute, inScope, localDayStart, localParts } from '../../shared/ola1-compute'
 import type { CameraDetail, HealthRow, PointRow, PtzState } from '../../shared/ola1'
 import { LINK_TYPE_LABELS, LIVE_SESSION_SECONDS } from '../../shared/ola1'
 import { edgeConfig, edgeModeActive, relayConfigured } from '../edge/config'
@@ -18,8 +18,10 @@ const SNAPSHOT_STALE_MS = 5 * 60_000
 
 /** Local start of the month of `nowMs`. */
 export function monthStartOf(nowMs: number): number {
-  const d = new Date(nowMs + 12 * 3_600_000)
-  return localDayStart(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1, 12))
+  // The local date of now (America/Santiago), not the UTC date: late on the last day of a month, UTC is already in
+  // the next month.
+  const local = localParts(nowMs)
+  return localDayStart(Date.UTC(local.year, local.month - 1, 1, 12))
 }
 
 /** Approved maintenance windows: they leave the committed time of KPI-11. */
