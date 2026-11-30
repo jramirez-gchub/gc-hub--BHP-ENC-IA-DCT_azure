@@ -4,10 +4,10 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 
 ## 1. Responsabilidades de esta aplicación
 
-- Interfaz de usuario (Torre de Control HSS de la Ola 1).
+- Interfaz de usuario (Torre de Control HSS).
 - BFF: login OIDC, sesión y tokens OAuth en Valkey.
 - API de datos de negocio, calculada desde un almacén en memoria que es el modelo de lectura (ADR 0020). SQL Server es el registro durable de ese estado (ADR 0025).
-- Fuentes de datos (solo desarrollo): la semilla de historial del simulador (se importa 1 vez a SQL Server) y la ingesta en vivo de los bordes simulados por MQTT 5 con mTLS (`docs/dashboards/ola1/04_contrato_api.md` §5 y §8).
+- Fuentes de datos (solo desarrollo): la semilla de historial del simulador (se importa 1 vez a SQL Server) y la ingesta en vivo de los bordes simulados por MQTT 5 con mTLS (`docs/dashboards/tower/04_contrato_api.md` §5 y §8).
 
 ## 2. Estructura
 
@@ -19,7 +19,7 @@ apps/web/
 │  ├─ app/pages/app/<dominio>/
 │  ├─ app/components/
 │  ├─ server/api/<dominio>/
-│  ├─ server/store/        # Almacén del dominio (ola1): semilla, límites, reloj. Sin auto-imports
+│  ├─ server/store/        # Almacén del dominio (tower): semilla, límites, reloj. Sin auto-imports
 │  ├─ server/persistence/  # Puerto de persistencia y su implementación SQL (`sql/`): escritura, carga, diario de cambios
 │  ├─ server/utils/        # Vistas calculadas y acceso a datos del dominio
 │  └─ shared/              # Esquemas Zod del dominio
@@ -116,18 +116,18 @@ La suite de la base de datos está aparte: archivos `*.db.spec.ts` y `vitest.db.
 | --- | --- |
 | `server/tests/harness.ts` | Carga los handlers de una carpeta `server/api`, crea la sesión de prueba y envía peticiones. |
 | `server/tests/setup.ts` | Define los auto-imports de Nitro como globales para Vitest. |
-| `layers/ola1/server/tests/handlers.cases.ts` | Tabla de casos: una fila por handler del layer `ola1`. |
-| `layers/ola1/server/tests/handlers.spec.ts` | Genera los tests desde la tabla. Tiene también los casos especiales. |
-| `layers/ola1/server/tests/state.ts` | Crea un almacén nuevo con la semilla congelada `fixtures/seed` y limpia el estado de los usuarios entre tests. Fija el reloj en el "ahora" de la semilla. |
-| `layers/ola1/server/tests/seed-data.ts` | Búsquedas en la semilla congelada (por ejemplo "el hallazgo pendiente más nuevo de P-01"). Los tests no fijan UUID ni códigos. |
+| `layers/tower/server/tests/handlers.cases.ts` | Tabla de casos: una fila por handler del layer `tower`. |
+| `layers/tower/server/tests/handlers.spec.ts` | Genera los tests desde la tabla. Tiene también los casos especiales. |
+| `layers/tower/server/tests/state.ts` | Crea un almacén nuevo con la semilla congelada `fixtures/seed` y limpia el estado de los usuarios entre tests. Fija el reloj en el "ahora" de la semilla. |
+| `layers/tower/server/tests/seed-data.ts` | Búsquedas en la semilla congelada (por ejemplo "el hallazgo pendiente más nuevo de P-01"). Los tests no fijan UUID ni códigos. |
 | `server/tests/api.spec.ts`, `origin.spec.ts` | Tests de `/api/me`, `/api/health` y de los middlewares de sesión y de origen. |
 | `server/tests/structure.spec.ts` | Lista fija de rutas fuera de `/api`, middlewares y plugins. |
 | `server/tests/machine-routes.spec.ts` | La excepción de máquina es exacta y existe solo con la ingesta en vivo activa. Envía el destino crudo por un socket real. |
 | `server/tests/body-limit.spec.ts` | Límite del cuerpo: `411` y `413` antes de leer el cuerpo, con un socket real. |
-| `layers/ola1/server/tests/edge-*.spec.ts` | Ingesta en vivo con un broker simulado (inventario, observaciones, hallazgos, cortes), subida de evidencia, evidencia bajo demanda, video en vivo con un relé simulado, PTZ, snapshots y zonas. |
-| `layers/ola1/server/store/*.spec.ts`, `layers/ola1/server/utils/*.spec.ts` | Almacén (límites, mezcla de observaciones), carga de la semilla, y cálculos de cada pantalla con invariantes y consistencia sobre la semilla congelada. |
+| `layers/tower/server/tests/edge-*.spec.ts` | Ingesta en vivo con un broker simulado (inventario, observaciones, hallazgos, cortes), subida de evidencia, evidencia bajo demanda, video en vivo con un relé simulado, PTZ, snapshots y zonas. |
+| `layers/tower/server/store/*.spec.ts`, `layers/tower/server/utils/*.spec.ts` | Almacén (límites, mezcla de observaciones), carga de la semilla, y cálculos de cada pantalla con invariantes y consistencia sobre la semilla congelada. |
 
-Para agregar un handler al layer `ola1`:
+Para agregar un handler al layer `tower`:
 
 1. Crea el handler. Su primera instrucción es `requirePermission(event, '<permiso>')`.
 2. Agrega una fila en `handlers.cases.ts` con estos campos:
@@ -152,24 +152,24 @@ Reglas:
 - Para un layer nuevo, copia `handlers.cases.ts` y `handlers.spec.ts` a `layers/<dominio>/server/tests/`.
 - El smoke test (`make smoke`) prueba el stack completo: OIDC, cookies, cabeceras y rate limit. No reemplaza estos tests.
 
-## 9. Layer `ola1` (dashboards HSS)
+## 9. Layer `tower` (dashboards HSS)
 
-- Plan y contrato: `docs/dashboards/ola1/`. Lee `01_principios.md` antes de cambiar una pantalla.
-- Fuente de datos (ADR 0020, ADR 0025, `04_contrato_api.md` §5): un almacén en memoria (`server/store/store.ts`) con 3 clases de dato: lo que envían los bordes (semilla e ingesta en vivo), lo que crean los usuarios (`Ola1State` en `server/utils/ola1-data.ts`) y lo que calculan las vistas. Ningún handler lee archivos de ejemplo. Un test de `handlers.spec.ts` falla si el código del servidor menciona `fixtures/ola1`, `fixturesDir` o `syntheticSource`.
-  - Semilla: `NUXT_OLA1_SEED_DIR`. En desarrollo, la aplicación la importa a SQL Server 1 sola vez, en 1 transacción, y carga el almacén desde la base de datos (ADR 0025 §9 y §10). Los handlers de datos responden 503 hasta que la carga termina, y la ingesta en vivo conecta con el broker solo después. Con base de datos no existe la recarga de la semilla cada 30 s. Un paquete distinto del importado se ignora (`seed_bundle_ignored`). Una importación parcial de una versión anterior detiene el arranque (`seed_import_partial`): ejecuta `make reset`. Sin base de datos (solo los tests unitarios), `server/store/loader.ts` sigue cargando la semilla en memoria.
-  - Ingesta en vivo: `NUXT_OLA1_EDGE_ENABLED=true` y `NUXT_OLA1_EDGE_*`. Código en `server/edge/` y plugin `server/plugins/ola1-edge.ts`.
+- Plan y contrato: `docs/dashboards/tower/`. Lee `01_principios.md` antes de cambiar una pantalla.
+- Fuente de datos (ADR 0020, ADR 0025, `04_contrato_api.md` §5): un almacén en memoria (`server/store/store.ts`) con 3 clases de dato: lo que envían los bordes (semilla e ingesta en vivo), lo que crean los usuarios (`TowerState` en `server/utils/tower-data.ts`) y lo que calculan las vistas. Ningún handler lee archivos de ejemplo. Un test de `handlers.spec.ts` falla si el código del servidor menciona `fixtures/tower`, `fixturesDir` o `syntheticSource`.
+  - Semilla: `NUXT_TOWER_SEED_DIR`. En desarrollo, la aplicación la importa a SQL Server 1 sola vez, en 1 transacción, y carga el almacén desde la base de datos (ADR 0025 §9 y §10). Los handlers de datos responden 503 hasta que la carga termina, y la ingesta en vivo conecta con el broker solo después. Con base de datos no existe la recarga de la semilla cada 30 s. Un paquete distinto del importado se ignora (`seed_bundle_ignored`). Una importación parcial de una versión anterior detiene el arranque (`seed_import_partial`): ejecuta `make reset`. Sin base de datos (solo los tests unitarios), `server/store/loader.ts` sigue cargando la semilla en memoria.
+  - Ingesta en vivo: `NUXT_TOWER_EDGE_ENABLED=true` y `NUXT_TOWER_EDGE_*`. Código en `server/edge/` y plugin `server/plugins/tower-edge.ts`.
   - Sin ninguna fuente, los handlers responden 503.
-  - Ninguna fuente funciona en producción: el servidor no inicia con `NUXT_OLA1_SEED_DIR`, `NUXT_OLA1_EDGE_ENABLED=true` o `NUXT_OLA1_MOCK=true` y `NODE_ENV=production` (`ola1-guard.ts`). Ninguna variable cambia esta regla. `NUXT_OLA1_MOCK` ya no tiene otro efecto.
-  - La carpeta de evidencia tiene una cuota total (`NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES`, 10 GB por defecto; 400 MB en Compose, bajo el tmpfs de 512 MiB). Los archivos de `evidence.fetch` tienen además un presupuesto propio (`NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES`) y salen del menos usado al más usado. La evidencia en vivo nunca sale. Una subida sin espacio responde `507`. Al iniciar, y después de una carga desde la base, la ingesta borra los `.part` y los archivos que no usan ni el almacén ni una fila de `finding_evidence` o `camera_snapshot`. Un archivo referenciado fuera de la ventana de 62 días se conserva (DAT-05). Si no puede leer la base de datos, borra solo los `.part`.
-  - Un alcance por punto nunca sale del texto de la auditoría. La semilla da un alcance inicial solo con `scopes.ndjson`, dentro del alcance por defecto. Un alcance de P9 gana (`pointScope()` en `server/utils/ola1-data.ts`).
+  - Ninguna fuente funciona en producción: el servidor no inicia con `NUXT_TOWER_SEED_DIR`, `NUXT_TOWER_EDGE_ENABLED=true` o `NUXT_TOWER_MOCK=true` y `NODE_ENV=production` (`tower-guard.ts`). Ninguna variable cambia esta regla. `NUXT_TOWER_MOCK` ya no tiene otro efecto.
+  - La carpeta de evidencia tiene una cuota total (`NUXT_TOWER_EDGE_EVIDENCE_QUOTA_BYTES`, 10 GB por defecto; 400 MB en Compose, bajo el tmpfs de 512 MiB). Los archivos de `evidence.fetch` tienen además un presupuesto propio (`NUXT_TOWER_EDGE_EVIDENCE_FETCHED_BYTES`) y salen del menos usado al más usado. La evidencia en vivo nunca sale. Una subida sin espacio responde `507`. Al iniciar, y después de una carga desde la base, la ingesta borra los `.part` y los archivos que no usan ni el almacén ni una fila de `finding_evidence` o `camera_snapshot`. Un archivo referenciado fuera de la ventana de 62 días se conserva (DAT-05). Si no puede leer la base de datos, borra solo los `.part`.
+  - Un alcance por punto nunca sale del texto de la auditoría. La semilla da un alcance inicial solo con `scopes.ndjson`, dentro del alcance por defecto. Un alcance de P9 gana (`pointScope()` en `server/utils/tower-data.ts`).
 - Las vistas leen los campos del almacén y lo cambian solo con sus métodos. Cada colección tiene un límite (`STORE_LIMITS`). Una colección nueva necesita un límite. Una colección que llenan los bordes tiene un límite por punto: un punto nunca usa la parte de otro.
-- Un módulo que guarda estado ligado al almacén (streams SSE, pedidos de evidencia) se registra con `onOla1StoreSwapped()`. Una recarga del almacén (`swapOla1Store`) llama a esos módulos.
-- Todo cambio durable pasa por un método del almacén o por `commitChanges()` (`server/utils/ola1-data.ts`). No escribas un campo del almacén ni de `Ola1State` desde otro archivo. `layers/ola1/server/tests/seam.spec.ts` lo comprueba.
+- Un módulo que guarda estado ligado al almacén (streams SSE, pedidos de evidencia) se registra con `onTowerStoreSwapped()`. Una recarga del almacén (`swapTowerStore`) llama a esos módulos.
+- Todo cambio durable pasa por un método del almacén o por `commitChanges()` (`server/utils/tower-data.ts`). No escribas un campo del almacén ni de `TowerState` desde otro archivo. `layers/tower/server/tests/seam.spec.ts` lo comprueba.
 - Una acción de una persona confirma primero en SQL Server y después cambia la memoria. Si el commit falla, la memoria no cambia. Usa `runAction()` para ejecutarla en la cola de su clave. Un bloqueo compartido y exclusivo (`persistence/state-lock.ts`) evita que una recarga desde la base se mezcle con el commit y la aplicación de la acción.
 - `audit()` es asíncrona. Espera su resultado con `await`: la entrada de auditoría y la acción van en 1 transacción. Para PTZ, video en vivo y pedidos de evidencia, la auditoría se confirma antes del efecto.
 - Usa la hora real. Lee "ahora" con `ds.now` (reloj inyectable del almacén). Los tests fijan el reloj en el "ahora" de la semilla congelada.
 - Un indicador sin fuente en el mundo simulado devuelve `status: 'no_data'`, `value: null` y `noDataReason` en español. No inventes números.
-- En desarrollo, `make dev` monta el volumen `sim-seed` del simulador en `/seed` (`NUXT_OLA1_SEED_DIR`). No existe un arranque de la aplicación sin el mundo simulado. Los tests usan `fixtures/seed` sin levantar el simulador.
+- En desarrollo, `make dev` monta el volumen `sim-seed` del simulador en `/seed` (`NUXT_TOWER_SEED_DIR`). No existe un arranque de la aplicación sin el mundo simulado. Los tests usan `fixtures/seed` sin levantar el simulador.
 - P3: la extensión del plano sale de las zonas y las cámaras del `inventory`, con margen (`planExtent`). No uses `inventory.plan.extent`: es el terreno completo. Un test comprueba que cada zona, cámara y hallazgo del `fixtures/seed` queda dentro del plano.
 - Un recuadro de evidencia tiene `kind`: `person` (rojo, parte del hallazgo) o `vehicle` ("Equipo móvil", discontinuo). No hay recuadro "con EPP".
 - P4, IND-24: se calcula con los snapshots recibidos (`ds.snapshotReceipts`) y el período del programador (`ds.snapshotSchedule`).
@@ -178,12 +178,12 @@ Reglas:
 - Nunca agregues campos por persona (`personId`, `faceId`, nombre de trabajador). Los tests de privacidad fallan si aparecen.
 - Cada lectura y escritura filtra por el alcance por punto del usuario. Un recurso fuera de alcance responde 404.
 - Las vistas de evidencia, exportaciones, descargas, PTZ, sesiones en vivo y cambios de configuración escriben auditoría con `audit()`.
-- Cada pantalla tiene su archivo de tipos y esquemas en `shared/` (`ola1-spatial.ts`, `ola1-compliance.ts`, `ola1-kpis.ts`, `ola1-reports.ts`, `ola1-config.ts`, `ola1-catalog.ts`) y su archivo de datos en `server/utils/`.
+- Cada pantalla tiene su archivo de tipos y esquemas en `shared/` (`tower-spatial.ts`, `tower-compliance.ts`, `tower-kpis.ts`, `tower-reports.ts`, `tower-config.ts`, `tower-catalog.ts`) y su archivo de datos en `server/utils/`.
 - Un gráfico nuevo es un componente SVG propio con una tabla `sr-only` equivalente. No agregues una librería de gráficos sin un ADR.
-- Un estado usa siempre texto más color, o forma más color (`Ola1StatusMark`, `Ola1StatusBadge`). Nunca solo color.
+- Un estado usa siempre texto más color, o forma más color (`TowerStatusMark`, `TowerStatusBadge`). Nunca solo color.
 - Los destinatarios y los escalamientos son listas cerradas de perfiles. No aceptes texto libre que pueda llevar el nombre de una persona.
 - Las zonas tienen borrador y versión publicada. Las otras pantallas leen `publishedZones()`, nunca el borrador. La primera versión de un punto son las zonas de su inventario.
 - Los ajustes globales y los agregados de todos los puntos (KPI, reportes, reglas, usuarios, auditoría) exigen alcance total. Usa `requireFullScope()` o `hasFullScope()`.
-- Las diferencias entre el código y el plan están en `docs/dashboards/ola1/04_contrato_api.md` §6, §7 y §8. Registra ahí cada diferencia nueva.
+- Las diferencias entre el código y el plan están en `docs/dashboards/tower/04_contrato_api.md` §6, §7 y §8. Registra ahí cada diferencia nueva.
 - El origen de cada dato de pantalla está en `docs/simulador/09_dato_a_origen.md`.
 - Los tests usan la semilla congelada `fixtures/seed`. No la edites a mano: el simulador la genera (`fixtures/seed/README.md`).

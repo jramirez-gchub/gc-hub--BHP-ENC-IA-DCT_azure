@@ -1,4 +1,4 @@
-// Ids and enums of the contract. The values are copied from apps/web/layers/ola1/shared/ola1.ts.
+// Ids and enums of the contract. The values are copied from apps/web/layers/tower/shared/tower.ts.
 // This package must not import from apps/. A drift test lives in the web app (ingestion phase).
 import { z } from 'zod'
 

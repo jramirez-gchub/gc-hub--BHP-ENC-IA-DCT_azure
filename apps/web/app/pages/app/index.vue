@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ROLE_LABELS } from '@/lib/format'
 
-// The menu shows only Ola 1 (Torre de Control HSS, ADR 0012). Users with access go to P1.
-// This page stays for users without Ola 1 access, so the redirect cannot loop.
+// The menu shows only the control tower (ADR 0012). Users with access go to P1.
+// This page stays for users without control tower access, so the redirect cannot loop.
 definePageMeta({
   title: 'Inicio',
   middleware: () => {
     const { can } = useCan()
-    if (can('ola1:read')) return navigateTo('/app/ola1', { replace: true })
+    if (can('tower:read')) return navigateTo('/app/tower', { replace: true })
   },
 })
 

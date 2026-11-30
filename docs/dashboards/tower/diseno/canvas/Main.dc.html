@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>P3 · Vista espacial</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hss" data-theme="{{theme}}">
+<aside class="side">
+  <div class="brand"><div class="brand-mark">GC</div><div><div style="font-weight: 600">GC-HUB</div><small>Torre de Control HSS</small></div></div>
+  <div class="nav-label">Torre de Control HSS</div>
+  <nav class="nav" aria-label="Pantallas de la Torre de Control HSS">
+    <a href="#p1">P1 · Resumen</a>
+    <a href="#p2">P2 · Alertas</a>
+    <a href="Main.dc.html" aria-current="page">P3 · Vista espacial</a>
+    <a href="#p4">P4 · Flota</a>
+    <a href="#p5">P5 · Punto y cámaras</a>
+    <a href="P6.dc.html">P6 · Cumplimiento EPP</a>
+    <a href="P7.dc.html">P7 · Desempeño</a>
+    <a href="P8.dc.html">P8 · Reportes</a>
+    <a href="P9-zonas.dc.html">P9 · Configuración</a>
+  </nav>
+</aside>
+<main class="main">
+  <div class="row between">
+    <div class="crumb">Torre de Control / <b>Vista espacial</b></div>
+    <div class="row">
+      <span class="badge sim">Datos simulados</span>
+      <span class="sub"><span class="t-ok">●</span> Último cálculo 14:32</span>
+      <button class="btn ghost" type="button">Actualizar</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Período">
+      <button type="button" aria-pressed="true">Turno actual</button>
+      <button type="button" aria-pressed="false">Hoy</button>
+      <button type="button" aria-pressed="false">7 días</button>
+      <button type="button" aria-pressed="false">30 días</button>
+      <button type="button" aria-pressed="false">Personalizado</button>
+    </div>
+    <button class="sel" type="button"><span>Turno</span> Todos</button>
+    <button class="sel" type="button"><span>Punto</span> P-01 · Frente Norte · Plataforma 1</button>
+  </div>
+  <div class="strip"><span>Imágenes anonimizadas en el origen · Uso preventivo. No disciplinario. · La IA sugiere. Una persona decide.</span><span>Su acceso queda registrado.</span></div>
+
+  <div>
+    <h2>Vista espacial</h2>
+    <p class="sub">Dónde ocurren los hallazgos respecto de las zonas, la cobertura de las cámaras y los equipos. Plano 2D en metros.</p>
+  </div>
+
+  <div class="cols">
+    <section class="card grow" aria-label="Plano del punto">
+      <div class="row between">
+        <div>
+          <h3>Plano de P-01</h3>
+          <p class="sub">100 m × 100 m · coordenadas en metros desde el carro</p>
+        </div>
+        <div class="row" role="group" aria-label="Controles de vista">
+          <button class="btn sm" type="button" aria-label="Acercar">+</button>
+          <button class="btn sm" type="button" aria-label="Alejar">−</button>
+          <button class="btn sm" type="button">Restablecer</button>
+        </div>
+      </div>
+      <div class="row" role="group" aria-label="Capas del plano">
+        <button class="chip" type="button" aria-pressed="true"><i style="background: var(--s1)"></i>Zonas</button>
+        <button class="chip" type="button" aria-pressed="true"><i style="border: 1px dashed var(--muted-fg)"></i>Cobertura</button>
+        <button class="chip" type="button" aria-pressed="true"><i style="background: var(--crit); transform: rotate(45deg)"></i>Eventos</button>
+        <button class="chip" type="button" aria-pressed="false"><i style="background: var(--s2); opacity: 0.6"></i>Mapa de calor</button>
+        <button class="chip" type="button" aria-pressed="true"><i style="border: 2px solid var(--fg)"></i>Equipos</button>
+      </div>
+
+      <svg viewBox="0 0 600 600" role="img" aria-label="Plano 2D de P-01 con 3 zonas, la cobertura de 3 cámaras, 1 equipo y 21 eventos" style="width: 100%; height: auto; max-height: 560px; display: block; border-radius: 8px">
+        <defs>
+          <pattern id="p3-grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" class="grid-line"></path></pattern>
+          <pattern id="p3-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" class="hatch-line"></line></pattern>
+          <clipPath id="p3-clip"><rect width="600" height="600" rx="8"></rect></clipPath>
+        </defs>
+        <g clip-path="url(#p3-clip)">
+          <rect width="600" height="600" class="plan-bg"></rect>
+          <rect width="600" height="600" fill="url(#p3-grid)"></rect>
+          <path d="M300 300L-60 300A360 360 0 0 0 120 611.8Z" class="cov"></path>
+          <path d="M300 300L480 611.8A360 360 0 0 0 660 300Z" class="cov"></path>
+          <path d="M300 300L480 -11.8A360 360 0 0 0 120 -11.8Z" class="cov"></path>
+          <polygon points="30,120 240,108 252,300 36,312" class="z-mon"></polygon>
+          <polygon points="360,132 588,156 564,420 372,396" class="z-mon"></polygon>
+          <circle cx="480" cy="276" r="72" fill="url(#p3-hatch)" class="z-exc"></circle>
+          <text x="40" y="138" class="lbl">Z-Acceso</text>
+          <text x="372" y="150" class="lbl">Z-Excavación</text>
+          <text x="436" y="364" class="lbl">Z-Exclusión excavadora</text>
+          <text x="150" y="560" class="lbl-m">PTZ-1</text>
+          <text x="520" y="520" class="lbl-m">PTZ-2</text>
+          <text x="286" y="30" class="lbl-m">PTZ-3</text>
+          <rect x="469" y="265" width="22" height="22" rx="4" class="eq"></rect>
+          <text x="496" y="262" class="lbl-m">Excavadora · en movimiento</text>
+          <circle cx="300" cy="300" r="7" class="pt"></circle>
+          <text x="312" y="318" class="lbl-m">Carro P-01</text>
+          <g>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(400 261) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(42 263) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(511 227) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(425 144) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(50 215) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(518 254) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(380 316) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(475 286) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(555 322) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(482 323) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(545 292) rotate(45)" class="ev-c done"></rect>
+            <circle cx="439" cy="209" r="6.5" class="ev-n done"></circle>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(513 236) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(517 395) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(52 134) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(38 182) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(116 266) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(436 302) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(529 273) rotate(45)" class="ev-c done"></rect>
+            <rect x="-6" y="-6" width="12" height="12" transform="translate(453 322) rotate(45)" class="ev-c done"></rect>
+            <circle cx="232" cy="237" r="15" class="sel-ring"></circle>
+            <rect x="-7" y="-7" width="14" height="14" transform="translate(232 237) rotate(45)" class="ev-c"></rect>
+            <text x="252" y="232" class="lbl">H-02670 · Sin casco</text>
+          </g>
+          <line x1="24" y1="572" x2="144" y2="572" style="stroke: var(--fg); stroke-width: 2"></line>
+          <line x1="24" y1="566" x2="24" y2="578" style="stroke: var(--fg); stroke-width: 2"></line>
+          <line x1="144" y1="566" x2="144" y2="578" style="stroke: var(--fg); stroke-width: 2"></line>
+          <text x="66" y="564" class="lbl-m">20 m</text>
+          <path d="M566 46L574 22L582 46L574 40Z" class="pt"></path>
+          <text x="569" y="62" class="lbl-m">N</text>
+        </g>
+      </svg>
+
+      <div class="legend" aria-label="Leyenda">
+        <span><svg width="14" height="14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" transform="rotate(45 7 7)" class="ev-c"></rect></svg>Crítico pendiente</span>
+        <span><svg width="14" height="14" aria-hidden="true"><rect x="2.5" y="2.5" width="9" height="9" transform="rotate(45 7 7)" class="ev-c done"></rect></svg>Crítico revisado</span>
+        <span><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" class="ev-n done"></circle></svg>No crítico</span>
+        <span><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" class="z-mon"></rect></svg>Zona de monitoreo</span>
+        <span><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" class="z-res"></rect></svg>Zona restringida</span>
+        <span><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="url(#p3-hatch)" class="z-exc"></rect></svg>Zona de exclusión</span>
+        <span><svg width="18" height="12" aria-hidden="true"><path d="M1 11L17 11L9 1Z" class="cov"></path></svg>Cobertura de cámara</span>
+      </div>
+
+      <div style="border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <button class="btn" type="button" aria-label="Reproducir la línea de tiempo">
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5L12 7L3 12.5Z" fill="currentColor"></path></svg>Reproducir
+        </button>
+        <div class="seg" role="group" aria-label="Turno de la línea de tiempo">
+          <button type="button" aria-pressed="true">Día</button>
+          <button type="button" aria-pressed="false">Noche</button>
+        </div>
+        <div style="font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums">14:36</div>
+        <div style="flex: 1 1 320px; min-width: 0">
+          <svg viewBox="0 0 600 54" role="img" aria-label="Línea de tiempo de 08:00 a 20:00. Eventos acumulados hasta las 14:36: 21." style="width: 100%; height: 54px; display: block" preserveAspectRatio="none">
+            <rect x="4" y="6" width="42" height="28" class="f-muted" opacity="0.7"></rect>
+            <rect x="54" y="22" width="42" height="12" class="f-muted" opacity="0.7"></rect>
+            <rect x="104" y="18" width="42" height="16" class="f-muted" opacity="0.7"></rect>
+            <rect x="154" y="26" width="42" height="8" class="f-muted" opacity="0.7"></rect>
+            <rect x="204" y="30" width="42" height="4" class="f-muted" opacity="0.7"></rect>
+            <rect x="254" y="22" width="42" height="12" class="f-muted" opacity="0.7"></rect>
+            <rect x="304" y="30" width="42" height="4" class="f-muted" opacity="0.7"></rect>
+            <line x1="0" y1="40" x2="600" y2="40" class="axis" style="stroke-width: 4"></line>
+            <line x1="0" y1="40" x2="330" y2="40" style="stroke: var(--fg); stroke-width: 4"></line>
+            <circle cx="330" cy="40" r="8" class="pt"></circle>
+          </svg>
+          <div class="row between sub"><span>08:00</span><span>eventos acumulados hasta la hora elegida</span><span>20:00</span></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="aside stack">
+      <section class="card" aria-label="Eventos en el plano">
+        <div class="row between"><h3>Eventos en el plano</h3><span class="sub">21 hasta las 14:36</span></div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Hora</th><th>Evento</th><th>Estado</th><th><span style="position: absolute; left: -9999px">Acción</span></th></tr></thead>
+            <tbody>
+              <tr aria-selected="true"><td class="num">14:02</td><td>Sin casco<div class="sub">Z-Acceso · H-02670</div></td><td><span class="badge warn">Pendiente</span></td><td class="r"><a class="btn sm" href="#p2">Revisar</a></td></tr>
+              <tr><td class="num">13:41</td><td>Sin casco<div class="sub">Z-Excavación · H-02668</div></td><td><span class="badge ok">Confirmada</span></td><td class="r"><a class="btn sm ghost" href="#p2">Revisar</a></td></tr>
+              <tr><td class="num">13:23</td><td>Sin casco<div class="sub">Z-Excavación · H-02667</div></td><td><span class="badge ok">Confirmada</span></td><td class="r"><a class="btn sm ghost" href="#p2">Revisar</a></td></tr>
+              <tr><td class="num">13:09</td><td>Sin casco<div class="sub">Z-Excavación · H-02664</div></td><td><span class="badge ok">Confirmada</span></td><td class="r"><a class="btn sm ghost" href="#p2">Revisar</a></td></tr>
+              <tr><td class="num">12:26</td><td>Sin chaleco reflectante<div class="sub">Z-Acceso · H-02661</div></td><td><span class="badge ok">Confirmada</span></td><td class="r"><a class="btn sm ghost" href="#p2">Revisar</a></td></tr>
+              <tr><td class="num">10:20</td><td>Uso de celular <span class="badge muted">No crítico</span><div class="sub">Z-Excavación · H-02648</div></td><td><span class="badge ok">Confirmada</span></td><td class="r"><a class="btn sm ghost" href="#p2">Revisar</a></td></tr>
+              <tr><td class="num">10:14</td><td>Persona a menos de 12 m de equipo móvil<div class="sub">Z-Exclusión excavadora · H-02647</div></td><td><span class="badge ok">Confirmada</span></td><td class="r"><a class="btn sm ghost" href="#p2">Revisar</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <a class="btn" href="#p2" style="justify-content: center">Ver los 21 eventos en Alertas</a>
+      </section>
+
+      <section class="card" aria-label="Evento seleccionado">
+        <div class="row between"><h3>H-02670 · Sin casco</h3><span class="badge crit">Crítico</span></div>
+        <dl class="dl">
+          <dt>Zona</dt><dd>Z-Acceso · zona de monitoreo</dd>
+          <dt>Captura</dt><dd class="num">11 feb, 14:02 · turno día</dd>
+          <dt>Posición</dt><dd class="num">x −11,4 m · y 10,5 m</dd>
+          <dt>Cámara</dt><dd>PTZ-1</dd>
+          <dt>Revisión</dt><dd>Pendiente. Una persona debe decidir.</dd>
+        </dl>
+        <a class="btn primary" href="#p2" style="justify-content: center">Revisar en Alertas</a>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+renderVals() {
+return { theme: this.props.theme ?? 'dark' };
+}
+}
+</script>
+</body>
+</html>

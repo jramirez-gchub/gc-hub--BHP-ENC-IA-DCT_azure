@@ -28,8 +28,8 @@ const SIM_ON = {
   evidenceDir: '/tmp/gchub-test-evidence-not-used',
   uploadToken: 'test-upload-token-0123456789abcdef-not-a-secret',
 }
-const SIM_OFF = { ...testRuntimeConfig.ola1.edge }
-const simMode = (on: boolean) => Object.assign(testRuntimeConfig.ola1.edge, on ? SIM_ON : SIM_OFF)
+const SIM_OFF = { ...testRuntimeConfig.tower.edge }
+const simMode = (on: boolean) => Object.assign(testRuntimeConfig.tower.edge, on ? SIM_ON : SIM_OFF)
 
 vi.mock('../utils/session-store', () => ({ getServerSession: vi.fn() }))
 vi.mock('../utils/session-refresh', () => ({ ensureFreshSession: vi.fn() }))
@@ -92,7 +92,7 @@ describe('machine route exception', () => {
       ['PUT', `/api/edge/v1/evidence/${UUID}`],
       ['PUT', `/api/edge/v2/evidence/${UUID}/clip`],
       ['PUT', `/x/api/edge/v1/evidence/${UUID}/clip`],
-      ['PUT', '/api/ola1/zones/Z-P01-ACC'],
+      ['PUT', '/api/tower/zones/Z-P01-ACC'],
     ] as const) {
       expect(isEdgeUploadRequest(method, path), `${method} ${path}`).toBe(false)
     }
@@ -116,7 +116,7 @@ describe('machine route exception', () => {
       ['POST', '/api/edge/v1/relay'],
       ['POST', '/api/edge/v2/relay/auth'],
       ['POST', `/x${RELAY}`],
-      ['POST', '/api/ola1/cameras/P-01-PAN-1/live/whep'],
+      ['POST', '/api/tower/cameras/P-01-PAN-1/live/whep'],
     ] as const) {
       expect(isMachineRequest(method, path), `${method} ${path}`).toBe(false)
     }
@@ -143,7 +143,7 @@ describe('machine route exception', () => {
       ['GET', `/api/edge/v1/releases/${UUID}/artifacts/a/b`],
       ['GET', `/api/edge/v1/releases/${UUID}/artifacts/`],
       ['GET', `/api/edge/v1/releases/${UUID}/artifacts/${'a'.repeat(65)}`],
-      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/../../../ola1/points`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/../../../tower/points`],
       ['GET', `/api/edge/v1/releases/${UUID}`],
       ['GET', `/api/edge/v1/releases/not-a-uuid/artifacts/x.tar`],
       ['GET', `/api/edge/v2/releases/${UUID}/artifacts/x.tar`],
@@ -158,8 +158,8 @@ describe('machine route exception', () => {
     expect(getUserSession).not.toHaveBeenCalled()
     expect(await status(auth, 'POST', ARTIFACT)).toBe(401)
     expect(await status(auth, 'GET', `${ARTIFACT}/`)).toBe(401)
-    expect(await status(auth, 'GET', `${ARTIFACT}/../../../../../../ola1/points`)).toBe(401)
-    expect(await status(auth, 'GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e/%2e%2e/%2e%2e/%2e%2e/ola1/points`)).toBe(401)
+    expect(await status(auth, 'GET', `${ARTIFACT}/../../../../../../tower/points`)).toBe(401)
+    expect(await status(auth, 'GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e/%2e%2e/%2e%2e/%2e%2e/tower/points`)).toBe(401)
     expect(await status(auth, 'GET', `/api/edge/v1/releases/${UUID.toUpperCase()}/artifacts/sim-edge-0.2.0.tar`)).toBe(401)
     simMode(false)
     expect(await status(auth, 'GET', ARTIFACT)).toBe(401)
@@ -176,12 +176,12 @@ describe('machine route exception', () => {
     expect(getUserSession).not.toHaveBeenCalled()
     expect(await status(auth, 'GET', RELAY)).toBe(401)
     expect(await status(auth, 'POST', SNAPSHOT)).toBe(401)
-    expect(await status(auth, 'POST', `${RELAY}/../../../../ola1/zones/publish`)).toBe(401)
-    expect(await status(auth, 'POST', `/api/edge/v1/relay/%2e%2e/%2e%2e/%2e%2e/ola1/zones/publish`)).toBe(401)
-    expect(await status(auth, 'PUT', `${SNAPSHOT}/../../../ola1/zones/Z-P01-ACC`)).toBe(401)
+    expect(await status(auth, 'POST', `${RELAY}/../../../../tower/zones/publish`)).toBe(401)
+    expect(await status(auth, 'POST', `/api/edge/v1/relay/%2e%2e/%2e%2e/%2e%2e/tower/zones/publish`)).toBe(401)
+    expect(await status(auth, 'PUT', `${SNAPSHOT}/../../../tower/zones/Z-P01-ACC`)).toBe(401)
     expect(await status(origin, 'POST', RELAY)).toBe(200)
     expect(await status(origin, 'PUT', SNAPSHOT)).toBe(200)
-    expect(await status(origin, 'POST', '/api/ola1/cameras/P-01-PAN-1/live/whep')).toBe(403)
+    expect(await status(origin, 'POST', '/api/tower/cameras/P-01-PAN-1/live/whep')).toBe(403)
   })
 
   it('still needs a session for every other method and path, also after dot segments', async () => {
@@ -189,10 +189,10 @@ describe('machine route exception', () => {
     expect(await status(auth, 'POST', UPLOAD)).toBe(401)
     expect(await status(auth, 'PUT', `${UPLOAD}/`)).toBe(401)
     expect(await status(auth, 'PUT', `/api/edge/v1/evidence/${UUID}/image`)).toBe(401)
-    expect(await status(auth, 'PUT', `${UPLOAD}/../../../../../ola1/zones/Z-P01-ACC`)).toBe(401)
-    expect(await status(auth, 'PUT', `/api/edge/v1/evidence/${UUID}/%2e%2e/%2e%2e/%2e%2e/%2e%2e/ola1/points`)).toBe(401)
-    expect(await status(auth, 'PUT', '/api/ola1/zones/Z-P01-ACC')).toBe(401)
-    expect(await status(auth, 'GET', '/api/ola1/points')).toBe(401)
+    expect(await status(auth, 'PUT', `${UPLOAD}/../../../../../tower/zones/Z-P01-ACC`)).toBe(401)
+    expect(await status(auth, 'PUT', `/api/edge/v1/evidence/${UUID}/%2e%2e/%2e%2e/%2e%2e/%2e%2e/tower/points`)).toBe(401)
+    expect(await status(auth, 'PUT', '/api/tower/zones/Z-P01-ACC')).toBe(401)
+    expect(await status(auth, 'GET', '/api/tower/points')).toBe(401)
   })
 
   it('grants no exception when the sim mode is off: a machine path is like any other /api path', async () => {
@@ -209,8 +209,8 @@ describe('machine route exception', () => {
     expect(await status(origin, 'PUT', UPLOAD)).toBe(200)
     expect(await status(origin, 'POST', UPLOAD)).toBe(403)
     expect(await status(origin, 'PUT', `/api/edge/v1/evidence/${UUID}/image`)).toBe(403)
-    expect(await status(origin, 'PUT', '/api/ola1/zones/Z-P01-ACC')).toBe(403)
-    expect(await status(origin, 'PUT', `${UPLOAD}/../../../../../ola1/zones/Z-P01-ACC`)).toBe(403)
+    expect(await status(origin, 'PUT', '/api/tower/zones/Z-P01-ACC')).toBe(403)
+    expect(await status(origin, 'PUT', `${UPLOAD}/../../../../../tower/zones/Z-P01-ACC`)).toBe(403)
   })
 
   it('covers no other handler of the application', () => {
@@ -250,13 +250,13 @@ function rawServer(middleware: EventHandler): Promise<Server> {
     reachedHandlers.push(name)
     return { handler: name, routed: event.path }
   })
-  router.put('/api/ola1/zones/:id', reached('zones'))
-  router.post('/api/ola1/zones/publish', reached('zones-publish'))
+  router.put('/api/tower/zones/:id', reached('zones'))
+  router.post('/api/tower/zones/publish', reached('zones-publish'))
   router.put('/api/edge/v1/evidence/:findingId/:kind', reached('evidence'))
   router.put('/api/edge/v1/snapshots/:requestId', reached('snapshot'))
   router.post('/api/edge/v1/relay/auth', reached('relay'))
   router.get('/api/edge/v1/releases/:releaseId/artifacts/:name', reached('release'))
-  router.get('/api/ola1/points', reached('points'))
+  router.get('/api/tower/points', reached('points'))
   app.use(router)
   const server = createServer(toNodeListener(app))
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
@@ -307,13 +307,13 @@ describe('machine route exception on the raw request target', () => {
   // Every target is routed to a handler (or to no handler) by the raw path; none may skip the session middleware.
   const BYPASS_ATTEMPTS: [string, string][] = [
     // Backslashes: the WHATWG parser turns them into slashes, the router does not.
-    ['PUT', `/api/ola1/zones/..\\..\\edge\\v1\\snapshots\\${UUID}`],
-    ['PUT', `/api/ola1/zones/..\\..\\edge\\v1\\evidence\\${UUID}\\clip`],
-    ['POST', '/api/ola1/zones/..\\..\\edge\\v1\\relay\\auth'],
+    ['PUT', `/api/tower/zones/..\\..\\edge\\v1\\snapshots\\${UUID}`],
+    ['PUT', `/api/tower/zones/..\\..\\edge\\v1\\evidence\\${UUID}\\clip`],
+    ['POST', '/api/tower/zones/..\\..\\edge\\v1\\relay\\auth'],
     ['PUT', `/api/edge\\v1\\snapshots\\${UUID}`],
-    ['PUT', `${SNAPSHOT}\\..\\..\\..\\ola1\\zones\\Z-P01-ACC`],
+    ['PUT', `${SNAPSHOT}\\..\\..\\..\\tower\\zones\\Z-P01-ACC`],
     // Normalized out of /api (`/x`), but routed to a handler under /api.
-    ['PUT', '/api/ola1/zones/..\\..\\..\\..\\x'],
+    ['PUT', '/api/tower/zones/..\\..\\..\\..\\x'],
     // Encoded slashes, dots and letters: h3 decodes some of them before the router.
     ['PUT', `/api/edge/v1/snapshots%2f${UUID}`],
     ['PUT', `/api/edge/v1/snapshots%2F${UUID}`],
@@ -321,12 +321,12 @@ describe('machine route exception on the raw request target', () => {
     ['POST', '/api/edge/v1/relay/%61uth'],
     ['POST', '/api/edge/v1/relay/auth%2e'],
     ['POST', '/api/edge/v1/relay/%2e%2e/relay/auth'],
-    ['POST', '/api/ola1/zones/%2e%2e%2f%2e%2e%2fedge/v1/relay/auth'],
+    ['POST', '/api/tower/zones/%2e%2e%2f%2e%2e%2fedge/v1/relay/auth'],
     // Dot segments.
     ['POST', '/api/edge/v1/relay/./auth'],
     ['POST', '/api/edge/v1/x/../relay/auth'],
-    ['PUT', `${SNAPSHOT}/../../../ola1/zones/Z-P01-ACC`],
-    ['POST', `${RELAY}/../../../../ola1/zones/publish`],
+    ['PUT', `${SNAPSHOT}/../../../tower/zones/Z-P01-ACC`],
+    ['POST', `${RELAY}/../../../../tower/zones/publish`],
     // Double slashes, upper case, trailing slash.
     ['POST', `/${RELAY}`],
     ['POST', '/api//edge/v1/relay/auth'],
@@ -339,11 +339,11 @@ describe('machine route exception on the raw request target', () => {
     // Absolute form of the request target.
     ['POST', `http://localhost${RELAY}`],
     // The release artifact download (ADR 0028): dot segments, encodings, upper case, trailing slash.
-    ['GET', `${ARTIFACT}/../../../../../../ola1/points`],
-    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e/%2e%2e/%2e%2e/%2e%2e/ola1/points`],
+    ['GET', `${ARTIFACT}/../../../../../../tower/points`],
+    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e/%2e%2e/%2e%2e/%2e%2e/tower/points`],
     ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e`],
     ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%73im-edge-0.2.0.tar`],
-    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/..\\..\\..\\..\\..\\..\\ola1\\points`],
+    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/..\\..\\..\\..\\..\\..\\tower\\points`],
     ['GET', `/api/edge/v1/releases/${UUID.toUpperCase()}/artifacts/sim-edge-0.2.0.tar`],
     ['GET', `${ARTIFACT}/`],
     ['GET', `/api/edge/v1/releases/${UUID}/artifacts/./sim-edge-0.2.0.tar`],

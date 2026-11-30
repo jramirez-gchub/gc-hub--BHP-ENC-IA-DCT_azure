@@ -1,43 +1,43 @@
 // Role -> permission matrix. The only copy: the server checks it in every handler (requirePermission).
-// Ola 1 permissions: docs/dashboards/ola1/05_roles_permisos.md.
+// Torre de Control HSS permissions: docs/dashboards/tower/05_roles_permisos.md.
 export const PERMISSIONS = [
-  'ola1:read',
-  'ola1-findings:review',
-  'ola1-cameras:live',
-  'ola1-cameras:ptz',
-  'ola1-evidence:export',
-  'ola1-evidence:preserve',
-  'ola1-incidents:write',
-  'ola1-reports:read',
-  'ola1-reports:schedule',
-  'ola1-config:write',
-  'ola1-users:admin',
-  'ola1-audit:read',
+  'tower:read',
+  'tower-findings:review',
+  'tower-cameras:live',
+  'tower-cameras:ptz',
+  'tower-evidence:export',
+  'tower-evidence:preserve',
+  'tower-incidents:write',
+  'tower-reports:read',
+  'tower-reports:schedule',
+  'tower-config:write',
+  'tower-users:admin',
+  'tower-audit:read',
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
-const OLA1_VIEWER: readonly Permission[] = ['ola1:read', 'ola1-reports:read']
-const OLA1_ANALYST: readonly Permission[] = [
-  ...OLA1_VIEWER,
-  'ola1-findings:review',
-  'ola1-cameras:live',
-  'ola1-cameras:ptz',
-  'ola1-evidence:export',
-  'ola1-incidents:write',
+const TOWER_VIEWER: readonly Permission[] = ['tower:read', 'tower-reports:read']
+const TOWER_ANALYST: readonly Permission[] = [
+  ...TOWER_VIEWER,
+  'tower-findings:review',
+  'tower-cameras:live',
+  'tower-cameras:ptz',
+  'tower-evidence:export',
+  'tower-incidents:write',
 ]
-const OLA1_ADMIN: readonly Permission[] = [
-  ...OLA1_ANALYST,
-  'ola1-evidence:preserve',
-  'ola1-reports:schedule',
-  'ola1-config:write',
-  'ola1-users:admin',
-  'ola1-audit:read',
+const TOWER_ADMIN: readonly Permission[] = [
+  ...TOWER_ANALYST,
+  'tower-evidence:preserve',
+  'tower-reports:schedule',
+  'tower-config:write',
+  'tower-users:admin',
+  'tower-audit:read',
 ]
 
 const ROLE_PERMISSIONS: ReadonlyMap<string, readonly Permission[]> = new Map([
-  ['admin', OLA1_ADMIN],
-  ['analyst', OLA1_ANALYST],
-  ['viewer', OLA1_VIEWER],
+  ['admin', TOWER_ADMIN],
+  ['analyst', TOWER_ANALYST],
+  ['viewer', TOWER_VIEWER],
 ])
 
 /** Unknown roles grant nothing (deny by default). A Map avoids prototype keys like "__proto__". */

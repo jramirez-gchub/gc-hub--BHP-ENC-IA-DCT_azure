@@ -68,8 +68,8 @@ PRECAUCIÓN: los números de equipos cambian con el modelo, el cuerpo y los neum
 | Persona dentro del radio de giro de una excavadora en operación | [M] práctica común |
 | Persona entre el camión y la berma del botadero | [M] práctica común |
 | Persona a pie en el camino de acarreo fuera de un cruce señalizado | [M] práctica común |
-| Uso de celular en el cruce de la vía de acarreo | Requerimientos Ola 1 |
-| Persona sin casco | Requerimientos Ola 1 |
+| Uso de celular en el cruce de la vía de acarreo | Requerimientos Torre de Control HSS |
+| Persona sin casco | Requerimientos Torre de Control HSS |
 
 ## 3. Equipos y vehículos
 
@@ -279,7 +279,7 @@ Esta lista es una propuesta. No asume que se construirá.
 | P5 | Vehículo detenido sin calzos en pendiente | [M] |
 | P6 | Camión que supera la velocidad de la zona | [V] art. 352 (límite 50 km/h) |
 | P7 | Aglomeración de personas junto a una vía | [M] |
-| P8 | Visibilidad reducida por polvo bajo un umbral | Requerimientos Ola 1 |
+| P8 | Visibilidad reducida por polvo bajo un umbral | Requerimientos Torre de Control HSS |
 | P9 | Obstáculo en el camino de acarreo | [M] |
 
 ### 6.4 Mejoras de paisaje

@@ -42,7 +42,7 @@ MUNDO SIMULADO (10 puntos)                          APLICACIÓN
 ┌─────────────────────────────────┐   contrato   ┌──────────────────────────────┐
 │ Punto activo x4:                │   (MQTT,     │ Ingesta en vivo ─┐           │
 │  mundo + "vida" + 4 cámaras     │──  HTTPS) ──▶│                  ▼           │
-│  + observador + borde           │              │            Almacén Ola 1     │
+│  + observador + borde           │              │            Almacén Torre de Control HSS     │
 │ Punto no activado x6: inventario│              │            (en memoria)      │
 │                                 │              │                  ▲           │
 │ Generador de historial (30 días)│── semilla ──▶│ Carga inicial ───┘           │
@@ -95,7 +95,7 @@ Actualizo esquemas, `asyncapi.yaml`, README y tests. ADR 0020 registra la decisi
 
 ### 10.4 Aplicación: almacén e ingesta
 
-- **Almacén Ola 1** (`layers/ola1/server/store/`): reemplaza la carga de `fixtures/ola1`. Lo llenan la carga inicial (semilla del simulador, por volumen compartido de solo lectura), la ingesta en vivo y las acciones de usuarios.
+- **Almacén Torre de Control HSS** (`layers/tower/server/store/`): reemplaza la carga de `fixtures/ola1`. Lo llenan la carga inicial (semilla del simulador, por volumen compartido de solo lectura), la ingesta en vivo y las acciones de usuarios.
 - **Ingesta** de los mensajes nuevos, para todos los puntos.
 - **Hora real:** se elimina el reloj de ejemplo (febrero de 2027). La aplicación usa la hora actual.
 - Se eliminan `ola1-media.ts`, `ola1-synthetic-evidence.ts`, `syntheticSource` y `make media`: toda imagen viene del borde.
@@ -141,11 +141,11 @@ Cada respuesta fija pasa a calcularse desde el almacén:
 | --- | --- |
 | Contrato | `packages/edge-contract/src/{messages,topics}.ts`, `asyncapi.yaml` |
 | Simulador | `apps/simulator/src/main.ts`, `runtime/`, `world/` (director), `detector/` (observador), `edge/` (inventario, observaciones, `evidence.fetch`), nuevos `history/` y `episodes/`, `faena/*.json`, `console/` |
-| Aplicación | `layers/ola1/server/store/` (nuevo), `server/edge/{ingest,live,map}.ts`, `server/utils/ola1-{views,kpis,spatial,reports,config,mock}.ts`, handlers de `server/api/ola1/**`, `shared/ola1*.ts` |
+| Aplicación | `layers/tower/server/store/` (nuevo), `server/edge/{ingest,live,map}.ts`, `server/utils/tower-{views,kpis,spatial,reports,config,mock}.ts`, handlers de `server/api/tower/**`, `shared/tower*.ts` |
 | Infra | `infra/compose*.yaml`, `Makefile`, `scripts/sim-e2e.sh` |
 | Docs | ADR 0020, ADR 0011 y 0018, `04_contrato_api.md`, `docs/simulador/` |
 
-Se reutiliza: `shared/ola1-compute.ts` y `ola1-compliance.ts` (ya calculan desde arreglos), la subida de evidencia con verificación de hash, `src/media-pack` como base de los episodios, y el modelo estadístico de `generate.mjs`.
+Se reutiliza: `shared/tower-compute.ts` y `tower-compliance.ts` (ya calculan desde arreglos), la subida de evidencia con verificación de hash, `src/media-pack` como base de los episodios, y el modelo estadístico de `generate.mjs`.
 
 ## Ejecución
 
@@ -172,11 +172,11 @@ Las etapas 10.1 a 10.6 están hechas. La validación completa (10.7) corrió en 
 | 10.2 Simulador | 4 puntos con mundo y "vida", 6 sin activar, consola con selector de punto. 0,06 núcleos y 183 MiB en reposo. Arranque de los 10 bordes en 0,9 s. |
 | 10.3 Historial y evidencia | Historial de 1 mes con semilla fija (0,4 s). Episodios con foto, clip y recuadros del mismo dibujo. |
 | 10.4 y 10.5 Aplicación | Almacén único en memoria. Hora real. P1 a P9 calculadas desde el almacén. P7 calcula 5 KPI y el resto responde "Sin datos" con el motivo. |
-| 10.6 Limpieza y arranque | Se eliminaron `fixtures/ola1`, `scripts/ola1-fixtures`, el paquete de medios, `make media` y las variables `NUXT_OLA1_*` de datos de ejemplo. `make dev` levanta la aplicación con el simulador (3 archivos de Compose). Se corrigieron 3 defectos: la extensión del plano de P3, el estilo de los recuadros de equipo y el IND-24. El smoke test y la prueba de extremo a extremo usan el mundo simulado. |
+| 10.6 Limpieza y arranque | Se eliminaron `fixtures/ola1`, `scripts/ola1-fixtures`, el paquete de medios, `make media` y las variables `NUXT_TOWER_*` de datos de ejemplo. `make dev` levanta la aplicación con el simulador (3 archivos de Compose). Se corrigieron 3 defectos: la extensión del plano de P3, el estilo de los recuadros de equipo y el IND-24. El smoke test y la prueba de extremo a extremo usan el mundo simulado. |
 
 Lo que no cambió respecto del plan:
 
 - Se mantiene `fixtures/seed` (paquete congelado de los tests de la aplicación) y el test del simulador que lo compara con el generador.
-- `NUXT_OLA1_MOCK` ya no tiene efecto. El servidor sigue rechazándola en producción.
+- `NUXT_TOWER_MOCK` ya no tiene efecto. El servidor sigue rechazándola en producción.
 
 Detalle de los datos por pantalla: [09_dato_a_origen.md](09_dato_a_origen.md). Guía de uso: [05_guia_de_uso.md](05_guia_de_uso.md).

@@ -1,12 +1,12 @@
 # GC-HUB
 
-Sistema web interno: Torre de Control HSS de la Ola 1. Aplicación Nuxt 4 (web, BFF OIDC y API de datos). El registro durable es SQL Server 2025 en desarrollo y Azure SQL Database como destino de producción (ADR 0025). Todo dato de los dashboards nace en un mundo simulado de 10 puntos y entra por el mismo contrato que usará el mundo real (ADR 0020).
+Sistema web interno: Torre de Control HSS. Aplicación Nuxt 4 (web, BFF OIDC y API de datos). El registro durable es SQL Server 2025 en desarrollo y Azure SQL Database como destino de producción (ADR 0025). Todo dato de los dashboards nace en un mundo simulado de 10 puntos y entra por el mismo contrato que usará el mundo real (ADR 0020).
 
 - Reglas para agentes y personas: [AGENTS.md](AGENTS.md)
 - Decisiones de arquitectura: [docs/adr](docs/adr/README.md)
-- Plan de dashboards HSS de la Ola 1: [docs/dashboards/ola1](docs/dashboards/ola1/README.md)
-- Reglas de Nuxt y del layer `ola1`: [apps/web/AGENTS.md](apps/web/AGENTS.md)
-- Requerimientos de la Ola 1: [docs/requerimientos/ola1](docs/requerimientos/ola1/README.md)
+- Plan de dashboards HSS de la Torre de Control HSS: [docs/dashboards/tower](docs/dashboards/tower/README.md)
+- Reglas de Nuxt y del layer `tower`: [apps/web/AGENTS.md](apps/web/AGENTS.md)
+- Requerimientos de la Torre de Control HSS: [docs/requerimientos/ola1](docs/requerimientos/ola1/README.md)
 - Simulador de borde y cámaras (búsqueda de arte previo, protocolo, plan y mundo 3D): [docs/simulador](docs/simulador/README.md)
 - Presentación de la arquitectura, del stack y de la conexión con el borde (protocolos, formatos, seguridad y 3 diagramas interactivos): [docs/presentacion/arquitectura-y-stack.html](docs/presentacion/arquitectura-y-stack.html). Abre el archivo en un navegador.
 - Propuesta de stack: <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>. El enlace es privado: pide acceso a su autor. Describe la propuesta inicial. Los ADR tienen el estado vigente.
@@ -24,7 +24,7 @@ packages/edge-contract/ Contrato de mensajes entre el borde y la nube (v0.2, ADR
 infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé)
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
-docs/requerimientos/ Requerimientos de la Ola 1 y matriz de trazabilidad
+docs/requerimientos/ Requerimientos de la Torre de Control HSS y matriz de trazabilidad
 fixtures/seed/       Semilla congelada del historial (fecha fija). Solo la usan los tests de la aplicación
 scripts/             Generador de .env, smoke test (smoke-test.sh) y pruebas de extremo a extremo (db-e2e.sh, sim-e2e.sh)
 Makefile             Comandos de desarrollo (make dev: la aplicación y el mundo simulado)
@@ -51,10 +51,10 @@ La primera construcción de las imágenes tarda varios minutos. La descarga de l
 
 | Usuario | Rol | Permisos |
 | --- | --- | --- |
-| Ana Admin | `admin` | Todo, incluida la configuración y la auditoría de la Ola 1 |
-| Andrés Analista | `analyst` | Revisión de hallazgos, video en vivo y PTZ de la Ola 1 |
-| Laura Lectora | `viewer` | Ola 1 (solo leer) |
-| Especialista HSS 01 | `analyst` | Como Andrés, pero en la Ola 1 solo ve P-01 y P-02 |
+| Ana Admin | `admin` | Todo, incluida la configuración y la auditoría de la Torre de Control HSS |
+| Andrés Analista | `analyst` | Revisión de hallazgos, video en vivo y PTZ de la Torre de Control HSS |
+| Laura Lectora | `viewer` | Torre de Control HSS (solo leer) |
+| Especialista HSS 01 | `analyst` | Como Andrés, pero en la Torre de Control HSS solo ve P-01 y P-02 |
 
 `make dev` hace estos pasos:
 
@@ -89,15 +89,15 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 
 PRECAUCIÓN: Safari no siempre resuelve `idp.localhost`. Usa Chrome, Edge o Firefox (ADR 0010).
 
-### Dashboards de la Ola 1 (Torre de Control HSS)
+### Dashboards de la Torre de Control HSS
 
-- Abre <http://localhost:3100/app/ola1>. El menú lateral tiene las 9 pantallas (P1 a P9).
-- Diseños de las pantallas: [docs/dashboards/ola1/diseno](docs/dashboards/ola1/diseno/README.md). Estado del arte: `docs/dashboards/ola1/08_estado_del_arte.md`.
+- Abre <http://localhost:3100/app/tower>. El menú lateral tiene las 9 pantallas (P1 a P9).
+- Diseños de las pantallas: [docs/dashboards/tower/diseno](docs/dashboards/tower/diseno/README.md). Estado del arte: `docs/dashboards/tower/08_estado_del_arte.md`.
 - Los datos salen solo del mundo simulado (ADR 0020). La interfaz muestra la marca "Datos simulados".
 - Al arrancar, la aplicación tiene 1 mes de historial. Las fotos y los clips del historial se piden al simulador cuando una persona abre el hallazgo.
 - Los hallazgos en vivo de los 4 puntos activos llegan por el contrato de borde (MQTT y HTTPS).
 - SQL Server guarda las decisiones, la auditoría, los borradores y las versiones de zonas, las reglas, la programación de reportes, el alcance de usuarios y la secuencia `EXP-`. Un reinicio de Nuxt no los pierde (ADR 0025).
-- PRECAUCIÓN: un reinicio de Nuxt pierde el estado efímero: bloqueos y posiciones PTZ, sesiones de video en vivo, cuotas por usuario, presencia de los puntos, última telemetría y archivos de evidencia en subida. Los archivos de evidencia del hallazgo en vivo están en un `tmpfs` del contenedor `web` y también se pierden. El detalle está en `docs/dashboards/ola1/09_modelo_de_datos.md`, sección 10.
+- PRECAUCIÓN: un reinicio de Nuxt pierde el estado efímero: bloqueos y posiciones PTZ, sesiones de video en vivo, cuotas por usuario, presencia de los puntos, última telemetría y archivos de evidencia en subida. Los archivos de evidencia del hallazgo en vivo están en un `tmpfs` del contenedor `web` y también se pierden. El detalle está en `docs/dashboards/tower/09_modelo_de_datos.md`, sección 10.
 - El estado de la base de datos se acumula en desarrollo. Para volver a un historial nuevo, ejecuta `make reset`.
 - Para probar el alcance por punto, entra en el IdP local como "Especialista HSS 01". Ese usuario ve solo P-01 y P-02.
 
@@ -132,7 +132,7 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | `make test-db` | Suite de integración (`*.db.spec.ts`) contra SQL Server 2025 real, en la base `gchub_test`. Ejecútala si un cambio toca el esquema o la persistencia |
 | `pnpm --filter simulator test` | Tests del simulador. Para `lint` y `typecheck`, cambia el comando |
 | `pnpm --filter @gchub/edge-contract test` | Tests del contrato borde–nube. Para `lint` y `typecheck`, cambia el comando |
-| `make smoke` o `./scripts/smoke-test.sh` | Flujo completo con el mundo simulado: OIDC, permisos, CSRF, alcance por punto (IDOR), Ola 1, evidencia bajo demanda, revocación de sesión y rate limit |
+| `make smoke` o `./scripts/smoke-test.sh` | Flujo completo con el mundo simulado: OIDC, permisos, CSRF, alcance por punto (IDOR), Torre de Control HSS, evidencia bajo demanda, revocación de sesión y rate limit |
 | `make db-e2e` o `./scripts/db-e2e.sh` | Persistencia: decisión, preservación, incidente, alcance, zonas y exportación sobreviven a un reinicio de `web`, y el registro de auditoría no tiene ruta de escritura. Con `FAILURE_DRILL=1` (`--failure-drill` en el script) detiene `mssql` durante la ingesta |
 | `make sim-e2e` o `./scripts/sim-e2e.sh .env` | Fallas del simulador (a a g), recuadros contra la verdad-terreno (h) y origen del dato entre puntos (i) |
 
@@ -155,7 +155,7 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | `mssql` no queda sano o se cierra | SQL Server necesita unos 2.560 MiB de memoria y una CPU `amd64`. Libera memoria en Docker y revisa `make logs`. |
 | `/api/health` informa `db: error` | La base de datos no responde, el esquema no coincide con la última migración, la ingesta está detenida por una falla o la importación de la semilla quedó parcial. Ejecuta `make ps` y `make logs`. Si el log dice `db_schema_mismatch`, ejecuta `make db-migrate`. Si dice `seed_import_partial`, sigue la fila siguiente. |
 | El log dice `seed_import_partial` y los endpoints de datos responden 503 | La base tiene filas de una semilla importada a medias por una versión anterior del código. La aplicación no importa encima. Ejecuta `make reset` (borra los volúmenes, también la base) y después `make dev`. |
-| La aplicación muestra "sin datos" o responde 503 | La aplicación espera la semilla o la carga desde la base. Espera hasta 60 s (`NUXT_OLA1_SEED_WAIT_SECONDS`) o ejecuta `make ps` y `make logs`. Si el log dice `db_startup_failed` o `db_schema_mismatch`, revisa la fila de `db: error`. |
+| La aplicación muestra "sin datos" o responde 503 | La aplicación espera la semilla o la carga desde la base. Espera hasta 60 s (`NUXT_TOWER_SEED_WAIT_SECONDS`) o ejecuta `make ps` y `make logs`. Si el log dice `db_startup_failed` o `db_schema_mismatch`, revisa la fila de `db: error`. |
 | Después de actualizar al contrato v2, la aplicación no muestra puntos y el log dice `load_rows_invalid` | La base de datos tiene la semilla del contrato v1 (ID de cámara `TOP`, campo `kind`). La aplicación no importa encima y descarta esos puntos. Ejecuta `make reset` (borra los volúmenes, también la base de datos) y después `make dev` (ADR 0024, modelo de datos sección 1.4). |
 | El navegador no abre `idp.localhost` | Usa Chrome, Edge o Firefox (ADR 0010). |
 | `pnpm setup:env` dice ".env already exists" | El archivo ya existe. Bórralo solo si necesitas secretos nuevos. |

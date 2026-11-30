@@ -8,11 +8,11 @@ import { authFor, fill, routeOf } from './harness'
 
 describe('routeOf', () => {
   it('converts a handler file path like Nitro', () => {
-    expect(routeOf('ola1/findings/index.get.ts')).toMatchObject({ method: 'get', path: '/api/ola1/findings' })
-    expect(routeOf('ola1/findings/[id]/index.get.ts')).toMatchObject({ method: 'get', path: '/api/ola1/findings/:id' })
-    expect(routeOf('ola1/findings/[id]/evidence/[kind].get.ts')).toMatchObject({ method: 'get', path: '/api/ola1/findings/:id/evidence/:kind' })
-    expect(routeOf('ola1/zones/[id].delete.ts')).toMatchObject({ method: 'delete', path: '/api/ola1/zones/:id' })
-    expect(routeOf('ola1/users/[sub]/scope.put.ts')).toMatchObject({ method: 'put', path: '/api/ola1/users/:sub/scope' })
+    expect(routeOf('tower/findings/index.get.ts')).toMatchObject({ method: 'get', path: '/api/tower/findings' })
+    expect(routeOf('tower/findings/[id]/index.get.ts')).toMatchObject({ method: 'get', path: '/api/tower/findings/:id' })
+    expect(routeOf('tower/findings/[id]/evidence/[kind].get.ts')).toMatchObject({ method: 'get', path: '/api/tower/findings/:id/evidence/:kind' })
+    expect(routeOf('tower/zones/[id].delete.ts')).toMatchObject({ method: 'delete', path: '/api/tower/zones/:id' })
+    expect(routeOf('tower/users/[sub]/scope.put.ts')).toMatchObject({ method: 'put', path: '/api/tower/users/:sub/scope' })
     expect(routeOf('files/[...path].ts')).toMatchObject({ method: 'all', path: '/api/files/**:path' })
     expect(routeOf('health.get.ts')).toMatchObject({ method: 'get', path: '/api/health' })
   })
@@ -20,14 +20,14 @@ describe('routeOf', () => {
 
 describe('fill', () => {
   it('replaces and encodes the route params', () => {
-    expect(fill('/api/ola1/findings/:id/evidence/:kind', { id: 'a b', kind: 'image' })).toBe('/api/ola1/findings/a%20b/evidence/image')
-    expect(() => fill('/api/ola1/points/:id')).toThrow('Missing route param "id"')
+    expect(fill('/api/tower/findings/:id/evidence/:kind', { id: 'a b', kind: 'image' })).toBe('/api/tower/findings/a%20b/evidence/image')
+    expect(() => fill('/api/tower/points/:id')).toThrow('Missing route param "id"')
   })
 })
 
 describe('authFor', () => {
   it('gives the permissions of the real matrix, and none for an unknown role', () => {
-    expect(authFor({ sub: 'u1', name: 'Uno', roles: ['viewer'] }).permissions).toEqual(['ola1:read', 'ola1-reports:read'])
+    expect(authFor({ sub: 'u1', name: 'Uno', roles: ['viewer'] }).permissions).toEqual(['tower:read', 'tower-reports:read'])
     expect(authFor({ sub: 'u2', name: 'Dos', roles: ['root'] }).permissions).toEqual([])
   })
 })

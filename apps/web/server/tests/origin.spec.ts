@@ -21,24 +21,24 @@ beforeAll(() => {
 
 describe('origin check of state-changing requests', () => {
   it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('rejects %s without Origin and without Sec-Fetch-Site', async (method) => {
-    expect(await status(method, '/api/ola1/incidents')).toBe(403)
+    expect(await status(method, '/api/tower/incidents')).toBe(403)
   })
 
   it('rejects another origin, also when Sec-Fetch-Site says same-origin', async () => {
-    expect(await status('POST', '/api/ola1/incidents', { origin: 'https://evil.example' })).toBe(403)
-    expect(await status('POST', '/api/ola1/incidents', { 'origin': 'https://evil.example', 'sec-fetch-site': 'same-origin' })).toBe(403)
-    expect(await status('POST', '/api/ola1/incidents', { origin: `${ORIGIN}.evil.example` })).toBe(403)
-    expect(await status('POST', '/api/ola1/incidents', { origin: 'null' })).toBe(403)
+    expect(await status('POST', '/api/tower/incidents', { origin: 'https://evil.example' })).toBe(403)
+    expect(await status('POST', '/api/tower/incidents', { 'origin': 'https://evil.example', 'sec-fetch-site': 'same-origin' })).toBe(403)
+    expect(await status('POST', '/api/tower/incidents', { origin: `${ORIGIN}.evil.example` })).toBe(403)
+    expect(await status('POST', '/api/tower/incidents', { origin: 'null' })).toBe(403)
   })
 
   it('rejects a cross-site or same-site request without Origin', async () => {
-    expect(await status('POST', '/api/ola1/incidents', { 'sec-fetch-site': 'cross-site' })).toBe(403)
-    expect(await status('POST', '/api/ola1/incidents', { 'sec-fetch-site': 'same-site' })).toBe(403)
+    expect(await status('POST', '/api/tower/incidents', { 'sec-fetch-site': 'cross-site' })).toBe(403)
+    expect(await status('POST', '/api/tower/incidents', { 'sec-fetch-site': 'same-site' })).toBe(403)
   })
 
   it('accepts the origin of the application', async () => {
-    expect(await status('POST', '/api/ola1/incidents', { origin: ORIGIN })).toBe(200)
-    expect(await status('DELETE', '/api/ola1/zones/Z-P02-BER', { 'sec-fetch-site': 'same-origin' })).toBe(200)
+    expect(await status('POST', '/api/tower/incidents', { origin: ORIGIN })).toBe(200)
+    expect(await status('DELETE', '/api/tower/zones/Z-P02-BER', { 'sec-fetch-site': 'same-origin' })).toBe(200)
   })
 
   it('checks the auth routes too', async () => {
@@ -47,7 +47,7 @@ describe('origin check of state-changing requests', () => {
   })
 
   it('does not check safe methods', async () => {
-    expect(await status('GET', '/api/ola1/points')).toBe(200)
-    expect(await status('HEAD', '/api/ola1/points')).toBe(200)
+    expect(await status('GET', '/api/tower/points')).toBe(200)
+    expect(await status('HEAD', '/api/tower/points')).toBe(200)
   })
 })

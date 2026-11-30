@@ -18,14 +18,14 @@ router.get('/api/conflict', defineEventHandler(() => {
   throw createError({ statusCode: 409, statusMessage: 'Camera busy', data: { reason: 'La cámara está ocupada. Intenta de nuevo.' } })
 }))
 router.get('/api/bug', defineEventHandler(() => {
-  throw new Error('ENOENT: /repo/apps/web/layers/ola1/server/utils/secret.ts SELECT * FROM users')
+  throw new Error('ENOENT: /repo/apps/web/layers/tower/server/utils/secret.ts SELECT * FROM users')
 }))
 router.get('/api/strict', defineEventHandler(async (event) => {
   await getValidatedQuery(event, z.strictObject({ page: z.coerce.number().int().max(10) }).parse)
   return { ok: true }
 }))
 router.get('/api/denied', defineEventHandler((event) => {
-  logSecurity(event, 'permission_denied', { permission: 'ola1:read' })
+  logSecurity(event, 'permission_denied', { permission: 'tower:read' })
   throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
 }))
 router.get('/api/multiline-bug', defineEventHandler(() => {
@@ -117,9 +117,9 @@ describe('JSON error bodies', () => {
 
   it('leaves only a page navigation outside /api and /auth to the Nuxt error page', () => {
     const event = (path: string, accept: string) => ({ path, node: { req: { headers: { accept } } }, headers: new Headers({ accept }) }) as never
-    expect(wantsJson(event('/app/ola1/nope', 'text/html,application/xhtml+xml'))).toBe(false)
-    expect(wantsJson(event('/api/ola1/points', '*/*'))).toBe(true)
-    expect(wantsJson(event('/api/ola1/points', 'text/html'))).toBe(true)
+    expect(wantsJson(event('/app/tower/nope', 'text/html,application/xhtml+xml'))).toBe(false)
+    expect(wantsJson(event('/api/tower/points', '*/*'))).toBe(true)
+    expect(wantsJson(event('/api/tower/points', 'text/html'))).toBe(true)
     expect(wantsJson(event('/auth/login', 'text/html'))).toBe(true)
     expect(wantsJson(event('/app/x', 'application/json'))).toBe(true)
     expect(wantsJson(event('/_nuxt/x.js', '*/*'))).toBe(true)
@@ -157,7 +157,7 @@ describe('JSON error bodies', () => {
   })
 
   it('drops the path that the router puts in the data of an unserved method', () => {
-    expect(errorBodyOf({ statusCode: 404, statusMessage: 'Not Found', data: { path: '/api/ola1/points' } }, 'abcd-1234')).not.toHaveProperty('data')
+    expect(errorBodyOf({ statusCode: 404, statusMessage: 'Not Found', data: { path: '/api/tower/points' } }, 'abcd-1234')).not.toHaveProperty('data')
     expect(errorBodyOf({ statusCode: 409, statusMessage: 'Conflict', data: { path: '/x', reason: 'Punto sin enlace' } }, 'abcd-1234').data).toEqual({ reason: 'Punto sin enlace' })
   })
 

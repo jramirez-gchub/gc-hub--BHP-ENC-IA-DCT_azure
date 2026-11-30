@@ -67,7 +67,7 @@ edge_val() { sim GET /api/faults >/dev/null; json "d['edge']$1" < "$WORK/sim.jso
 JAR="$WORK/admin.jar"
 app_login() {
   local authorize callback
-  authorize=$(curl -s -o /dev/null -c "$JAR" -w '%{redirect_url}' "$APP/auth/login?returnTo=/app/ola1")
+  authorize=$(curl -s -o /dev/null -c "$JAR" -w '%{redirect_url}' "$APP/auth/login?returnTo=/app/tower")
   callback=$(curl -s -o /dev/null -w '%{redirect_url}' "$authorize" \
     --data-urlencode "username=admin" \
     --data-urlencode 'claims={"name":"Ana Admin","email":"admin@gchub.local","roles":["admin"]}')
@@ -76,7 +76,7 @@ app_login() {
 app() { # method path -> status code; body in $WORK/app.json
   curl -s -o "$WORK/app.json" -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$1" -H "Origin: $APP" "$APP$2"
 }
-point_val() { app GET /api/ola1/points/P-01 >/dev/null; json "$1" < "$WORK/app.json"; }
+point_val() { app GET /api/tower/points/P-01 >/dev/null; json "$1" < "$WORK/app.json"; }
 
 # Every finding id of the app (all pages) into the file $1, sorted.
 app_ids() {
@@ -86,7 +86,7 @@ app, jar, out = sys.argv[1:4]
 ids, page = [], 1
 while page <= 20:
     raw = subprocess.run(['curl', '-s', '-b', jar, '-H', 'Origin: ' + app,
-                          f'{app}/api/ola1/findings?period=30d&pageSize=100&page={page}&sort=captured_desc&pointIds=P-01'],
+                          f'{app}/api/tower/findings?period=30d&pageSize=100&page={page}&sort=captured_desc&pointIds=P-01'],
                          capture_output=True, text=True, check=True).stdout
     data = json.loads(raw)
     ids += [i['id'] for i in data['items']]
@@ -135,8 +135,8 @@ check "Consola del simulador responde (200)" 200 "$(sim GET /api/faults)"
 check "Catálogo de fallas completo (25)" 25 "$(json "len(d['catalog'])" < "$WORK/sim.json")"
 check "Controlador del enlace alcanzable" True "$(json "d['link']['reachable']" < "$WORK/sim.json")"
 check "Login del usuario de prueba en la app" 302 "$(app_login)"
-check "La app responde (200)" 200 "$(app GET /api/ola1/points/P-01)"
-check "La app lista los 10 puntos de la faena y 4 activados" "10 4" "$(app GET /api/ola1/points >/dev/null; json "str(len(d['items'])) + ' ' + str(len([p for p in d['items'] if p['status'] != 'not_activated']))" < "$WORK/app.json")"
+check "La app responde (200)" 200 "$(app GET /api/tower/points/P-01)"
+check "La app lista los 10 puntos de la faena y 4 activados" "10 4" "$(app GET /api/tower/points >/dev/null; json "str(len(d['items'])) + ' ' + str(len([p for p in d['items'] if p['status'] != 'not_activated']))" < "$WORK/app.json")"
 check "El simulador aloja 4 mundos con vida y 10 puntos" "4 10" "$(sim GET /api/points >/dev/null; json "str(len([p for p in d['points'] if p['world']])) + ' ' + str(len(d['points']))" < "$WORK/sim.json")"
 check "P-01 en línea antes de empezar" operating "$(point_val "d['status']")"
 
@@ -173,7 +173,7 @@ until_ok 170 c_delivered_all 3 || true
 until_ok 90 c_evidence_done || true
 recon
 cp "$WORK/sim.json" "$WORK/recon-b.json"
-app GET '/api/ola1/findings?period=30d&pageSize=100&sort=captured_desc' >/dev/null
+app GET '/api/tower/findings?period=30d&pageSize=100&sort=captured_desc' >/dev/null
 cp "$WORK/app.json" "$WORK/app-b.json"
 check "Los 3 hallazgos llegaron" 3 "$(json "d['totals']['delivered']" < "$WORK/recon-b.json")"
 check "La latencia de la app coincide con la demora medida (±6 s)" True "$(python3 - "$WORK/recon-b.json" "$WORK/app-b.json" <<'PY'
@@ -212,16 +212,16 @@ until_ok 90 c_evidence_done || true
 recon
 check "El simulador registra 1 clip rechazado" 1 "$(json "d['totals']['evidenceRejected']" < "$WORK/sim.json")"
 rejected=$(json "[f['findingId'] for f in d['findings'] if f['evidence']['clip'] == 'rejected'][0]" < "$WORK/sim.json")
-check "La app tiene el hallazgo (200)" 200 "$(app GET "/api/ola1/findings/$rejected")"
+check "La app tiene el hallazgo (200)" 200 "$(app GET "/api/tower/findings/$rejected")"
 check "La nube no guardó el clip alterado (queda en el borde, a pedido)" "on_demand stored" "$(json "d['evidence']['clip'] + ' ' + d['evidence']['image']" < "$WORK/app.json")"
-check "El hallazgo conserva su miniatura" 200 "$(app GET "/api/ola1/findings/$rejected/evidence/image")"
+check "El hallazgo conserva su miniatura" 200 "$(app GET "/api/tower/findings/$rejected/evidence/image")"
 # The cloud did not keep the altered clip. A request of that clip makes the app ask the edge for it again (evidence.fetch):
 # the fault alters only the upload of a live finding, so the new file passes the hash check and the app serves it.
-c_clip_served() { [[ "$(app GET "/api/ola1/findings/$rejected/evidence/clip")" == 200 ]]; }
+c_clip_served() { [[ "$(app GET "/api/tower/findings/$rejected/evidence/clip")" == 200 ]]; }
 check "Al pedir el clip, la app lo obtiene del borde y lo sirve verificado (≤ 120 s)" 0 "$(until_ok 120 c_clip_served; echo $?)"
 check "El simulador registra ese clip como entregado después del pedido" uploaded "$(recon_val "[f['evidence']['clip'] for f in d['findings'] if f['findingId'] == '$rejected'][0]")"
 other=$(recon_val "[f['findingId'] for f in d['findings'] if f['evidence']['clip'] == 'uploaded'][0]")
-app GET "/api/ola1/findings/$other" >/dev/null
+app GET "/api/tower/findings/$other" >/dev/null
 check "Un hallazgo sin alterar sí tiene su clip guardado" stored "$(json "d['evidence']['clip']" < "$WORK/app.json")"
 
 # ------------------------------------------------------------------ (e)
@@ -250,7 +250,7 @@ sleep 5
 check "Falla malformed_message se ejecuta (200)" 200 "$(sim POST /api/faults/malformed_message/start)"
 note "$(sim GET /api/faults >/dev/null; json "d['history'][0]['detail']" < "$WORK/sim.json")"
 sleep 8
-check "La app sigue respondiendo (200)" 200 "$(app GET /api/ola1/summary)"
+check "La app sigue respondiendo (200)" 200 "$(app GET /api/tower/summary)"
 check "El punto sigue o vuelve a operating" 0 "$(until_ok 60 c_point_status operating; echo $?)"
 check "No aparece ningún hallazgo nuevo" 0 "$(new_ids "$WORK/before-f.txt" | grep -c . || true)"
 
@@ -261,7 +261,7 @@ check "Falla clock_skew inicia (200)" 200 "$(sim POST /api/faults/clock_skew/sta
 check "El borde informa 300 s de desfase" 300 "$(edge_val "['clockOffsetSec']")"
 until_ok 120 c_new_ids "$WORK/before-g.txt" 1 || true
 until_ok 60 c_delivered_all 1 || true
-app GET '/api/ola1/findings?period=30d&pageSize=100&sort=captured_desc' >/dev/null
+app GET '/api/tower/findings?period=30d&pageSize=100&sort=captured_desc' >/dev/null
 sim_ids "$WORK/sim-g.txt"
 check "El hallazgo llegó a la app" True "$(json "any(i['id'] in set(open('$WORK/sim-g.txt').read().split()) for i in d['items'])" < "$WORK/app.json")"
 check "Los hallazgos del desfase no tienen latencia ni puntualidad" True "$(json "all(i['latencySeconds'] is None and i['publishedOnTime'] is None for i in d['items'] if i['id'] in set(open('$WORK/sim-g.txt').read().split()))" < "$WORK/app.json")"
@@ -294,7 +294,7 @@ TYPES = ['no_helmet', 'no_vest', 'restricted_zone_entry', 'phone_use', 'person_v
 index = {}  # (point, type) -> ids of reviewed findings of the seed (the ones of earlier live runs have no ground truth)
 for pt in points:
     for t in TYPES:
-        for item in get(f'/api/ola1/findings?pointIds={pt}&typeIds={t}&period=30d&review=confirmed,dismissed&pageSize=30&sort=captured_desc')['items']:
+        for item in get(f'/api/tower/findings?pointIds={pt}&typeIds={t}&period=30d&review=confirmed,dismissed&pageSize=30&sort=captured_desc')['items']:
             if len(index.get((pt, t), [])) >= 3:
                 break
             if known(item['id']):
@@ -323,7 +323,7 @@ PY
 wait_ready() { # finding id
   local i state=""
   for i in $(seq 1 40); do
-    app GET "/api/ola1/findings/$1/evidence/image/status" >/dev/null
+    app GET "/api/tower/findings/$1/evidence/image/status" >/dev/null
     state=$(json "d['state']" < "$WORK/app.json")
     [[ "$state" == ready ]] && break
     sleep 1
@@ -347,7 +347,7 @@ box_case() { # label finding-id
   note "$1: $label ($id)"
   check "  $label: la imagen llega a la app (ready)" ready "$(wait_ready "$id")"
   cp "$WORK/app.json" "$WORK/status-h.json"
-  check "  $label: la app sirve la imagen (200)" 200 "$(curl -s -o "$WORK/img-h.jpg" -w '%{http_code}' -b "$JAR" "$APP/api/ola1/findings/$id/evidence/image")"
+  check "  $label: la app sirve la imagen (200)" 200 "$(curl -s -o "$WORK/img-h.jpg" -w '%{http_code}' -b "$JAR" "$APP/api/tower/findings/$id/evidence/image")"
   hash=$(sha256sum "$WORK/img-h.jpg" | cut -d' ' -f1)
   check "  $label: la verdad-terreno existe en el simulador (200)" 200 "$(sim_truth "$id")"
   check "  $label: SHA-256 de la imagen = miniatura del simulador" "$(json "d['thumbnailSha256']" < "$WORK/truth.json")" "$hash"
@@ -379,7 +379,7 @@ n=0
 while read -r id; do
   [[ -z "$id" ]] && continue
   n=$((n + 1))
-  app GET "/api/ola1/findings/$id" >/dev/null
+  app GET "/api/tower/findings/$id" >/dev/null
   box_case h "histórico $n $(json "d['pointId'] + ' ' + d['typeId']" < "$WORK/app.json")" "$id"
 done < "$WORK/hist-ids.txt"
 { head -3 "$WORK/sim-a.txt"; head -1 "$WORK/sim-e.txt"; } > "$WORK/live-ids.txt"
@@ -388,7 +388,7 @@ n=0
 while read -r id; do
   [[ -z "$id" ]] && continue
   n=$((n + 1))
-  app GET "/api/ola1/findings/$id" >/dev/null
+  app GET "/api/tower/findings/$id" >/dev/null
   box_case h "en vivo $n $(json "d['pointId'] + ' ' + d['typeId']" < "$WORK/app.json")" "$id"
 done < "$WORK/live-ids.txt"
 
@@ -402,12 +402,12 @@ app, jar, pt, out = sys.argv[1:5]
 def get(path):
     return json.loads(subprocess.run(['curl', '-s', '-b', jar, '-H', 'Origin: ' + app, app + path], capture_output=True, text=True, check=True).stdout)
 kpi = lambda d, k: next(x['value'] for x in d['kpis'] if x['id'] == k)
-p1 = get(f'/api/ola1/summary?period=today&pointIds={pt}')
-p1_all = get('/api/ola1/summary?period=today')
-p2 = get(f'/api/ola1/findings?pointIds={pt}&period=today&pageSize=1')
-p3 = get(f'/api/ola1/spatial?pointId={pt}&period=today')
-p5 = get(f'/api/ola1/points/{pt}')
-p6 = get(f'/api/ola1/analytics/compliance?period=today&pointIds={pt}')
+p1 = get(f'/api/tower/summary?period=today&pointIds={pt}')
+p1_all = get('/api/tower/summary?period=today')
+p2 = get(f'/api/tower/findings?pointIds={pt}&period=today&pageSize=1')
+p3 = get(f'/api/tower/spatial?pointId={pt}&period=today')
+p5 = get(f'/api/tower/points/{pt}')
+p6 = get(f'/api/tower/analytics/compliance?period=today&pointIds={pt}')
 json.dump({
     'p1Critical': kpi(p1, 'IND-01'), 'p1Pending': kpi(p1, 'IND-10'), 'p1CriticalSite': kpi(p1_all, 'IND-01'),
     'p2First': p2['items'][0]['id'] if p2['items'] else None, 'p2Total': p2['total'],
@@ -428,12 +428,12 @@ check "Hay un trabajador de P-02 con casco" True "$(sim GET '/api/state?point=P-
 worker=$(json "[p['id'] for p in d['world']['persons'] if p['helmet'] and not p['walking']][0]" < "$WORK/sim.json")
 t0=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 check "El trabajador $worker de P-02 se quita el casco (200)" 200 "$(sim POST '/api/persons/'"$worker"'/flag?point=P-02' '{"flag":"helmet","value":false}')"
-c_p02_new_finding() { app GET '/api/ola1/findings?pointIds=P-02&period=today&pageSize=5' >/dev/null; json "any(i['typeId'] == 'no_helmet' and i['capturedAt'] >= '$t0' for i in d['items'])" < "$WORK/app.json" | grep -q True; }
+c_p02_new_finding() { app GET '/api/tower/findings?pointIds=P-02&period=today&pageSize=5' >/dev/null; json "any(i['typeId'] == 'no_helmet' and i['capturedAt'] >= '$t0' for i in d['items'])" < "$WORK/app.json" | grep -q True; }
 check "P2: aparece un hallazgo no_helmet nuevo de P-02 (≤ 90 s)" 0 "$(until_ok 90 c_p02_new_finding; echo $?)"
-app GET '/api/ola1/findings?pointIds=P-02&period=today&pageSize=5' >/dev/null
+app GET '/api/tower/findings?pointIds=P-02&period=today&pageSize=5' >/dev/null
 nf=$(json "[i['id'] for i in d['items'] if i['typeId'] == 'no_helmet' and i['capturedAt'] >= '$t0'][0]" < "$WORK/app.json")
 check "P2: es el primero de la lista de P-02" "$nf" "$(json "d['items'][0]['id']" < "$WORK/app.json")"
-check "P2: el hallazgo es de P-02 y crítico" "P-02 critical" "$(app GET "/api/ola1/findings/$nf" >/dev/null; json "d['pointId'] + ' ' + d['severity']" < "$WORK/app.json")"
+check "P2: el hallazgo es de P-02 y crítico" "P-02 critical" "$(app GET "/api/tower/findings/$nf" >/dev/null; json "d['pointId'] + ' ' + d['severity']" < "$WORK/app.json")"
 sleep 2
 snap P-02 "$WORK/i-p02-mid.json"
 check "P1: los críticos de P-02 suben (+1 o más)" True "$(python3 -c "import json; a=json.load(open('$WORK/i-p02-before.json')); b=json.load(open('$WORK/i-p02-mid.json')); print(b['p1Critical'] >= a['p1Critical'] + 1)")"
@@ -469,7 +469,7 @@ check "El hallazgo de P-02 no aparece en P-01" 0 "$(grep -c -F "$nf" "$WORK/i-p0
 foreign=0; own_helmet=0
 while read -r id; do
   [[ -z "$id" ]] && continue
-  app GET "/api/ola1/findings/$id" >/dev/null
+  app GET "/api/tower/findings/$id" >/dev/null
   [[ "$(json "d['pointId']" < "$WORK/app.json")" == "P-01" ]] || foreign=$((foreign + 1))
   [[ "$(json "d['typeId']" < "$WORK/app.json")" == "no_helmet" ]] && own_helmet=$((own_helmet + 1))
 done < "$WORK/i-p01-new.txt"
@@ -484,15 +484,15 @@ fi
 
 # ------------------------------------------------------------------ (j)
 echo "j. Actualización del borde: versión firmada, descarga, A/B y vuelta atrás (ADR 0028)"
-# Publishes a release of P-01 as the admin test user, then waits for its end in GET /api/ola1/releases.
+# Publishes a release of P-01 as the admin test user, then waits for its end in GET /api/tower/releases.
 app_post() { # path body -> status code; body in $WORK/app.json
   curl -s -o "$WORK/app.json" -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST -H "Origin: $APP" -H 'Content-Type: application/json' --data "$2" "$APP$1"
 }
 P01="[i for i in d['items'] if i['pointId'] == 'P-01'][0]"
-release_val() { app GET /api/ola1/releases >/dev/null; json "$1" < "$WORK/app.json"; }
+release_val() { app GET /api/tower/releases >/dev/null; json "$1" < "$WORK/app.json"; }
 c_release_final() { [[ "$(release_val "($P01)['latest']['status'] if ($P01)['latest'] else ''")" =~ ^(applied|rolled_back|rejected|failed)$ ]]; }
 publish_release() { # software model -> status code
-  app_post /api/ola1/releases/publish "{\"pointIds\":[\"P-01\"],\"softwareVersion\":\"$1\",\"modelVersion\":\"$2\",\"minBatteryPct\":0,\"reason\":\"Prueba de extremo a extremo de la actualización\"}"
+  app_post /api/tower/releases/publish "{\"pointIds\":[\"P-01\"],\"softwareVersion\":\"$1\",\"modelVersion\":\"$2\",\"minBatteryPct\":0,\"reason\":\"Prueba de extremo a extremo de la actualización\"}"
 }
 sim POST /api/faults/stop-all >/dev/null
 until_ok 120 c_point_status operating || true
@@ -518,7 +518,7 @@ sim POST /api/faults/stop-all >/dev/null
 check "Volver a la versión inicial (200)" 200 "$(publish_release "$FROM_SW" "$FROM_MODEL")"
 until_ok 300 c_release_final || true
 check "P-01 vuelve a la versión inicial" "applied $FROM_SW $FROM_MODEL" "$(release_val "' '.join([($P01)['latest']['status'], ($P01)['softwareVersion'], ($P01)['modelVersion']])")"
-check "La auditoría tiene las 3 publicaciones" True "$(app GET '/api/ola1/audit?action=release_publish&pageSize=50' >/dev/null; json "len(d['items']) >= 3" < "$WORK/app.json")"
+check "La auditoría tiene las 3 publicaciones" True "$(app GET '/api/tower/audit?action=release_publish&pageSize=50' >/dev/null; json "len(d['items']) >= 3" < "$WORK/app.json")"
 
 # ------------------------------------------------------------------ cleanup
 echo "Limpieza"

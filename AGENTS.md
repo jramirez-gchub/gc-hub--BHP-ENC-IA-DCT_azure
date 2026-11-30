@@ -8,8 +8,8 @@ Archivos de reglas adicionales:
 - `apps/web/AGENTS.md`: reglas de Nuxt (frontend, BFF y API de datos).
 - `apps/simulator/AGENTS.md`: reglas del simulador de cámaras y borde.
 - Decisiones registradas: `docs/adr/`. Los ADR tienen el estado vigente del stack.
-- Plan, contrato de API y reglas de privacidad de la Ola 1: `docs/dashboards/ola1/`. Lee su `README.md` primero.
-- Requerimientos de la Ola 1: `docs/requerimientos/ola1/`.
+- Plan, contrato de API y reglas de privacidad de la Torre de Control HSS: `docs/dashboards/tower/`. Lee su `README.md` primero.
+- Requerimientos de la Torre de Control HSS: `docs/requerimientos/ola1/`.
 - Propuesta inicial de arquitectura (enlace privado): <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>
 
 ---
@@ -60,15 +60,15 @@ Escribe la verificación con el bloque de evidencia de la sección 11.
 | Término | Significado en este proyecto |
 | --- | --- |
 | BFF | Servidor de Nuxt que hace el login OIDC y guarda los tokens. El navegador no ve los tokens. |
-| Permiso | Acción permitida, con formato `recurso:acción`. Ejemplo: `ola1-findings:review`. |
+| Permiso | Acción permitida, con formato `recurso:acción`. Ejemplo: `tower-findings:review`. |
 | Rol | Grupo de permisos que entrega el IdP. Valores: `admin`, `analyst`, `viewer`. |
 | Layer | Carpeta de Nuxt en `apps/web/layers/` con un dominio de negocio completo. |
-| Ola 1 | Primera etapa del proyecto: dashboards HSS de la Torre de Control, pantallas P1 a P9. |
+| Torre de Control HSS | Dominio de la aplicación: dashboards HSS, pantallas P1 a P9 (`apps/web/layers/tower`). |
 | Punto | Punto de monitoreo con cámaras. ID `P-01` a `P-10`. |
 | Hallazgo | Evento de seguridad que la IA detecta. Una persona decide sobre cada hallazgo. |
 | Alcance por punto | Lista de puntos que un usuario puede ver. Un recurso fuera del alcance responde 404. |
 | Mundo simulado | Única fuente de datos de la aplicación: 10 puntos que simula `apps/simulator`. El historial de 1 mes entra por una semilla y lo nuevo entra por el contrato de borde (ADR 0020). La aplicación guarda esos datos en SQL Server (ADR 0025). |
-| Almacén | Estado en memoria de la Ola 1 (`layers/ola1/server/store/`). Es el modelo de lectura: las vistas y la API leen de él. Lo llenan la carga desde SQL Server, la ingesta en vivo y las acciones de las personas (ADR 0020, ADR 0025). |
+| Almacén | Estado en memoria de la Torre de Control HSS (`layers/tower/server/store/`). Es el modelo de lectura: las vistas y la API leen de él. Lo llenan la carga desde SQL Server, la ingesta en vivo y las acciones de las personas (ADR 0020, ADR 0025). |
 | Registro durable | SQL Server (Azure SQL Database en producción). Guarda decisiones, auditoría, alcances, zonas y datos de la ingesta. Un reinicio de `web` no los pierde (ADR 0025). |
 | Modo `sim` | Ingesta en vivo activa: la aplicación recibe los datos del borde simulado por MQTT 5 y HTTPS (ADR 0018, ADR 0019). Es el modo de `make dev`. Solo desarrollo. |
 | Simulador | Paquete `apps/simulator`. Reemplaza a las cámaras y al borde en desarrollo. Nunca entra en producción (ADR 0016). |
@@ -82,17 +82,17 @@ Escribe la verificación con el bloque de evidencia de la sección 11.
 
 ## 2. Contexto del proyecto
 
-GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS de la Ola 1 (`apps/web/layers/ola1`). Todo dato de ese dominio nace en el mundo simulado (`apps/simulator`).
+GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS (`apps/web/layers/tower`). Todo dato de ese dominio nace en el mundo simulado (`apps/simulator`).
 
 | Componente | Tecnología | Carpeta |
 | --- | --- | --- |
 | Frontend, BFF y API de datos | Nuxt 4.6, Vue 3.5, Nitro | `apps/web` |
 | Componentes de UI | shadcn-nuxt (Reka UI) + Tailwind CSS 4 | `apps/web/app/components/ui` |
-| Datos de la Ola 1 | Mundo simulado de 10 puntos: semilla de 1 mes más ingesta en vivo, en SQL Server y en un almacén en memoria como modelo de lectura (ADR 0020, ADR 0025) | `apps/simulator`, `layers/ola1/server/store` |
+| Datos de la Torre de Control HSS | Mundo simulado de 10 puntos: semilla de 1 mes más ingesta en vivo, en SQL Server y en un almacén en memoria como modelo de lectura (ADR 0020, ADR 0025) | `apps/simulator`, `layers/tower/server/store` |
 | Contrato borde-nube | Mensajes entre el borde y la nube, v0.2 (ADR 0018, ADR 0020) | `packages/edge-contract` |
 | Semilla congelada de tests | Historial de fecha fija que usan los tests de la aplicación | `fixtures/seed` |
 | Simulador de cámaras y borde (solo desarrollo) | TypeScript, rasterizador propio, MediaMTX (ADR 0016, ADR 0017) | `apps/simulator`, `packages/edge-contract`, `infra/compose.sim.yaml` |
-| Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/ola1/server/persistence` |
+| Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/tower/server/persistence` |
 | Sesiones | Valkey 9.1 | `infra/compose.yaml` |
 | Identidad | OIDC. En desarrollo: mock-oauth2-server | `infra/idp` |
 
@@ -162,10 +162,10 @@ Si la tarea toca el esquema o la persistencia, ejecuta también `make test-db`.
 ### 4.1 Flujo de git
 
 1. `main` cambia solo por pull request. La única excepción fue el commit inicial.
-2. Crea una rama corta desde `main` actualizado. Nombre: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/ola1-p6-filtro-zona`.
+2. Crea una rama corta desde `main` actualizado. Nombre: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/tower-p6-filtro-zona`.
 3. Los tipos de rama son los tipos de Conventional Commits de la regla 7.
 4. Escribe el título de cada commit y de cada pull request con Conventional Commits, en español y en imperativo. Máximo 72 caracteres.
-5. El scope es opcional. Valores: `ola1`, `auth`, `infra`, `ci`, `docs`, `sim`. Ejemplo: `fix(ola1): corrige el filtro de turno en P6`.
+5. El scope es opcional. Valores: `tower`, `auth`, `infra`, `ci`, `docs`, `sim`. Ejemplo: `fix(tower): corrige el filtro de turno en P6`.
 6. Abre un pull request por cambio. Usa la plantilla `.github/pull_request_template.md`.
 7. Un pull request se fusiona con el CI en verde y con 1 aprobación de una persona distinta del autor.
 8. Un agente no aprueba y no fusiona un pull request. Una persona lo hace.
@@ -212,7 +212,7 @@ Referencias: OWASP ASVS 5.0 (nivel 2; nivel 3 en módulos sensibles), OWASP Top 
 - Usa solo consultas parametrizadas. No concatenes SQL con datos, tampoco con datos que vienen de la propia base de datos.
 - No uses las funciones de SQL crudo de Kysely: `sql.raw`, `sql.lit`, `sql.id`, `sql.ref`, `sql.table`, `db.dynamic` y `CompiledQuery`. ESLint las prohíbe fuera de las migraciones. Las plantillas `sql` con valores interpolados se permiten: Kysely envía los valores como parámetros. Si no hay alternativa, pide revisión y registra un ADR.
 - El usuario de la aplicación (`gchub_app`) no tiene permisos DDL. Solo las migraciones usan el usuario propietario (`gchub_owner`).
-- La auditoría es de solo inserción: `gchub_app` no tiene `UPDATE` ni `DELETE` sobre `ola1.audit_entry` ni sobre `ola1.evidence_export`.
+- La auditoría es de solo inserción: `gchub_app` no tiene `UPDATE` ni `DELETE` sobre `tower.audit_entry` ni sobre `tower.evidence_export`.
 - Cada tabla nueva se clasifica en la matriz de permisos del test de integración (DML completo o solo inserción). Una tabla sin clasificar hace fallar el test.
 - Cada cambio de esquema necesita una migración versionada y revisada. No edites una migración ya aplicada.
 - La conexión siempre usa TLS con verificación (`encrypt: true`, `trustServerCertificate: false`).
@@ -279,7 +279,7 @@ Lista de comprobación:
 - SSRF: peticiones salientes solo a URLs de configuración.
 - Cabeceras HTTP: CSP sin `unsafe-inline` ni `unsafe-eval` en `script-src`, sin CORS (5.7).
 - Cadena de suministro: dependencias nuevas justificadas, lockfiles, actions fijadas por SHA, imágenes con digest.
-- Privacidad de la Ola 1: sin datos por persona, auditoría de cada acción sensible (`docs/dashboards/ola1/01_principios.md`).
+- Privacidad de la Torre de Control HSS: sin datos por persona, auditoría de cada acción sensible (`docs/dashboards/tower/01_principios.md`).
 - IA: salida del modelo validada y no ejecutada, prompts sin secretos, cuotas y límites.
 - Código de prueba: los atajos de los tests (sesiones simuladas, datos de prueba) no llegan al build de producción.
 
@@ -382,7 +382,7 @@ Un cambio funciona solo si una verificación real lo demuestra. La evidencia deb
 
 ### 11.1 Procedimiento
 
-1. Escribe la afirmación exacta. Ejemplo: "`GET /api/ola1/points/P-03` responde 404 a un usuario con alcance solo sobre P-01 y P-02".
+1. Escribe la afirmación exacta. Ejemplo: "`GET /api/tower/points/P-03` responde 404 a un usuario con alcance solo sobre P-01 y P-02".
 2. Elige la prueba más simple que puede demostrar que la afirmación es falsa.
 3. Ejecuta la prueba. No predigas el resultado.
 4. Copia la salida real. Recorta solo las líneas que demuestran la afirmación.
@@ -398,7 +398,7 @@ Un cambio funciona solo si una verificación real lo demuestra. La evidencia deb
 | Autenticación, permisos o stack | Lo anterior y `make smoke` |
 | Pantalla o componente | Captura de pantalla. Si cambia una pantalla existente, captura de antes y de después |
 | Flujo con varios pasos en la interfaz | Grabación corta (GIF o MP4, menos de 30 s) |
-| Datos simulados o contrato de API | Diff de `fixtures/ola1` y test del esquema |
+| Datos simulados o contrato de API | Diff de `fixtures/seed` y test del esquema |
 | Esquema de la base de datos o persistencia | Lo de "Endpoint o lógica de servidor", la salida de `make test-db` en verde y la salida de `make db-e2e` (con `FAILURE_DRILL=1` si el cambio toca la política de falla de la ingesta) |
 | CI, contenedores o dependencias | Enlace a la ejecución del workflow en verde |
 | Documentación | Enlaces y rutas comprobados |

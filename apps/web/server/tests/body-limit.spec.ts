@@ -23,8 +23,8 @@ const UUID = '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c'
 const UPLOAD = `/api/edge/v1/evidence/${UUID}/clip`
 const SNAPSHOT = `/api/edge/v1/snapshots/${UUID}`
 const RELAY = '/api/edge/v1/relay/auth'
-const WHEP = '/api/ola1/cameras/P-01-PTZ-1/live/whep'
-const INCIDENTS = '/api/ola1/incidents'
+const WHEP = '/api/tower/cameras/P-01-PTZ-1/live/whep'
+const INCIDENTS = '/api/tower/incidents'
 const MIB = 1024 * 1024
 
 /** Test values only: a complete sim mode configuration, so the machine routes exist. */
@@ -37,8 +37,8 @@ const SIM_ON = {
   evidenceDir: '/tmp/gchub-test-evidence-not-used',
   uploadToken: 'test-upload-token-0123456789abcdef-not-a-secret',
 }
-const SIM_OFF = { ...testRuntimeConfig.ola1.edge }
-const simMode = (on: boolean) => Object.assign(testRuntimeConfig.ola1.edge, on ? SIM_ON : SIM_OFF)
+const SIM_OFF = { ...testRuntimeConfig.tower.edge }
+const simMode = (on: boolean) => Object.assign(testRuntimeConfig.tower.edge, on ? SIM_ON : SIM_OFF)
 
 const getUserSession = vi.fn()
 /** Bytes that a handler read from a body. A refused request never reaches a handler. */
@@ -173,7 +173,7 @@ describe('body limit before any body read', () => {
     expect((await rawRequest('PUT', SNAPSHOT, { contentLength: DEFAULT_BODY_LIMIT + 1 })).status).toBe(413)
     // A non-exact path never gets the machine limit.
     simMode(true)
-    expect((await rawRequest('PUT', `/api/ola1/zones/..\\..\\edge\\v1\\evidence\\${UUID}\\clip`, { contentLength: DEFAULT_BODY_LIMIT + 1 })).status).toBe(413)
+    expect((await rawRequest('PUT', `/api/tower/zones/..\\..\\edge\\v1\\evidence\\${UUID}\\clip`, { contentLength: DEFAULT_BODY_LIMIT + 1 })).status).toBe(413)
     expect((await rawRequest('PUT', `${UPLOAD}/`, { contentLength: DEFAULT_BODY_LIMIT + 1 })).status).toBe(413)
   })
 

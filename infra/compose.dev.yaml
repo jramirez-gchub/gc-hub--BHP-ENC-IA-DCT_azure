@@ -145,44 +145,44 @@ services:
       NUXT_DATABASE_CA_FILE: /mssql-tls/ca.crt
       # File watcher in polling mode: compose watch replaces files (ADR 0010).
       NUXT_DEV_POLLING: "true"
-      # Ola 1 dashboards (ADR 0020). History: the seed that the simulator writes into the volume `sim-seed`
+      # Torre de Control HSS dashboards (ADR 0020). History: the seed that the simulator writes into the volume `sim-seed`
       # (manifest.json with complete: true). The app waits up to 60 s for it at startup, then starts empty and
       # keeps trying in the background.
-      NUXT_OLA1_SEED_DIR: /seed
-      # Never set in production: the server refuses to start (ola1-guard.ts).
+      NUXT_TOWER_SEED_DIR: /seed
+      # Never set in production: the server refuses to start (tower-guard.ts).
       # Dev IdP users without a scope in the history get every point (deny by default everywhere else).
-      NUXT_OLA1_DEFAULT_SCOPE: all
+      NUXT_TOWER_DEFAULT_SCOPE: all
       # Live data of the simulated edges.
-      NUXT_OLA1_EDGE_ENABLED: "true"
+      NUXT_TOWER_EDGE_ENABLED: "true"
       # The simulated edge uploads evidence to http://web:3100: the dev server must accept that host name.
       NUXT_DEV_ALLOWED_HOSTS: web
       # Fixed broker URL of the Compose network. The server never connects to a URL from a request.
-      NUXT_OLA1_EDGE_MQTT_URL: mqtts://mqtt:8883
+      NUXT_TOWER_EDGE_MQTT_URL: mqtts://mqtt:8883
       # Cloud identity (CN cloud), created by the `pki` service. Only the cloud folder is mounted.
-      NUXT_OLA1_EDGE_CA_FILE: /pki/cloud/ca.crt
-      NUXT_OLA1_EDGE_CERT_FILE: /pki/cloud/client.crt
-      NUXT_OLA1_EDGE_KEY_FILE: /pki/cloud/client.key
+      NUXT_TOWER_EDGE_CA_FILE: /pki/cloud/ca.crt
+      NUXT_TOWER_EDGE_CERT_FILE: /pki/cloud/client.crt
+      NUXT_TOWER_EDGE_KEY_FILE: /pki/cloud/client.key
       # Ed25519 key that signs every command to the edge (Fase 6, ADR 0019).
-      NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE: /pki/cloud/cmd-signing.key
+      NUXT_TOWER_EDGE_CMD_SIGNING_KEY_FILE: /pki/cloud/cmd-signing.key
       # Ed25519 key that signs every release of the edge (cfg/release, ADR 0028). Not the command key.
-      NUXT_OLA1_EDGE_RELEASE_SIGNING_KEY_FILE: /pki/cloud/release-signing.key
+      NUXT_TOWER_EDGE_RELEASE_SIGNING_KEY_FILE: /pki/cloud/release-signing.key
       # Release catalog and artifacts of the edge update, written by the simulator (ADR 0028). Read-only for the app.
-      NUXT_OLA1_RELEASE_DIR: /releases
+      NUXT_TOWER_RELEASE_DIR: /releases
       # Live video (ADR 0019): fixed WHEP URL of the relay and the credential of its hook.
-      NUXT_OLA1_EDGE_RELAY_WHEP_URL: http://media-relay:8889
-      NUXT_OLA1_EDGE_RELAY_HOOK_SECRET: ${SIM_RELAY_HOOK_SECRET:?run make sim-env to create the SIM_* variables}
+      NUXT_TOWER_EDGE_RELAY_WHEP_URL: http://media-relay:8889
+      NUXT_TOWER_EDGE_RELAY_HOOK_SECRET: ${SIM_RELAY_HOOK_SECRET:?run make sim-env to create the SIM_* variables}
       # Length of a live session (20 to 300 s) and period of the snapshot command per camera.
-      NUXT_OLA1_EDGE_LIVE_SESSION_SECONDS: ${SIM_LIVE_SESSION_SECONDS:-300}
-      NUXT_OLA1_EDGE_SNAPSHOT_SECONDS: ${SIM_SNAPSHOT_SECONDS:-30}
-      NUXT_OLA1_EDGE_EVIDENCE_DIR: /evidence
+      NUXT_TOWER_EDGE_LIVE_SESSION_SECONDS: ${SIM_LIVE_SESSION_SECONDS:-300}
+      NUXT_TOWER_EDGE_SNAPSHOT_SECONDS: ${SIM_SNAPSHOT_SECONDS:-30}
+      NUXT_TOWER_EDGE_EVIDENCE_DIR: /evidence
       # Quota of /evidence below the size of its tmpfs (512 MiB): the app answers 507 before the disk is full.
       # Files of evidence.fetch (the edge renders them again) use at most 200 MB and leave least recently used first.
-      NUXT_OLA1_EDGE_EVIDENCE_QUOTA_BYTES: "400000000"
-      NUXT_OLA1_EDGE_EVIDENCE_FETCHED_BYTES: "200000000"
+      NUXT_TOWER_EDGE_EVIDENCE_QUOTA_BYTES: "400000000"
+      NUXT_TOWER_EDGE_EVIDENCE_FETCHED_BYTES: "200000000"
       # Bearer token of PUT /api/edge/v1/evidence (live findings and evidence on demand). The same value as the simulator (make sim creates it).
-      NUXT_OLA1_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
+      NUXT_TOWER_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
       # The edge sends telemetry every 10 s: 2 periods of 30 s without a message set the point offline.
-      NUXT_OLA1_EDGE_HEARTBEAT_SECONDS: "30"
+      NUXT_TOWER_EDGE_HEARTBEAT_SECONDS: "30"
     ports: ["127.0.0.1:3100:3100"]
     # `default` keeps Valkey and the IdP; `cloud` reaches the broker and the relay and is where the link ends.
     networks:

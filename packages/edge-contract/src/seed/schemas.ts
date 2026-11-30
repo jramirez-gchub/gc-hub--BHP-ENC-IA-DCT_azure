@@ -12,7 +12,7 @@ import { findingSchema, healthSchema, telemetrySchema } from './../messages.ts'
 import { inventorySchema, observationsSchema } from './../inventory.ts'
 import { pointIdOfCamera } from './../ids.ts'
 
-// Values copied from apps/web/layers/ola1/shared/ola1.ts. This package must not import from apps/.
+// Values copied from apps/web/layers/tower/shared/tower.ts. This package must not import from apps/.
 export const REVIEW_STATUSES = ['pending', 'confirmed', 'dismissed', 'escalated'] as const
 export const DISMISS_REASONS = ['false_positive', 'duplicate', 'outside_zone', 'other'] as const
 export const PRESERVE_REASONS = ['incident', 'investigation', 'legal_request'] as const

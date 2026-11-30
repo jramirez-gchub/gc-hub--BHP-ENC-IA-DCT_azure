@@ -4,8 +4,8 @@
 // Today: ADR 0018 (evidence upload of the edge), ADR 0019 (snapshot upload, relay hook) and ADR 0028 (download of a
 // release artifact by the edge).
 import type { H3Event } from 'h3'
-// The machine routes exist only in the sim mode of the Ola 1 layer. Its pure check decides if the mode is on.
-import { edgeModeActive } from '~~/layers/ola1/server/edge/config'
+// The machine routes exist only in the sim mode of the tower layer. Its pure check decides if the mode is on.
+import { edgeModeActive } from '~~/layers/tower/server/edge/config'
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 /** PUT /api/edge/v1/evidence/<lowercase uuid>/<thumbnail|clip>. */

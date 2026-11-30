@@ -10,7 +10,7 @@
 -- Privileges (per database, see init-db.sql):
 --   <owner>      migrations only: member of db_owner of its database (the Kysely migrator needs it for
 --                sp_getapplock @DbPrincipal = 'dbo', ADR 0025 section 6). Nothing server-level. Never given to `web`.
---   <app>        runtime: member of role ola1_app. The migrations grant object permissions to that role.
+--   <app>        runtime: member of role tower_app. The migrations grant object permissions to that role.
 --                No DDL rights, not db_owner, not db_ddladmin.
 -- If an older version of this script made gchub_test with the dev logins, init-db.sql removes their users there.
 -- `public` gets nothing extra. Mixed-mode authentication is on by default in the Linux image.

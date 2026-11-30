@@ -14,7 +14,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0008](0008-rate-limiting-propio.md) | Rate limiting propio con Valkey y proxies de confianza | Aceptada |
 | [0009](0009-privilegios-postgresql.md) | Roles de PostgreSQL por servicio y privilegio CREATE para migraciones | Reemplazada por 0013 |
 | [0010](0010-desarrollo-en-docker.md) | Entorno de desarrollo completo en Docker con hot reload (`make dev`) | Aceptada |
-| [0011](0011-ola1-datos-simulados-y-modo-mock.md) | Datos simulados y modo mock para los dashboards de la Ola 1 | Reemplazado por 0020 |
+| [0011](0011-ola1-datos-simulados-y-modo-mock.md) | Datos simulados y modo mock para los dashboards de la Torre de Control HSS | Reemplazado por 0020 |
 | [0012](0012-retiro-proyectos-y-analisis-ia.md) | Retiro de los módulos Proyectos y Análisis IA | Aceptada |
 | [0013](0013-retiro-postgresql-y-servicio-ia.md) | Retiro de PostgreSQL y del servicio de IA | Aceptada. Su "Pendiente" de base de datos lo resuelve 0025 |
 | [0014](0014-tests-de-handlers-con-vitest.md) | Tests de handlers con Vitest y h3 | Aceptada |
@@ -31,5 +31,8 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0026](0026-jobs-del-ci-por-tipo-de-cambio.md) | Jobs del CI según el tipo de cambio y escaneo diario de contenedores | Aceptada |
 | [0027](0027-valkey-y-licencias-del-nucleo.md) | Valkey como almacén de sesiones y licencia propietaria del núcleo GC-HUB | Aceptada |
 | [0028](0028-actualizacion-del-borde.md) | Actualización del borde: versión deseada firmada, descarga de salida y A/B con vuelta atrás | Aceptada para el simulador; pendiente de validar en el equipo real |
+| [0029](0029-nombre-torre-de-control-hss.md) | Nombre "Torre de Control HSS": se retira "Ola 1" del sistema | Aceptada |
+
+Nota: los ADR 0001 a 0028 usan el nombre anterior "Ola 1" (ADR 0029).
 
 Nota: el número 0015 no está en este índice. Lo usó un ADR sobre videos sintéticos en la rama `feat/ola1-videos-sinteticos`, que se eliminó el 2026-11-13 sin fusionar (decisión del usuario). Desde el ADR 0020 la aplicación no usa videos pregrabados: el simulador dibuja la evidencia. El PR #4 (`feat/ola1-contrato-borde`, commit `3fecba0`) también usó el número 0015, para un contrato de datos borde-torre. Ese PR nunca llegó a `main`. El ADR 0024 lo reemplaza.

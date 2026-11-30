@@ -20,10 +20,10 @@ if (view.value.kind === 'unauthorized') {
   void clearError({ redirect: '/login?error=session' })
 }
 
-const goHome = () => clearError({ redirect: '/app/ola1' })
+const goHome = () => clearError({ redirect: '/app/tower' })
 const goBack = () => {
   if (window.history.length > 1) window.history.back()
-  else void clearError({ redirect: '/app/ola1' })
+  else void clearError({ redirect: '/app/tower' })
 }
 const retry = () => reloadNuxtApp({ force: true })
 </script>

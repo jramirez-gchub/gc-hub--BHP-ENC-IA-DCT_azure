@@ -6,7 +6,7 @@
  * Why the database is down for the app. `ingest_commit_*`: the ingest chain stopped after its retries. `schema_mismatch`:
  * at startup the newest applied migration is not the one of this build (or there is none). `startup_failed`: the
  * startup could not read the database (it retries). Both startup faults end when the load is done
- * (layers/ola1/server/persistence/startup.ts). `seed_import_partial`: the database holds a seed import that stopped half
+ * (layers/tower/server/persistence/startup.ts). `seed_import_partial`: the database holds a seed import that stopped half
  * way (old code); the startup stops for good and the developer runs `make reset`.
  */
 export type DbFault = 'ingest_commit_failed' | 'ingest_commit_timeout' | 'schema_mismatch' | 'startup_failed' | 'seed_import_partial'

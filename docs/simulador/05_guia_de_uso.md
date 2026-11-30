@@ -191,7 +191,7 @@ Requisito: el stack completo con `make dev` o `make up` (simulador, relé de med
 
 1. Ejecuta `make dev`. Si falta `SIM_RELAY_HOOK_SECRET` en `.env`, `make sim-env` lo agrega.
 2. Abre `http://localhost:3100` e inicia sesión con un usuario de prueba, por ejemplo "Ana Admin".
-3. Abre P5 de un punto operando (`P-01` a `P-04`): menú "P5 · Punto y cámaras" o `http://localhost:3100/app/ola1/points/P-01`.
+3. Abre P5 de un punto operando (`P-01` a `P-04`): menú "P5 · Punto y cámaras" o `http://localhost:3100/app/tower/points/P-01`.
 4. Espera unos 30 s. Las 4 cámaras muestran snapshots reales del mundo simulado.
 5. Haz clic en "En vivo" en una cámara. El video aparece en 2 s a 4 s. El texto de la esquina muestra el estado y el tiempo que queda.
 6. Para mover una cámara PTZ (hoy la `TOP`; desde el ADR 0024, la PTZ que elijas), haz clic en "Tomar control" y usa las flechas y el zoom. La imagen en vivo se mueve. La posición que muestra P5 es la que leyó el borde.
@@ -449,7 +449,7 @@ ADVERTENCIA: son secretos de desarrollo. No los copies a un chat, a un commit ni
 
 Duración: los 5 guiones suman 880 s (unos 15 min), más el tiempo de las explicaciones. Prepara el stack antes, con `make up`.
 
-1. Prepara 2 ventanas: la consola en `http://127.0.0.1:8700` y la aplicación en `http://localhost:3100/app/ola1`.
+1. Prepara 2 ventanas: la consola en `http://127.0.0.1:8700` y la aplicación en `http://localhost:3100/app/tower`.
 2. Muestra la tabla de la sección 12. Di que los datos son simulados y que la marca "Datos simulados" está visible.
 3. Muestra en la consola el mapa del frente y la pestaña "Cámaras". Di que el video sale del mundo 3D.
 4. En "Guiones", inicia `turno-normal`. En la aplicación, abre P1 y P2. Muestra el punto en línea y los hallazgos con miniatura y clip.

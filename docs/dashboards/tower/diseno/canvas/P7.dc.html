@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>P7 · Desempeño del servicio</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hss.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="hss" data-theme="{{theme}}">
+<aside class="side">
+  <div class="brand"><div class="brand-mark">GC</div><div><div style="font-weight: 600">GC-HUB</div><small>Torre de Control HSS</small></div></div>
+  <div class="nav-label">Torre de Control HSS</div>
+  <nav class="nav" aria-label="Pantallas de la Torre de Control HSS">
+    <a href="#p1">P1 · Resumen</a>
+    <a href="#p2">P2 · Alertas</a>
+    <a href="Main.dc.html">P3 · Vista espacial</a>
+    <a href="#p4">P4 · Flota</a>
+    <a href="#p5">P5 · Punto y cámaras</a>
+    <a href="P6.dc.html">P6 · Cumplimiento EPP</a>
+    <a href="P7.dc.html" aria-current="page">P7 · Desempeño</a>
+    <a href="P8.dc.html">P8 · Reportes</a>
+    <a href="P9-zonas.dc.html">P9 · Configuración</a>
+  </nav>
+</aside>
+<main class="main">
+  <div class="row between">
+    <div class="crumb">Torre de Control / <b>Desempeño</b></div>
+    <div class="row">
+      <span class="badge sim">Datos simulados</span>
+      <span class="sub"><span class="t-ok">●</span> Último cálculo 14:32</span>
+      <button class="btn ghost" type="button">Actualizar</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Mes de evaluación">
+      <button type="button" aria-label="Mes anterior">‹</button>
+      <button type="button" aria-pressed="true">Febrero 2027</button>
+      <button type="button" aria-label="Mes siguiente" disabled>›</button>
+    </div>
+    <span class="badge warn">Mes abierto · valores provisionales</span>
+    <span style="flex: 1"></span>
+    <button class="btn" type="button">Exportar datos y evidencia</button>
+  </div>
+  <div class="strip"><span>Imágenes anonimizadas en el origen · Uso preventivo. No disciplinario. · La IA sugiere. Una persona decide.</span><span>Su acceso queda registrado.</span></div>
+
+  <div>
+    <h2>Desempeño del servicio</h2>
+    <p class="sub">KPI contractuales contra su meta. Fuente: telemetría de la solución. El mandante evalúa; el proveedor no evalúa su propio desempeño.</p>
+  </div>
+
+  <section class="tiles" aria-label="Resumen del mes">
+    <div class="tile ok"><div class="k"><span>Cumplen</span></div><div class="v">5<small> de 9</small></div><div class="s">KPI de desempeño con meta cumplida</div></div>
+    <div class="tile warn"><div class="k"><span>En riesgo</span></div><div class="v">2</div><div class="s">KPI-12 · KPI-16</div></div>
+    <div class="tile crit"><div class="k"><span>No cumplen</span></div><div class="v">1</div><div class="s">Puntos bajo 95 %: P-04</div></div>
+    <div class="tile"><div class="k"><span>Meta por definir</span></div><div class="v">1</div><div class="s">KPI-14 · no cuenta en el cumplimiento</div></div>
+  </section>
+
+  <section class="card" aria-label="KPI de desempeño">
+    <div class="row between"><div><h3>KPI de desempeño</h3><p class="sub">KPI-10 a KPI-17 · valor del mes, meta, margen y tendencia de 6 meses</p></div></div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>KPI</th><th>Indicador</th><th class="r">Valor</th><th>Meta</th><th class="r">Margen</th><th>Estado</th><th>Tendencia 6 meses</th><th></th></tr></thead>
+        <tbody>
+          <sc-for list="{{ perf }}" as="k" hint-placeholder-count="9">
+            <tr>
+              <td class="mono">{{ k.id }}</td>
+              <td>{{ k.label }}<div class="sub">{{ k.note }}</div></td>
+              <td class="r num"><b>{{ k.value }}</b></td>
+              <td class="num">{{ k.target }}</td>
+              <td class="r num">{{ k.margin }}</td>
+              <td><span class="{{ k.cls }}"><i></i>{{ k.status }}</span></td>
+              <td><svg width="110" height="26" viewBox="0 0 110 26" aria-hidden="true"><polyline points="{{ k.spark }}" class="spark"></polyline></svg></td>
+              <td class="r"><button class="btn sm ghost" type="button">Ver evidencia</button></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="card grow" aria-label="Latencia de publicación" style="flex-basis: 460px">
+      <div class="row between">
+        <div><h3>Latencia de publicación</h3><p class="sub">segundos entre la captura y la publicación · 1.219 hallazgos críticos</p></div>
+        <div class="row"><span class="badge ok">97,5 % en plazo</span><span class="badge muted">29 fuera de plazo</span></div>
+      </div>
+      <svg viewBox="0 0 560 240" role="img" aria-label="Histograma de latencia. Mediana 41 segundos. Percentil 95: 99 segundos. Límite 2 minutos. 29 de 1.219 fuera de plazo." style="width: 100%; height: auto; display: block">
+        <line x1="50" y1="190" x2="540" y2="190" class="axis"></line>
+        <rect x="60" y="116" width="60" height="74" class="f1"></rect><text x="76" y="110" class="lbl-m">317</text>
+        <rect x="140" y="50" width="60" height="140" class="f1"></rect><text x="156" y="44" class="lbl-m">602</text>
+        <rect x="220" y="142" width="60" height="48" class="f1"></rect><text x="236" y="136" class="lbl-m">205</text>
+        <rect x="300" y="175" width="60" height="15" class="f1"></rect><text x="320" y="169" class="lbl-m">65</text>
+        <rect x="380" y="184" width="60" height="6" class="f-crit"></rect><text x="402" y="178" class="lbl-m">25</text>
+        <rect x="460" y="188" width="60" height="2" class="f-crit"></rect><text x="486" y="182" class="lbl-m">5</text>
+        <line x1="370" y1="20" x2="370" y2="196" style="stroke: var(--fg); stroke-width: 2"></line>
+        <text x="376" y="30" class="lbl">Límite 2 min</text>
+        <line x1="159" y1="34" x2="159" y2="190" class="ref"></line><text x="96" y="30" class="lbl-m">mediana 41 s</text>
+        <line x1="314" y1="60" x2="314" y2="190" class="ref"></line><text x="268" y="56" class="lbl-m">p95 99 s</text>
+        <text x="72" y="208" class="lbl-m">0–30</text><text x="150" y="208" class="lbl-m">30–60</text><text x="230" y="208" class="lbl-m">60–90</text><text x="306" y="208" class="lbl-m">90–120</text><text x="384" y="208" class="lbl-m">120–180</text><text x="474" y="208" class="lbl-m">&gt; 180</text>
+        <text x="250" y="230" class="lbl-m">segundos</text>
+      </svg>
+      <div class="legend"><span><i class="b3" style="width: 12px; height: 12px; display: inline-block; background: var(--s1)"></i>En plazo (≤ 120 s)</span><span><i style="width: 12px; height: 12px; display: inline-block; background: var(--crit)"></i>Fuera de plazo</span><span>Mediana y p95 se calculan desde los registros, no desde las barras.</span></div>
+    </section>
+
+    <section class="card grow" aria-label="Disponibilidad por punto" style="flex-basis: 420px">
+      <div><h3>Disponibilidad por punto</h3><p class="sub">mes en curso · meta por punto 95 % · meta agregada 97 %</p></div>
+      <svg viewBox="0 0 540 240" role="img" aria-label="Disponibilidad: P-01 99,7 %. P-02 99,8 %. P-03 98,8 %. P-04 93,5 %, bajo la meta de 95 %. Agregada 98,1 %, sobre la meta de 97 %." style="width: 100%; height: auto; display: block">
+        <text x="120" y="20" class="lbl-m">90 %</text><text x="296" y="20" class="lbl-m">95 %</text><text x="476" y="20" class="lbl-m">100 %</text>
+        <line x1="120" y1="28" x2="120" y2="210" class="axis"></line><line x1="500" y1="28" x2="500" y2="210" class="axis"></line>
+        <line x1="310" y1="28" x2="310" y2="158" style="stroke: var(--fg); stroke-width: 2"></line>
+        <g>
+          <text x="8" y="54" class="lbl">P-01</text><line x1="120" y1="50" x2="500" y2="50" class="axis"></line><circle cx="488.6" cy="50" r="7" class="f-ok"></circle><text x="424" y="46" class="lbl-m">99,7</text>
+          <text x="8" y="88" class="lbl">P-02</text><line x1="120" y1="84" x2="500" y2="84" class="axis"></line><circle cx="492.4" cy="84" r="7" class="f-ok"></circle><text x="428" y="80" class="lbl-m">99,8</text>
+          <text x="8" y="122" class="lbl">P-03</text><line x1="120" y1="118" x2="500" y2="118" class="axis"></line><circle cx="454.4" cy="118" r="7" class="f-ok"></circle><text x="392" y="114" class="lbl-m">98,8</text>
+          <text x="8" y="156" class="lbl">P-04</text><line x1="120" y1="152" x2="500" y2="152" class="axis"></line><rect x="-6.5" y="-6.5" width="13" height="13" transform="translate(253 152) rotate(45)" class="f-crit"></rect><text x="268" y="148" class="lbl">93,5 · no cumple</text>
+        </g>
+        <line x1="60" y1="172" x2="500" y2="172" class="ref"></line>
+        <text x="8" y="200" class="lbl">Agregada</text><line x1="120" y1="196" x2="500" y2="196" class="axis"></line>
+        <line x1="386" y1="180" x2="386" y2="212" style="stroke: var(--fg); stroke-width: 2"></line><text x="346" y="228" class="lbl-m">meta 97 %</text>
+        <circle cx="427.8" cy="196" r="8" class="f-ok"></circle><text x="442" y="192" class="lbl">98,1</text>
+      </svg>
+      <div class="legend"><span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" class="f-ok"></circle></svg>Cumple</span><span><svg width="14" height="14" aria-hidden="true"><rect x="3" y="3" width="8" height="8" transform="rotate(45 7 7)" class="f-crit"></rect></svg>No cumple</span><span><i style="width: 2px; height: 14px; background: var(--fg); display: inline-block"></i>Meta</span><span>Eje de 90 a 100 %: se usa un punto, no una barra.</span></div>
+    </section>
+  </div>
+
+  <div class="cols">
+    <section class="card grow" aria-label="Campañas de validación IA" style="flex-basis: 460px">
+      <div><h3>Campañas de validación IA</h3><p class="sub">muestra etiquetada por una parte independiente · medida oficial de KPI-12 y KPI-13</p></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Campaña</th><th class="r">Muestra</th><th>Etiquetado</th><th class="r">Precisión</th><th class="r">Detección</th><th>Estado</th></tr></thead>
+          <tbody>
+            <tr><td>C1 · fin del ajuste fino</td><td class="r num">1.200</td><td>Mandante (por definir)</td><td class="r num">91,4 %</td><td class="r num">86,0 %</td><td><span class="st ok"><i></i>Cerrada · 10 feb</span></td></tr>
+            <tr><td>C2 · mes 3</td><td class="r num">—</td><td>—</td><td class="r num">—</td><td class="r num">—</td><td><span class="st tbd"><i></i>Planificada</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="sub">Precisión y detección se informan siempre con el tamaño de la muestra.</p>
+    </section>
+
+    <section class="card grow" aria-label="KPI de negocio" style="flex-basis: 460px">
+      <div><h3>KPI de negocio</h3><p class="sub">KPI-01 a KPI-07</p></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>KPI</th><th>Indicador</th><th class="r">Valor</th><th>Meta</th><th>Estado</th></tr></thead>
+          <tbody>
+            <sc-for list="{{ biz }}" as="k" hint-placeholder-count="7">
+              <tr>
+                <td class="mono">{{ k.id }}</td>
+                <td>{{ k.label }}<div class="sub">{{ k.note }}</div></td>
+                <td class="r num"><b>{{ k.value }}</b></td>
+                <td class="num">{{ k.target }}</td>
+                <td><span class="{{ k.cls }}"><i></i>{{ k.status }}</span></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1330}}'>
+class Component extends DCLogic {
+renderVals() {
+var S = { ok: ['st ok', 'Cumple'], warn: ['st warn', 'En riesgo'], crit: ['st crit', 'No cumple'], tbd: ['st tbd', 'Meta por definir'] };
+function spark(h) {
+  if (!h) return '';
+  var lo = Math.min.apply(null, h), hi = Math.max.apply(null, h), span = (hi - lo) || 1;
+  return h.map(function (v, i) { return (4 + i * 20) + ',' + (22 - (v - lo) / span * 18).toFixed(1); }).join(' ');
+}
+function row(r) { return { id: r[0], label: r[1], note: r[2], value: r[3], target: r[4], margin: r[5], cls: S[r[6]][0], status: S[r[6]][1], spark: spark(r[7]) }; }
+var perf = [
+['KPI-10', 'Disponibilidad de plataforma', '', '99,6 %', '≥ 95 %', '+4,6 pts', 'ok', [99.1, 99.4, 99.8, 99.2, 99.5, 99.6]],
+['KPI-11', 'Disponibilidad de puntos (agregada)', '', '98,1 %', '≥ 97 %', '+1,1 pts', 'ok', [97.2, 97.9, 98.4, 97.6, 98.0, 98.1]],
+['KPI-11', 'Puntos bajo 95 %', 'P-04', '1', '0', '+1', 'crit', [0, 0, 1, 0, 0, 1]],
+['KPI-12', 'Precisión de alertas (operativa)', 'Señal temprana según revisión humana. La medida oficial es la campaña.', '89,7 %', '≥ 90 % (piso)', '−0,3 pts', 'warn', [88.2, 88.9, 89.4, 90.1, 89.9, 89.7]],
+['KPI-13', 'Detección de casco y chaleco', 'Campaña C1', '86,0 %', '≥ 85 % ± 3 (piso)', '+1,0 pts', 'ok', null],
+['KPI-14', 'Detección de EPP pequeño', '', '—', 'Por definir (TBD-01)', '—', 'tbd', null],
+['KPI-15', 'Críticos publicados en ≤ 2 min', 'mediana 41 s · p95 99 s · 1.219 eventos', '97,5 %', '≥ 95 %', '+2,5 pts', 'ok', [96.1, 96.8, 97.0, 97.9, 97.2, 97.5]],
+['KPI-16', 'Dashboards: disponibilidad y edad máxima del dato', 'edad máxima 31 min', '99,8 %', '≥ 95 % · 30 min', '+1 min', 'warn', [99.9, 99.7, 99.9, 99.8, 99.9, 99.8]],
+['KPI-17', 'Evidencia válida y trazable', '', '99,1 %', '≥ 95 %', '+4,1 pts', 'ok', [98.7, 98.9, 99.3, 99.0, 99.2, 99.1]]
+].map(row);
+var biz = [
+['KPI-01', 'Entregables aceptados', '', '100 %', '100 %', '', 'ok'],
+['KPI-02', 'Hitos de fase en fecha', '', '100 %', '100 %', '', 'ok'],
+['KPI-03', 'Controles de privacidad conformes', '', '100 %', '100 %', '', 'ok'],
+['KPI-04', 'Cobertura de puntos', 'P-04 sin enlace al momento del cálculo.', '75 %', '100 %', '', 'crit'],
+['KPI-05', 'Reportes en plazo', '', '97,8 %', '≥ 95 %', '', 'ok'],
+['KPI-06', 'Recuperación (RTO · RPO)', '', 'sin eventos', '48 h · 24 h', '', 'ok'],
+['KPI-07', 'Incidentes en SLA', 'SLA propuesto (TBD-18)', '83,3 %', '≥ 95 %', '', 'warn']
+].map(row);
+return { theme: this.props.theme ?? 'dark', perf: perf, biz: biz };
+}
+}
+</script>
+</body>
+</html>

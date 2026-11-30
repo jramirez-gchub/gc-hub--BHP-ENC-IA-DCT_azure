@@ -10,7 +10,8 @@ import { createMigrator, LATEST_MIGRATION, MIGRATIONS } from '../migrations'
 import type { Database } from '../schema'
 import { TABLE_COLUMNS } from '../schema'
 import { createDatabase } from '../connection'
-import { assertConnectedToTestDatabase, assertTestDatabaseName, migrateToLatest, ownerDb, ownerSettings, resetData, wipeTestDatabase } from './helpers'
+import { appDb, assertConnectedToTestDatabase, assertTestDatabaseName, migrateToLatest, ownerDb, ownerSettings, refusal, resetData, wipeTestDatabase } from './helpers'
+import { auditRow, pointRow } from './rows'
 
 const WEB_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const TABLE_COUNT = Object.keys(TABLE_COLUMNS).length
@@ -22,8 +23,14 @@ const ALL = (direction: 'Up' | 'Down') => {
 
 let owner: Kysely<Database>
 
-async function ola1TableCount(): Promise<number> {
-  const { rows } = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.tables WHERE schema_id = SCHEMA_ID(N'ola1')`.execute(owner)
+/** Two tables of migration 0001, in schema `ola1` (before migration 0002, ADR 0029). */
+interface OldDatabase {
+  point: Database['tower.point']
+  audit_entry: Database['tower.audit_entry']
+}
+
+async function towerTableCount(): Promise<number> {
+  const { rows } = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.tables WHERE schema_id = SCHEMA_ID(N'tower')`.execute(owner)
   return rows[0]?.n ?? -1
 }
 
@@ -75,26 +82,26 @@ describe('migrations', () => {
   })
 
   it('starts from an empty database', async () => {
-    expect(await ola1TableCount()).toBe(0)
+    expect(await towerTableCount()).toBe(0)
   })
 
   it('applies every migration on an empty database, and a second run changes nothing', async () => {
     const first = await createMigrator(owner).migrateToLatest()
     expect(first.error).toBeUndefined()
     expect(first.results).toEqual(ALL('Up'))
-    expect(await ola1TableCount()).toBe(TABLE_COUNT)
+    expect(await towerTableCount()).toBe(TABLE_COUNT)
 
     const second = await createMigrator(owner).migrateToLatest()
     expect(second.error).toBeUndefined()
     expect(second.results).toEqual([])
-    expect(await ola1TableCount()).toBe(TABLE_COUNT)
+    expect(await towerTableCount()).toBe(TABLE_COUNT)
 
     const applied = await sql<{ name: string }>`SELECT name FROM migration.kysely_migration ORDER BY name`.execute(owner)
     expect(applied.rows.map(row => row.name)).toEqual(Object.keys(MIGRATIONS))
   })
 
   it('creates the counters of the readable codes', async () => {
-    const rows = await owner.selectFrom('ola1.counter').select(['name', 'scope_year', 'last_value']).orderBy('name').execute()
+    const rows = await owner.selectFrom('tower.counter').select(['name', 'scope_year', 'last_value']).orderBy('name').execute()
     expect(rows).toEqual([
       { name: 'finding', scope_year: 0, last_value: '0' },
       { name: 'incident', scope_year: 0, last_value: '0' },
@@ -105,12 +112,48 @@ describe('migrations', () => {
     const down = await createMigrator(owner).migrateTo(NO_MIGRATIONS)
     expect(down.error).toBeUndefined()
     expect(down.results).toEqual(ALL('Down'))
-    expect(await ola1TableCount()).toBe(0)
+    expect(await towerTableCount()).toBe(0)
 
     const up = await createMigrator(owner).migrateToLatest()
     expect(up.error).toBeUndefined()
     expect(up.results).toEqual(ALL('Up'))
-    expect(await ola1TableCount()).toBe(TABLE_COUNT)
+    expect(await towerTableCount()).toBe(TABLE_COUNT)
+  })
+
+  // ADR 0029: a database that applied only 0001 (schema `ola1`, role `ola1_app`) keeps its rows and its privileges.
+  it('moves a database of 0001 to schema tower with its rows and the privileges of the app role', async () => {
+    await wipeTestDatabase(owner)
+    const to0001 = await createMigrator(owner).migrateTo('0001_ola1_initial')
+    expect(to0001.error).toBeUndefined()
+    const old = (owner as unknown as Kysely<OldDatabase>).withSchema('ola1')
+    const point = pointRow()
+    const entry = auditRow()
+    await old.insertInto('point').values(point).execute()
+    await old.insertInto('audit_entry').values(entry).execute()
+
+    await migrateToLatest(owner)
+    expect(await towerTableCount()).toBe(TABLE_COUNT)
+    expect(await owner.selectFrom('tower.point').select('point_id').execute()).toEqual([{ point_id: point.point_id }])
+    expect(await owner.selectFrom('tower.audit_entry').select('audit_id').execute()).toEqual([{ audit_id: entry.audit_id }])
+    const leftovers = await sql<{ schemas: number, roles: number }>`SELECT
+      (SELECT COUNT(*) FROM sys.schemas WHERE name = N'ola1') AS schemas,
+      (SELECT COUNT(*) FROM sys.database_principals WHERE name = N'ola1_app') AS roles`.execute(owner)
+    expect(leftovers.rows[0]).toEqual({ schemas: 0, roles: 0 })
+
+    const app = appDb({ min: 0, max: 1 })
+    try {
+      const membership = await sql<{ member: number }>`SELECT IS_ROLEMEMBER(N'tower_app') AS member`.execute(app)
+      expect(membership.rows[0]?.member).toBe(1)
+      expect(await app.selectFrom('tower.point').select('point_id').execute()).toHaveLength(1)
+      await app.updateTable('tower.point').set({ name: point.name }).where('point_id', '=', point.point_id).execute()
+      const update = await refusal(app.updateTable('tower.audit_entry').set({ reason: 'cambio' }).where('audit_id', '=', entry.audit_id).execute())
+      expect(update.number).toBe(229)
+      const remove = await refusal(app.deleteFrom('tower.audit_entry').where('audit_id', '=', entry.audit_id).execute())
+      expect(remove.number).toBe(229)
+    }
+    finally {
+      await app.destroy()
+    }
   })
 
   it('runs as a Node CLI: JSON lines, no password, exit code 0, then a no-op', async () => {
