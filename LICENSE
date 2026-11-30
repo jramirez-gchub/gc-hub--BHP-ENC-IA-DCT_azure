@@ -1,0 +1,30 @@
+Copyright (c) 2026 GC-HUB SpA. Todos los derechos reservados.
+
+Licencia propietaria del núcleo GC-HUB
+
+1. Este repositorio contiene software de propiedad de GC-HUB SpA: la aplicación
+   web, las migraciones de la base de datos, el contrato borde–nube
+   (@gchub/edge-contract), el simulador y la documentación técnica
+   (el "Software").
+
+2. El Software es confidencial. Ninguna persona puede copiarlo, modificarlo,
+   distribuirlo, publicarlo, sublicenciarlo, venderlo ni usarlo sin una
+   autorización escrita de GC-HUB SpA.
+
+3. El acceso a este repositorio no entrega una licencia ni otro derecho sobre el
+   Software. Los derechos de uso salen solo de un contrato firmado con
+   GC-HUB SpA.
+
+4. Componentes de terceros: las dependencias de código abierto, las imágenes de
+   contenedor y las fuentes tipográficas conservan su propia licencia. Esta
+   licencia no las cubre. El inventario está en pnpm-lock.yaml y en el SBOM que
+   genera el CI.
+
+5. Datos del cliente: los datos, imágenes, videos, alertas, reportes,
+   configuraciones y modelos ajustados que el contrato con BHP declara de
+   propiedad de BHP no son parte del Software. Esta licencia no los cubre.
+
+6. El Software se entrega "tal cual", sin garantías distintas de las que
+   establezca un contrato firmado con GC-HUB SpA.
+
+Consultas sobre esta licencia: GC-HUB SpA.

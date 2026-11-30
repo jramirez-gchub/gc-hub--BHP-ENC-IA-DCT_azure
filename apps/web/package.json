@@ -1,6 +1,7 @@
 {
   "name": "web",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "nuxt dev --port 3100 --dotenv ../../.env",
