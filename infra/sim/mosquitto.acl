@@ -7,6 +7,7 @@ topic read gchub/v2/#
 topic write gchub/v2/+/cmd/+/req
 topic write gchub/v2/+/cfg/zones
 topic write gchub/v2/+/cfg/rules
+topic write gchub/v2/+/cfg/release
 
 # Edge client (CN = point id, for example P-01): %u is the CN. Only its own point.
 pattern write gchub/v2/%u/state
@@ -18,6 +19,8 @@ pattern write gchub/v2/%u/evt/health
 pattern write gchub/v2/%u/tel
 pattern write gchub/v2/%u/cmd/+/res
 pattern write gchub/v2/%u/cfg/ack
+pattern write gchub/v2/%u/evt/update
 pattern read gchub/v2/%u/cmd/+/req
 pattern read gchub/v2/%u/cfg/zones
 pattern read gchub/v2/%u/cfg/rules
+pattern read gchub/v2/%u/cfg/release

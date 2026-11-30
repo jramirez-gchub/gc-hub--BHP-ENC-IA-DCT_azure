@@ -1,7 +1,7 @@
 /**
  * Conversion between the ONVIF generic PTZ space of a camera and the units of the edge contract
  * (pan in degrees; tilt as elevation in degrees, POSITIVE UP like ONVIF and like the app's `tiltDeg`;
- * zoom as a magnification 1..30). The simulated world uses the opposite sign (tilt positive down): the ONVIF
+ * zoom as a magnification 1..40). The simulated world uses the opposite sign (tilt positive down): the ONVIF
  * device converts it, so nothing here depends on the world.
  * The edge learns the degree ranges from the camera: the standard `SphericalPositionSpaceDegrees` space
  * (pan, elevation positive up) and the field-of-view space of the simulated device. Pure functions.
@@ -79,6 +79,6 @@ export function contractPosition(pose: ContractPose, c: Calibration): { pan: num
   return {
     pan: round(clamp(pose.pan, -180, 180)),
     tilt: round(clamp(pose.tilt, -90, 90)),
-    zoom: round(clamp(c.fov[1] / pose.hfov, 1, 30)),
+    zoom: round(clamp(c.fov[1] / pose.hfov, 1, 40)),
   }
 }

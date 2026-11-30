@@ -54,7 +54,7 @@ describe('state and connection', () => {
     r.link.connect()
     await vi.waitFor(() => expect(r.link.events('state')).toHaveLength(1))
     expect(r.link.subscribed[0]).toEqual([
-      'gchub/v2/P-01/cmd/+/req', 'gchub/v2/P-01/cfg/zones', 'gchub/v2/P-01/cfg/rules',
+      'gchub/v2/P-01/cmd/+/req', 'gchub/v2/P-01/cfg/zones', 'gchub/v2/P-01/cfg/rules', 'gchub/v2/P-01/cfg/release',
     ])
     const state = r.link.published.find(p => p.topic === 'gchub/v2/P-01/state')
     expect(state?.options).toMatchObject({ qos: 1, retain: true })

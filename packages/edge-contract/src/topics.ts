@@ -24,6 +24,9 @@ export const TOPIC_KINDS = [
   'cfg_zones',
   'cfg_rules',
   'cfg_ack',
+  // Contract 2.1
+  'cfg_release',
+  'update',
 ] as const
 export type TopicKind = (typeof TOPIC_KINDS)[number]
 
@@ -54,6 +57,8 @@ export const TOPIC_SPECS: Record<TopicKind, TopicSpec> = {
   cfg_zones: { pattern: `${base}/cfg/zones`, direction: 'cloud_to_edge', qos: 1, retain: true },
   cfg_rules: { pattern: `${base}/cfg/rules`, direction: 'cloud_to_edge', qos: 1, retain: true },
   cfg_ack: { pattern: `${base}/cfg/ack`, direction: 'edge_to_cloud', qos: 1, retain: false },
+  cfg_release: { pattern: `${base}/cfg/release`, direction: 'cloud_to_edge', qos: 1, retain: true },
+  update: { pattern: `${base}/evt/update`, direction: 'edge_to_cloud', qos: 1, retain: false },
 }
 
 /** Message Expiry of a command request, in seconds (draft protocol, section 4.2). */
@@ -102,6 +107,8 @@ const SUFFIX_KINDS: Record<string, TopicKind> = {
   'cfg/zones': 'cfg_zones',
   'cfg/rules': 'cfg_rules',
   'cfg/ack': 'cfg_ack',
+  'cfg/release': 'cfg_release',
+  'evt/update': 'update',
 }
 
 /** Parse a concrete topic. Returns `null` for anything else, including wildcards. Never throws. */
@@ -137,7 +144,7 @@ export function expectedSource(topic: ParsedTopic): string {
 
 /** Subscription filters of the cloud client (the ingestion service). */
 export function cloudSubscriptionFilters(): string[] {
-  const kinds: TopicKind[] = ['state', 'inventory', 'obs', 'finding', 'evidence', 'health', 'tel', 'cmd_res', 'cfg_ack']
+  const kinds: TopicKind[] = ['state', 'inventory', 'obs', 'finding', 'evidence', 'health', 'tel', 'cmd_res', 'cfg_ack', 'update']
   return kinds.map(kind => TOPIC_SPECS[kind].pattern
     .replace('{pointId}', '+')
     .replace('{name}', '+'))
@@ -146,7 +153,7 @@ export function cloudSubscriptionFilters(): string[] {
 /** Subscription filters of the edge client of one point. */
 export function edgeSubscriptionFilters(pointId: string): string[] {
   assertPointId(pointId)
-  const kinds: TopicKind[] = ['cmd_req', 'cfg_zones', 'cfg_rules']
+  const kinds: TopicKind[] = ['cmd_req', 'cfg_zones', 'cfg_rules', 'cfg_release']
   return kinds.map(kind => TOPIC_SPECS[kind].pattern
     .replace('{pointId}', pointId)
     .replace('{name}', '+'))
@@ -155,7 +162,7 @@ export function edgeSubscriptionFilters(pointId: string): string[] {
 /** Publish filters of the edge client of one point (for broker ACL tests). */
 export function edgePublishFilters(pointId: string): string[] {
   assertPointId(pointId)
-  const kinds: TopicKind[] = ['state', 'inventory', 'obs', 'finding', 'evidence', 'health', 'tel', 'cmd_res', 'cfg_ack']
+  const kinds: TopicKind[] = ['state', 'inventory', 'obs', 'finding', 'evidence', 'health', 'tel', 'cmd_res', 'cfg_ack', 'update']
   return kinds.map(kind => TOPIC_SPECS[kind].pattern
     .replace('{pointId}', pointId)
     .replace('{name}', '+'))

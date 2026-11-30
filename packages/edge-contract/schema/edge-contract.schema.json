@@ -1,7 +1,7 @@
 {
   "$comment": "Generated from the Zod schemas of @gchub/edge-contract (do not edit by hand). Zod refine and superRefine rules are NOT in this document: cross-field checks (for example min <= max, duplicate ids, status/errorCode/result coherence in responses, observation count limits, zone and camera ownership in inventory) exist only in TypeScript. See packages/edge-contract/README.md and the superRefine blocks of src/messages.ts and src/inventory.ts. Generated with io: input and unrepresentable: any, so schemas that JSON Schema cannot express become {}. Seed schemas (src/seed) and the CloudEvents envelope are not included.",
   "contractVersion": 2,
-  "contractRevision": "2.0",
+  "contractRevision": "2.1",
   "messages": {
     "state": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -302,12 +302,12 @@
                       "min": {
                         "type": "number",
                         "minimum": 1,
-                        "maximum": 30
+                        "maximum": 40
                       },
                       "max": {
                         "type": "number",
                         "minimum": 1,
-                        "maximum": 30
+                        "maximum": 40
                       }
                     },
                     "required": [
@@ -1460,6 +1460,240 @@
         "status"
       ],
       "additionalProperties": false
+    },
+    "releaseConfig": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "releaseId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "pointId": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^P-\\d{2}$"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "publishedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "software": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "artifact": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483648
+                }
+              },
+              "required": [
+                "name",
+                "sha256",
+                "bytes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "version",
+            "artifact"
+          ],
+          "additionalProperties": false
+        },
+        "model": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "artifact": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483648
+                }
+              },
+              "required": [
+                "name",
+                "sha256",
+                "bytes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "version",
+            "artifact"
+          ],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "type": "object",
+          "properties": {
+            "minBatteryPct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "notBefore": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40,
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "minBatteryPct",
+            "notBefore"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "releaseId",
+        "pointId",
+        "sequence",
+        "publishedAt",
+        "software",
+        "model",
+        "conditions"
+      ],
+      "additionalProperties": false
+    },
+    "updateStatus": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "releaseId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "received",
+            "waiting",
+            "downloading",
+            "verifying",
+            "installing",
+            "health_check",
+            "applied",
+            "rolled_back",
+            "rejected",
+            "failed"
+          ]
+        },
+        "progressPct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errorCode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "bad_signature",
+                "wrong_point",
+                "stale_sequence",
+                "low_battery",
+                "download_failed",
+                "hash_mismatch",
+                "storage_full",
+                "health_check_failed",
+                "internal"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "softwareVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "modelVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "at": {
+          "type": "string",
+          "maxLength": 40,
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        }
+      },
+      "required": [
+        "releaseId",
+        "sequence",
+        "phase",
+        "progressPct",
+        "errorCode",
+        "softwareVersion",
+        "modelVersion",
+        "at"
+      ],
+      "additionalProperties": false
     }
   },
   "commands": {
@@ -2180,7 +2414,7 @@
                     "zoom": {
                       "type": "number",
                       "minimum": 1,
-                      "maximum": 30
+                      "maximum": 40
                     }
                   },
                   "required": [

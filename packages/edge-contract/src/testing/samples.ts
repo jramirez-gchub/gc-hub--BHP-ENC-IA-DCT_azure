@@ -207,6 +207,25 @@ export const rulesSample = {
   rules: [{ eventTypeId: 'no_helmet', enabled: true, severity: 'critical' }],
 }
 export const cfgAckSample = { kind: 'zones', version: 4, appliedAt: T0, status: 'applied' }
+export const releaseSample = {
+  releaseId: UUID_A,
+  pointId: 'P-01',
+  sequence: 3,
+  publishedAt: T0,
+  software: { version: 'sim-edge/0.2.0', artifact: { name: 'sim-edge-0.2.0.tar', sha256: SHA, bytes: 2_097_152 } },
+  model: { version: 'epp-v1.4', artifact: { name: 'epp-v1.4.onnx', sha256: 'b'.repeat(64), bytes: 1_048_576 } },
+  conditions: { minBatteryPct: 40, notBefore: null },
+}
+export const updateSample = {
+  releaseId: UUID_A,
+  sequence: 3,
+  phase: 'downloading',
+  progressPct: 25,
+  errorCode: null,
+  softwareVersion: 'sim-edge/0.1.0',
+  modelVersion: 'epp-v1.3',
+  at: T0,
+}
 
 export function edgeEvent<T>(type: string, data: T, seq = 1, pointId = 'P-01'): CloudEvent<T> {
   return makeEvent({ type, source: edgeSource(pointId), data, seq, time: T0, sentAt: T0 })

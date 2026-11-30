@@ -53,7 +53,7 @@ export const inventoryCameraSchema = z.strictObject({
   ptz: z.strictObject({
     panRange: range(-360, 360),
     tiltRange: range(-90, 90),
-    zoomRange: range(1, 30),
+    zoomRange: range(1, 40),
     presets: z.array(z.strictObject({ id: z.number().int().min(1).max(32), name: z.string().trim().min(1).max(60) })).max(INVENTORY_LIMITS.presets),
     homePreset: z.number().int().min(1).max(32).nullable(),
   }).optional(),

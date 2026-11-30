@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { CONTRACT_REVISION, CONTRACT_VERSION } from './version.ts'
 import {
   cfgAckSchema,
+  releaseConfigSchema,
+  updateStatusSchema,
   configApplyRequestSchema,
   configApplyResponseSchema,
   evidenceFetchRequestSchema,
@@ -38,6 +40,8 @@ export const JSON_SCHEMA_MESSAGES = {
   zonesConfig: zonesConfigSchema,
   rulesConfig: rulesConfigSchema,
   cfgAck: cfgAckSchema,
+  releaseConfig: releaseConfigSchema,
+  updateStatus: updateStatusSchema,
 } as const
 
 /** Cloud to edge commands (`data` of the request event). */

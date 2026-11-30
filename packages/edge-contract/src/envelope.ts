@@ -29,6 +29,9 @@ export const MESSAGE_TYPES = {
   cfgZones: 'cl.gchub.cloud.cfg.zones.v1',
   cfgRules: 'cl.gchub.cloud.cfg.rules.v1',
   cfgAck: 'cl.gchub.edge.cfg.ack.v1',
+  // Contract 2.1: edge update (ADR 0028).
+  cfgRelease: 'cl.gchub.cloud.cfg.release.v1',
+  update: 'cl.gchub.edge.update.v1',
   ptzReq: 'cl.gchub.cloud.cmd.ptz.req.v1',
   ptzRes: 'cl.gchub.edge.cmd.ptz.res.v1',
   liveStartReq: 'cl.gchub.cloud.cmd.live.start.req.v1',
