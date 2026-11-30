@@ -292,8 +292,10 @@ abbr.sigla { text-decoration: none; }
 <div class="card">
 <h3>Parte 2 · Conexión con el borde</h3>
 <ul class="small">
+<li><a href="#p-carro">Carro H0</a>: el punto real, sus equipos, su red y su energía.</li>
 <li><a href="#s3">Diagrama de relación</a>: las cámaras del punto, el borde, el enlace y la nube. Elige un flujo y presiona «Mostrar el flujo».</li>
 <li><a href="#s4">Reparto dentro de la aplicación</a>: el camino de cada mensaje hasta el almacén y las pantallas.</li>
+<li><a href="#p-update">Actualización del borde</a>: versión firmada, descarga y vuelta atrás.</li>
 <li><a href="#s-sim">Entorno simulado</a>: qué parte del sitio reemplaza el simulador en desarrollo.</li>
 </ul>
 </div>
@@ -381,7 +383,7 @@ abbr.sigla { text-decoration: none; }
       <li>Aplicación <code>web</code>: interfaz, BFF, API, ingesta, comandos firmados y autorización del relé.</li>
       <li>Migraciones <code>web-migrate</code> y esquema de la base de datos.</li>
       <li>Contrato borde–nube <code>@gchub/edge-contract</code> v2.</li>
-      <li>Módulo de comunicación y comandos del borde. <span class="etiqueta nv">Por definir</span></li>
+      <li>Módulo GC-HUB del borde: comunicación, comandos y actualización (ADR 0028). <span class="etiqueta nv">Lenguaje por definir</span></li>
       <li>Simulador: herramienta de desarrollo. No se despliega.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ALC-11">ALC-11</span> <span class="ref req" data-ref="ARQ-14">ARQ-14</span></p></div>
     <div class="card"><h3>Out-house: se declara y BHP lo aprueba</h3><ul class="small">
@@ -393,7 +395,7 @@ abbr.sigla { text-decoration: none; }
     <div class="card"><h3>Propiedad de BHP</h3><ul class="small">
       <li>Tenencia de la nube, datos, configuraciones y accesos.</li>
       <li>Imágenes, videos, alertas, reportes y modelos de IA ajustados para ENC.</li>
-      <li>Equipos del punto: cámaras y equipo del borde.</li>
+      <li>Equipos del punto: cámaras, edge, router Cisco IR1800 y carro.</li>
       <li>Identidad corporativa (IdP).</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-03">ARQ-03</span> <span class="ref req" data-ref="DAT-09">DAT-09</span> <span class="ref req" data-ref="IA-12">IA-12</span> <span class="ref req" data-ref="HW-61">HW-61</span> <span class="ref req" data-ref="INT-03">INT-03</span></p></div>
   </div>
@@ -415,6 +417,7 @@ abbr.sigla { text-decoration: none; }
       <div><b>Alcance propuesto (interfaz I2)</b><ul>
         <li>Conexión MQTT 5 con mTLS, sesión persistente y Will.</li>
         <li>Outbox en disco: guarda y reenvía con el enlace caído.</li>
+        <li>Actualización de software y modelo: versión deseada firmada, descarga, A/B y vuelta atrás (ADR 0028).</li>
         <li>Recepción de comandos: firma JWS (EdDSA), vencimiento y repetición. Comandos <code>ptz</code>, <code>live.start</code>, <code>live.stop</code>, <code>snapshot</code> y <code>evidence.fetch</code>.</li>
         <li>Configuración <code>cfg/zones</code> y <code>cfg/rules</code> con su <code>cfg/ack</code>.</li>
         <li>Subida de evidencia y de snapshots, y auditoría local de comandos.</li>
@@ -446,7 +449,8 @@ abbr.sigla { text-decoration: none; }
       <tr><td>Broker Mosquitto 2.1.2</td><td>EPL-2.0 o EDL-1.0, a elección</td><td>Sin costo</td><td>Se usa sin modificar.</td></tr>
       <tr><td>Relé MediaMTX 1.21.3</td><td>MIT</td><td>Sin costo</td><td>La imagen <code>-ffmpeg</code> trae ffmpeg con libx264 (GPL). El relé no recodifica: en producción va la imagen sin ffmpeg.</td></tr>
       <tr><td>Valkey 9.1</td><td>BSD-3-Clause</td><td>Sin costo</td><td>Uso y licencia: abajo (ADR 0027).</td></tr>
-      <tr><td>Azure SQL Database y AKS</td><td>Servicios de Azure. La licencia de SQL Server va en el precio</td><td>Pago por uso</td><td>SQL Server Developer de desarrollo solo sirve para uso no productivo.</td></tr>
+      <tr><td>Sistema del edge: NVIDIA Jetson Linux (JetPack 6.2)</td><td>Licencia de NVIDIA para equipos Jetson</td><td>Incluida con el equipo</td><td><span class="etiqueta nv">Por revisar</span> El texto de la licencia y sus condiciones de redistribución.</td></tr>
+<tr><td>Azure SQL Database y AKS</td><td>Servicios de Azure. La licencia de SQL Server va en el precio</td><td>Pago por uso</td><td>SQL Server Developer de desarrollo solo sirve para uso no productivo.</td></tr>
       <tr><td>Simulador: ffmpeg, MediaMTX con ffmpeg, Toxiproxy, IdP de prueba</td><td>Varias, incluida GPL (ffmpeg)</td><td>Sin costo</td><td>Solo desarrollo. No se despliega ni se entrega como producto.</td></tr>
     </tbody>
   </table></div>
@@ -776,6 +780,50 @@ make dev
 </section>
 
 <!-- 17 -->
+<section class="slide alto" id="p-carro" data-titulo="Carro H0">
+<p class="kicker">Punto de monitoreo real</p>
+<h2>Carro H0: el punto real</h2>
+<p class="lead">El carro H0 es el primer punto real. BE-Energy fabrica el carro y GC-HUB entrega cámaras, edge y configuración. Pruebas FAT en Buin del 21 al 23-dic-2026 y entrega en fábrica el 24-dic.</p>
+<div class="tabla"><table class="min">
+<thead><tr><th>Equipo</th><th>ID del contrato</th><th>Ubicación</th><th>Nota para el software</th></tr></thead>
+<tbody>
+<tr><td>PTZ Dahua SD8A840 (8 MP, zoom óptico 40x)</td><td><code>P-0X-PTZ-1</code></td><td>Cabeza común, a 0° (lanza), 6,6 a 7,1 m</td><td>Zoom hasta 40: el contrato 2.1 sube el límite. Hi-PoE hasta 48 W</td></tr>
+<tr><td>2 PTZ Milesight MS-C5342-X25RPG1 (25x, con IA)</td><td><code>PTZ-2</code> y <code>PTZ-3</code></td><td>A 120° y 240°</td><td>PoE+</td></tr>
+<tr><td>Panorámica 180° Milesight MS-C8477-HPG1 (torreta)</td><td><code>PAN-1</code></td><td>Al frente, 7,5 m, inclinada ≈ 8°</td><td>PoE+</td></tr>
+<tr><td>Panorámica 180° Dahua DH-IPC-PDW3849-A180-AS-PV (bala)</td><td><code>PAN-2</code></td><td>Atrás, 7,5 m, inclinada ≈ 10°</td><td>PoE</td></tr>
+<tr><td>LiDAR Ouster OS1-Max</td><td>—</td><td>Remate de la cabeza, 7,9 m</td><td><span class="etiqueta nv">Fuera de alcance</span> Sin integración por ahora</td></tr>
+<tr><td>Edge Stereolabs ZED Box Orin NX 16 GB</td><td>—</td><td>Gabinete TI</td><td>NVIDIA Jetson (JetPack 6.2). Ejecuta el módulo GC-HUB del borde. Opera de 0 a 50 °C</td></tr>
+<tr><td>Switch PoE+ Teltonika TSW200 y router Cisco IR1800</td><td>—</td><td>Gabinete TI</td><td>El router es de BHP y es el único del carro</td></tr>
+<tr><td>Antena Starlink Standard</td><td>—</td><td>Brazo del mástil, ≈ 3 m</td><td>Único enlace del punto, sin router Starlink</td></tr>
+</tbody>
+</table></div>
+<div class="grid g3">
+<div class="card"><h3>Red</h3><ul class="small">
+<li>Las cámaras y el LiDAR comparten la red del switch con el edge, que las lee directamente.</li>
+<li>Solo el edge sale a internet por Starlink. Las cámaras no tienen puerta de enlace y nadie las alcanza desde afuera.</li>
+<li>BHP administra el router y su regla de salida. El FAT la comprueba con un escaneo de red.</li>
+</ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="SEG-06">SEG-06</span> <span class="ref req" data-ref="HW-61">HW-61</span></p></div>
+<div class="card"><h3>Energía</h3><ul class="small">
+<li>Bus de 48 V DC, sin inversor. Carga continua ≈ 245 W: ≈ 6,8 kWh/día con 15 % de margen.</li>
+<li>Autonomía objetivo de 36 a 50 h sin sol.</li>
+<li>Monitor Victron GX por Modbus TCP. Reinicio remoto por PoE (cámaras) y por relé (edge, router y Starlink).</li>
+</ul></div>
+<div class="card"><h3>Gabinete TI</h3><ul class="small">
+<li>A 3.100 m de altura, al sol y con noches bajo cero: el gabinete se mantiene entre 0 y 45 °C.</li>
+<li>Intercambiador aire-aire cerrado, aislación, techo parasol y calefactor de arranque.</li>
+<li>Sensores de puerta, temperatura y humedad, y rumbo GNSS de 2 antenas.</li>
+</ul></div>
+</div>
+<div class="card warn small"><h3>Qué cambia para el software</h3><ul>
+<li>Las 5 cámaras coinciden con el contrato v2: 2 panorámicas y 3 PTZ.</li>
+<li>El zoom de la PTZ Dahua llega a 40: el contrato 2.1 sube el límite.</li>
+<li>El edge es un NVIDIA Jetson: la actualización del sistema usa su A/B (diapositiva «Actualización del borde»).</li>
+<li><span class="etiqueta nv">Pendiente</span> Telemetría del carro (Victron, gabinetes, GNSS, polvo), reinicio remoto, LiDAR y geometría de la cabeza común en el simulador.</li>
+</ul></div>
+<p class="fuente">Fuente: <code>docs/Carro/Carro H0 - Diseño y confirmaciones para BHP y BE-Energy - Rev B.docx</code> (revisión B, 27-11-2026). Las dimensiones finales del carro las definen los planos de BE-Energy.</p>
+</section>
+
+<!-- 18 -->
 <section class="slide alto" id="s3" data-titulo="Diagrama de relación">
 <p class="kicker">Diagrama interactivo 1</p>
 <h2>Relación entre las partes</h2>
@@ -804,7 +852,7 @@ make dev
 <p class="fuente">Fuente: <code>docs/simulador/02_propuesta_protocolo_seguridad.md</code>, <code>docs/adr/0024-camaras-por-rol.md</code>, <code>infra/compose.yaml</code>, <code>infra/compose.sim.yaml</code>, <code>infra/compose.dev.yaml</code>, <code>infra/sim/*</code>, <code>apps/simulator/src/edge/*</code>, <code>apps/web/layers/ola1/server/edge/*</code>, <code>packages/edge-contract/src/*</code>, <code>docs/adr/0018</code> a <code>docs/adr/0020</code>.</p>
 </section>
 
-<!-- 18 -->
+<!-- 19 -->
 <section class="slide alto" id="s4" data-titulo="Reparto dentro de la aplicación">
 <p class="kicker">Diagrama interactivo 2</p>
 <h2>Reparto dentro de la aplicación</h2>
@@ -826,7 +874,46 @@ make dev
 <p class="fuente">Fuente: <code>apps/web/layers/ola1/server/edge/runtime.ts</code>, <code>edge/ingest.ts</code>, <code>edge/live.ts</code>, <code>store/store.ts</code>, <code>store/seed.ts</code>, <code>utils/ola1-*.ts</code>, <code>api/ola1/stream.get.ts</code>, <code>docs/simulador/09_dato_a_origen.md</code>.</p>
 </section>
 
-<!-- 19 -->
+<!-- 20 -->
+<section class="slide alto" id="p-update" data-titulo="Actualización del borde">
+<p class="kicker">Módulo GC-HUB del borde</p>
+<h2>Actualización del borde: versión firmada, descarga y vuelta atrás</h2>
+<p class="lead">GC-HUB actualiza el software y los modelos de cada borde sin viajar al punto. La nube publica una versión deseada y el borde la aplica. La nube nunca abre una conexión al borde.</p>
+<div class="flow">
+<div class="step"><span class="n">1</span><b>Publicar</b><span>Un administrador elige software, modelo, puntos y batería mínima, con motivo.</span><span class="src"><span class="ref req" data-ref="ARQ-14">ARQ-14</span> <span class="ref req" data-ref="SEG-04">SEG-04</span></span></div>
+<div class="step"><span class="n">2</span><b>Firmar</b><span><code>cfg/release</code> retenido, con la llave de versiones y una secuencia creciente.</span><span class="src"><span class="ref adr" data-ref="ADR 0028">ADR 0028</span></span></div>
+<div class="step"><span class="n">3</span><b>Verificar</b><span>Firma, punto y secuencia. Una versión vieja se rechaza.</span></div>
+<div class="step"><span class="n">4</span><b>Esperar</b><span>Hasta la batería mínima y la hora de inicio.</span></div>
+<div class="step"><span class="n">5</span><b>Descargar</b><span>HTTPS de salida, con reanudación después de un corte de Starlink.</span></div>
+<div class="step"><span class="n">6</span><b>Instalar</b><span>SHA-256 correcto, slot inactivo (A/B) y reinicio.</span></div>
+<div class="step"><span class="n">7</span><b>Probar</b><span>Enlace, cámaras y modelo en 120 s. Si falla, vuelve al slot anterior.</span></div>
+<div class="step"><span class="n">8</span><b>Informar</b><span><code>evt/update</code> y la pestaña «Versiones del borde» de P9.</span><span class="src"><span class="ref req" data-ref="IA-11">IA-11</span></span></div>
+</div>
+<div class="tabla"><table>
+<thead><tr><th>Capa en el borde real</th><th>Mecanismo</th><th>Integridad</th></tr></thead>
+<tbody>
+<tr><td>Sistema operativo (JetPack 6.2)</td><td>A/B de rootfs y de bootchain de NVIDIA Jetson Linux. Cambios poco frecuentes</td><td>Paquete de NVIDIA, con su SHA-256 en la versión firmada</td></tr>
+<tr><td>Aplicación del borde</td><td>Imágenes de contenedor desde Azure Container Registry, por digest</td><td>cosign y el SHA-256 de la versión firmada</td></tr>
+<tr><td>Modelos</td><td>Artefacto OCI con su ficha (<code>modelVersion</code>, métricas)</td><td>SHA-256 de la versión firmada</td></tr>
+</tbody>
+</table></div>
+<div class="grid g2">
+<div class="card accent"><h3>Hecho en el simulador</h3><ul class="small">
+<li>Contrato 2.1: <code>cfg/release</code> firmado y <code>evt/update</code>.</li>
+<li>Actualizador en el borde simulado, con 2 slots, reanudación y vuelta atrás. Falla de prueba <code>update_health_fails</code>.</li>
+<li>Publicación y avance en P9, guardados en SQL Server con auditoría.</li>
+</ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0028">ADR 0028</span> <span class="ref req" data-ref="IA-09">IA-09</span></p></div>
+<div class="card warn"><h3>Pendiente</h3><ul class="small">
+<li>Aprobación de cada versión por 2 personas (ARQ-14).</li>
+<li>Registro de producción y firma con cosign en el CI.</li>
+<li>Probar el A/B de NVIDIA y un corte de energía en el FAT: es un punto débil conocido.</li>
+<li>Ventana de mantención y despliegue gradual por punto.</li>
+</ul></div>
+</div>
+<p class="fuente">Fuente: <code>docs/adr/0028-actualizacion-del-borde.md</code>, <code>packages/edge-contract</code> (revisión 2.1), <a href="https://docs.nvidia.com/jetson/archives/r39.2/DeveloperGuide/SD/Bootloader/UpdateAndRedundancy.html">NVIDIA Jetson Linux: Update and Redundancy</a>.</p>
+</section>
+
+<!-- 21 -->
 <section class="slide alto" id="s-sim" data-titulo="Entorno simulado">
 <p class="kicker">Diagrama interactivo 3 · Solo desarrollo</p>
 <h2>Entorno simulado</h2>
@@ -861,6 +948,8 @@ make dev
 <tr><td>Servicio ONVIF de la cámara</td><td>Dispositivos ONVIF del simulador en 8720/TCP, uno por cámara</td><td>HTTP plano. Digest con SHA-256; MD5 y WS-Security solo si se activan.</td></tr>
 <tr><td>Registro de cámaras</td><td><code>SIM_EDGE_CAMERAS</code>, o las cámaras del escenario</td><td>Mismo formato y mismas validaciones.</td></tr>
 <tr><td>Inferencia EPP</td><td>Detector y observador sobre la verdad-terreno del mundo</td><td>Sin IA: reglas exactas sobre el estado del mundo.</td></tr>
+<tr><td>Edge ZED Box Orin NX (JetPack, GPU)</td><td>Contenedor <code>simulator</code> en Node 24</td><td>Sin GPU ni A/B de NVIDIA: el A/B se simula con 2 carpetas y un reinicio del borde.</td></tr>
+<tr><td>Cabeza común a 7 m (carro H0)</td><td>Cámaras del escenario: PTZ separadas 40 a 70 m del mástil</td><td><span class="etiqueta nv">Pendiente</span> Alinear el mundo con la geometría del carro.</td></tr>
 <tr><td>Enlace del sitio (WAN)</td><td>Toxiproxy 2.13.0 (<code>link</code>)</td><td>La consola provoca cortes, retardos y límites.</td></tr>
 <tr><td>Puntos sin borde</td><td>Borde ligero (P-05 a P-10)</td><td>Solo publica <code>state</code> e <code>inventory</code>.</td></tr>
 <tr><td>Certificados del borde y de la nube</td><td>Trabajo PKI con una CA privada</td><td>La CA está en un volumen local.</td></tr>
@@ -871,16 +960,17 @@ make dev
 <p class="fuente">Fuente: <code>infra/compose.sim.yaml</code>, <code>infra/sim/*</code>, <code>apps/simulator/src/*</code>, <code>docs/adr/0016-simulador-en-el-monorepositorio.md</code>, <code>docs/adr/0017-renderizador-propio-en-typescript.md</code>, <code>docs/simulador/02_propuesta_protocolo_seguridad.md</code>.</p>
 </section>
 
-<!-- 20 -->
+<!-- 22 -->
 <section class="slide alto" id="s5" data-titulo="Componentes y lenguajes">
 <p class="kicker">Especificación</p>
 <h2>Componentes y lenguajes</h2>
 <div class="tabla"><table class="min">
 <thead><tr><th>Componente</th><th>Rol</th><th>Lenguaje o runtime</th><th>Versión o imagen</th><th>Red</th><th>Puertos (contenedor → equipo)</th></tr></thead>
 <tbody>
-<tr><td>Cámaras del punto</td><td>De 1 a 8 por punto, con al menos 1 panorámica: fija de 180° (<code>PAN-n</code>) o PTZ (<code>PTZ-n</code>). Cada cámara tiene un servidor RTSP y un servicio ONVIF.</td><td>Firmware del fabricante</td><td>Perfiles ONVIF T y M. Modelo no elegido (SIM-D5)</td><td>Red de cámaras del punto</td><td>554/TCP (RTSP); 80 o 443/TCP (ONVIF)</td></tr>
+<tr><td>Cámaras del punto</td><td>De 1 a 8 por punto, con al menos 1 panorámica: fija de 180° (<code>PAN-n</code>) o PTZ (<code>PTZ-n</code>). Cada cámara tiene un servidor RTSP y un servicio ONVIF.</td><td>Firmware del fabricante</td><td>Carro H0: Dahua SD8A840 y 2 Milesight MS-C5342 (PTZ); Milesight MS-C8477 y Dahua PDW3849 (180°). Perfiles ONVIF T y M</td><td>Red de cámaras del punto</td><td>554/TCP (RTSP); 80 o 443/TCP (ONVIF)</td></tr>
 <tr><td>Enlace por cámara y registro</td><td>Un cliente ONVIF por cámara del registro: perfil, URI del flujo, eventos pull-point, PTZ y salud.</td><td>Simulador: TypeScript. Borde real: Python (<code>hss-edge</code>)</td><td>Dentro del borde</td><td>Red de cámaras del punto</td><td>Solo conexiones salientes</td></tr>
 <tr><td>Inferencia EPP y observador</td><td>Lee el flujo principal. Abre hallazgos y cuenta observaciones anónimas por zona y período de 300 s.</td><td>Modelo de visión no elegido. Simulador: reglas sin IA (diapositiva «Entorno simulado»)</td><td>Dentro del borde</td><td>—</td><td>—</td></tr>
+<tr><td>Actualizador del borde</td><td>Versión deseada firmada, descarga con reanudación, A/B con prueba de salud y vuelta atrás (ADR 0028).</td><td>Simulador: TypeScript. Borde real: A/B de NVIDIA, contenedores con cosign</td><td>Dentro del borde. Equipo del carro H0: ZED Box Orin NX 16 GB</td><td>Red del punto</td><td>Solo conexiones salientes</td></tr>
 <tr><td>Agente del borde</td><td>Uno por punto operativo (P-01 a P-04). Publica eventos, recibe comandos y configuración, sube archivos. Incluye outbox, subidores, video en vivo y evidencia a pedido.</td><td>TypeScript, Node 24, <code>mqtt ^5.16.1</code></td><td>Dentro del simulador</td><td><code>site</code></td><td>Solo conexiones salientes</td></tr>
 <tr><td>Enlace del sitio</td><td>Única salida del punto. Lleva MQTT, las subidas HTTP y el RTSP al relé. En desarrollo lo reproduce Toxiproxy (diapositiva «Entorno simulado»).</td><td>—</td><td>Red del proveedor del sitio</td><td>Entre el punto y la nube</td><td>8883, 3100 y 8554/TCP, solo de salida</td></tr>
 <tr><td>Broker MQTT</td><td>MQTT 5 con TLS 1.3, mTLS y ACL por CN.</td><td>C (Eclipse Mosquitto)</td><td><code>eclipse-mosquitto:2.1.2-alpine</code>, usuario 1883</td><td><code>cloud</code> (alias <code>cloud-mqtt</code>)</td><td>8883/TCP → 127.0.0.1:8883</td></tr>
@@ -898,7 +988,7 @@ make dev
 <p class="fuente">Fuente: <code>infra/compose.yaml</code>, <code>infra/compose.sim.yaml</code>, <code>infra/compose.dev.yaml</code>, <code>apps/simulator/Dockerfile</code>, <code>apps/web/package.json</code>, <code>apps/simulator/faena/faena.json</code>, <code>docs/adr/0017-renderizador-propio-en-typescript.md</code>.</p>
 </section>
 
-<!-- 21 -->
+<!-- 23 -->
 <section class="slide alto" id="s6" data-titulo="Canales y protocolos">
 <p class="kicker">Especificación</p>
 <h2>Canales y protocolos</h2>
@@ -916,6 +1006,8 @@ make dev
 <tr><td class="nw">C9</td><td>Borde → relé (por <code>link</code>)</td><td>RTSP por TCP: <code>rtsp://&lt;P-0X&gt;:&lt;token&gt;@media-relay:8554/live/&lt;sessionId&gt;</code></td><td>Sin TLS. El ADR 0019 lo acepta solo dentro de Compose</td><td class="nw">8554/TCP</td><td>Basic: usuario = ID del punto, contraseña = <code>publishToken</code> de un solo uso</td><td>H.264 sin recodificar (<code>-c copy</code>)</td><td>Entrega el video al relé</td></tr>
 <tr><td class="nw">I1-a</td><td>Borde → servidor RTSP de la cámara</td><td>RTSP por TCP intercalado. Flujo principal (inferencia y evidencia) y secundario (video en vivo, GOP de 1 s)</td><td>RTSPS y SRTP si la cámara los tiene. Red de cámaras sin ruta al enlace</td><td class="nw">554/TCP</td><td>Digest. Credencial única por cámara, solo en el borde</td><td>H.264</td><td>Inferencia, evidencia, video en vivo y snapshots</td></tr>
 <tr><td class="nw">I1-b</td><td>Borde ↔ servicio ONVIF de la cámara</td><td>ONVIF sobre SOAP 1.2 y HTTP. Perfiles T y M</td><td>HTTPS si la cámara lo permite</td><td class="nw">80 o 443/TCP</td><td>HTTP Digest, SHA-256 si la cámara lo tiene</td><td>XML SOAP</td><td>Perfil, URI del flujo, eventos pull-point y PTZ. La URL sale del registro de cámaras</td></tr>
+<tr><td class="nw">C20</td><td>Nube → borde: versión deseada</td><td>MQTT 5, <code>cfg/release</code> retenido</td><td>TLS 1.3 y mTLS, como C1 y C2</td><td class="nw">8883/TCP</td><td>JWS <code>gchub-release+jws</code> con la llave de versiones</td><td>CloudEvents JSON</td><td>Actualización del borde (ADR 0028)</td></tr>
+<tr><td class="nw">C21</td><td>Borde → Nuxt: descarga</td><td><code>GET /api/edge/v1/releases/{releaseId}/artifacts/{name}</code>, <code>Range</code></td><td>Contrato: HTTPS. Compose: HTTP plano por el enlace. Sin redirecciones</td><td class="nw">3100/TCP</td><td>Bearer de borde y <code>X-Point-Id</code>; 404 si la versión no es del punto</td><td>Bytes del archivo y <code>X-Content-SHA256</code></td><td>Software y modelo de una versión</td></tr>
 <tr><td class="nw">C14</td><td>Navegador ↔ Nuxt</td><td>HTTP/1.1 en desarrollo; HTTPS con HSTS en producción</td><td>Cookie sellada <code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> solo en producción; verificación de origen</td><td class="nw">3100/TCP</td><td>Sesión en Valkey: inactividad 30 min, vida absoluta 8 h</td><td>JSON</td><td>Todas las pantallas</td></tr>
 <tr><td class="nw">C15</td><td>Nuxt → navegador</td><td>SSE: <code>GET /api/ola1/stream</code></td><td>Igual que C14</td><td class="nw">3100/TCP</td><td>Permiso <code>ola1:read</code>; solo eventos del alcance del usuario</td><td><code>text/event-stream</code>: <code>finding.created</code>, <code>finding.updated</code>, <code>point.status</code>, <code>kpi.refreshed</code>, <code>heartbeat</code></td><td>Alertas y estado de puntos en vivo</td></tr>
 <tr><td class="nw">C16</td><td>Nuxt ↔ Valkey</td><td>RESP (<code>ioredis ^5.11.1</code>)</td><td>Sin TLS en desarrollo</td><td class="nw">6379/TCP</td><td>Contraseña (<code>--requirepass</code>)</td><td>Texto y JSON</td><td>Sesiones (30 min), estado PKCE (600 s), límite de tasa</td></tr>
@@ -926,7 +1018,7 @@ make dev
 <p class="fuente">Fuente: <code>apps/simulator/src/edge/link.ts</code>, <code>apps/web/layers/ola1/server/edge/mqtt.ts</code>, <code>apps/simulator/src/edge/uploader.ts</code>, <code>apps/web/layers/ola1/server/edge/video.ts</code>, <code>infra/sim/media-relay.yml</code>, <code>infra/sim/mediamtx.yml</code>, <code>apps/web/server/middleware/*</code>, <code>infra/compose*.yaml</code>.</p>
 </section>
 
-<!-- 22 -->
+<!-- 24 -->
 <section class="slide alto" id="s7" data-titulo="Temas MQTT e identidad">
 <p class="kicker">Especificación</p>
 <h2>Temas MQTT e identidad</h2>
@@ -946,6 +1038,8 @@ make dev
 <tr><td><code>…/cfg/zones</code></td><td>Nube → borde</td><td>1</td><td>Sí</td><td><code>cl.gchub.cloud.cfg.zones.v1</code></td><td>Nube</td><td>Borde</td><td>Nube: <code>topic write gchub/v2/+/cfg/zones</code>. Borde: <code>pattern read gchub/v2/%u/cfg/zones</code></td></tr>
 <tr><td><code>…/cfg/rules</code></td><td>Nube → borde</td><td>1</td><td>Sí</td><td><code>cl.gchub.cloud.cfg.rules.v1</code></td><td>Nube. <span class="etiqueta warn">La aplicación no lo publica hoy</span></td><td>Borde</td><td>Nube: <code>topic write gchub/v2/+/cfg/rules</code>. Borde: <code>pattern read gchub/v2/%u/cfg/rules</code></td></tr>
 <tr><td><code>…/cfg/ack</code></td><td>Borde → nube</td><td>1</td><td>No</td><td><code>cl.gchub.edge.cfg.ack.v1</code></td><td>Borde</td><td>Nube</td><td><code>pattern write gchub/v2/%u/cfg/ack</code></td></tr>
+<tr><td><code>…/cfg/release</code></td><td>Nube → borde</td><td>1</td><td>Sí</td><td><code>cl.gchub.cloud.cfg.release.v1</code></td><td>Nube, con JWS de la llave de versiones en <code>jws</code> (contrato 2.1)</td><td>Borde del punto</td><td>Nube: <code>topic write gchub/v2/+/cfg/release</code>. Borde: <code>pattern read gchub/v2/%u/cfg/release</code></td></tr>
+<tr><td><code>…/evt/update</code></td><td>Borde → nube</td><td>1</td><td>No</td><td><code>cl.gchub.edge.update.v1</code></td><td>Borde (contrato 2.1)</td><td>Nube</td><td><code>pattern write gchub/v2/%u/evt/update</code></td></tr>
 </tbody>
 </table></div>
 <p class="small"><code>{name}</code>: <code>ptz</code>, <code>live.start</code>, <code>live.stop</code>, <code>snapshot</code>, <code>config.apply</code>, <code>evidence.fetch</code>. La nube lee todo con <code>topic read gchub/v2/#</code> y se suscribe a 9 filtros: <code>state</code>, <code>inventory</code>, <code>obs</code>, <code>evt/finding</code>, <code>evt/evidence</code>, <code>evt/health</code>, <code>tel</code>, <code>cmd/+/res</code>, <code>cfg/ack</code>. El borde se suscribe a 3 filtros de su punto: <code>cmd/+/req</code>, <code>cfg/zones</code>, <code>cfg/rules</code>.</p>
@@ -984,7 +1078,7 @@ make dev
 <p class="fuente">Fuente: <code>packages/edge-contract/src/topics.ts</code>, <code>infra/sim/mosquitto.acl</code>, <code>infra/sim/mosquitto.conf</code>, <code>apps/simulator/src/edge/pki-init.ts</code>, <code>apps/simulator/src/edge/link.ts</code>, <code>apps/simulator/src/edge/index.ts</code>, <code>apps/web/layers/ola1/server/edge/mqtt.ts</code>, <code>apps/web/layers/ola1/server/edge/runtime.ts</code>.</p>
 </section>
 
-<!-- 23 -->
+<!-- 25 -->
 <section class="slide alto" id="s8" data-titulo="Sobre y mensajes">
 <p class="kicker">Especificación</p>
 <h2>Sobre CloudEvents y mensajes</h2>
@@ -1028,6 +1122,7 @@ make dev
 <tr><td><code>telemetry</code></td><td><code>…/tel</code></td><td>QoS 0, no retenido</td><td>Cada 10 s. Es lo primero que el outbox descarta si se llena. El simulador informa siempre <code>link.type: "lte"</code> e <code>inferenceFps: 5</code>.</td></tr>
 <tr><td>Respuesta de comando</td><td><code>…/cmd/{name}/res</code></td><td>QoS 1, no retenido</td><td>Devuelve la <code>correlationData</code> del comando. Códigos de error: <code>expired</code>, <code>replayed</code>, <code>bad_signature</code>, <code>unknown_camera</code>, <code>camera_offline</code>, <code>busy</code>, <code>unsupported</code>, <code>internal</code>, <code>not_found</code>, <code>gone</code>.</td></tr>
 <tr><td><code>cfgAck</code></td><td><code>…/cfg/ack</code></td><td>QoS 1, no retenido</td><td>El borde confirma una configuración deseada. La nube marca <code>delivered</code> solo con <code>applied</code> de la versión vigente.</td></tr>
+<tr><td><code>updateStatus</code> (2.1)</td><td><code>…/evt/update</code></td><td>QoS 1, no retenido</td><td>En cada fase de una versión: <code>received</code>, <code>waiting</code>, <code>downloading</code>, <code>verifying</code>, <code>installing</code>, <code>health_check</code> y el final (<code>applied</code>, <code>rolled_back</code>, <code>rejected</code> o <code>failed</code>, estos 3 con <code>errorCode</code>).</td></tr>
 </tbody>
 </table></div>
 <p class="small muted">Los campos de cada mensaje están en <code>packages/edge-contract/src/messages.ts</code> y en <code>asyncapi.yaml</code>. Los flujos del diagrama de relación muestran un ejemplo de cada uno.</p>
@@ -1052,6 +1147,7 @@ make dev
 <li><code>expiresAt</code>: la nube lo fija en <code>time</code> + 30 s. El contrato admite hasta 300 s.</li>
 <li><code>jti</code>: UUID nuevo por comando.</li>
 <li>Propiedades MQTT: <code>jws</code> (≤ 512 caracteres), <code>correlationData</code> = <code>id</code> del evento, <code>responseTopic</code>, <code>messageExpiryInterval</code> 10 s.</li>
+<li>Versión deseada (retenida, contrato 2.1): <code>cfg/release</code> con <code>releaseId</code>, <code>sequence</code>, software y modelo (nombre, SHA-256 y tamaño) y condiciones (<code>minBatteryPct</code>, <code>notBefore</code>). Va firmada con la llave de versiones.</li>
 <li>Configuración deseada (retenida): <code>cfg/zones</code> (<code>version</code>, <code>pointId</code>, <code>publishedAt</code>, <code>zones</code> ≤ 40, polígonos de 3 a 64 vértices) y <code>cfg/rules</code> (<code>rules</code> ≤ 6: <code>eventTypeId</code>, <code>enabled</code>, <code>severity</code>).</li>
 </ul>
 <details><summary>Ejemplo de <code>data</code> de <code>ptz</code></summary><pre class="json" data-ej="ptz"></pre></details>
@@ -1061,7 +1157,7 @@ make dev
 <p class="fuente">Fuente: <code>packages/edge-contract/src/envelope.ts</code>, <code>src/messages.ts</code>, <code>src/inventory.ts</code>, <code>src/version.ts</code>, <code>src/sign.ts</code>, <code>README.md</code>, <code>asyncapi.yaml</code>; <code>apps/simulator/src/edge/agent.ts</code>; <code>apps/web/layers/ola1/server/edge/commands.ts</code>; <code>docs/adr/0018-protocolo-borde-nube.md</code>.</p>
 </section>
 
-<!-- 24 -->
+<!-- 26 -->
 <section class="slide alto" id="s9" data-titulo="Formatos e identificadores">
 <p class="kicker">Especificación</p>
 <h2>Formatos e identificadores</h2>
@@ -1087,7 +1183,7 @@ make dev
 <div class="card small"><h3>Hora y unidades</h3><ul>
 <li>Hora ISO 8601 con desfase, ≤ 40 caracteres, normalmente UTC con <code>Z</code>. La API entrega UTC. La interfaz muestra <code>America/Santiago</code>.</li>
 <li><code>expiresAt</code> en ISO; TTL del contrato en segundos; <code>durationMs</code> y <code>clockOffsetMs</code> en ms.</li>
-<li>Metros en el marco local del punto (±10 000 m). Grados para PTZ: pan positivo a la derecha, tilt positivo hacia arriba. Zoom de 1 a 30.</li>
+<li>Metros en el marco local del punto (±10 000 m). Grados para PTZ: pan positivo a la derecha, tilt positivo hacia arriba. Zoom de 1 a 40 (contrato 2.1).</li>
 <li>Potencia en W, temperatura en °C, batería y almacenamiento en %, latencia en ms.</li>
 </ul></div>
 <div class="card small"><h3>Identificadores</h3><ul>
@@ -1106,7 +1202,7 @@ make dev
 <p class="fuente">Fuente: <code>packages/edge-contract/src/envelope.ts</code>, <code>src/seed/schemas.ts</code>, <code>src/seed/io.ts</code>, <code>src/ids.ts</code>, <code>src/sign.ts</code>; <code>apps/simulator/src/edge/snapshots.ts</code>, <code>src/evidence/recorder.ts</code>; <code>infra/sim/mediamtx.yml</code>; <code>apps/web/layers/ola1/server/edge/video.ts</code>, <code>edge/map.ts</code>; <code>docs/dashboards/ola1/04_contrato_api.md</code> §8.8.</p>
 </section>
 
-<!-- 25 -->
+<!-- 27 -->
 <section class="slide alto" id="s10" data-titulo="Evidencia: estados y códigos">
 <p class="kicker">Especificación</p>
 <h2>Evidencia: estados y códigos</h2>
@@ -1150,7 +1246,7 @@ make dev
 <p class="fuente">Fuente: <code>apps/web/layers/ola1/server/edge/evidence-fetch.ts</code>, <code>edge/evidence.ts</code>, <code>edge/config.ts</code>, <code>api/edge/v1/evidence/[findingId]/[kind].put.ts</code>, <code>api/ola1/findings/[id]/evidence/[kind].get.ts</code>; <code>apps/simulator/src/edge/uploader.ts</code>, <code>src/edge/evidence-fetch.ts</code>, <code>src/episodes/cache.ts</code>; <code>docs/dashboards/ola1/04_contrato_api.md</code> §8.7.</p>
 </section>
 
-<!-- 26 -->
+<!-- 28 -->
 <section class="slide alto" id="s11" data-titulo="Seguridad">
 <p class="kicker">Seguridad</p>
 <h2>Controles por capa</h2>
@@ -1217,7 +1313,7 @@ make dev
 <p class="fuente">Fuente: <code>infra/sim/mosquitto.conf</code>, <code>infra/sim/mosquitto.acl</code>, <code>packages/edge-contract/src/sign.ts</code>, <code>src/dedup.ts</code>, <code>apps/simulator/src/edge/pki-init.ts</code>, <code>src/edge/replay.ts</code>, <code>apps/web/server/utils/machine-routes.ts</code>, <code>server/middleware/*</code>, <code>apps/web/layers/ola1/server/edge/auth.ts</code>, <code>edge/video.ts</code>, <code>docs/adr/0016</code>, <code>0018</code>, <code>0019</code>, <code>0020</code>, <code>0023</code>.</p>
 </section>
 
-<!-- 27 -->
+<!-- 29 -->
 <section class="slide alto" id="s12" data-titulo="Supuestos y límites">
 <p class="kicker">Supuestos y límites</p>
 <h2>Qué prueba el simulador y qué falta</h2>
@@ -1233,6 +1329,7 @@ make dev
 </ul></div>
 <div class="card small"><h3>Lo que cambia con un borde real</h3><ul>
 <li>Un borde que cumple el contrato <code>@gchub/edge-contract</code> (diapositiva «Límites del núcleo GC-HUB»).</li>
+<li>La actualización A/B validada en el equipo real, con un corte de energía durante la actualización (ADR 0028, FAT del 21 al 23-dic).</li>
 <li>Las brechas de la diapositiva «Seguridad» cerradas: PKI real, TLS en todos los saltos, un token de subida por borde y firma de <code>cfg/*</code>.</li>
 <li>El IdP corporativo y la base de datos de producción (Azure SQL Database, ADR 0025). En desarrollo, SQL Server guarda cada cambio y el almacén es el modelo de lectura.</li>
 <li>Retiro de la semilla, del modo <code>sim</code> y de <code>NUXT_OLA1_DEFAULT_SCOPE=all</code>. La guardia de producción ya impide iniciar con ellos.</li>
@@ -1261,7 +1358,7 @@ make dev
 <p class="fuente">Fuente: <code>docs/adr/0013-retiro-postgresql-y-servicio-ia.md</code>, <code>docs/adr/0017</code>, <code>docs/adr/0018-protocolo-borde-nube.md</code>, <code>docs/adr/0019</code>, <code>docs/adr/0020</code>, <code>docs/simulador/05_guia_de_uso.md</code>, <code>docs/simulador/09_dato_a_origen.md</code>, <code>docs/simulador/03_plan_desarrollo.md</code>.</p>
 </section>
 
-<!-- 28 -->
+<!-- 30 -->
 <section class="slide alto" id="s14" data-titulo="Siglas">
 <p class="kicker">Glosario</p>
 <h2>Siglas</h2>
@@ -1274,6 +1371,15 @@ make dev
 'use strict';
 window.GCDATA = (function () {
 const SIGLAS = {
+'FAT': { expansion: 'Factory Acceptance Test', significado: 'Pruebas de aceptación en fábrica. Las del carro H0 son en Buin, del 21 al 23-dic-2026.' },
+'GNSS': { expansion: 'Global Navigation Satellite System', significado: 'Posicionamiento satelital. El carro usa 2 antenas para medir su rumbo.' },
+'GPU': { expansion: 'Graphics Processing Unit', significado: 'Procesador gráfico. El edge NVIDIA Jetson la usa para la inferencia.' },
+'LiDAR': { expansion: 'Light Detection and Ranging', significado: 'Sensor láser que mide distancias en 3D. El carro trae uno; su uso está fuera de alcance por ahora.' },
+'PoE': { expansion: 'Power over Ethernet', significado: 'Alimentación por el mismo cable de red. Permite reiniciar una cámara a distancia.' },
+'OCI': { expansion: 'Open Container Initiative', significado: 'Estándar de imágenes y artefactos de contenedor. Un modelo se puede guardar como artefacto OCI en un registro.' },
+'TI': { expansion: 'Tecnologías de la información', significado: 'Aquí: el gabinete del carro con el edge, el switch y el router.' },
+'DC': { expansion: 'Direct Current', significado: 'Corriente continua. El carro opera todo en 48 V DC, sin inversor.' },
+'MP': { expansion: 'Megapíxeles', significado: 'Resolución de una cámara.' },
 'OSI': { expansion: 'Open Source Initiative', significado: 'Organización que aprueba las licencias de código abierto.' },
 'MIT': { expansion: 'Licencia MIT', significado: 'Licencia permisiva: permite usar, cambiar y vender el software si se conserva el aviso de copyright.' },
 'ISC': { expansion: 'Licencia ISC', significado: 'Licencia permisiva, equivalente a la MIT.' },
@@ -1427,7 +1533,7 @@ const SIGLAS = {
 'XML': { expansion: 'Extensible Markup Language', significado: 'Formato de los mensajes SOAP de ONVIF.' },
 'fps': { expansion: 'frames per second', significado: 'Cuadros por segundo. Las cámaras simuladas entregan 15 fps.' }
 };
-const NO_SIGLAS = ['GC-HUB', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
+const NO_SIGLAS = ['GC-HUB', 'ZED', 'NX', 'NVIDIA', 'GX', 'BE-Energy', 'SD8A840', 'IR1800', 'TSW200', 'OS1-Max', 'MS-C8477-HPG1', 'MS-C5342-X25RPG1', 'MS-C5342', 'MS-C8477', 'PDW3849', 'DH-IPC-PDW3849-A180-AS-PV', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
 'CONNECT', 'DISCONNECT', 'ALL', 'OpenID', 'AGENTS.md', 'README.md', 'ADVERTENCIA', 'PRECAUCIÓN', 'EXP-2026-000001', 'PTZ-1', 'H-02900', 'KPI-11', 'ADR 0018'];
 const AREAS = [
 { x: 10, y: 30, w: 598, h: 810, t: 'Sitio: red local del punto', c: 'd-area' },
@@ -1435,17 +1541,17 @@ const AREAS = [
 { x: 802, y: 30, w: 578, h: 810, t: 'Nube (red cloud)', c: 'd-area' },
 { x: 822, y: 640, w: 528, h: 150, t: 'Red default: sesiones e identidad', c: 'd-sub' },
 { x: 1390, y: 30, w: 200, h: 810, t: 'Navegador', c: 'd-area' },
-{ x: 20, y: 56, w: 264, h: 222, t: 'Cámara panorámica 180° (×2)', c: 'd-sub' },
-{ x: 20, y: 300, w: 264, h: 222, t: 'Cámara PTZ (×2 o ×3)', c: 'd-sub' },
-{ x: 328, y: 56, w: 270, h: 616, t: 'Borde del punto (P-01 a P-04)', c: 'd-sub' },
+{ x: 20, y: 56, w: 264, h: 222, t: 'Panorámicas 180°: Milesight y Dahua', c: 'd-sub' },
+{ x: 20, y: 300, w: 264, h: 222, t: 'PTZ: Dahua 40x y 2 Milesight 25x', c: 'd-sub' },
+{ x: 328, y: 56, w: 270, h: 704, t: 'Edge ZED Box Orin NX (P-01 a P-04)', c: 'd-sub' },
 { x: 1080, y: 56, w: 280, h: 405, t: 'Servidor Nuxt (web)', c: 'd-sub' }
 ];
 const N = (id, x, y, w, h, t, ficha, extra) => Object.assign({ id: id, x: x, y: y, w: w, h: h, t: t, ficha: ficha }, extra || {});
 const NODOS = [
 N('pan_sensor', 34, 84, 240, 50, ['Sensor y codificador', 'fija 180° · H.264'], {
 titulo: 'Cámara panorámica: sensor y codificador', rol: 'Rol `panoramic` del contrato v2: cámara fija de 180°, sin PTZ. Entrega 2 flujos H.264: el principal para la inferencia y la evidencia, y el secundario (sin cuadros B, GOP de 1 s) para el video en vivo. Un comando PTZ a esta cámara recibe `unsupported` en el borde y 409 en la aplicación.',
-lenguaje: 'Firmware del fabricante. El modelo de cámara no está elegido (decisión SIM-D5).', version: 'Perfiles ONVIF T y M exigidos. Una cámara que solo declara el perfil S no se acepta.',
-red: 'Red de cámaras del punto. Esta red no tiene ruta hacia el enlace: solo el borde tiene una interfaz en ella.', puertos: 'Ninguno propio: los flujos salen por el servidor RTSP de la cámara.', conecta: 'Servidor RTSP y servicio ONVIF de la misma cámara.',
+lenguaje: 'Carro H0: Milesight MS-C8477-HPG1 (torreta, al frente, PAN-1) y Dahua DH-IPC-PDW3849-A180-AS-PV (bala, atrás, PAN-2), en la cabeza común a 7,5 m, inclinadas 8 a 10°. Firmware del fabricante.', version: 'Perfiles ONVIF T y M exigidos. Una cámara que solo declara el perfil S no se acepta.',
+red: 'Red de cámaras del punto. Esta red no tiene ruta hacia el enlace: solo el borde tiene una interfaz en ella. Las cámaras no tienen puerta de enlace.', puertos: 'Ninguno propio: los flujos salen por el servidor RTSP de la cámara.', conecta: 'Servidor RTSP y servicio ONVIF de la misma cámara.',
 fuente: '`docs/simulador/02_propuesta_protocolo_seguridad.md` (sección 3, interfaz I1), `docs/adr/0024-camaras-por-rol.md`, `packages/edge-contract/src/inventory.ts`' }),
 N('pan_rtsp', 34, 148, 240, 50, ['Servidor RTSP', '554/TCP · Digest'], {
 titulo: 'Servidor RTSP de la cámara panorámica', rol: 'Entrega el flujo principal y el secundario. El borde es el único lector.',
@@ -1459,7 +1565,7 @@ puertos: '80/TCP o 443/TCP. La URL exacta está en el registro de cámaras del b
 fuente: '`docs/simulador/02_propuesta_protocolo_seguridad.md` (sección 3, interfaz I1), `apps/simulator/src/edge/onvif/client.ts`' }),
 N('ptz_sensor', 34, 328, 240, 50, ['Sensor, óptica y motor', 'pan, tilt, zoom · H.264'], {
 titulo: 'Cámara PTZ: sensor, óptica y motor', rol: 'Rol `ptz` del contrato v2. Mueve pan, tilt y zoom por orden del borde. Tiene presets y una posición de inicio. Entrega los mismos 2 flujos H.264 que la cámara panorámica.',
-lenguaje: 'Firmware del fabricante. El modelo de cámara no está elegido (decisión SIM-D5).', version: 'Rangos y presets en el inventario: `ptz.panRange`, `tiltRange`, `zoomRange`, `presets` y `homePreset`.',
+lenguaje: 'Carro H0: PTZ-1 Dahua SD8A840 (8 MP, zoom óptico 40x) a 0° y PTZ-2 y PTZ-3 Milesight MS-C5342-X25RPG1 (25x, con IA) a 120° y 240°, entre 6,6 y 7,1 m. Giran 360° e inclinan de −20° a +90°.', version: 'Rangos y presets en el inventario: `ptz.panRange`, `tiltRange`, `zoomRange` (hasta 40 desde el contrato 2.1), `presets` y `homePreset`.',
 red: 'Red de cámaras del punto.', puertos: 'Ninguno propio.', conecta: 'Servidor RTSP y servicio ONVIF de la misma cámara.',
 fuente: '`docs/simulador/02_propuesta_protocolo_seguridad.md` (sección 3, interfaz I1), `docs/adr/0024-camaras-por-rol.md`, `packages/edge-contract/src/inventory.ts`' }),
 N('ptz_rtsp', 34, 392, 240, 50, ['Servidor RTSP', '554/TCP · Digest'], {
@@ -1473,12 +1579,12 @@ lenguaje: 'SOAP 1.2 sobre HTTP. Firmware del fabricante.', version: 'Perfiles T 
 puertos: '80/TCP o 443/TCP. La URL exacta está en el registro de cámaras del borde.', conecta: 'Solo el enlace por cámara del borde. Solo el borde envía comandos PTZ.',
 fuente: '`docs/simulador/02_propuesta_protocolo_seguridad.md` (sección 3, interfaz I1), `apps/simulator/src/edge/onvif/client.ts`, `onvif/calibration.ts`' }),
 N('mas', 34, 546, 240, 56, ['Más cámaras del registro', '1 a 8 por punto'], {
-titulo: 'Cámaras configurables del punto', rol: 'Un punto tiene de 1 a 8 cámaras, con al menos 1 panorámica. Cada cámara entra por una línea del registro del borde. Una cámara nueva no cambia la nube: el borde publica el inventario nuevo. El punto real tiene 2 panorámicas y de 2 a 3 PTZ. El simulador usa 2 y 3.',
+titulo: 'Cámaras configurables del punto', rol: 'Un punto tiene de 1 a 8 cámaras, con al menos 1 panorámica. Cada cámara entra por una línea del registro del borde. Una cámara nueva no cambia la nube: el borde publica el inventario nuevo. El carro H0 tiene 2 panorámicas y 3 PTZ, igual que el simulador.',
 lenguaje: '—', version: 'ID `^P-\\d{2}-(PAN|PTZ)-[1-8]$`. `PAN-n` tiene el rol `panoramic` y `PTZ-n` el rol `ptz`.', red: 'Red de cámaras del punto.', puertos: 'Los de cada cámara.',
 conecta: 'Enlace por cámara del borde.', fuente: '`docs/adr/0024-camaras-por-rol.md`, `packages/edge-contract/src/inventory.ts` (`INVENTORY_LIMITS.cameras`), `apps/simulator/src/edge/onvif/registry.ts`' }),
 N('agente', 335, 92, 240, 56, ['Agente del borde', 'cliente MQTT 5'], {
 titulo: 'Agente del borde (EdgeAgent)', rol: 'Uno por punto operativo (P-01 a P-04). Publica estado, inventario, observaciones, hallazgos, manifiestos, salud y telemetría. Recibe comandos y configuración. Nadie entra al borde: el borde abre todas las conexiones.',
-lenguaje: 'Simulador: TypeScript en Node 24, librería `mqtt ^5.16.1`. Borde real: `hss-edge` (Python), fuera de este repositorio.', version: 'Dentro del simulador. `softwareVersion` `sim-edge/0.1.0`.', red: '`site`',
+lenguaje: 'Equipo del carro H0: Stereolabs ZED Box Orin NX 16 GB (NVIDIA Jetson, JetPack 6.2), en el gabinete TI. Simulador: TypeScript en Node 24, librería `mqtt ^5.16.1`. Borde real: `hss-edge` (Python), fuera de este repositorio.', version: 'Dentro del simulador. `softwareVersion` `sim-edge/0.1.0`.', red: '`site`',
 puertos: 'Solo conexiones salientes.', conecta: 'Broker, Nuxt (subidas) y relé (RTSP), por el enlace del sitio. Cámaras, por el enlace por cámara (I1).',
 fuente: '`apps/simulator/src/edge/agent.ts`, `edge/index.ts`, `edge/link.ts`' }),
 N('outbox', 350, 166, 210, 44, ['Outbox en disco'], {
@@ -1512,12 +1618,17 @@ titulo: 'Registro de cámaras', rol: 'Lista fija del punto: ID de cámara del co
 lenguaje: 'Texto: `P-01-PAN-1=http://<host>/onvif/device_service,P-01-PTZ-1=…`.', version: 'Simulador: variable `SIM_EDGE_CAMERAS`. Sin la variable, el borde usa las cámaras del escenario.',
 red: '—', puertos: '—', conecta: 'Enlace por cámara. Las credenciales ONVIF y RTSP están aparte (`SIM_ONVIF_USER`, `SIM_EDGE_RTSP_USER`) y nunca viajan por el enlace del sitio.',
 fuente: '`apps/simulator/src/edge/onvif/registry.ts`, `apps/simulator/src/config.ts`, `infra/compose.sim.yaml`' }),
+N('updater', 350, 690, 210, 52, ['Actualizador', 'versión, descarga y A/B'], {
+titulo: 'Actualizador del borde (ADR 0028)', rol: 'Parte del módulo GC-HUB del borde. Recibe la versión deseada firmada (`cfg/release`), verifica la firma, el punto y la secuencia, espera la batería mínima, descarga software y modelo por HTTPS de salida con reanudación, verifica el SHA-256, instala en el slot inactivo (A/B), reinicia y ejecuta la prueba de salud. Si falla, vuelve al slot anterior. Informa cada fase en `evt/update`.',
+lenguaje: 'Simulador: TypeScript. Borde real: A/B de NVIDIA Jetson Linux para el sistema, contenedores firmados con cosign para la aplicación y artefacto OCI para el modelo.', version: 'Contrato 2.1. Estado en disco: `edge/release/state.json` y 2 slots.',
+red: '—', puertos: 'Solo conexiones salientes a la nube (3100/TCP en desarrollo).', conecta: 'Agente del borde (mensaje y reinicio) y rutas de máquina de la nube (descarga).',
+fuente: '`docs/adr/0028-actualizacion-del-borde.md`, `apps/simulator/src/edge/updater.ts`, `edge/release-downloader.ts`' }),
 N('link', 630, 80, 150, 300, [], {
-titulo: 'Enlace del sitio (WAN del punto)', rol: 'Única salida del punto hacia la nube. El borde abre todas las conexiones: el punto no tiene puertos de entrada. Lleva MQTT, las subidas HTTP y el RTSP del video en vivo. El tipo de enlace viaja en la telemetría (ejemplo: `lte`).',
-lenguaje: 'Red del proveedor del sitio.', version: 'En desarrollo, Toxiproxy 2.13.0 reproduce este enlace y sus fallas (diapositiva «Entorno simulado»).', red: 'Entre el punto y la nube.',
+titulo: 'Enlace del sitio (Starlink)', rol: 'Única salida del punto hacia la nube. El borde abre todas las conexiones: el punto no tiene puertos de entrada. Lleva MQTT, las subidas y descargas HTTP y el RTSP del video en vivo. En el carro H0 es Starlink, por el router Cisco IR1800 de BHP: el router deja salir solo al edge. El tipo de enlace viaja en la telemetría (`satellite`).',
+lenguaje: 'Starlink Standard con inyector, sin router Starlink. Router Cisco IR1800 administrado por BHP.', version: 'En desarrollo, Toxiproxy 2.13.0 reproduce este enlace y sus fallas (diapositiva «Entorno simulado»).', red: 'Entre el punto y la nube.',
 puertos: '8883/TCP (MQTT), 3100/TCP (subidas; el contrato pide HTTPS) y 8554/TCP (RTSP al relé).', conecta: 'Borde (salida) y nube.',
 fuente: '`docs/simulador/02_propuesta_protocolo_seguridad.md` (sección 2), `infra/sim/toxiproxy.json`' }, {
-lineas: [{ t: 'Enlace del sitio', y: 200, c: 't1' }, { t: 'WAN del punto', y: 220, c: 't2' }, { t: '8883 · MQTT 5 · mTLS', y: 112, c: 't2' },
+lineas: [{ t: 'Enlace del sitio', y: 200, c: 't1' }, { t: 'Starlink · router BHP', y: 220, c: 't2' }, { t: '8883 · MQTT 5 · mTLS', y: 112, c: 't2' },
 { t: '3100 · HTTP PUT', y: 260, c: 't2' }, { t: '8554 · RTSP', y: 340, c: 't2' }] }),
 N('broker', 815, 92, 170, 56, ['Broker MQTT', 'Mosquitto · 8883/TCP'], {
 titulo: 'Broker MQTT (Eclipse Mosquitto 2.1.2)', rol: 'MQTT 5 con TLS 1.3 solo, mTLS y ACL por CN. Persistencia de sesiones y de mensajes retenidos.',
@@ -1598,6 +1709,11 @@ A('e_camlink_agente', 'camlink', 'agente', 'internal', 'M350 530 H342 V148', nul
 A('e_camcfg_camlink', 'camcfg', 'camlink', 'internal', 'M455 600 V574', null, interno('Registro → enlace por cámara', 'El borde crea un enlace por cada línea del registro.', '`apps/simulator/src/edge/index.ts` (`onvifCameras`)')),
 A('e_inf_agente', 'inferencia', 'agente', 'internal', 'M560 474 H592 V128 H575', null, interno('Inferencia → agente', 'La inferencia entrega hallazgos (`onFinding`) y conteos (`publishObservations`).', '`apps/simulator/src/site/point.ts`')),
 A('e_inf_evfetch', 'inferencia', 'evfetch', 'internal', 'M455 448 V426', null, interno('Inferencia → evidencia', 'El grabador crea la foto y el clip de 6 s de cada hallazgo.', '`apps/simulator/src/evidence/recorder.ts`')),
+A('e_agente_updater', 'agente', 'updater', 'internal', 'M560 704 H604 V140 H575', null, interno('Agente → actualizador', 'El agente entrega la versión deseada (`cfg/release`) con su firma. El actualizador pide el reinicio del borde para cambiar de slot.', '`apps/simulator/src/edge/agent.ts`, `edge/supervisor.ts`')),
+A('e_updater_link', 'updater', 'link', 'upload', 'M560 726 H650 V380', { x: 658, y: 560, a: 'start', t: 'HTTPS GET · descarga' }, {
+titulo: 'C21 · Borde → nube: descarga de la versión', protocolo: '`GET /api/edge/v1/releases/{releaseId}/artifacts/{name}`. `Range: bytes=N-` para reanudar (206).', seguridad: 'HTTPS en el contrato; HTTP plano en Compose. `redirect: \'error\'`. La nube responde 404 si la versión no es del punto.',
+autenticacion: 'Bearer de borde y `X-Point-Id`, como las subidas.', formato: 'Bytes del archivo; `X-Content-SHA256` en la respuesta. El borde compara el SHA-256 y el tamaño con la versión firmada.', puerto: '3100/TCP.',
+proposito: 'Lleva el software y el modelo de una versión al borde.', fuente: '`docs/adr/0028-actualizacion-del-borde.md`, `apps/web/layers/ola1/server/api/edge/v1/releases/**`' }),
 A('e_agente_outbox', 'agente', 'outbox', 'internal', 'M455 148 V166', null, interno('Agente ↔ outbox', 'El agente encola cada evento validado. Al conectar, vacía el outbox en orden de `seq`.', '`apps/simulator/src/edge/agent.ts`, `edge/outbox.ts`')),
 A('e_agente_subidor', 'agente', 'subidor', 'internal', 'M568 148 V252 H560', null, interno('Agente → subidor', 'El agente encola un trabajo de subida por archivo y pide snapshots.', '`apps/simulator/src/edge/agent.ts`')),
 A('e_agente_live', 'agente', 'live', 'internal', 'M568 148 V326 H560', null, interno('Agente → video en vivo', 'El agente inicia o detiene una sesión de ffmpeg por comando.', '`apps/simulator/src/edge/live.ts`')),
@@ -1808,6 +1924,11 @@ obs: { pointId: 'P-01', zoneId: 'Z-P01-ACC', periodStart: '2026-11-16T14:00:00.0
 inventario: { pointId: 'P-05', name: 'Frente Oeste · Plataforma 2', front: 'Plataforma 2', activation: 'not_activated', activatedAt: null, location: { lat: -30.0, lon: -100.0 },
 softwareVersion: 'sim-edge/0.1.0', modelVersion: 'sim-ground-truth-1', rulesVersion: 'builtin-1', cameras: [], zonesVersion: 0, zones: [] },
 will: { online: false, reason: 'connection_lost' },
+release: { releaseId: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', pointId: 'P-01', sequence: 3, publishedAt: '2026-11-30T15:00:00.000Z',
+software: { version: 'sim-edge/0.2.0', artifact: { name: 'sim-edge-0.2.0.tar', sha256: '7c1e…(64 hex)…9a', bytes: 2097152 } },
+model: { version: 'epp-v1.4', artifact: { name: 'epp-v1.4.onnx', sha256: '3b9d…(64 hex)…41', bytes: 1048576 } },
+conditions: { minBatteryPct: 40, notBefore: null } },
+update: { releaseId: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', sequence: 3, phase: 'applied', progressPct: 100, errorCode: null, softwareVersion: 'sim-edge/0.2.0', modelVersion: 'epp-v1.4', at: '2026-11-30T15:03:12.000Z' },
 inventarioP01: { pointId: 'P-01', name: 'Frente Norte · Plataforma 1', front: 'Plataforma 1', activation: 'operating', activatedAt: '2026-10-09T12:00:00Z',
 location: { lat: -30.0, lon: -100.0 }, softwareVersion: 'sim-edge/0.1.0', modelVersion: 'epp-v1.3', rulesVersion: 'r-07', cameras: [
 { cameraId: 'P-01-PAN-1', code: 'PAN-1', role: 'panoramic', label: 'Panorámica 180° 1', position: { x: 0, y: 0, heightM: 9 }, panDeg: 0, tiltDeg: -10, hfovDeg: 180, rangeM: 120 },
@@ -2195,6 +2316,22 @@ const REFS = {
 "SEG-05": [
 "Contrato · SoW p.27, §9.1",
 "GC-HUB, sus subcontratistas y sus servicios cloud pasan el proceso TPCRM de BHP."
+],
+"ADR 0028": [
+"Decisión del proyecto · docs/adr · Aceptada para el simulador",
+"Actualización del borde: versión deseada firmada, descarga de salida y A/B con vuelta atrás."
+],
+"IA-09": [
+"Contrato · SoW p.23, §7.6",
+"GC-HUB documenta modelos, configuraciones, reglas y parámetros: propósito, alcance, fuentes, restricciones, criterios de uso y condiciones de actualización."
+],
+"IA-11": [
+"Contrato · SoW p.28, §9.2; p.33, §9.11",
+"GC-HUB controla las versiones de los modelos y de las reglas analíticas (ver ARQ-14)."
+],
+"SEG-06": [
+"Contrato · SoW p.28, §9.2",
+"La red del punto está segmentada y separada de las otras zonas de red (ver HW-44)."
 ]
 };
 const P = (ruta, titulo, campos, extra) => Object.assign({ ruta: ruta, titulo: titulo }, campos, extra || {});
@@ -2416,6 +2553,24 @@ receptor: '`setInventory(data, "live")` crea el punto y activa `presence.live`. 
 seguridad: '20 puntos como máximo.', tiempos: '20 estados en espera como máximo.' }),
 P(['mqttc', 'broker'], 'La nube envía las zonas pendientes', { canal: 'MQTT 5, QoS 1, retenido.', envia: 'Versiones de zonas `pending_delivery` (`redeliverPendingZones`).',
 receptor: 'El broker las retiene para el borde.', seguridad: '—', tiempos: 'En cada conexión de la nube al broker.' })
+] },
+{ id: 'actualizacion', nombre: 'Actualización del borde', resumen: 'Un administrador publica una versión. La nube envía la versión deseada firmada; el borde descarga, verifica, instala en el slot inactivo y vuelve atrás si la prueba de salud falla (ADR 0028).', pasos: [
+P(['navegador', 'api'], 'El administrador publica una versión', { canal: 'HTTP en 3100/TCP con cookie de sesión.', tema: 'POST /api/ola1/releases/publish', envia: 'Software, modelo, puntos, batería mínima y motivo.',
+receptor: 'La nube guarda la versión con su secuencia en SQL Server, con la entrada `release_publish` de la auditoría, en el mismo commit.', seguridad: 'Permiso `ola1-config:write` (solo admin), alcance por punto y motivo obligatorio.', tiempos: '—' }),
+P(['api', 'mqttc', 'broker', 'link', 'agente'], 'La nube publica la versión deseada firmada', { canal: 'MQTT 5, QoS 1, retenido.', tema: 'gchub/v2/P-01/cfg/release', envia: 'Versión deseada `cl.gchub.cloud.cfg.release.v1`.', ejemplo: EJ.release,
+receptor: 'El broker la retiene: un punto sin enlace la recibe al conectar.', seguridad: 'JWS separado `gchub-release+jws` con la llave de versiones, distinta de la llave de comandos.', tiempos: '—' }),
+P(['agente', 'updater'], 'El borde verifica la versión', { canal: 'Llamada interna.', envia: '—',
+receptor: 'Verifica la firma, el punto y que la secuencia sea mayor que la última aceptada. Una versión retenida que llega otra vez se ignora.', seguridad: 'La secuencia impide instalar otra vez una versión vieja firmada.', tiempos: 'Espera (`waiting`) hasta la batería mínima y la hora `notBefore`.' }),
+P(['updater', 'link', 'rutas'], 'El borde descarga software y modelo', { canal: 'HTTPS de salida en 3100/TCP.', tema: 'GET /api/edge/v1/releases/{releaseId}/artifacts/{name}', envia: 'Pedido con `Range: bytes=N-` si hay una descarga parcial.',
+receptor: 'La nube responde 200 o 206 con el archivo, o 404 si la versión no es de ese punto.', seguridad: 'Bearer de borde y `X-Point-Id`. Sin redirecciones.', tiempos: 'Reanuda después de un corte de Starlink.' }),
+P(['updater'], 'El borde verifica e instala en el slot inactivo', { canal: 'Disco del borde.', envia: '—',
+receptor: 'Compara el SHA-256 y el tamaño de cada archivo con la versión firmada. Escribe el slot inactivo, cambia de slot y reinicia.', seguridad: 'Un archivo con otro hash no se instala (`hash_mismatch`).', tiempos: '—' }),
+P(['updater'], 'El borde ejecuta la prueba de salud', { canal: 'Llamada interna.', envia: '—',
+receptor: 'Enlace MQTT conectado, al menos 1 cámara en línea y modelo cargado. Si pasa, la versión queda aplicada. Si falla, vuelve al slot anterior.', seguridad: '—', tiempos: '120 s como máximo.' }),
+P(['agente', 'link', 'broker', 'mqttc', 'ingesta', 'almacen'], 'El borde informa el resultado', { canal: 'MQTT 5, QoS 1.', tema: 'gchub/v2/P-01/evt/update', envia: 'Fase `applied` o `rolled_back`, con las versiones que corren.', ejemplo: EJ.update,
+receptor: 'La nube guarda el avance de la versión. El borde publica de nuevo `state` e `inventory` con las versiones nuevas.', seguridad: 'Solo el borde del punto escribe su `evt/update` (ACL).', tiempos: '—' }),
+P(['almacen', 'api', 'navegador'], 'P9 muestra el avance', { canal: 'HTTP en 3100/TCP.', tema: 'GET /api/ola1/releases', envia: 'Versión actual y deseada de cada punto, fase y error.',
+receptor: 'La pestaña «Versiones del borde» consulta cada 10 s mientras una versión está en curso.', seguridad: 'Permiso `ola1:read` y alcance por punto.', tiempos: '—' })
 ] },
 { id: 'corte', nombre: 'Corte del enlace y recuperación', resumen: 'El enlace del sitio se corta. El borde guarda los eventos en disco y los envía al volver.', pasos: [
 P(['link'], 'El enlace del sitio se corta', { canal: 'WAN del punto. En el simulador, la falla `link_down` de Toxiproxy (diapositiva «Entorno simulado»).', envia: '—',
@@ -2868,7 +3023,7 @@ gNodo[n.id] = g;
 });
 lienzo1.appendChild(svg1);
 const leyenda = $('#' + cfg.ids.leyenda);
-[['mqtt', 'MQTT (línea continua gruesa)'], ['upload', 'Subida HTTP de archivos (guion largo)'], ['media', 'Medios RTSP y WebRTC (guion y 2 puntos)'],
+[['mqtt', 'MQTT (línea continua gruesa)'], ['upload', 'Subida y descarga HTTP de archivos (guion largo)'], ['media', 'Medios RTSP y WebRTC (guion y 2 puntos)'],
 ['control', 'Control HTTP, API, hook y sesión (guion corto)'], ['internal', 'Llamada interna (puntos)'], ['file', 'Archivo o volumen (guion largo y punto)']].forEach(par => {
 const sp = h('span');
 const mini = s('svg', { viewBox: '0 0 46 12', 'aria-hidden': 'true', focusable: 'false' });
@@ -3079,7 +3234,7 @@ pintarPausa();
 }
 crearDiagrama({ nodos: G.NODOS, aristas: G.ARISTAS, areas: G.AREAS, flujos: G.FLUJOS, viewBox: '0 0 1600 850',
 etiqueta: 'Diagrama de relación entre las cámaras del punto, el borde, el enlace del sitio, la nube y el navegador. Cada componente y cada canal es un botón que muestra su ficha.',
-descripcion: 'A la izquierda, la cámara panorámica y la cámara PTZ del punto, cada una con su servidor RTSP y su servicio ONVIF. Al lado, el borde: agente, outbox, subidor, video en vivo, evidencia, inferencia, enlace por cámara y registro de cámaras. Al centro, el enlace del sitio. A la derecha, la nube con broker, relé y servidor Nuxt, y el navegador.',
+descripcion: 'A la izquierda, la cámara panorámica y la cámara PTZ del punto, cada una con su servidor RTSP y su servicio ONVIF. Al lado, el borde: agente, outbox, subidor, video en vivo, evidencia, inferencia, enlace por cámara, registro de cámaras y actualizador. Al centro, el enlace del sitio. A la derecha, la nube con broker, relé y servidor Nuxt, y el navegador.',
 ids: { lienzo: 'lienzo1', panel: 'panel1', leyenda: 'leyenda1', flujos: 'flujos', mostrar: 'f-mostrar', ant: 'f-ant', sig: 'f-sig', pausa: 'f-pausa', reini: 'f-reini', vel: 'f-vel' } });
 crearDiagrama({ nodos: G.NODOS_SIM, aristas: G.ARISTAS_SIM, areas: G.AREAS_SIM, flujos: G.FLUJOS_SIM, viewBox: '0 0 1600 680',
 etiqueta: 'Diagrama del entorno simulado: simulador, enlace Toxiproxy, aplicación, navegador y volúmenes. Cada componente y cada canal es un botón que muestra su ficha.',
