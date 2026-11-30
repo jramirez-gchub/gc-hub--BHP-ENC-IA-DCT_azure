@@ -2,6 +2,7 @@
   "name": "@gchub/edge-contract",
   "version": "0.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "description": "I2 message contract between the edge device and the cloud (draft v0, pending ADR 0018).",
   "exports": {

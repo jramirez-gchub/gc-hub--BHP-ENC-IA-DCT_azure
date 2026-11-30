@@ -1,6 +1,7 @@
 {
   "name": "simulator",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "lint": "eslint .",
