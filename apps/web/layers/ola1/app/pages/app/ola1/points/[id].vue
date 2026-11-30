@@ -163,7 +163,7 @@ const incidentOpen = ref(false)
               {{ data.statusReason }}
             </p>
             <p class="mt-1 text-xs text-muted-foreground tabular-nums">
-              Activado {{ fmtDateTime(data.activatedAt) }} · modelo {{ data.edge?.modelVersion }} · reglas {{ data.edge?.rulesVersion }}
+              Activado {{ fmtDateTime(data.activatedAt) }} · software {{ data.edge?.softwareVersion }} · modelo {{ data.edge?.modelVersion }} · reglas {{ data.edge?.rulesVersion }}
               · {{ data.location?.lat }}, {{ data.location?.lon }} · disponibilidad del mes {{ fmtPct(data.availabilityMonthPct) }}
             </p>
             <p class="mt-1 text-xs text-muted-foreground">

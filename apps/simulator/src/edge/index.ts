@@ -1,6 +1,10 @@
-/** Starts the simulated edge device: reads the TLS material, opens the MQTT link and the evidence uploader. */
+/**
+ * Starts the simulated edge device: reads the TLS material, opens the MQTT link, the evidence uploader and the
+ * update component (release key `release-signing.pub`, artifact downloader).
+ */
 import { edgeSource, buildTopic, makeWillEvent, pointIdOfCamera, publicKeyFromPem } from '@gchub/edge-contract'
 import { readFileSync } from 'node:fs'
+import type { KeyObject } from 'node:crypto'
 import { join } from 'node:path'
 import type { DeliveryTracker } from '../faults/reconciliation.ts'
 import type { SimContext } from '../runtime/context.ts'
@@ -23,7 +27,9 @@ import { UnskewedReplayGuard } from './replay.ts'
 import { SNAPSHOT_HEIGHT, SNAPSHOT_WIDTH, Snapshots } from './snapshots.ts'
 import type { GrabResult } from './snapshots.ts'
 import type { Spawner } from '../evidence/spawner.ts'
+import { ReleaseDownloader } from './release-downloader.ts'
 import { EvidenceUploader } from './uploader.ts'
+import type { UpdaterDeps } from './updater.ts'
 
 export interface EdgeHandle {
   agent: EdgeAgent
@@ -53,6 +59,10 @@ export interface StartEdgeDeps {
   snapshotEncoder?: Spawner
   /** Battery charge at the start (the last telemetry of the seed). */
   batteryStartPct?: number
+  /** Restarts the edge so that another release runs (edge update). The supervisor passes it. */
+  restart?: () => void
+  /** Timing of the update component (tests). */
+  updateTiming?: UpdaterDeps['timing']
 }
 
 /**
@@ -101,6 +111,14 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
   if (edge === undefined) throw new Error('edge configuration is missing')
   const read = (name: string): Buffer => readFileSync(join(edge.tlsDir, name))
   const publicKey = publicKeyFromPem(read('cmd-signing.pub').toString('utf8'))
+  // Edge update: a PKI of an older version has no release key. The edge then ignores every release.
+  let releaseKey: KeyObject | null = null
+  try {
+    releaseKey = publicKeyFromPem(read('release-signing.pub').toString('utf8'))
+  }
+  catch {
+    ctx.log.warn('release-signing.pub is missing or invalid: edge update is off', { point: edge.point })
+  }
   const clock = deps.clock ?? deps.chaos?.now ?? (() => new Date())
   const identity = deps.identityDir ?? edge.tlsDir
   const readIdentity = (name: string): Buffer => readFileSync(join(identity, name))
@@ -148,6 +166,9 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
       log: ctx.log,
     })
     : undefined
+  const downloader = edge.cloudUrl !== null && edge.uploadToken !== null
+    ? new ReleaseDownloader({ cloudUrl: edge.cloudUrl, token: edge.uploadToken, pointId: edge.point, log: ctx.log })
+    : null
   const evidence = deps.evidence
   // Runs as the `afterResponse` of `evidence.fetch`: only after the response that tells the cloud the hash and size.
   const upload = uploader === null
@@ -177,6 +198,12 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     ...(ctx.point === undefined ? {} : { point: ctx.point }),
     ...(evidence === undefined ? {} : { evidenceFetch: (request: Parameters<EvidenceFetcher['fetch']>[0]) => evidence.fetch(request, upload) }),
     ...(deps.batteryStartPct === undefined ? {} : { batteryStartPct: deps.batteryStartPct }),
+    release: {
+      publicKey: releaseKey,
+      downloader,
+      restart: deps.restart ?? null,
+      ...(deps.updateTiming === undefined ? {} : { timing: deps.updateTiming }),
+    },
   })
   agent.start()
   ctx.log.info('edge started', {
@@ -186,6 +213,7 @@ export function startEdge(ctx: SimContext, deps: StartEdgeDeps = {}): EdgeHandle
     cameraMode: cameras === undefined ? 'world' : 'onvif',
     liveVideo: live !== undefined,
     snapshots: snapshots !== undefined,
+    updates: releaseKey !== null && downloader !== null,
   })
   return { agent, close: options => agent.stop(options) }
 }

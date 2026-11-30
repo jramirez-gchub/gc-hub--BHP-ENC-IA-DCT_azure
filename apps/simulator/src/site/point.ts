@@ -69,6 +69,8 @@ export class OperatingPoint implements PointServices {
   #detector: Detector | null = null
   #observer: Observer | null = null
   #supervisor: EdgeSupervisor | null = null
+  /** Versions of the release the edge runs (edge update), or `null`: those of the manifest. */
+  #release: { software: string, model: string } | null = null
   #faults: FaultController | null = null
   #zones: ZonesConfig | null = null
   #rules: RulesConfig | null = null
@@ -263,8 +265,14 @@ export class OperatingPoint implements PointServices {
 
   versions(): { software: string, model: string, rules: string } {
     const v = this.#o.point.config.versions
+    const release = this.#release
+    // A release installed by the edge update replaces the software and the model of the manifest.
     // A rules configuration of the cloud changes the rules the detector runs: the version says which one.
-    return { software: v.software, model: v.model, rules: this.#rules === null ? v.rules : `${v.rules}+cfg.${this.#rules.version}`.slice(0, 40) }
+    return { software: release?.software ?? v.software, model: release?.model ?? v.model, rules: this.#rules === null ? v.rules : `${v.rules}+cfg.${this.#rules.version}`.slice(0, 40) }
+  }
+
+  setReleaseVersions(versions: { software: string, model: string } | null): void {
+    this.#release = versions === null ? null : { ...versions }
   }
 
   applyZones(config: ZonesConfig): string | null {

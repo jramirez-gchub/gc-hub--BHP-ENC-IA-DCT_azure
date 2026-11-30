@@ -435,6 +435,37 @@ export interface SeedImportTable {
   imported_at: Instant
 }
 
+// ---- Edge update (migration 0002, ADR 0028) ----
+
+/** One release of the edge of a point. Status, phase and error code have a CHECK (values of the contract 2.1). */
+export interface EdgeReleaseTable {
+  /** uniqueidentifier: read in UPPER CASE. */
+  release_id: string
+  point_id: string
+  sequence: number
+  software_version: string
+  software_artifact: string
+  software_sha256: string
+  software_bytes: BigIntText
+  model_version: string
+  model_artifact: string
+  model_sha256: string
+  model_bytes: BigIntText
+  min_battery_pct: number
+  published_at: Instant
+  by_sub: string
+  by_name: string
+  by_initials: string
+  reason: string
+  /** `ReleaseStatus` of shared/ola1-releases.ts. */
+  status: string
+  phase: string | null
+  progress_pct: number | null
+  error_code: string | null
+  updated_at: Instant
+  source: DataSourceValue
+}
+
 /** Kysely database of the app. Table names carry the schema: `db.selectFrom('ola1.finding')`. */
 export interface Database {
   'ola1.point': PointTable
@@ -466,6 +497,7 @@ export interface Database {
   'ola1.snapshot_receipt': SnapshotReceiptTable
   'ola1.counter': CounterTable
   'ola1.seed_import': SeedImportTable
+  'ola1.edge_release': EdgeReleaseTable
 }
 
 export type TableName = keyof Database
@@ -505,6 +537,7 @@ export const TABLE_COLUMNS = {
   'ola1.snapshot_receipt': ['camera_id', 'received_at', 'source'],
   'ola1.counter': ['name', 'scope_year', 'last_value'],
   'ola1.seed_import': ['import_id', 'seed_now', 'generated_at', 'seed', 'window_days', 'counts', 'imported_at'],
+  'ola1.edge_release': ['release_id', 'point_id', 'sequence', 'software_version', 'software_artifact', 'software_sha256', 'software_bytes', 'model_version', 'model_artifact', 'model_sha256', 'model_bytes', 'min_battery_pct', 'published_at', 'by_sub', 'by_name', 'by_initials', 'reason', 'status', 'phase', 'progress_pct', 'error_code', 'updated_at', 'source'],
 } as const satisfies { [T in TableName]: readonly (keyof Database[T] & string)[] }
 
 /** Columns of an interface that its list in TABLE_COLUMNS misses. `never` when every list is complete. */
@@ -550,6 +583,7 @@ export const TABLE_PRIVILEGES = {
   'ola1.snapshot_receipt': 'full',
   'ola1.counter': 'full',
   'ola1.seed_import': 'full',
+  'ola1.edge_release': 'full',
 } as const satisfies { [T in TableName]: 'full' | 'insert-only' }
 
 // Row types: what a select returns, what an insert takes, what an update takes.
@@ -612,3 +646,5 @@ export type NewSnapshotReceipt = Insertable<SnapshotReceiptTable>
 export type Counter = Selectable<CounterTable>
 export type SeedImport = Selectable<SeedImportTable>
 export type NewSeedImport = Insertable<SeedImportTable>
+export type EdgeReleaseRow = Selectable<EdgeReleaseTable>
+export type NewEdgeRelease = Insertable<EdgeReleaseTable>

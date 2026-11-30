@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalJson, commandErrorFor, generateSigningKeyPair, ReplayGuard, signCommand, verifyCommand } from './sign.ts'
+import { canonicalJson, commandErrorFor, generateSigningKeyPair, ReplayGuard, signCommand, signRelease, verifyCommand, verifyRelease } from './sign.ts'
 import * as s from './testing/samples.ts'
 
 const NOW = Date.parse('2026-11-12T13:00:00Z')
@@ -112,5 +112,42 @@ describe('ReplayGuard', () => {
     expect(guard.check('c', 1000, 0)).toBe('full')
     expect(guard.size).toBe(2)
     expect(guard.check('c', 5000, 2000)).toBe('new')
+  })
+})
+
+describe('signRelease and verifyRelease (ADR 0028)', () => {
+  const keys = generateSigningKeyPair()
+  const release = () => s.cloudEvent(s.MESSAGE_TYPES.cfgRelease, s.releaseSample)
+
+  it('verifies a release signed with the release key, with its own JWS type', () => {
+    const event = release()
+    const jws = signRelease(event, keys.privateKey)
+    expect(JSON.parse(Buffer.from(jws.split('.')[0] as string, 'base64url').toString())).toEqual({ alg: 'EdDSA', typ: 'gchub-release+jws' })
+    expect(verifyRelease(event, jws, keys.publicKey)).toEqual({ ok: true })
+  })
+
+  it('has no freshness check: a retained release verifies after a long time', () => {
+    const event = { ...release(), time: '2020-01-01T00:00:00Z' }
+    expect(verifyRelease(event, signRelease(event, keys.privateKey), keys.publicKey)).toEqual({ ok: true })
+  })
+
+  it('refuses a changed release, another key and a command signature', () => {
+    const event = release()
+    const jws = signRelease(event, keys.privateKey)
+    const changed = { ...event, data: { ...event.data, sequence: 4 } }
+    expect(verifyRelease(changed, jws, keys.publicKey)).toEqual({ ok: false, reason: 'bad_signature' })
+    expect(verifyRelease(event, jws, generateSigningKeyPair().publicKey)).toEqual({ ok: false, reason: 'bad_signature' })
+    const asCommand = signCommand({ ...event, data: { ...event.data, expiresAt: '2026-11-12T13:00:10Z', jti: s.UUID_B } } as never, keys.privateKey)
+    expect(verifyRelease(event, asCommand, keys.publicKey)).toEqual({ ok: false, reason: 'malformed' })
+  })
+
+  it('a release signature never verifies as a command', () => {
+    const event = command()
+    const jws = signRelease(event, keys.privateKey)
+    expect(verifyCommand(event, jws, keys.publicKey, { now: NOW })).toEqual({ ok: false, reason: 'malformed' })
+  })
+
+  it.each(['', 'a.b', 'x'.repeat(513)])('refuses the malformed JWS %j without throwing', (jws) => {
+    expect(verifyRelease(release(), jws, keys.publicKey)).toEqual({ ok: false, reason: 'malformed' })
   })
 })

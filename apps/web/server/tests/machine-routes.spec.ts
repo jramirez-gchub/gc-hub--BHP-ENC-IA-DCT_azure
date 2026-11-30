@@ -42,6 +42,7 @@ const UUID = '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c'
 const UPLOAD = `/api/edge/v1/evidence/${UUID}/clip`
 const SNAPSHOT = `/api/edge/v1/snapshots/${UUID}`
 const RELAY = '/api/edge/v1/relay/auth'
+const ARTIFACT = `/api/edge/v1/releases/${UUID}/artifacts/sim-edge-0.2.0.tar`
 const getUserSession = vi.fn()
 
 function appWith(middleware: EventHandler) {
@@ -121,6 +122,49 @@ describe('machine route exception', () => {
     }
   })
 
+  it('matches only GET on the exact release artifact path (ADR 0028)', () => {
+    expect(machineRoute('GET', ARTIFACT)).toBe('release_artifact')
+    expect(machineRoute('GET', `/api/edge/v1/releases/${UUID}/artifacts/epp-v1.4.onnx`)).toBe('release_artifact')
+    expect(machineRoute('GET', `/api/edge/v1/releases/${UUID}/artifacts/a_b-c.d`)).toBe('release_artifact')
+    for (const [method, path] of [
+      ['POST', ARTIFACT],
+      ['PUT', ARTIFACT],
+      ['DELETE', ARTIFACT],
+      ['HEAD', ARTIFACT],
+      ['GET', `${ARTIFACT}/`],
+      ['GET', `${ARTIFACT}?x=1`],
+      ['GET', `/api/edge/v1/releases/${UUID.toUpperCase()}/artifacts/sim-edge-0.2.0.tar`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/Sim-edge-0.2.0.tar`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/..`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/.`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/.hidden`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/a%2fb`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/a/b`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/${'a'.repeat(65)}`],
+      ['GET', `/api/edge/v1/releases/${UUID}/artifacts/../../../ola1/points`],
+      ['GET', `/api/edge/v1/releases/${UUID}`],
+      ['GET', `/api/edge/v1/releases/not-a-uuid/artifacts/x.tar`],
+      ['GET', `/api/edge/v2/releases/${UUID}/artifacts/x.tar`],
+      ['GET', `/x/api/edge/v1/releases/${UUID}/artifacts/x.tar`],
+    ] as const) {
+      expect(isMachineRequest(method, path), `${method} ${path}`).toBe(false)
+    }
+  })
+
+  it('lets the release artifact download pass without a session, and only it', async () => {
+    expect(await status(auth, 'GET', ARTIFACT)).toBe(200)
+    expect(getUserSession).not.toHaveBeenCalled()
+    expect(await status(auth, 'POST', ARTIFACT)).toBe(401)
+    expect(await status(auth, 'GET', `${ARTIFACT}/`)).toBe(401)
+    expect(await status(auth, 'GET', `${ARTIFACT}/../../../../../../ola1/points`)).toBe(401)
+    expect(await status(auth, 'GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e/%2e%2e/%2e%2e/%2e%2e/ola1/points`)).toBe(401)
+    expect(await status(auth, 'GET', `/api/edge/v1/releases/${UUID.toUpperCase()}/artifacts/sim-edge-0.2.0.tar`)).toBe(401)
+    simMode(false)
+    expect(await status(auth, 'GET', ARTIFACT)).toBe(401)
+  })
+
   it('lets the upload pass the session middleware without a session (the handler checks the token)', async () => {
     expect(await status(auth, 'PUT', UPLOAD)).toBe(200)
     expect(getUserSession).not.toHaveBeenCalled()
@@ -185,6 +229,7 @@ describe('machine route exception', () => {
       }
     }
     expect(matched.sort()).toEqual([
+      'GET edge/v1/releases/[releaseId]/artifacts/[name].get.ts',
       'POST edge/v1/relay/auth.post.ts',
       'PUT edge/v1/evidence/[findingId]/[kind].put.ts',
       'PUT edge/v1/snapshots/[requestId].put.ts',
@@ -210,6 +255,8 @@ function rawServer(middleware: EventHandler): Promise<Server> {
   router.put('/api/edge/v1/evidence/:findingId/:kind', reached('evidence'))
   router.put('/api/edge/v1/snapshots/:requestId', reached('snapshot'))
   router.post('/api/edge/v1/relay/auth', reached('relay'))
+  router.get('/api/edge/v1/releases/:releaseId/artifacts/:name', reached('release'))
+  router.get('/api/ola1/points', reached('points'))
   app.use(router)
   const server = createServer(toNodeListener(app))
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
@@ -253,6 +300,7 @@ describe('machine route exception on the raw request target', () => {
     expect(await rawStatus(authServer, 'PUT', SNAPSHOT)).toBe(200)
     expect(await rawStatus(authServer, 'POST', RELAY)).toBe(200)
     expect(await rawStatus(authServer, 'POST', `${RELAY}?x=1`)).toBe(200)
+    expect(await rawStatus(authServer, 'GET', ARTIFACT)).toBe(200)
     expect(getUserSession).not.toHaveBeenCalled()
   })
 
@@ -290,6 +338,16 @@ describe('machine route exception on the raw request target', () => {
     ['PUT', `${SNAPSHOT}/`],
     // Absolute form of the request target.
     ['POST', `http://localhost${RELAY}`],
+    // The release artifact download (ADR 0028): dot segments, encodings, upper case, trailing slash.
+    ['GET', `${ARTIFACT}/../../../../../../ola1/points`],
+    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e/%2e%2e/%2e%2e/%2e%2e/ola1/points`],
+    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%2e%2e`],
+    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/%73im-edge-0.2.0.tar`],
+    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/..\\..\\..\\..\\..\\..\\ola1\\points`],
+    ['GET', `/api/edge/v1/releases/${UUID.toUpperCase()}/artifacts/sim-edge-0.2.0.tar`],
+    ['GET', `${ARTIFACT}/`],
+    ['GET', `/api/edge/v1/releases/${UUID}/artifacts/./sim-edge-0.2.0.tar`],
+    ['GET', `/api/edge/v1/releases/${UUID}//artifacts/sim-edge-0.2.0.tar`],
     // Wrong method on an exact path.
     ['GET', RELAY],
     ['PUT', RELAY],
@@ -297,6 +355,8 @@ describe('machine route exception on the raw request target', () => {
     ['DELETE', SNAPSHOT],
     ['POST', UPLOAD],
     ['PATCH', UPLOAD],
+    ['POST', ARTIFACT],
+    ['PUT', ARTIFACT],
   ]
 
   // `/API/…` is under no /api prefix and matches no route (the router is case-sensitive): 404, no handler.

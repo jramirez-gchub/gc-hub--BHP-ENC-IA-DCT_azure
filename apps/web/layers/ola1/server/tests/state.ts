@@ -82,6 +82,7 @@ export function resetOla1State(): void {
   state.schedules = null
   state.scheduleVersions = []
   state.zones = null
+  state.releases.clear()
   state.rules = null
   state.scopes.clear()
   state.exportSequence = null

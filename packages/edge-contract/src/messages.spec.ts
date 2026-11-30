@@ -37,6 +37,8 @@ const cases: Case[] = [
   { name: 'zonesConfig', schema: m.zonesConfigSchema, sample: s.zonesSample },
   { name: 'rulesConfig', schema: m.rulesConfigSchema, sample: s.rulesSample },
   { name: 'cfgAck', schema: m.cfgAckSchema, sample: s.cfgAckSample },
+  { name: 'releaseConfig', schema: m.releaseConfigSchema, sample: s.releaseSample },
+  { name: 'updateStatus', schema: m.updateStatusSchema, sample: s.updateSample },
 ]
 
 describe.each(cases)('$name', ({ schema, sample, optionalKeys = [] }) => {
@@ -296,5 +298,39 @@ describe('evidence.fetch', () => {
       const rejected = { ...s.evidenceFetchResponseSample, status: 'rejected', errorCode, result: null }
       expect(m.evidenceFetchResponseSchema.safeParse(rejected).success).toBe(true)
     }
+  })
+})
+
+describe('edge update (contract 2.1, ADR 0028)', () => {
+  it('refuses a release whose 2 artifacts have the same name', () => {
+    const same = { ...s.releaseSample, model: { ...s.releaseSample.model, artifact: { ...s.releaseSample.model.artifact, name: s.releaseSample.software.artifact.name } } }
+    expect(m.releaseConfigSchema.safeParse(same).success).toBe(false)
+  })
+
+  it.each(['../etc/passwd', 'a/b', 'UPPER.tar', '.hidden', '', 'x'.repeat(65)])('refuses the artifact name %j', (name) => {
+    const bad = { ...s.releaseSample, software: { ...s.releaseSample.software, artifact: { ...s.releaseSample.software.artifact, name } } }
+    expect(m.releaseConfigSchema.safeParse(bad).success).toBe(false)
+  })
+
+  it('refuses a sequence below 1, a bad hash and an artifact over 2 GiB', () => {
+    expect(bad(m.releaseConfigSchema, s.releaseSample, { sequence: 0 })).toBe(false)
+    const hash = { ...s.releaseSample, model: { ...s.releaseSample.model, artifact: { ...s.releaseSample.model.artifact, sha256: 'A'.repeat(64) } } }
+    expect(m.releaseConfigSchema.safeParse(hash).success).toBe(false)
+    const big = { ...s.releaseSample, model: { ...s.releaseSample.model, artifact: { ...s.releaseSample.model.artifact, bytes: m.MAX_RELEASE_ARTIFACT_BYTES + 1 } } }
+    expect(m.releaseConfigSchema.safeParse(big).success).toBe(false)
+  })
+
+  it('needs an error code exactly for rolled_back, rejected and failed', () => {
+    for (const phase of m.UPDATE_PHASES) {
+      const final = phase === 'rolled_back' || phase === 'rejected' || phase === 'failed'
+      expect(bad(m.updateStatusSchema, s.updateSample, { phase, errorCode: null }), phase).toBe(!final)
+      expect(bad(m.updateStatusSchema, s.updateSample, { phase, errorCode: 'health_check_failed' }), phase).toBe(final)
+    }
+  })
+
+  it('accepts a PTZ zoom up to 40 and refuses 41', () => {
+    const position = (zoom: number) => ({ ...s.ptzResponseSample, result: { position: { pan: 0, tilt: 0, zoom } } })
+    expect(m.ptzResponseSchema.safeParse(position(40)).success).toBe(true)
+    expect(m.ptzResponseSchema.safeParse(position(41)).success).toBe(false)
   })
 })

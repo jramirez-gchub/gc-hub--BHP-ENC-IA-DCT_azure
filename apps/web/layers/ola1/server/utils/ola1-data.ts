@@ -22,6 +22,7 @@ import type { PointScope } from '../../shared/ola1-compute'
 import type { Envelope, FindingReview, Incident, StreamEvent, TraceEntry, UserRef } from '../../shared/ola1'
 import { formatExportId, localYear } from '../../shared/ola1-evidence'
 import type { EventRule, ZoneDelivery, Zone, ZoneVersion } from '../../shared/ola1-config'
+import type { EdgeRelease } from '../../shared/ola1-releases'
 import type { Report, ReportSchedule } from '../../shared/ola1-reports'
 import { DEFAULT_REPORT_SCHEDULES } from '../../shared/ola1-reports'
 import { EVENT_TYPE_CATALOG } from '../../shared/ola1-catalog'
@@ -114,12 +115,17 @@ export interface Ola1State {
    * is never given twice, also after a failed commit, a seed reload or a reset of the incidents (`nextIncidentId`).
    */
   incidentSequence: number
+  /**
+   * Releases of the edge per point (ADR 0028), newest first, at most `MAX_RELEASES_PER_POINT`. The first one is the
+   * desired version of the point. A point without a release has no entry.
+   */
+  releases: Map<string, EdgeRelease[]>
 }
 
 /** The durable fields of `Ola1State` (persist then apply). Only `applyStateChange()` writes them. */
 export const DURABLE_STATE_FIELDS = [
   'reviews', 'extraTrace', 'preserved', 'incidents', 'audit', 'reports', 'schedules', 'scheduleVersions', 'zones', 'rules',
-  'scopes', 'exportSequence', 'incidentSequence',
+  'scopes', 'exportSequence', 'incidentSequence', 'releases',
 ] as const satisfies readonly (keyof Ola1State)[]
 type DurableField = typeof DURABLE_STATE_FIELDS[number]
 
@@ -426,6 +432,8 @@ export function auditRingOf(history: readonly AuditEntry[]): AuditEntry[] {
 const MAX_TRACE_PER_FINDING = 200
 /** Zone versions kept per point (the newest). */
 export const MAX_VERSIONS_PER_POINT = 100
+/** Releases of the edge kept per point (the newest). The database keeps every row. */
+export const MAX_RELEASES_PER_POINT = 20
 /** On-demand reports kept in the state (P8). */
 export const MAX_ON_DEMAND = 50
 
@@ -542,6 +550,18 @@ export function applyStateChange(target: Ola1State, change: Ola1StateChange): vo
       // The newest on-demand reports stay (the handler refuses a new one at the limit, this is the last guard).
       if (target.reports.length > MAX_ON_DEMAND) target.reports.length = MAX_ON_DEMAND
       return
+    case 'release.published': {
+      const release = structuredClone(change.release)
+      const list = [release, ...(target.releases.get(release.pointId) ?? []).filter(r => r.releaseId !== release.releaseId)]
+      if (list.length > MAX_RELEASES_PER_POINT) list.length = MAX_RELEASES_PER_POINT
+      target.releases.set(release.pointId, list)
+      return
+    }
+    case 'release.progress': {
+      const release = target.releases.get(change.pointId)?.find(r => r.releaseId === change.releaseId)
+      if (release) Object.assign(release, { status: change.status, phase: change.phase, progressPct: change.progressPct, errorCode: change.errorCode, updatedAt: change.at })
+      return
+    }
   }
 }
 
@@ -647,7 +667,7 @@ const queues = new Map<string, { tail: Promise<unknown>, size: number }>()
  * `INGEST_WAIT_MS`), then runs `task` with `commit` (no second wait).
  * `key`: what conflicts. The tasks of one key run one at a time (first-wins rules: one decision per finding, every zone
  * action of a point reads the draft it changes, one id per export). Tasks of other keys never wait for them. Keys:
- * `finding:<id>`, `zones:<pointId>`, `scope:<sub>`, `event-rules`, `report-schedules`, `reports`, `evidence-export`.
+ * `finding:<id>`, `zones:<pointId>`, `releases:<pointId>`, `scope:<sub>`, `event-rules`, `report-schedules`, `reports`, `evidence-export`.
  * `null`: no conflict, no queue. At most `MAX_QUEUED_PER_KEY` tasks per key: the next one gets 429.
  * A task that checks a point scope checks it again inside the task, right before its commit (`requirePointInScopeNow`).
  */
@@ -815,7 +835,7 @@ export function commitExport<T>(nowMs: number, build: (exportId: string) => Prom
  * memory does not have. A load from the database clears the list.
  */
 const unsureSequences = new Set<string>()
-const sequenceKey = (sequence: Ola1Sequence) => (sequence.kind === 'export' ? `export:${sequence.year}` : `zone-version:${sequence.pointId}`)
+const sequenceKey = (sequence: Ola1Sequence) => (sequence.kind === 'export' ? `export:${sequence.year}` : `${sequence.kind}:${sequence.pointId}`)
 
 /**
  * The highest stored number of a sequence whose last commit failed (0 for a sure sequence, or without a durable

@@ -149,7 +149,7 @@ describe('appliedMigration with the app login', () => {
 
   it('passes the schema check of the startup, and fails it for another build', async () => {
     expect(await checkSchemaVersion(app)).toEqual({ ok: true, migration: LATEST_MIGRATION })
-    expect(await checkSchemaVersion(app, '0002_future')).toEqual({ ok: false, reason: 'mismatch', expected: '0002_future', applied: LATEST_MIGRATION })
+    expect(await checkSchemaVersion(app, '0099_future')).toEqual({ ok: false, reason: 'mismatch', expected: '0099_future', applied: LATEST_MIGRATION })
   })
 
   it('returns null, without throwing, when the table has no rows', async () => {

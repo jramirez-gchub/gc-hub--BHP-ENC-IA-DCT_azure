@@ -1,7 +1,7 @@
 // Start and stop of the live ingestion (development, ADR 0020). The Nitro plugin `ola1-edge.ts` calls it.
 import { readFile } from 'node:fs/promises'
 import type { KeyObject } from 'node:crypto'
-import { cloudSubscriptionFilters, MAX_MESSAGE_BYTES, privateKeyFromPem } from '@gchub/edge-contract'
+import { cloudSubscriptionFilters, MAX_MESSAGE_BYTES, privateKeyFromPem, signRelease } from '@gchub/edge-contract'
 import { dbPing } from '~~/server/utils/db'
 import type { IngestSupervisor } from '../persistence/journal'
 import { enqueueIngest, ingestIdle, IngestStepDroppedError, ingestStopped, IngestStoppedError, removeIngestSupervisor, resumeIngest, setIngestRetryPolicy, setIngestSupervisor } from '../persistence/journal'
@@ -18,6 +18,7 @@ import type { BrokerConnection, BrokerConnector, BrokerHandlers, BrokerSettings 
 import { backoffDelay } from './mqtt'
 import { createSnapshotScheduler } from './snapshots'
 import { clearVideoSessions } from './video'
+import { applyUpdateEvent, redeliverPendingReleases } from './releases'
 import { applyCfgAck, redeliverPendingZones } from './zones'
 
 /** Room for the MQTT fixed header, the topic and the MQTT 5 properties around a 64 KiB message. */
@@ -90,6 +91,19 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
   else {
     edgeLog('edge_commands_disabled', { reason: 'missing_setting', settings: 'NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE' })
   }
+  // The release signing key (ADR 0028). Without it the ingestion runs and publishing a release answers 503.
+  let releaseKey: KeyObject | null = null
+  if (config.releaseSigningKeyFile) {
+    try {
+      releaseKey = privateKeyFromPem((await readPem(config.releaseSigningKeyFile)).toString('utf8'))
+    }
+    catch {
+      edgeLog('edge_releases_disabled', { reason: 'unreadable_key', settings: 'NUXT_OLA1_EDGE_RELEASE_SIGNING_KEY_FILE' })
+    }
+  }
+  else {
+    edgeLog('edge_releases_disabled', { reason: 'missing_setting', settings: 'NUXT_OLA1_EDGE_RELEASE_SIGNING_KEY_FILE' })
+  }
   let connection: BrokerConnection | null = null
   const commander = new EdgeCommander({
     publish: (topic, payload, publishOptions) => connection ? connection.publish(topic, payload, publishOptions) : Promise.reject(new Error('not_connected')),
@@ -105,6 +119,9 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     },
     onCfgAck: (ds, pointId, ack) => {
       applyCfgAck(ds, pointId, ack)
+    },
+    onUpdate: (ds, pointId, update) => {
+      applyUpdateEvent(ds, pointId, update)
     },
   })
   // Every message is one step of the ingest chain (persistence/journal.ts): applied in arrival order, then its journal
@@ -135,8 +152,13 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     onMessage,
     onStatus: (status, detail) => {
       edgeLog(`edge_broker_${status}`, { detail })
-      // Zone versions that could not be sent while the app had no broker connection.
-      if (status === 'connected') void options.dataset().then(redeliverPendingZones).catch(() => undefined)
+      // Zone versions and releases that could not be sent while the app had no broker connection.
+      if (status === 'connected') {
+        void options.dataset().then(async (ds) => {
+          await redeliverPendingZones(ds)
+          await redeliverPendingReleases(ds)
+        }).catch(() => undefined)
+      }
     },
   }
   connection = options.connector(settings, handlers)
@@ -194,6 +216,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     reload: reloadStore,
   }
   setIngestSupervisor(supervisor)
+  const releaseSigningKey = releaseKey
   const cloud = {
     config,
     commander,
@@ -201,6 +224,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     connected: () => connection?.connected() ?? false,
     // A redirect never carries the bearer token of the relay elsewhere: the callers handle a 3xx as a failure.
     relayFetch: options.relayFetch ?? ((url: string, init: RequestInit) => fetch(url, { ...init, redirect: 'manual' })),
+    signRelease: releaseSigningKey ? (event: unknown) => signRelease(event, releaseSigningKey) : null,
   }
   setEdgeCloud(cloud)
   const snapshots = createSnapshotScheduler(cloud)
@@ -213,7 +237,7 @@ export async function startEdgeIngestion(options: EdgeIngestionOptions): Promise
     snapshotTimer.unref?.()
     void enqueueIngest(options.dataset, ds => ds.setSnapshotSchedule({ sinceMs: Date.now(), periodMs: config.snapshotSeconds * 1000 })).catch(() => undefined)
   }
-  edgeLog('edge_ingestion_started', { heartbeatSeconds: config.heartbeatSeconds, commands: privateKey !== null, snapshotSeconds: config.snapshotSeconds })
+  edgeLog('edge_ingestion_started', { heartbeatSeconds: config.heartbeatSeconds, commands: privateKey !== null, releases: releaseKey !== null, snapshotSeconds: config.snapshotSeconds })
 
   const now = options.now ?? Date.now
   let presenceQueued = false

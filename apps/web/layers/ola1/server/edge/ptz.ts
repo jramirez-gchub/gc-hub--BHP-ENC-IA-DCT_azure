@@ -11,7 +11,7 @@ import { liveCameraState, setLivePtzPosition } from './live'
 /** A move ends within the ONVIF deadline of the edge (10 s). The app waits a little longer. */
 export const PTZ_TIMEOUT_MS = 15_000
 
-const positionSchema = z.strictObject({ position: z.strictObject({ pan: z.number().min(-180).max(180), tilt: z.number().min(-90).max(90), zoom: z.number().min(1).max(30) }) })
+const positionSchema = z.strictObject({ position: z.strictObject({ pan: z.number().min(-180).max(180), tilt: z.number().min(-90).max(90), zoom: z.number().min(1).max(40) }) })
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 /** Contract position (pan -180 to 180) -> position of the app (pan 0 to 360, one decimal). */

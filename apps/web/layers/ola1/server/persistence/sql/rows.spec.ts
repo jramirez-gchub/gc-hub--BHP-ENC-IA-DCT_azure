@@ -3,6 +3,7 @@
 // in ../../tests/*.db.spec.ts.
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { EdgeRelease } from '../../../shared/ola1-releases'
 import type { StoredFinding } from '../../store/store'
 import type { AuditEntry } from '../../utils/ola1-data'
 import type { Ola1Change, Ola1ChangeKind } from '../port'
@@ -19,6 +20,8 @@ import {
   localDateOf,
   Ola1PersistenceDataError,
   relativeStoredPath,
+  releaseDecoder,
+  releaseRow,
   reviewRow,
   sampleDecoder,
   sampleRow,
@@ -152,7 +155,7 @@ describe('plan of a commit', () => {
     'health.added', 'sample.upsert', 'maintenance.added', 'seed.incident.added', 'seed.audit.added', 'seed.scope.set', 'seed.info', 'known-user.noted',
     'snapshot.receipt', 'snapshot.stored', 'snapshot.schedule', 'review.set', 'trace.added', 'preserved.added', 'incident.added', 'incident.updated',
     'audit.added', 'scope.set', 'export.sequence', 'zone.delivery', 'zones.draft.set', 'zones.draft.dropped', 'zones.published', 'event-rule.set',
-    'report-schedule.set', 'report.added',
+    'report-schedule.set', 'report.added', 'release.published', 'release.progress',
   ]
 
   it('has a writer for every change kind (an unknown kind throws)', () => {
@@ -193,5 +196,39 @@ describe('statements', () => {
     const rows = [{ k: 'a', v: 1 }, { k: 'b', v: 2 }, { k: 'a', v: 3 }]
     expect(dedupeRows(rows, ['k'], 'last')).toEqual([{ k: 'a', v: 3 }, { k: 'b', v: 2 }])
     expect(dedupeRows(rows, ['k'], 'first')).toEqual([{ k: 'a', v: 1 }, { k: 'b', v: 2 }])
+  })
+})
+
+describe('release rows (ADR 0028)', () => {
+  const release: EdgeRelease = {
+    releaseId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    pointId: 'P-01',
+    sequence: 3,
+    softwareVersion: 'sim-edge/0.2.0',
+    modelVersion: 'epp-v1.4',
+    artifacts: { software: { name: 'sim-edge-0.2.0.tar', sha256: 'a'.repeat(64), bytes: 2_147_483_648 }, model: { name: 'epp-v1.4.onnx', sha256: 'b'.repeat(64), bytes: 10 } },
+    minBatteryPct: 40,
+    publishedAt: '2026-11-30T12:00:00.000Z',
+    by: { sub: 'admin', name: 'Ana Admin', initials: 'AA' },
+    reason: 'Versión de prueba.',
+    status: 'in_progress',
+    phase: 'downloading',
+    progressPct: 12.5,
+    errorCode: null,
+    updatedAt: '2026-11-30T12:01:00.000Z',
+  }
+
+  it('maps a release to its row and back, as the driver returns it (upper-case GUID, bigint text, Date)', () => {
+    const row = releaseRow(release) as Record<string, unknown>
+    expect(row).toMatchObject({ release_id: release.releaseId, sequence: 3, software_bytes: 2_147_483_648, status: 'in_progress', source: 'user' })
+    const read = { ...asRead(row, ['published_at', 'updated_at'], ['release_id']), software_bytes: '2147483648', model_bytes: '10' }
+    expect(releaseDecoder.parse(read)).toEqual(release)
+  })
+
+  it('refuses a row with a status, phase or error code outside the contract', () => {
+    const read = asRead(releaseRow(release) as Record<string, unknown>, ['published_at', 'updated_at'], ['release_id'])
+    for (const bad of [{ status: 'done' }, { phase: 'sleeping' }, { error_code: 'oops' }, { software_sha256: 'x' }, { min_battery_pct: 101 }]) {
+      expect(releaseDecoder.safeParse({ ...read, ...bad }).success, JSON.stringify(bad)).toBe(false)
+    }
   })
 })

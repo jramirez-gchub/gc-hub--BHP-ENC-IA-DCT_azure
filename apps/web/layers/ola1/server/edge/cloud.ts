@@ -15,6 +15,11 @@ export interface EdgeCloud {
   publish: (topic: string, payload: string, options: PublishOptions) => Promise<void>
   connected: () => boolean
   relayFetch: RelayFetch
+  /**
+   * Signs a `cfg/release` event with the release key (ADR 0028) and gives the detached JWS. The key itself stays in the
+   * closure of the runtime. Null when the key is missing: no release is sent.
+   */
+  signRelease: ((event: unknown) => string) | null
 }
 
 let current: EdgeCloud | null = null

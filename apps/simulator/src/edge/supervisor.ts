@@ -1,17 +1,21 @@
 /**
  * Owns the running edge agent so that faults can stop it, start it again and change its identity.
  * `EdgeChaos` and the delivery records live here, so they survive a restart. Each start builds a new agent
- * with a new boot id; the outbox, the evidence jobs and the configuration persist on disk.
+ * with a new boot id; the outbox, the evidence jobs, the configuration and the release state persist on disk.
+ * The update component asks for a restart after it installs or rolls back a release (`restartForRelease`).
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeliveryTracker } from '../faults/reconciliation.ts'
 import type { SimContext } from '../runtime/context.ts'
+import { MODEL_VERSION, SOFTWARE_VERSION } from './agent.ts'
 import type { EdgeAgent } from './agent.ts'
 import { EdgeChaos } from './chaos.ts'
 import { startEdge } from './index.ts'
 import type { EdgeHandle, StartEdgeDeps } from './index.ts'
 import { toContractCameraId } from './mapping.ts'
+import { readUpdaterState, releaseViewOf } from './updater.ts'
+import type { ReleaseView } from './updater.ts'
 
 export const IDENTITIES = ['expired', 'wrong-point', 'unknown-ca'] as const
 export type IdentityName = (typeof IDENTITIES)[number]
@@ -33,6 +37,13 @@ export interface EdgeControl {
   identityAvailable(name: IdentityName): boolean
   publishRaw(payload: string): Promise<'sent' | 'refused' | 'edge_down'>
   reportStreamHealth(simCameraId: string, reason: 'low_fps' | null): void
+  /**
+   * Edge update: restarts the running edge so that the release of the active slot runs (clean stop, then a start with
+   * resume, like `useIdentity`). Does nothing when the edge is stopped or closed.
+   */
+  restartForRelease(): Promise<void>
+  /** Active release, slot and phase of the edge update. */
+  release(): ReleaseView
 }
 
 export interface SupervisorOptions {
@@ -101,6 +112,7 @@ export class EdgeSupervisor implements EdgeControl {
       chaos: this.chaos,
       delivery: this.#o.delivery,
       resume,
+      restart: () => { void this.restartForRelease() },
       ...(this.#identity === 'point' ? {} : { identityDir: join(this.#testDir(), this.#identity) }),
     })
   }
@@ -149,6 +161,27 @@ export class EdgeSupervisor implements EdgeControl {
       this.#handle = this.#launch(true)
       this.#restarts++
     })
+  }
+
+  restartForRelease(): Promise<void> {
+    return this.#serial(async () => {
+      const handle = this.#handle
+      // A fault stopped the edge: the release goes on when it starts again.
+      if (this.#closed || handle === null) return
+      this.#handle = null
+      await this.#closeBounded(handle)
+      if (this.#closed) return
+      this.#handle = this.#launch(true)
+      this.#restarts++
+    })
+  }
+
+  release(): ReleaseView {
+    const agent = this.agent
+    if (agent !== null) return agent.releaseView()
+    const point = this.#o.ctx.point
+    const base = point === undefined ? { software: SOFTWARE_VERSION, model: MODEL_VERSION } : point.versions()
+    return releaseViewOf(readUpdaterState(this.#o.ctx.config.dataDir), base)
   }
 
   async publishRaw(payload: string): Promise<'sent' | 'refused' | 'edge_down'> {

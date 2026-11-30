@@ -99,7 +99,7 @@ describe('coverage of the Ola 1 handlers', () => {
     expect(existsSync(fileURLToPath(new URL(row.spec, import.meta.url)))).toBe(true)
     // The session middleware skips exactly this route (server/utils/machine-routes.ts).
     const route = routeOf(row.file)
-    expect(isMachineRequest(route.method.toUpperCase(), fill(route.path, { findingId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', requestId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', kind: 'clip' }))).toBe(true)
+    expect(isMachineRequest(route.method.toUpperCase(), fill(route.path, { findingId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', requestId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', releaseId: '3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c', kind: 'clip', name: 'sim-edge-0.2.0.tar' }))).toBe(true)
   })
 
   it('has no session handler on a machine route', () => {

@@ -193,9 +193,10 @@ describe('edge faults', () => {
     await faults.start('out_of_order_events', { windowSec: 6 })
     await faults.start('delayed_events', { delaySec: 45 })
     await faults.start('no_sun', { drainPctPerMin: 7 })
-    expect(rig.edge.chaos).toMatchObject({ reorderWindowMs: 6000, holdMs: 45_000, noSun: true, drainPctPerMin: 7 })
+    await faults.start('update_health_fails', {})
+    expect(rig.edge.chaos).toMatchObject({ reorderWindowMs: 6000, holdMs: 45_000, noSun: true, drainPctPerMin: 7, updateHealthFails: true })
     await faults.stopAll()
-    expect(rig.edge.chaos).toMatchObject({ reorderWindowMs: 0, holdMs: 0, noSun: false, drainPctPerMin: 0 })
+    expect(rig.edge.chaos).toMatchObject({ reorderWindowMs: 0, holdMs: 0, noSun: false, drainPctPerMin: 0, updateHealthFails: false })
   })
 
   it('malformed_message is instant: it publishes an invalid and an oversize payload and records the result', async () => {
@@ -313,6 +314,6 @@ describe('link faults (fake Toxiproxy API)', () => {
     const link = await faults.linkState()
     expect(link).toMatchObject({ configured: true, reachable: true })
     expect(link.proxies.map(p => p.name)).toEqual(['mqtt', 'web', 'relay'])
-    expect(faults.edgeState()).toMatchObject({ enabled: true, running: true, identity: 'point', queued: 3, mqttLatencyMs: 12 })
+    expect(faults.edgeState()).toMatchObject({ enabled: true, running: true, identity: 'point', queued: 3, mqttLatencyMs: 12, release: { activeSoftware: 'sim-edge/0.1.0', slot: null, phase: null } })
   })
 })

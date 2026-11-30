@@ -5,12 +5,14 @@
  * Layout (the web app and the broker rely on it):
  *   /pki/ca/ca.{crt,key}                      private CA (key stays here, mounted nowhere else)
  *   /pki/broker/{ca.crt,server.crt,server.key}
- *   /pki/edge/<point>/{ca.crt,client.crt,client.key,cmd-signing.pub}     CN = point id
- *   /pki/cloud/{ca.crt,client.crt,client.key,cmd-signing.key}            CN = cloud
+ *   /pki/edge/<point>/{ca.crt,client.crt,client.key,cmd-signing.pub,release-signing.pub}   CN = point id
+ *   /pki/cloud/{ca.crt,client.crt,client.key,cmd-signing.key,release-signing.key}          CN = cloud
  *   /pki/test/<name>/{ca.crt,client.crt,client.key}                      identity faults (Fase 7), only with `testIdentities`
  *     expired      CN = first point, signed by the CA, validity ended in 2024
  *     wrong-point  CN = P-02, valid, signed by the CA (the broker ACL must deny the topics of the first point)
  *     unknown-ca   CN = first point, signed by a CA that is not in the broker trust store
+ * Two Ed25519 signing keys of the cloud: `cmd-signing` (commands) and `release-signing` (edge update, ADR 0028).
+ * They are separate keys: a leak of the command key does not let anyone install software on an edge.
  * Keys are mode 0600 and owned by the user that reads them. Certificates last 30 days.
  * Idempotent: a complete set with every certificate valid for 2 more days is kept as it is.
  * Otherwise the whole set is generated again (a new CA too). Restart the broker and the clients after that.
@@ -100,7 +102,11 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   copyCa(cloud)
   issue(cloud, 'cloud', 'clientAuth', null, 'client.key', 'client.crt')
   run(['genpkey', '-algorithm', 'ed25519', '-out', join(cloud, 'cmd-signing.key')])
-  const publicKeyOf = (folder: string): void => run(['pkey', '-in', join(cloud, 'cmd-signing.key'), '-pubout', '-out', join(folder, 'cmd-signing.pub')])
+  run(['genpkey', '-algorithm', 'ed25519', '-out', join(cloud, 'release-signing.key')])
+  const publicKeyOf = (folder: string): void => {
+    run(['pkey', '-in', join(cloud, 'cmd-signing.key'), '-pubout', '-out', join(folder, 'cmd-signing.pub')])
+    run(['pkey', '-in', join(cloud, 'release-signing.key'), '-pubout', '-out', join(folder, 'release-signing.pub')])
+  }
 
   for (const point of points) {
     const folder = join(stage, 'edge', point)
@@ -160,7 +166,7 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   const secure = (folder: string, owner: Owner | undefined, keys: string[]): void => {
     chmodSync(folder, 0o755)
     if (owner !== undefined) chownSync(folder, owner.uid, owner.gid)
-    for (const name of ['ca.crt', 'server.crt', 'client.crt', 'cmd-signing.pub', ...keys]) {
+    for (const name of ['ca.crt', 'server.crt', 'client.crt', 'cmd-signing.pub', 'release-signing.pub', ...keys]) {
       const file = join(folder, name)
       if (!existsSync(file)) continue
       chmodSync(file, keys.includes(name) ? 0o600 : 0o644)
@@ -170,7 +176,7 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   chmodSync(join(stage, 'ca'), 0o700)
   chmodSync(ca.key, 0o600)
   secure(broker, options.brokerOwner, ['server.key'])
-  secure(cloud, options.appOwner, ['client.key', 'cmd-signing.key'])
+  secure(cloud, options.appOwner, ['client.key', 'cmd-signing.key', 'release-signing.key'])
   for (const point of points) secure(join(stage, 'edge', point), options.appOwner, ['client.key'])
   if (options.testIdentities === true) {
     chmodSync(join(stage, 'test'), 0o755)
@@ -200,7 +206,8 @@ function expectedFiles(dir: string, points: readonly string[], testIdentities: b
     join(dir, 'ca', 'ca.crt'), join(dir, 'ca', 'ca.key'),
     join(dir, 'broker', 'ca.crt'), join(dir, 'broker', 'server.crt'), join(dir, 'broker', 'server.key'),
     join(dir, 'cloud', 'ca.crt'), join(dir, 'cloud', 'client.crt'), join(dir, 'cloud', 'client.key'), join(dir, 'cloud', 'cmd-signing.key'),
-    ...points.flatMap(point => ['ca.crt', 'client.crt', 'client.key', 'cmd-signing.pub'].map(name => join(dir, 'edge', point, name))),
+    join(dir, 'cloud', 'release-signing.key'),
+    ...points.flatMap(point => ['ca.crt', 'client.crt', 'client.key', 'cmd-signing.pub', 'release-signing.pub'].map(name => join(dir, 'edge', point, name))),
   ]
 }
 

@@ -164,6 +164,10 @@ services:
       NUXT_OLA1_EDGE_KEY_FILE: /pki/cloud/client.key
       # Ed25519 key that signs every command to the edge (Fase 6, ADR 0019).
       NUXT_OLA1_EDGE_CMD_SIGNING_KEY_FILE: /pki/cloud/cmd-signing.key
+      # Ed25519 key that signs every release of the edge (cfg/release, ADR 0028). Not the command key.
+      NUXT_OLA1_EDGE_RELEASE_SIGNING_KEY_FILE: /pki/cloud/release-signing.key
+      # Release catalog and artifacts of the edge update, written by the simulator (ADR 0028). Read-only for the app.
+      NUXT_OLA1_RELEASE_DIR: /releases
       # Live video (ADR 0019): fixed WHEP URL of the relay and the credential of its hook.
       NUXT_OLA1_EDGE_RELAY_WHEP_URL: http://media-relay:8889
       NUXT_OLA1_EDGE_RELAY_HOOK_SECRET: ${SIM_RELAY_HOOK_SECRET:?run make sim-env to create the SIM_* variables}
@@ -204,6 +208,11 @@ services:
         source: sim-seed
         target: /seed
         read_only: true
+      # Release catalog and artifacts of the edge update (ADR 0028), written by the simulator. Read-only for the app.
+      - type: volume
+        source: sim-releases
+        target: /releases
+        read_only: true
     # Nuxt dev server with hot reload. Generous limits, not tested under load.
     mem_limit: 4g
     pids_limit: 1024
@@ -242,6 +251,8 @@ services:
 # The simulator writes the seed of the history into this volume (infra/compose.sim.yaml). Declared here too, so this
 # file validates with any order of the files. Compose merges both declarations.
 # The CA certificate of SQL Server is in this volume (infra/compose.yaml). Declared here too, for the same reason.
+# The simulator writes the release catalog of the edge update into `sim-releases` (ADR 0028), same reason.
 volumes:
   sim-seed:
+  sim-releases:
   mssql-tls:

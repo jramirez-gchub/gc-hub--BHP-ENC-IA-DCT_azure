@@ -7,6 +7,12 @@ import type { CommandErrorCode } from './messages.ts'
 
 export const JWS_HEADER = { alg: 'EdDSA', typ: 'gchub-cmd+jws' } as const
 const HEADER_B64 = Buffer.from(JSON.stringify(JWS_HEADER)).toString('base64url')
+/**
+ * Header of a release signature (`cfg/release`, ADR 0028). Another `typ` than a command: a command signature never
+ * verifies as a release, and a release signature never verifies as a command.
+ */
+export const RELEASE_JWS_HEADER = { alg: 'EdDSA', typ: 'gchub-release+jws' } as const
+const RELEASE_HEADER_B64 = Buffer.from(JSON.stringify(RELEASE_JWS_HEADER)).toString('base64url')
 
 /** Longest allowed time between the event `time` and `data.expiresAt`. */
 export const MAX_COMMAND_TTL_SEC = 300
@@ -36,9 +42,9 @@ export function canonicalJson(value: unknown): string {
   throw new TypeError('Unsupported value in canonical JSON')
 }
 
-function signingInput(event: unknown): Buffer {
+function signingInput(event: unknown, headerB64 = HEADER_B64): Buffer {
   const payload = Buffer.from(canonicalJson(event), 'utf8').toString('base64url')
-  return Buffer.from(`${HEADER_B64}.${payload}`, 'ascii')
+  return Buffer.from(`${headerB64}.${payload}`, 'ascii')
 }
 
 /** Create an Ed25519 key pair. For tests and development. Production keys come from the secret store. */
@@ -113,6 +119,34 @@ export function verifyCommand(
       if (outcome !== 'new') return { ok: false, reason: outcome === 'full' ? 'replay_guard_full' : 'replayed' }
     }
     return { ok: true, jti: event.data.jti }
+  } catch {
+    return { ok: false, reason: 'malformed' }
+  }
+}
+
+/**
+ * Sign a release event (`cfg/release`) with the release key. Returns a detached JWS compact: `header..signature`.
+ * The release key is not the command key (ADR 0028).
+ */
+export function signRelease(event: unknown, privateKey: KeyObject): string {
+  const signature = sign(null, signingInput(event, RELEASE_HEADER_B64), privateKey)
+  return `${RELEASE_HEADER_B64}..${signature.toString('base64url')}`
+}
+
+export type ReleaseVerifyResult = { ok: true } | { ok: false, reason: 'malformed' | 'bad_signature' }
+
+/**
+ * Verify the signature of a release event. No freshness check: the message is retained and comes again after a
+ * restart. The edge protects against replay with the `sequence` of the release. Never throws on bad input.
+ */
+export function verifyRelease(event: unknown, jws: string, publicKey: KeyObject): ReleaseVerifyResult {
+  try {
+    if (typeof jws !== 'string' || jws.length > 512) return { ok: false, reason: 'malformed' }
+    const parts = jws.split('.')
+    if (parts.length !== 3 || parts[0] !== RELEASE_HEADER_B64 || parts[1] !== '') return { ok: false, reason: 'malformed' }
+    const signature = Buffer.from(parts[2] as string, 'base64url')
+    if (signature.length !== 64) return { ok: false, reason: 'malformed' }
+    return verify(null, signingInput(event, RELEASE_HEADER_B64), publicKey, signature) ? { ok: true } : { ok: false, reason: 'bad_signature' }
   } catch {
     return { ok: false, reason: 'malformed' }
   }

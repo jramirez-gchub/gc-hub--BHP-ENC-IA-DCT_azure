@@ -1,7 +1,7 @@
 // Ingestion of the I2 messages into the store (ADR 0020). Every message goes through the contract:
 // parseTopic -> parseEvent (strict schema of the topic, size first) -> source check -> duplicates -> sequence.
 // Message content is data: it is never evaluated, never rendered as HTML and never written to a log.
-import type { AnyCommandName, CfgAck, CloudEvent, EdgeState, EvidenceManifest, Finding, Health, Inventory, Observations, StateMessage, Telemetry, Will } from '@gchub/edge-contract'
+import type { AnyCommandName, CfgAck, CloudEvent, EdgeState, EvidenceManifest, Finding, Health, Inventory, Observations, StateMessage, Telemetry, UpdateStatus, Will } from '@gchub/edge-contract'
 import type { CommandResponse } from './commands'
 import { eventSchemaForTopic, expectedSource, parseEvent, parseTopic, SeenSet, SequenceGapDetector, TOPIC_SPECS } from '@gchub/edge-contract'
 import type { StepMessage } from '../persistence/journal'
@@ -20,6 +20,8 @@ export interface IngestorOptions {
   onCommandResponse?: (pointId: string, name: AnyCommandName | undefined, response: CommandResponse) => void
   /** A validated configuration ack of an edge (Fase 6). */
   onCfgAck?: (ds: Ola1Store, pointId: string, ack: CfgAck) => void
+  /** A validated progress of a release of an edge (`evt/update`, ADR 0028). */
+  onUpdate?: (ds: Ola1Store, pointId: string, update: UpdateStatus) => void
 }
 
 export interface Ingestor {
@@ -174,6 +176,14 @@ export function createIngestor(options: IngestorOptions): Ingestor {
           return 'ignored'
         }
         options.onCfgAck(ds, parsed.pointId, event.data as CfgAck)
+        break
+      case 'update':
+        signalOf(parsed.pointId)
+        if (!options.onUpdate) {
+          stats.ignored++
+          return 'ignored'
+        }
+        options.onUpdate(ds, parsed.pointId, event.data as UpdateStatus)
         break
       default:
         stats.ignored++

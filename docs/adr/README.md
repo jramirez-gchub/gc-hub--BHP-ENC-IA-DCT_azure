@@ -30,5 +30,6 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0025](0025-sql-server-con-kysely-y-almacen-de-lectura.md) | SQL Server como registro durable, Kysely como acceso a datos y el almacén en memoria como modelo de lectura | Aceptada |
 | [0026](0026-jobs-del-ci-por-tipo-de-cambio.md) | Jobs del CI según el tipo de cambio y escaneo diario de contenedores | Aceptada |
 | [0027](0027-valkey-y-licencias-del-nucleo.md) | Valkey como almacén de sesiones y licencia propietaria del núcleo GC-HUB | Aceptada |
+| [0028](0028-actualizacion-del-borde.md) | Actualización del borde: versión deseada firmada, descarga de salida y A/B con vuelta atrás | Aceptada para el simulador; pendiente de validar en el equipo real |
 
 Nota: el número 0015 no está en este índice. Lo usó un ADR sobre videos sintéticos en la rama `feat/ola1-videos-sinteticos`, que se eliminó el 2026-11-13 sin fusionar (decisión del usuario). Desde el ADR 0020 la aplicación no usa videos pregrabados: el simulador dibuja la evidencia. El PR #4 (`feat/ola1-contrato-borde`, commit `3fecba0`) también usó el número 0015, para un contrato de datos borde-torre. Ese PR nunca llegó a `main`. El ADR 0024 lo reemplaza.

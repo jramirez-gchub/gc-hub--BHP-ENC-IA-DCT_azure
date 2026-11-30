@@ -147,13 +147,15 @@ services:
     environment:
       SIM_EDGE: 'on'
       SIM_EDGE_MQTT_URL: mqtts://mqtt:8883
-      # One identity folder per point: /pki/edge/<point>/{ca.crt,client.crt,client.key,cmd-signing.pub}.
+      # One identity folder per point: /pki/edge/<point>/{ca.crt,client.crt,client.key,cmd-signing.pub,release-signing.pub}.
       SIM_EDGE_TLS_DIR: /pki/edge
       # Life of the worlds: 1 = rates of the history, 0 = calm worlds, more for a demo (up to 20).
       SIM_ACTIVITY: ${SIM_ACTIVITY:-1}
       # Development seed of the app (one month of history), written at every start unless a younger one exists.
       SIM_SEED_DIR: /seed
       SIM_SEED_MAX_AGE_MIN: ${SIM_SEED_MAX_AGE_MIN:-0}
+      # Release catalog of the edge update (ADR 0028): artifacts and catalog.json. The app reads it read-only.
+      SIM_RELEASE_DIR: /releases
       # Length of an `observations` period. 300 s; shorter only for tests (60 s or more).
       SIM_OBSERVATION_PERIOD_SEC: ${SIM_OBSERVATION_PERIOD_SEC:-300}
       # Empty: the edge does not upload evidence. The app stack (compose.dev.yaml) sets the URL.
@@ -196,6 +198,7 @@ services:
     volumes:
       - sim-data:/data
       - sim-seed:/seed
+      - sim-releases:/releases
       # The certificates and keys of the edges of the 10 points. The cloud key and the CA key stay out of reach.
       - type: volume
         source: sim-pki
@@ -274,3 +277,5 @@ volumes:
   mqtt-data:
   # Development seed (Fase 10): the simulator writes it, the app reads it (read-only mount).
   sim-seed:
+  # Release catalog of the edge update (ADR 0028): the simulator writes it, the app reads it (read-only mount).
+  sim-releases:

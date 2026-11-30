@@ -1,7 +1,8 @@
 // Machine endpoints: called by a device, not by a browser. They have their own authentication in the
 // handler (a bearer token or a Basic credential) and no user session. The exception is exact path patterns
 // and one method each. Adding a pattern here needs an ADR (apps/web/AGENTS.md section 3).
-// Today: ADR 0018 (evidence upload of the edge) and ADR 0019 (snapshot upload, relay hook).
+// Today: ADR 0018 (evidence upload of the edge), ADR 0019 (snapshot upload, relay hook) and ADR 0028 (download of a
+// release artifact by the edge).
 import type { H3Event } from 'h3'
 // The machine routes exist only in the sim mode of the Ola 1 layer. Its pure check decides if the mode is on.
 import { edgeModeActive } from '~~/layers/ola1/server/edge/config'
@@ -13,18 +14,25 @@ const EDGE_EVIDENCE_UPLOAD = new RegExp(`^/api/edge/v1/evidence/${UUID}/(?:thumb
 const EDGE_SNAPSHOT_UPLOAD = new RegExp(`^/api/edge/v1/snapshots/${UUID}$`)
 /** POST /api/edge/v1/relay/auth: external HTTP authentication of the media relay. */
 const RELAY_AUTH = '/api/edge/v1/relay/auth'
+/**
+ * GET /api/edge/v1/releases/<lowercase uuid of the release>/artifacts/<artifact name> (ADR 0028). The name is the
+ * `RELEASE_ARTIFACT_NAME` of the contract: lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit.
+ * A dot segment (`.` or `..`) cannot match: a segment that starts with `.` is refused, and `/` is not in the set.
+ */
+const EDGE_RELEASE_ARTIFACT = new RegExp(`^/api/edge/v1/releases/${UUID}/artifacts/[a-z0-9][a-z0-9._-]{0,63}$`)
 
-export type MachineRoute = 'evidence' | 'snapshot' | 'relay_auth'
+export type MachineRoute = 'evidence' | 'snapshot' | 'relay_auth' | 'release_artifact'
 
 /**
  * The machine route of a method and a path, or null. Pure. `path` is compared byte for byte: it has no query, and
- * the patterns allow only `/`, lowercase letters, digits and `-`. A `\`, a `%`, a dot segment, a double slash, an
- * upper-case letter or a trailing slash never match.
+ * the patterns allow only `/`, lowercase letters, digits, `-` (and `.` and `_` inside an artifact name, never at its
+ * start). A `\`, a `%`, a dot segment, a double slash, an upper-case letter or a trailing slash never match.
  */
 export function machineRoute(method: string, path: string): MachineRoute | null {
   if (method === 'PUT' && EDGE_EVIDENCE_UPLOAD.test(path)) return 'evidence'
   if (method === 'PUT' && EDGE_SNAPSHOT_UPLOAD.test(path)) return 'snapshot'
   if (method === 'POST' && path === RELAY_AUTH) return 'relay_auth'
+  if (method === 'GET' && EDGE_RELEASE_ARTIFACT.test(path)) return 'release_artifact'
   return null
 }
 

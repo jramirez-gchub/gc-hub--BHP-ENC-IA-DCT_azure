@@ -348,6 +348,25 @@ export const CATALOG: readonly FaultDefinition[] = [
     },
   },
 
+  {
+    id: 'update_health_fails',
+    group: 'edge',
+    label: 'Actualización con falla de salud',
+    description: 'La comprobación de salud de la próxima actualización del borde falla. El borde vuelve a la versión anterior.',
+    expect: 'La actualización termina en "revertida" (health_check_failed). El punto informa otra vez las versiones anteriores.',
+    params: [],
+    duration: { default: 600, max: 3600 },
+    unavailable: needEdge,
+    start: (_p, env) => {
+      if (env.edge !== undefined) env.edge.chaos.updateHealthFails = true
+      return Promise.resolve()
+    },
+    stop: (_p, env) => {
+      if (env.edge !== undefined) env.edge.chaos.updateHealthFails = false
+      return Promise.resolve()
+    },
+  },
+
   // ---------------------------------------------------------------- link
   linkFault('link_down', 'Corte del enlace', 'Toxiproxy desactiva todos los proxies: el borde pierde el broker, la subida de evidencia y el video.',
     'Punto "sin enlace"; hallazgos con entrega tardía al volver; zonas en espera de entrega; el video en vivo responde 409.',

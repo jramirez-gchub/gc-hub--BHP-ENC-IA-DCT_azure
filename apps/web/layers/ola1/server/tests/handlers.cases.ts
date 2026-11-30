@@ -9,6 +9,7 @@ import type { Permission } from '#shared/auth/permissions'
 import type { TestFetch, TestResponse, TestUser } from '~~/server/tests/harness'
 import { EXPORT_ID, evidenceExportResponseSchema } from '../../shared/ola1'
 import { ola1Store } from '../store/store'
+import { releaseBody, useTestReleaseCatalog } from './release-helpers'
 import { seedFindingId, seedMonths, seedYesterday } from './seed-data'
 
 /**
@@ -118,6 +119,7 @@ export interface MachineHandlerCase {
 
 export const MACHINE_HANDLER_CASES: MachineHandlerCase[] = [
   { file: 'edge/v1/evidence/[findingId]/[kind].put.ts', auth: 'requireEdgeUploader', spec: 'edge-upload.spec.ts' },
+  { file: 'edge/v1/releases/[releaseId]/artifacts/[name].get.ts', auth: 'requireEdgeUploader', spec: 'edge-release.spec.ts' },
   { file: 'edge/v1/relay/auth.post.ts', auth: 'requireRelayHook', spec: 'edge-video.spec.ts' },
   { file: 'edge/v1/snapshots/[requestId].put.ts', auth: 'requireEdgeUploader', spec: 'edge-video.spec.ts' },
 ]
@@ -583,6 +585,31 @@ export const HANDLER_CASES: HandlerCase[] = [
     outOfScope: { body: { pointId: 'P-03', version: 1 } },
     invalid: { body: { pointId: 'P-02', version: -1 } },
     audit: 'zone_restore',
+  },
+  // ---------------------------------------------------------------- P9 versions of the edge (ADR 0028)
+  {
+    file: 'ola1/releases/index.get.ts',
+    permission: 'ola1:read',
+    ok: { check: res => expect(Array.isArray(json(res).items)).toBe(true) },
+    scope: 'filtered',
+    invalid: { query: { extra: 1 } },
+  },
+  {
+    file: 'ola1/releases/publish.post.ts',
+    permission: 'ola1-config:write',
+    ok: {
+      body: releaseBody(['P-02']),
+      setup: async () => {
+        useTestReleaseCatalog()
+        return {}
+      },
+      check: res => expect((json(res).items as { pointId: string, latest: { status: string } | null }[]).find(p => p.pointId === 'P-02')?.latest?.status).toBe('pending_delivery'),
+    },
+    scope: 'object',
+    outOfScope: { body: releaseBody(['P-03']) },
+    // PR-5: a publication needs a reason.
+    invalid: { body: releaseBody(['P-02'], { reason: undefined }) },
+    audit: 'release_publish',
   },
   {
     file: 'ola1/event-rules/index.get.ts',

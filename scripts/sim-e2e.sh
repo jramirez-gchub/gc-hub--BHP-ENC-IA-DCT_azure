@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end test of the simulated world against the app (development only): faults (a-g), evidence boxes (h) and
-# origin of the data (i). Needs the stack up with a short observation period: `make up OBSERVATION_PERIOD=60`.
+# origin of the data (i) and the edge update (j, ADR 0028). Needs the stack up with a short observation period: `make up OBSERVATION_PERIOD=60`.
 # It takes about 15 min: the faults run in real time. Requires: bash, curl, python3 and sha256sum.
 #
 # Usage: scripts/sim-e2e.sh [env-file]
@@ -132,7 +132,7 @@ begin_run() { # scenario-id snapshot-file
 
 echo "0. Requisitos"
 check "Consola del simulador responde (200)" 200 "$(sim GET /api/faults)"
-check "Catálogo de fallas completo (24)" 24 "$(json "len(d['catalog'])" < "$WORK/sim.json")"
+check "Catálogo de fallas completo (25)" 25 "$(json "len(d['catalog'])" < "$WORK/sim.json")"
 check "Controlador del enlace alcanzable" True "$(json "d['link']['reachable']" < "$WORK/sim.json")"
 check "Login del usuario de prueba en la app" 302 "$(app_login)"
 check "La app responde (200)" 200 "$(app GET /api/ola1/points/P-01)"
@@ -481,6 +481,44 @@ if [[ "$own" == "0" ]]; then
     check "P-01 no cambia por el evento de P-02: $key" "$(jval "$WORK/i-p01-before.json" "d['$key']")" "$(jval "$WORK/i-p01-after.json" "d['$key']")"
   done
 fi
+
+# ------------------------------------------------------------------ (j)
+echo "j. Actualización del borde: versión firmada, descarga, A/B y vuelta atrás (ADR 0028)"
+# Publishes a release of P-01 as the admin test user, then waits for its end in GET /api/ola1/releases.
+app_post() { # path body -> status code; body in $WORK/app.json
+  curl -s -o "$WORK/app.json" -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST -H "Origin: $APP" -H 'Content-Type: application/json' --data "$2" "$APP$1"
+}
+P01="[i for i in d['items'] if i['pointId'] == 'P-01'][0]"
+release_val() { app GET /api/ola1/releases >/dev/null; json "$1" < "$WORK/app.json"; }
+c_release_final() { [[ "$(release_val "($P01)['latest']['status'] if ($P01)['latest'] else ''")" =~ ^(applied|rolled_back|rejected|failed)$ ]]; }
+publish_release() { # software model -> status code
+  app_post /api/ola1/releases/publish "{\"pointIds\":[\"P-01\"],\"softwareVersion\":\"$1\",\"modelVersion\":\"$2\",\"minBatteryPct\":0,\"reason\":\"Prueba de extremo a extremo de la actualización\"}"
+}
+sim POST /api/faults/stop-all >/dev/null
+until_ok 120 c_point_status operating || true
+check "El catálogo de versiones está disponible" True "$(release_val "d['catalog'] is not None and any(s['version'] == 'sim-edge/0.2.0' for s in d['catalog']['software'])")"
+FROM_SW=$(release_val "($P01)['softwareVersion']"); FROM_MODEL=$(release_val "($P01)['modelVersion']")
+note "P-01 corre $FROM_SW con el modelo $FROM_MODEL"
+check "Publicar la versión sim-edge/0.2.0 + epp-v1.4 (200)" 200 "$(publish_release sim-edge/0.2.0 epp-v1.4)"
+SEQ1=$(json "($P01)['latest']['sequence']" < "$WORK/app.json")
+until_ok 300 c_release_final || true
+check "La versión termina aplicada" applied "$(release_val "($P01)['latest']['status']")"
+check "La aplicación ve el software nuevo en P-01" sim-edge/0.2.0 "$(release_val "($P01)['softwareVersion']")"
+check "La aplicación ve el modelo nuevo en P-01" epp-v1.4 "$(release_val "($P01)['modelVersion']")"
+check "El borde informa la versión activa en la consola" sim-edge/0.2.0 "$(edge_val "['release']['activeSoftware']")"
+check "Falla update_health_fails inicia (200)" 200 "$(sim POST /api/faults/update_health_fails/start '{}')"
+check "Publicar otra versión con la prueba de salud rota (200)" 200 "$(publish_release "$FROM_SW" "$FROM_MODEL")"
+SEQ2=$(json "($P01)['latest']['sequence']" < "$WORK/app.json")
+check "La secuencia crece" True "$([[ "$SEQ2" -gt "$SEQ1" ]] && echo True || echo False)"
+until_ok 300 c_release_final || true
+check "La versión vuelve atrás" rolled_back "$(release_val "($P01)['latest']['status']")"
+check "El código de error es health_check_failed" health_check_failed "$(release_val "($P01)['latest']['errorCode']")"
+check "P-01 sigue con la versión anterior" sim-edge/0.2.0 "$(release_val "($P01)['softwareVersion']")"
+sim POST /api/faults/stop-all >/dev/null
+check "Volver a la versión inicial (200)" 200 "$(publish_release "$FROM_SW" "$FROM_MODEL")"
+until_ok 300 c_release_final || true
+check "P-01 vuelve a la versión inicial" "applied $FROM_SW $FROM_MODEL" "$(release_val "' '.join([($P01)['latest']['status'], ($P01)['softwareVersion'], ($P01)['modelVersion']])")"
+check "La auditoría tiene las 3 publicaciones" True "$(app GET '/api/ola1/audit?action=release_publish&pageSize=50' >/dev/null; json "len(d['items']) >= 3" < "$WORK/app.json")"
 
 # ------------------------------------------------------------------ cleanup
 echo "Limpieza"

@@ -1,9 +1,10 @@
 asyncapi: 3.0.0
 info:
   title: GC-HUB interfaz I2 (borde y nube)
-  version: 2.0.0
+  version: 2.1.0
   description: |
     Borrador v0, contrato v2 (cámaras por rol, no compatible con v1). Ver ADR 0018, ADR 0020 y ADR 0024.
+    La revisión 2.1 agrega la actualización del borde (`cfg/release` y `evt/update`, ADR 0028).
     Contrato de mensajes entre el borde de un punto de monitoreo y la nube.
     El código fuente de los esquemas es `src/messages.ts`. Este archivo lo describe.
     Cada mensaje usa un sobre CloudEvents 1.0 en JSON, de máximo 64 KiB.
@@ -119,6 +120,23 @@ channels:
       pointId: { $ref: '#/components/parameters/pointId' }
     messages:
       ack: { $ref: '#/components/messages/cfgAck' }
+  cfgRelease:
+    address: 'gchub/v2/{pointId}/cfg/release'
+    description: |
+      Versión deseada del borde (software y modelo), con su secuencia. QoS 1, retenido. Revisión 2.1.
+      Va firmada con la llave de versiones: JWS separado con `typ: gchub-release+jws` en la propiedad de usuario `jws`.
+      El borde rechaza una secuencia que no es mayor que la última aceptada.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      release: { $ref: '#/components/messages/releaseConfig' }
+  update:
+    address: 'gchub/v2/{pointId}/evt/update'
+    description: Avance de una versión en el borde. QoS 1, no retenido. Revisión 2.1.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      update: { $ref: '#/components/messages/updateStatus' }
 
 operations:
   edgePublishState:
@@ -169,6 +187,14 @@ operations:
     action: receive
     channel: { $ref: '#/channels/cfgRules' }
     summary: El borde recibe las reglas deseadas.
+  edgeReceiveCfgRelease:
+    action: receive
+    channel: { $ref: '#/channels/cfgRelease' }
+    summary: El borde recibe la versión deseada, firmada.
+  edgePublishUpdate:
+    action: send
+    channel: { $ref: '#/channels/update' }
+    summary: El borde publica el avance de una versión.
 
 components:
   securitySchemes:
@@ -274,6 +300,14 @@ components:
       name: cfg.ack
       title: Confirmación de configuración
       payload: { $ref: '#/components/schemas/cloudEventCfgAck' }
+    releaseConfig:
+      name: cfg.release
+      title: Versión deseada del borde
+      payload: { $ref: '#/components/schemas/cloudEventRelease' }
+    updateStatus:
+      name: update
+      title: Avance de una versión
+      payload: { $ref: '#/components/schemas/cloudEventUpdate' }
 
   schemas:
     # ---- sobre CloudEvents 1.0
@@ -358,6 +392,18 @@ components:
         - properties:
             type: { const: cl.gchub.edge.cfg.ack.v1 }
             data: { $ref: '#/components/schemas/cfgAck' }
+    cloudEventRelease:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cfg.release.v1 }
+            data: { $ref: '#/components/schemas/releaseConfig' }
+    cloudEventUpdate:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.update.v1 }
+            data: { $ref: '#/components/schemas/updateStatus' }
     cloudEventPtzRequest:
       allOf:
         - $ref: '#/components/schemas/cloudEventBase'
@@ -873,3 +919,53 @@ components:
         version: { type: integer, minimum: 1 }
         appliedAt: { $ref: '#/components/schemas/isoTime' }
         status: { type: string, enum: [applied, rejected, failed] }
+
+    # ---- actualización del borde (revisión 2.1, ADR 0028)
+    releaseArtifact:
+      type: object
+      additionalProperties: false
+      required: [name, sha256, bytes]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        bytes: { type: integer, minimum: 1, maximum: 2147483648 }
+    releasePart:
+      type: object
+      additionalProperties: false
+      required: [version, artifact]
+      properties:
+        version: { type: string, minLength: 1, maxLength: 40 }
+        artifact: { $ref: '#/components/schemas/releaseArtifact' }
+    releaseConfig:
+      type: object
+      additionalProperties: false
+      required: [releaseId, pointId, sequence, publishedAt, software, model, conditions]
+      description: Los 2 artefactos tienen nombres distintos. El borde los descarga por HTTPS de la nube.
+      properties:
+        releaseId: { type: string, format: uuid }
+        pointId: { $ref: '#/components/schemas/pointId' }
+        sequence: { type: integer, minimum: 1, maximum: 1000000000 }
+        publishedAt: { $ref: '#/components/schemas/isoTime' }
+        software: { $ref: '#/components/schemas/releasePart' }
+        model: { $ref: '#/components/schemas/releasePart' }
+        conditions:
+          type: object
+          additionalProperties: false
+          required: [minBatteryPct, notBefore]
+          properties:
+            minBatteryPct: { type: number, minimum: 0, maximum: 100 }
+            notBefore: { oneOf: [{ $ref: '#/components/schemas/isoTime' }, { type: 'null' }] }
+    updateStatus:
+      type: object
+      additionalProperties: false
+      required: [releaseId, sequence, phase, progressPct, errorCode, softwareVersion, modelVersion, at]
+      description: errorCode solo con las fases rolled_back, rejected y failed.
+      properties:
+        releaseId: { type: string, format: uuid }
+        sequence: { type: integer, minimum: 1, maximum: 1000000000 }
+        phase: { type: string, enum: [received, waiting, downloading, verifying, installing, health_check, applied, rolled_back, rejected, failed] }
+        progressPct: { type: [number, 'null'], minimum: 0, maximum: 100 }
+        errorCode: { type: [string, 'null'], enum: [bad_signature, wrong_point, stale_sequence, low_battery, download_failed, hash_mismatch, storage_full, health_check_failed, internal, null] }
+        softwareVersion: { type: string, minLength: 1, maxLength: 40 }
+        modelVersion: { type: string, minLength: 1, maxLength: 40 }
+        at: { $ref: '#/components/schemas/isoTime' }

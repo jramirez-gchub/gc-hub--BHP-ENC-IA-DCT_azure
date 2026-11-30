@@ -4,13 +4,14 @@ import { z } from 'zod'
 import type { Envelope, EventTypeId, Page, Severity, UserRef, ZoneKind } from './ola1'
 import { EVENT_TYPE_IDS, EVENT_TYPE_LABELS, MAX_PAGE_SIZE, POINT_ID, SEVERITIES, ZONE_ID, ZONE_KIND_LABELS, ZONE_KINDS } from './ola1'
 
-export const CONFIG_TABS = ['zones', 'rules', 'users', 'models', 'audit'] as const
+export const CONFIG_TABS = ['zones', 'rules', 'users', 'models', 'releases', 'audit'] as const
 export type ConfigTab = (typeof CONFIG_TABS)[number]
 export const CONFIG_TAB_LABELS: Record<ConfigTab, string> = {
   zones: 'Zonas y polígonos',
   rules: 'Reglas de eventos',
   users: 'Usuarios y roles',
   models: 'Modelos y versiones',
+  releases: 'Versiones del borde',
   audit: 'Auditoría',
 }
 
@@ -39,7 +40,9 @@ export type ZoneUpdate = z.infer<typeof zoneUpdateSchema>
 export type ZoneCreate = z.infer<typeof zoneCreateSchema>
 export const zoneIdParamsSchema = z.strictObject({ id: z.string().regex(ZONE_ID) })
 export const zonesQuerySchema = z.strictObject({ pointId: z.string().regex(POINT_ID) })
-const reason = z.string().trim().min(5).max(500)
+/** Reason of a publication (PR-5): zones and edge releases (shared/ola1-releases.ts). */
+export const publishReasonSchema = z.string().trim().min(5).max(500)
+const reason = publishReasonSchema
 export const zonePublishSchema = z.strictObject({ pointId: z.string().regex(POINT_ID), reason })
 export const zoneDiscardSchema = z.strictObject({ pointId: z.string().regex(POINT_ID) })
 export const zoneRestoreSchema = z.strictObject({ pointId: z.string().regex(POINT_ID), version: z.number().int().min(0).max(100_000) })
@@ -236,6 +239,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'zone_draft_discard': 'Descartar borrador de zonas',
   'zone_publish': 'Publicar versión de zonas',
   'zone_restore': 'Restaurar versión de zonas',
+  'release_publish': 'Publicar versión del borde',
   'event_rule_update': 'Cambiar regla de evento',
   'event_rule_create': 'Crear tipo de evento (borrador)',
   'user_scope_update': 'Cambiar alcance de usuario',

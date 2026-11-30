@@ -114,7 +114,7 @@ function buildCamera(point: FaenaPoint, camera: CameraConfig): InventoryCamera {
     ptz: {
       panRange: { min: limits.panMin, max: limits.panMax },
       tiltRange: { min: -limits.tiltMax, max: -limits.tiltMin },
-      zoomRange: { min: 1, max: r1(Math.min(30, limits.hfovMax / limits.hfovMin)) },
+      zoomRange: { min: 1, max: r1(Math.min(40, limits.hfovMax / limits.hfovMin)) },
       presets: point.presets.map((name, index) => ({ id: index + 1, name })),
       homePreset: point.presets.length > 0 ? 1 : null,
     },

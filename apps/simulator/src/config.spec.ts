@@ -38,12 +38,12 @@ describe('loadConfig', () => {
   it('reads the site variables (Fase 10) with safe defaults', () => {
     const config = loadConfig({ ...base, SIM_DATA_DIR: '/data' })
     expect(config.scenarioPath).toBe('')
-    expect(config.site).toMatchObject({ points: null, activity: 1, seedDir: '/data/seed', seedMaxAgeMin: 0, observationPeriodSec: 300 })
+    expect(config.site).toMatchObject({ points: null, activity: 1, seedDir: '/data/seed', seedMaxAgeMin: 0, observationPeriodSec: 300, releaseDir: null })
     expect(config.site?.faenaPath).toMatch(/faena\/faena\.json$/)
     const custom = loadConfig({
-      ...base, SIM_POINTS: 'P-02,P-05,P-02', SIM_ACTIVITY: '4', SIM_SEED_DIR: '/seed', SIM_SEED_MAX_AGE_MIN: '60', SIM_OBSERVATION_PERIOD_SEC: '60', SIM_SCENARIO: '/x/p02.json',
+      ...base, SIM_POINTS: 'P-02,P-05,P-02', SIM_ACTIVITY: '4', SIM_SEED_DIR: '/seed', SIM_SEED_MAX_AGE_MIN: '60', SIM_OBSERVATION_PERIOD_SEC: '60', SIM_RELEASE_DIR: '/releases', SIM_SCENARIO: '/x/p02.json',
     })
-    expect(custom.site).toMatchObject({ points: ['P-02', 'P-05'], activity: 4, seedDir: '/seed', seedMaxAgeMin: 60, observationPeriodSec: 60 })
+    expect(custom.site).toMatchObject({ points: ['P-02', 'P-05'], activity: 4, seedDir: '/seed', seedMaxAgeMin: 60, observationPeriodSec: 60, releaseDir: '/releases' })
     expect(custom.edge?.point).toBe('P-02')
     expect(custom.scenarioPath).toBe('/x/p02.json')
     expect(loadConfig({ ...base, SIM_ACTIVITY: '0' }).site?.activity).toBe(0)

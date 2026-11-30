@@ -70,7 +70,20 @@ describe('topics', () => {
       'gchub/v2/P-02/cmd/+/req',
       'gchub/v2/P-02/cfg/zones',
       'gchub/v2/P-02/cfg/rules',
+      'gchub/v2/P-02/cfg/release',
     ])
+  })
+
+  it('has the edge update topics of contract 2.1 (ADR 0028)', () => {
+    expect(t.TOPIC_SPECS.cfg_release).toMatchObject({ qos: 1, retain: true, direction: 'cloud_to_edge' })
+    expect(t.TOPIC_SPECS.update).toMatchObject({ qos: 1, retain: false, direction: 'edge_to_cloud' })
+    expect(t.parseTopic('gchub/v2/P-01/cfg/release')).toEqual({ pointId: 'P-01', kind: 'cfg_release' })
+    expect(t.parseTopic('gchub/v2/P-01/evt/update')).toEqual({ pointId: 'P-01', kind: 'update' })
+    expect(t.cloudSubscriptionFilters()).toContain('gchub/v2/+/evt/update')
+    expect(t.cloudSubscriptionFilters()).not.toContain('gchub/v2/+/cfg/release')
+    expect(t.edgePublishFilters('P-01')).toContain('gchub/v2/P-01/evt/update')
+    expect(t.edgeMayPublish('P-01', 'gchub/v2/P-01/evt/update')).toBe(true)
+    expect(t.edgeMayPublish('P-01', 'gchub/v2/P-01/cfg/release')).toBe(false)
   })
 
   it('applies the edge ACL: own point only, right direction', () => {

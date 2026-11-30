@@ -139,6 +139,8 @@ Etiquetas en español para la interfaz:
 | GET | `/api/ola1/zones?pointId=` | `ola1:read` | P9 | `api/zones.list.json` |
 | PUT | `/api/ola1/zones/:id` | `ola1-config:write` | P9 | — (guarda borrador) |
 | POST | `/api/ola1/zones/publish` | `ola1-config:write` | P9 | — (body `{ pointId, reason }`) |
+| GET | `/api/ola1/releases` | `ola1:read` | P9 | — (ADR 0028) |
+| POST | `/api/ola1/releases/publish` | `ola1-config:write` | P9 | — (body `{ pointIds, softwareVersion, modelVersion, minBatteryPct, reason }`, ADR 0028) |
 | GET | `/api/ola1/zones/versions?pointId=` | `ola1:read` | P9 | `api/zones.versions.P-01.json` |
 | GET / PUT | `/api/ola1/event-rules` | `ola1:read` / `ola1-config:write` | P9 | `api/event-rules.json` |
 | GET | `/api/ola1/models` | `ola1:read` | P9 | `api/models.json` |
@@ -931,3 +933,20 @@ Diferencias con el plan:
 | Cookie de sesión | Una petición sin cookie de sesión no lee la sesión y no recibe `Set-Cookie`. `GET /api/_auth/session` sin cookie, o con una sesión del servidor revocada o vencida, responde `{}`. Una cookie sin usuario (sello inválido o vencido) recibe `Set-Cookie` con `Max-Age=0`. `DELETE /api/_auth/session` exige sesión (la salida es `POST /auth/logout`). Todo `clearUserSession`, también el de esa ruta, destruye además la sesión del servidor en Valkey (hook `clear`, `server/plugins/session-clear.ts`). Un login nuevo sobre una sesión activa (`/auth/callback` con una cookie de sesión válida) destruye la sesión anterior del servidor antes de escribir la cookie nueva. | AGENTS.md 5.1. Antes, una petición anónima recibía una cookie de sesión nueva. |
 | Id de una zona nueva | Después de las 3 letras del nombre y de esas letras más una letra, prueba las 2 primeras letras más 2 letras (676 ids). `409` "Too many zones" sale solo en el límite de 40 zonas por punto. | Antes, 27 zonas con el mismo inicio de nombre daban `409` antes del límite. |
 | ID de correlación | Cabecera `X-Request-Id` en toda respuesta, `correlationId` en el cuerpo de error (§1.2) y `requestId` en las líneas de log `security`, `audit` y `error` de la petición. | AGENTS.md 5.6. |
+
+### 8.11 Actualización del borde (ADR 0028, 30-nov-2026)
+
+- `GET /api/ola1/releases` (`ola1:read`): `catalog` (versiones de software y de modelo disponibles, o `null` sin catálogo) e `items`. Cada ítem es un punto activado del alcance del usuario, con `softwareVersion` y `modelVersion` actuales (del `state` del borde o del inventario), `latest` (última versión publicada, o `null`) e `history` (hasta 5 anteriores).
+- `POST /api/ola1/releases/publish` (`ola1-config:write`, solo admin): body `{ pointIds (1 a 10, sin repetir), softwareVersion, modelVersion, minBatteryPct (0 a 100), reason }`. Crea una versión por punto, con secuencia creciente, y la entrada `release_publish` de la auditoría en el mismo commit. Después envía `cfg/release` retenido y firmado.
+  - `404`: un punto fuera del alcance o no activado.
+  - `400`: una versión que no está en el catálogo.
+  - `503`: sin catálogo, o en modo `sim` sin la llave de versiones.
+  - Una publicación de varios puntos hace un commit por punto. Si un punto falla, los anteriores quedan publicados.
+- Estados de una versión: `pending_delivery`, `in_progress`, `applied`, `rolled_back`, `rejected` y `failed`. El avance llega por `evt/update`. La pestaña «Versiones del borde» de P9 consulta cada 10 s mientras una versión está en curso.
+- Ruta de máquina `GET /api/edge/v1/releases/:releaseId/artifacts/:name` (solo modo `sim`, Bearer de borde y `X-Point-Id`):
+  - `200` con el archivo completo, o `206` con `Range: bytes=N-`.
+  - `416` con otro formato de `Range`, o con N ≥ tamaño.
+  - `400` sin `X-Point-Id` válido.
+  - `404` si la versión no existe, no es del punto, el nombre no es uno de sus 2 archivos, o el archivo falta, es un enlace simbólico o tiene otro tamaño.
+  - Cabeceras: `Content-Type: application/octet-stream`, `Accept-Ranges: bytes`, `Cache-Control: no-store` y `X-Content-SHA256`.
+

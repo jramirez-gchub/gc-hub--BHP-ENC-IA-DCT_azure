@@ -12,7 +12,7 @@ const route = useRoute()
 const { can } = useCan()
 const tab = computed(() => route.params.tab as ConfigTab)
 // The server checks each permission again. The tabs without permission are hidden here.
-const TAB_PERMISSION = { zones: 'ola1-config:write', rules: 'ola1-config:write', users: 'ola1-users:admin', models: 'ola1:read', audit: 'ola1-audit:read' } as const
+const TAB_PERMISSION = { zones: 'ola1-config:write', rules: 'ola1-config:write', users: 'ola1-users:admin', models: 'ola1:read', releases: 'ola1:read', audit: 'ola1-audit:read' } as const
 const tabs = computed(() => CONFIG_TABS.filter(t => can(TAB_PERMISSION[t])))
 </script>
 
@@ -46,6 +46,7 @@ const tabs = computed(() => CONFIG_TABS.filter(t => can(TAB_PERMISSION[t])))
     <Ola1ConfigRules v-else-if="tab === 'rules'" />
     <Ola1ConfigUsers v-else-if="tab === 'users'" />
     <Ola1ConfigModels v-else-if="tab === 'models'" />
+    <Ola1ConfigReleases v-else-if="tab === 'releases'" />
     <Ola1ConfigAudit v-else-if="tab === 'audit'" />
   </div>
 </template>

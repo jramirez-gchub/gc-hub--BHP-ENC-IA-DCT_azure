@@ -12,6 +12,19 @@ const GROUPS = [
 
 const IDENTITY_TEXT = { point: 'Identidad del punto', expired: 'Certificado vencido', 'wrong-point': 'Certificado de otro punto', 'unknown-ca': 'CA desconocida' }
 
+const UPDATE_PHASE_TEXT = {
+  received: 'recibida', waiting: 'en espera', downloading: 'descargando', verifying: 'verificando', installing: 'instalando',
+  health_check: 'comprobando salud', applied: 'aplicada', rolled_back: 'revertida', rejected: 'rechazada', failed: 'fallida',
+}
+
+/** Edge update part of the edge line: versions that run, slot, phase of the current or last release. */
+export function releaseText(release) {
+  if (release === null || release === undefined) return ''
+  const slot = release.slot === null ? 'versión de fábrica' : `ranura ${release.slot.toUpperCase()}`
+  const phase = release.phase === null ? '' : ` · actualización ${release.sequence ?? ''} ${UPDATE_PHASE_TEXT[release.phase] ?? release.phase}`
+  return ` · software ${release.activeSoftware} · modelo ${release.activeModel} (${slot})${phase}`
+}
+
 /** Seconds as `2 min 05 s`. */
 export function remainingText(seconds) {
   if (seconds === null || seconds === undefined) return 'hasta detenerla'
@@ -122,7 +135,7 @@ export function initFaults() {
     const latency = edge.mqttLatencyMs === null ? 'sin medida' : `${edge.mqttLatencyMs} ms`
     const edgeLine = !edge.enabled
       ? 'Borde simulado: apagado'
-      : `Borde: ${edge.running ? 'en marcha' : 'detenido'} · ${IDENTITY_TEXT[edge.identity] ?? edge.identity} · cola ${edge.queued} · reinicios ${edge.restarts} · MQTT ida y vuelta ${latency} · desfase de reloj ${edge.clockOffsetSec} s`
+      : `Borde: ${edge.running ? 'en marcha' : 'detenido'} · ${IDENTITY_TEXT[edge.identity] ?? edge.identity} · cola ${edge.queued} · reinicios ${edge.restarts} · MQTT ida y vuelta ${latency} · desfase de reloj ${edge.clockOffsetSec} s${releaseText(edge.release)}`
     return el('section', { class: 'card fault-status', attrs: { 'aria-label': 'Estado del enlace y del borde' } },
       el('p', { text: linkLine }),
       el('ul', { class: 'chips' }, ...proxies),

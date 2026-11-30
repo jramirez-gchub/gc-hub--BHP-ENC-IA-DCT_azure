@@ -237,7 +237,7 @@ export class CommandHandler {
           pan: round(target.pan),
           // Contract tilt is positive up; the world tilt is positive down.
           tilt: round(-target.tilt),
-          zoom: round(clamp(limits.hfovMax / target.hfov, 1, 30)),
+          zoom: round(clamp(limits.hfovMax / target.hfov, 1, 40)),
         },
       },
     }

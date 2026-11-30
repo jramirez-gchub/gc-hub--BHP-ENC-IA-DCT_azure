@@ -9,6 +9,13 @@ export interface EdgeConfig {
   certFile: string
   keyFile: string
   cmdSigningKeyFile: string
+  /** Ed25519 key that signs every release of the edge (`cfg/release`, ADR 0028). Not the command key. Empty: no release. */
+  releaseSigningKeyFile: string
+  /**
+   * Folder of the release catalog (`catalog.json`) and its artifacts (ADR 0028). Setting `ola1.releaseDir`
+   * (`NUXT_OLA1_RELEASE_DIR`), outside `ola1.edge`. Empty: no catalog, publishing a release answers 503.
+   */
+  releaseDir: string
   evidenceDir: string
   /** Total bytes of the evidence folder (evidence and snapshots). An upload over it answers 507. */
   evidenceQuotaBytes: number
@@ -37,7 +44,7 @@ export const DEFAULT_EVIDENCE_FETCHED_BYTES = 2_000_000_000
 /** The relay hook credential has the same minimum length as the upload token. */
 export const MIN_RELAY_SECRET_LENGTH = 32
 
-interface RawConfig { ola1?: { edge?: Partial<Record<keyof EdgeConfig, unknown>> } }
+interface RawConfig { ola1?: { edge?: Partial<Record<keyof EdgeConfig, unknown>>, releaseDir?: unknown } }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 // Nuxt parses "true" from the environment as a boolean. A string "true" counts too.
@@ -45,7 +52,8 @@ const flag = (value: unknown) => value === true || value === 'true'
 
 /** Typed copy of `runtimeConfig.ola1.edge`, with defaults. */
 export function edgeConfig(): EdgeConfig {
-  const raw = (useRuntimeConfig() as RawConfig).ola1?.edge ?? {}
+  const ola1 = (useRuntimeConfig() as RawConfig).ola1
+  const raw = ola1?.edge ?? {}
   const heartbeat = Number(raw.heartbeatSeconds)
   const live = Number(raw.liveSessionSeconds)
   const snapshots = Number(raw.snapshotSeconds)
@@ -59,6 +67,8 @@ export function edgeConfig(): EdgeConfig {
     certFile: text(raw.certFile),
     keyFile: text(raw.keyFile),
     cmdSigningKeyFile: text(raw.cmdSigningKeyFile),
+    releaseSigningKeyFile: text(raw.releaseSigningKeyFile),
+    releaseDir: text(ola1?.releaseDir),
     evidenceDir: text(raw.evidenceDir),
     evidenceQuotaBytes: quotaBytes,
     evidenceFetchedBytes: Math.min(quotaBytes, Number.isSafeInteger(fetched) && fetched >= 1 && fetched <= 1_000_000_000_000 ? fetched : DEFAULT_EVIDENCE_FETCHED_BYTES),

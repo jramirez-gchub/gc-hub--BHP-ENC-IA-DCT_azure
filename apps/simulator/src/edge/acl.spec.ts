@@ -33,6 +33,7 @@ describe('broker ACL (infra/sim/mosquitto.acl)', () => {
       'topic write gchub/v2/+/cmd/+/req',
       'topic write gchub/v2/+/cfg/zones',
       'topic write gchub/v2/+/cfg/rules',
+      'topic write gchub/v2/+/cfg/release',
     ])
   })
 

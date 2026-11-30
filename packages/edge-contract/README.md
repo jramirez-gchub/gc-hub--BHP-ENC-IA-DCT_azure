@@ -30,6 +30,8 @@ Prefijo: `gchub/v2/{pointId}`. `{name}` es `ptz`, `live.start`, `live.stop`, `sn
 | `…/cfg/zones` | Nube → borde | 1 | Sí | `zonesConfig` |
 | `…/cfg/rules` | Nube → borde | 1 | Sí | `rulesConfig` |
 | `…/cfg/ack` | Borde → nube | 1 | No | `cfgAck` |
+| `…/cfg/release` | Nube → borde | 1 | Sí | `releaseConfig` (2.1), firmado con la llave de versiones |
+| `…/evt/update` | Borde → nube | 1 | No | `updateStatus` (2.1) |
 
 ## Reglas
 
@@ -108,6 +110,15 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 - La respuesta lleva `kind`, `sha256`, `bytes`, `frame` y `durationMs` (solo clip). El borde sube el archivo después por la subida de evidencia (HTTPS). La nube compara tamaño y suma.
 - Códigos de error nuevos: `not_found` (el borde no tiene ese hallazgo) y `gone` (la retención venció).
 - Equivalente en el mundo real: el borde guarda la evidencia y la nube la pide cuando un usuario abre el hallazgo.
+
+### Cambios de la revisión 2.1 (actualización del borde, ADR 0028)
+
+- `CONTRACT_REVISION` pasa de `2.0` a `2.1`. El cambio es compatible: un borde o una nube de la revisión 2.0 sigue válido. La ACL del broker suma `cfg/release` (escribe la nube, lee el borde) y `evt/update` (escribe el borde).
+- `cfg/release`: versión deseada del punto (software y modelo, con nombre de archivo, SHA-256 y tamaño), condiciones (`minBatteryPct`, `notBefore`) y `sequence`.
+- `signRelease` y `verifyRelease`: JWS separado con `typ: gchub-release+jws` y una llave de versiones distinta de la llave de comandos. Sin vencimiento: el mensaje es retenido. El borde rechaza una `sequence` que no es mayor que la última aceptada.
+- `evt/update`: fase de la versión en el borde (`received` a `applied`, `rolled_back`, `rejected` o `failed`), avance y código de error. El código de error existe solo en `rolled_back`, `rejected` y `failed`.
+- El borde descarga los archivos con `GET /api/edge/v1/releases/{releaseId}/artifacts/{name}` (Bearer de subida, `X-Point-Id`, `Range` para reanudar).
+- El zoom PTZ (`zoomRange` del inventario y `position.zoom` de la respuesta `ptz`) sube de 30 a 40, por la PTZ Dahua SD8A840 del carro H0.
 
 ### Cambios de la versión 2
 

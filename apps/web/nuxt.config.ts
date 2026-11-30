@@ -74,6 +74,9 @@ export default defineNuxtConfig({
       seedDir: '',
       // At startup the app waits this long for a complete manifest, then starts empty and retries in the background.
       seedWaitSeconds: 60,
+      // Folder of the release catalog of the edge update (catalog.json + artifacts, ADR 0028). `make dev` mounts the
+      // simulator volume at /releases (read-only). Empty: no catalog, publishing a release answers 503.
+      releaseDir: '',
       // Point scope of a user without a stored scope: 'all' or '' (no points, deny by default). Only `make dev` and
       // the dev .env set 'all'. NUXT_OLA1_MOCK_DEFAULT_SCOPE (old name) still works.
       defaultScope: '',
@@ -91,6 +94,8 @@ export default defineNuxtConfig({
         keyFile: '',
         // Ed25519 key that signs every command to the edge (Fase 6). Secret file: only its path is configured.
         cmdSigningKeyFile: '',
+        // Ed25519 key that signs every release of the edge (cfg/release, ADR 0028). Secret file: only its path.
+        releaseSigningKeyFile: '',
         // Folder for the uploaded evidence of live findings.
         evidenceDir: '',
         // Total bytes of the evidence folder (evidence and snapshots). An upload over it answers 507. 10 GB.

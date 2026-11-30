@@ -81,7 +81,7 @@ describe('fault routes', () => {
     const r = await get('/api/faults')
     expect(r.status).toBe(200)
     const body = r.json()
-    expect(body.catalog).toHaveLength(24)
+    expect(body.catalog).toHaveLength(25)
     expect(body.catalog.find((f: { id: string }) => f.id === 'link_down')).toMatchObject({ group: 'link', available: true })
     expect(body.active).toEqual([])
     expect(body.link.proxies.map((p: { name: string }) => p.name)).toEqual(['mqtt', 'web', 'relay'])

@@ -315,7 +315,7 @@ function responseSchema<TResult extends z.ZodType>(result: TResult) {
 const ptzPosition = z.strictObject({
   pan: z.number().min(-180).max(180),
   tilt: z.number().min(-90).max(90),
-  zoom: z.number().min(1).max(30),
+  zoom: z.number().min(1).max(40),
 })
 export const ptzResponseSchema = responseSchema(z.strictObject({ position: ptzPosition }))
 export const liveStartResponseSchema = responseSchema(z.strictObject({ sessionId: uuid }))
@@ -408,6 +408,92 @@ export const cfgAckSchema = z.strictObject({
 })
 export type CfgAck = z.infer<typeof cfgAckSchema>
 
+// ---------------------------------------------------------------- edge update (contract 2.1, ADR 0028)
+/** File name of a release artifact: lowercase, digits, `.`, `_` and `-`. No path. */
+export const RELEASE_ARTIFACT_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/
+/** Largest release artifact, in bytes (2 GiB). */
+export const MAX_RELEASE_ARTIFACT_BYTES = 2_147_483_648
+
+const releaseArtifactSchema = z.strictObject({
+  name: z.string().regex(RELEASE_ARTIFACT_NAME),
+  sha256,
+  bytes: z.number().int().min(1).max(MAX_RELEASE_ARTIFACT_BYTES),
+})
+const releasePartSchema = z.strictObject({ version: versionText, artifact: releaseArtifactSchema })
+
+/**
+ * Desired release of one point (`cfg/release`, retained). The cloud signs it with the release key (`signRelease`).
+ * `sequence` grows for each release of the point: the edge refuses a sequence that is not higher than the last one
+ * it accepted, so an old signed release cannot be replayed to install an old version. A rollback is a new release
+ * with a higher sequence.
+ */
+export const releaseConfigSchema = z.strictObject({
+  releaseId: uuid,
+  pointId: pointIdSchema,
+  sequence: z.number().int().min(1).max(1_000_000_000),
+  publishedAt: isoTimeSchema,
+  software: releasePartSchema,
+  model: releasePartSchema,
+  conditions: z.strictObject({
+    /** The edge downloads and installs only with at least this battery charge. */
+    minBatteryPct: z.number().min(0).max(100),
+    /** The edge waits until this time. `null`: at once. */
+    notBefore: isoTimeSchema.nullable(),
+  }),
+}).superRefine((value, ctx) => {
+  if (value.software.artifact.name === value.model.artifact.name) {
+    ctx.addIssue({ code: 'custom', message: 'artifact names must differ', path: ['model', 'artifact', 'name'] })
+  }
+})
+export type ReleaseConfig = z.infer<typeof releaseConfigSchema>
+
+export const UPDATE_PHASES = [
+  'received',
+  'waiting',
+  'downloading',
+  'verifying',
+  'installing',
+  'health_check',
+  'applied',
+  'rolled_back',
+  'rejected',
+  'failed',
+] as const
+export type UpdatePhase = (typeof UPDATE_PHASES)[number]
+/** Phases that end a release. Every other phase is in progress. */
+export const FINAL_UPDATE_PHASES = ['applied', 'rolled_back', 'rejected', 'failed'] as const satisfies readonly UpdatePhase[]
+
+export const UPDATE_ERROR_CODES = [
+  'bad_signature',
+  'wrong_point',
+  'stale_sequence',
+  'low_battery',
+  'download_failed',
+  'hash_mismatch',
+  'storage_full',
+  'health_check_failed',
+  'internal',
+] as const
+export type UpdateErrorCode = (typeof UPDATE_ERROR_CODES)[number]
+
+/** Progress of a release on the edge (`evt/update`). The versions are the ones that run when the event is sent. */
+export const updateStatusSchema = z.strictObject({
+  releaseId: uuid,
+  sequence: z.number().int().min(1).max(1_000_000_000),
+  phase: z.enum(UPDATE_PHASES),
+  progressPct: z.number().min(0).max(100).nullable(),
+  errorCode: z.enum(UPDATE_ERROR_CODES).nullable(),
+  softwareVersion: versionText,
+  modelVersion: versionText,
+  at: isoTimeSchema,
+}).superRefine((value, ctx) => {
+  const withError = value.phase === 'rolled_back' || value.phase === 'rejected' || value.phase === 'failed'
+  if (withError !== (value.errorCode !== null)) {
+    ctx.addIssue({ code: 'custom', message: 'errorCode is set only for rolled_back, rejected and failed', path: ['errorCode'] })
+  }
+})
+export type UpdateStatus = z.infer<typeof updateStatusSchema>
+
 // ---------------------------------------------------------------- event envelopes
 export const stateEventSchema = eventSchema(MESSAGE_TYPES.state, stateMessageSchema)
 export const findingEventSchema = eventSchema(MESSAGE_TYPES.finding, findingSchema)
@@ -417,6 +503,8 @@ export const telemetryEventSchema = eventSchema(MESSAGE_TYPES.telemetry, telemet
 export const cfgZonesEventSchema = eventSchema(MESSAGE_TYPES.cfgZones, zonesConfigSchema)
 export const cfgRulesEventSchema = eventSchema(MESSAGE_TYPES.cfgRules, rulesConfigSchema)
 export const cfgAckEventSchema = eventSchema(MESSAGE_TYPES.cfgAck, cfgAckSchema)
+export const cfgReleaseEventSchema = eventSchema(MESSAGE_TYPES.cfgRelease, releaseConfigSchema)
+export const updateEventSchema = eventSchema(MESSAGE_TYPES.update, updateStatusSchema)
 export const ptzRequestEventSchema = eventSchema(MESSAGE_TYPES.ptzReq, ptzRequestSchema)
 export const ptzResponseEventSchema = eventSchema(MESSAGE_TYPES.ptzRes, ptzResponseSchema)
 export const liveStartRequestEventSchema = eventSchema(MESSAGE_TYPES.liveStartReq, liveStartRequestSchema)
@@ -451,6 +539,8 @@ const KIND_SCHEMAS = {
   cfg_zones: cfgZonesEventSchema,
   cfg_rules: cfgRulesEventSchema,
   cfg_ack: cfgAckEventSchema,
+  cfg_release: cfgReleaseEventSchema,
+  update: updateEventSchema,
 } as const
 
 /** Envelope schema for a parsed topic, so ingestion can pick the schema from the topic. */

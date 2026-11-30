@@ -13,7 +13,7 @@ import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { edgeSource, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
+import { edgeSource, generateSigningKeyPair, makeEvent, MESSAGE_TYPES } from '@gchub/edge-contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHandlerApp, fill, request, routeOf } from '~~/server/tests/harness'
 import type { TestFetch } from '~~/server/tests/harness'
@@ -34,9 +34,12 @@ import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryDa
 import { FINDING_P01_PENDING, HANDLER_CASES, REPORT, USERS } from './handlers.cases'
 import type { RecordingPersistence } from './persistence-doubles'
 import { recordingPersistence } from './persistence-doubles'
+import { clearTestReleaseCatalog, releaseBody, useTestReleaseCatalog } from './release-helpers'
 import { frozenBundle, resetOla1State, resetOla1Store, writableOla1State } from './state'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
+/** The release key of the sim mode (ADR 0028): publishing a release needs it. */
+const RELEASE_KEY_PEM = generateSigningKeyPair().privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
 const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array.from({ length: 120 }, (_, i) => i % 256), 0xFF, 0xD9])
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
@@ -53,7 +56,7 @@ beforeAll(async () => {
   evidenceDir = await enableSimMode()
   fetch = (await createHandlerApp(API_DIR)).fetch
   broker = fakeBroker()
-  ingestion = await startTestIngestion(broker)
+  ingestion = await startTestIngestion(broker, { releaseKeyPem: RELEASE_KEY_PEM })
 })
 
 afterAll(async () => {
@@ -189,7 +192,7 @@ describe('apply then persist: one commit per ingest message', () => {
       // The stop closed the broker connection: the next cases get a running chain and a new ingestion.
       await ingestion.stop()
       resetIngestPolicy()
-      ingestion = await startTestIngestion(broker)
+      ingestion = await startTestIngestion(broker, { releaseKeyPem: RELEASE_KEY_PEM })
     }
   })
 })
@@ -361,7 +364,7 @@ describe('incident ids', () => {
 })
 
 describe('numbered commits with an unknown outcome (export ids, zone versions)', () => {
-  const numbered = (changes: readonly Ola1Change[]) => changes.some(c => c.kind === 'export.sequence' || c.kind === 'zones.published')
+  const numbered = (changes: readonly Ola1Change[]) => changes.some(c => c.kind === 'export.sequence' || c.kind === 'zones.published' || c.kind === 'release.published')
 
   /**
    * The recording double plus the stored numbers of its commits. After `lose()`, the next numbered commit is recorded
@@ -372,6 +375,7 @@ describe('numbered commits with an unknown outcome (export ids, zone versions)',
     const reads: Ola1Sequence[] = []
     const stored = (sequence: Ola1Sequence) => Math.max(0, ...persistence.changes().flatMap((c) => {
       if (sequence.kind === 'export') return c.kind === 'export.sequence' && c.year === sequence.year ? [c.last] : []
+      if (sequence.kind === 'release') return c.kind === 'release.published' && c.release.pointId === sequence.pointId ? [c.release.sequence] : []
       return c.kind === 'zones.published' && c.pointId === sequence.pointId ? [c.version.version, ...(c.baseline ? [c.baseline.version.version] : [])] : []
     }))
     setOla1Persistence({
@@ -442,6 +446,27 @@ describe('numbered commits with an unknown outcome (export ids, zone versions)',
     const published = persistence.changes().filter(c => c.kind === 'zones.published') as Extract<Ola1Change, { kind: 'zones.published' }>[]
     expect(published.map(c => c.version.version)).toEqual([3, 4])
     expect(published[1]!.baseline).toEqual(published[0]!.baseline)
+  })
+
+  it('gives the next release sequence after a release that committed in the database but failed for the client', async () => {
+    useTestReleaseCatalog()
+    try {
+      const db = lostAnswers()
+      const publish = () => request(fetch, { as: USERS.admin, method: 'POST', path: '/api/ola1/releases/publish', body: releaseBody(['P-02']) })
+      expect((await publish()).status).toBe(200)
+      db.lose()
+      expect((await publish()).status).toBe(500)
+      expect(ola1State().releases.get('P-02')?.map(r => r.sequence)).toEqual([1])
+      const retry = await publish()
+      expect(retry.status).toBe(200)
+      expect(db.reads).toEqual([{ kind: 'release', pointId: 'P-02' }])
+      const released = persistence.changes().filter(c => c.kind === 'release.published') as Extract<Ola1Change, { kind: 'release.published' }>[]
+      expect(released.map(c => c.release.sequence)).toEqual([1, 2, 3])
+      expect(ola1State().releases.get('P-02')?.map(r => r.sequence)).toEqual([3, 1])
+    }
+    finally {
+      clearTestReleaseCatalog()
+    }
   })
 })
 
@@ -519,10 +544,17 @@ describe('persist then apply: configuration handlers (zones, event rules, report
       schedules: s.schedules,
       scheduleVersions: s.scheduleVersions,
       reports: s.reports,
+      releases: mapJson(s.releases),
       audit: s.audit,
     })
   }
   const actionCommits = userCommits
+  beforeAll(() => {
+    useTestReleaseCatalog()
+  })
+  afterAll(() => {
+    clearTestReleaseCatalog()
+  })
 
   const CASES: { name: string, setup: Pick<Call, 'method' | 'path' | 'body'>[], act: Call, kinds: Ola1ChangeKind[] }[] = [
     { name: 'PUT zone', setup: [], act: { method: 'PUT', path: '/api/ola1/zones/Z-P02-BER', body: ZONE, status: 200 }, kinds: ['zones.draft.set', 'audit.added'] },
@@ -540,6 +572,7 @@ describe('persist then apply: configuration handlers (zones, event rules, report
     { name: 'POST event rule', setup: [], act: { method: 'POST', path: '/api/ola1/event-rules', body: { label: 'Sin arnés en altura', severity: 'critical', rule: 'Persona sin arnés sobre 1,8 m de altura' }, status: 201 }, kinds: ['event-rule.set', 'audit.added'] },
     { name: 'PUT report schedule', setup: [], act: { method: 'PUT', path: '/api/ola1/report-schedules', body: SCHEDULE, status: 200 }, kinds: ['report-schedule.set', 'audit.added'] },
     { name: 'generate report', setup: [], act: { method: 'POST', path: '/api/ola1/reports/generate', body: { type: 'weekly' }, status: 202 }, kinds: ['report.added', 'audit.added'] },
+    { name: 'publish edge release', setup: [], act: { method: 'POST', path: '/api/ola1/releases/publish', body: releaseBody(['P-02']), status: 200 }, kinds: ['release.published', 'audit.added'] },
   ]
 
   it.each(CASES)('$name: a failed commit answers 500 and changes nothing; a good one commits the action and its audit entry once', async ({ setup, act, kinds: expected }) => {

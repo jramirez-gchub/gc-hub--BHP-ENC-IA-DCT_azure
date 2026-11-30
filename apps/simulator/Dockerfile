@@ -21,9 +21,10 @@ ENV NODE_ENV=production
 RUN apk add --no-cache ffmpeg openssl \
   && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
-  && mkdir -p /data /seed \
-  && chown node:node /data /seed
-# The code is owned by root and read-only for `node`. The app writes only to /data, /seed (development seed) and /tmp.
+  && mkdir -p /data /seed /releases \
+  && chown node:node /data /seed /releases
+# The code is owned by root and read-only for `node`. The app writes only to /data, /seed (development seed),
+# /releases (release catalog of the edge update) and /tmp.
 COPY --from=deps --chown=root:root /repo /repo
 USER node
 WORKDIR /repo/apps/simulator

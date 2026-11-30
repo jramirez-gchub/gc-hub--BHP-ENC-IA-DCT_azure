@@ -459,7 +459,7 @@ export interface PointRow {
   link?: { type: string, label: string, latencyMs: number | null, txKb: number | null }
   /** Energy of the newest telemetry sample. `autonomyDays` has no source in the contract yet (TBD-05): always null. */
   energy?: { batterySocPct: number | null, autonomyDays: number | null, solarW: number | null, loadW: number | null }
-  edge?: { tempC: number | null, inferenceFps: number | null, modelVersion: string, rulesVersion: string, storageUsedPct: number | null, uptimeSec: number | null }
+  edge?: { tempC: number | null, inferenceFps: number | null, softwareVersion: string, modelVersion: string, rulesVersion: string, storageUsedPct: number | null, uptimeSec: number | null }
   lastSignalAt?: string
   queuedEvents?: number
   availabilityMonthPct?: number | null

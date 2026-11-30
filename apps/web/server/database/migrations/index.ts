@@ -5,12 +5,14 @@ import type { Migration, MigrationResultSet } from 'kysely/migration'
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import * as m0001 from './0001_ola1_initial.ts'
+import * as m0002 from './0002_ola1_edge_release.ts'
 
 /** Schema of the tables of the migrator (`kysely_migration`, `kysely_migration_lock`). The app role has no rights on it. */
 export const MIGRATION_TABLE_SCHEMA = 'migration'
 
 export const MIGRATIONS: Readonly<Record<string, Migration>> = Object.freeze({
   '0001_ola1_initial': { up: m0001.up, down: m0001.down },
+  '0002_ola1_edge_release': { up: m0002.up, down: m0002.down },
 })
 
 /** Name of the newest migration. The app compares it with the newest applied one at startup (ADR 0025 section 9). */

@@ -4,6 +4,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { EdgeChaos } from '../edge/chaos.ts'
 import type { EdgeControl, IdentityName } from '../edge/supervisor.ts'
+import type { ReleaseView } from '../edge/updater.ts'
 import { silentLogger } from '../edge/test-support.ts'
 import { makeSimulation } from '../edge/test-support.ts'
 import type { FeedMode } from '../runtime/feeds.ts'
@@ -100,6 +101,8 @@ export class FakeEdge implements EdgeControl {
   identityAvailable(name: IdentityName): boolean { return this.available.has(name) }
   publishRaw(payload: string): Promise<'sent' | 'refused' | 'edge_down'> { this.raw.push(payload); return Promise.resolve(this.rawAnswer) }
   reportStreamHealth(simCameraId: string, reason: 'low_fps' | null): void { this.stream.push([simCameraId, reason]) }
+  restartForRelease(): Promise<void> { this.calls.push('restart:release'); this.restarts++; return Promise.resolve() }
+  release(): ReleaseView { return { activeSoftware: 'sim-edge/0.1.0', activeModel: 'epp-v1.3', slot: null, phase: null, sequence: null } }
 }
 
 export interface Rig {

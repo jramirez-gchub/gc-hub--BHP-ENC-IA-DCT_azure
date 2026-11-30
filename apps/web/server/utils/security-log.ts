@@ -18,6 +18,8 @@ type SecurityAction =
   | 'edge_snapshot_rejected'
   | 'request_body_rejected'
   | 'edge_storage_quota_exceeded'
+  | 'edge_release_point_mismatch'
+  | 'edge_release_artifact_mismatch'
 
 /** Structured security event, with the correlation id of the request. Never include tokens, cookies or user content. */
 export function logSecurity(event: H3Event, action: SecurityAction, data: Record<string, string | number | undefined> = {}) {

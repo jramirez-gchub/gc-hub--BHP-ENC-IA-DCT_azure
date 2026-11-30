@@ -20,6 +20,7 @@ import type { Health, Inventory } from '@gchub/edge-contract'
 import type { DatasetBucket, DatasetZone } from '../../shared/ola1-compute'
 import type { FindingReview, Incident, Maintenance, TelemetrySample, TraceEntry, UserRef } from '../../shared/ola1'
 import type { EventRule, Zone, ZoneDelivery, ZoneVersion } from '../../shared/ola1-config'
+import type { EdgeRelease, ReleaseErrorCode, ReleasePhase, ReleaseStatus } from '../../shared/ola1-releases'
 import type { Report, ReportSchedule } from '../../shared/ola1-reports'
 import type { DataSource, EvidenceExpectation, KnownUser, StoredAudit, StoredFinding, StoredIncident, StoredOutage } from '../store/store'
 import type { AuditEntry } from '../utils/ola1-data'
@@ -142,6 +143,19 @@ export interface EventRuleSetChange { kind: 'event-rule.set', rule: EventRule }
 export interface ReportScheduleSetChange { kind: 'report-schedule.set', since: string, schedule: ReportSchedule, removed: { type: ReportSchedule['type'], since: string }[] }
 /** A report requested with "Generar ahora". It is stored as requested: "generated" is derived from the time. */
 export interface ReportAddedChange { kind: 'report.added', report: Report }
+/** A release of the edge (ADR 0028): the new desired version of one point, with its sequence. Insert only. */
+export interface ReleasePublishedChange { kind: 'release.published', release: EdgeRelease }
+/** Progress of a release that the edge reported on `evt/update` (a machine change inside the edge message). */
+export interface ReleaseProgressChange {
+  kind: 'release.progress'
+  releaseId: string
+  pointId: string
+  status: ReleaseStatus
+  phase: ReleasePhase
+  progressPct: number | null
+  errorCode: ReleaseErrorCode | null
+  at: string
+}
 
 export type Ola1StateChange
   = | ReviewSetChange
@@ -159,6 +173,8 @@ export type Ola1StateChange
     | EventRuleSetChange
     | ReportScheduleSetChange
     | ReportAddedChange
+    | ReleasePublishedChange
+    | ReleaseProgressChange
 
 export type Ola1Change = Ola1StoreChange | Ola1StateChange
 export type Ola1ChangeKind = Ola1Change['kind']
@@ -174,7 +190,7 @@ export interface Ola1CommitOptions {
 }
 
 /** A sequence that a user action numbers in memory and the database stores (`Ola1Persistence.storedSequence`). */
-export type Ola1Sequence = { kind: 'export', year: number } | { kind: 'zone-version', pointId: string }
+export type Ola1Sequence = { kind: 'export', year: number } | { kind: 'zone-version', pointId: string } | { kind: 'release', pointId: string }
 
 export interface Ola1Persistence {
   /**
@@ -184,7 +200,7 @@ export interface Ola1Persistence {
   commit: (changes: readonly Ola1Change[], options?: Ola1CommitOptions) => Promise<void>
   /**
    * The highest number of a sequence that the durable store holds: the export counter of a local year, or the newest
-   * zone version of a point (0: none). A caller reads it after a commit with an unknown outcome, before it numbers the
+   * zone version of a point, or the newest release sequence of a point (0: none). A caller reads it after a commit with an unknown outcome, before it numbers the
    * next attempt (the commit may be in the database and not in memory). Absent: the store keeps nothing durable.
    */
   storedSequence?: (sequence: Ola1Sequence, options?: Ola1CommitOptions) => Promise<number>
