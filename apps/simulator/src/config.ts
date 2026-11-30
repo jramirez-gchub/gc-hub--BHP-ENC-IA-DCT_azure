@@ -30,6 +30,8 @@ const envSchema = z.object({
   SIM_SEED_DIR: optional(z.string().min(1).max(500)),
   /** Reuse a complete seed younger than this many minutes. 0 (default): write a new seed at every start. */
   SIM_SEED_MAX_AGE_MIN: z.coerce.number().int().min(0).max(10_080).default(0),
+  /** Folder of the release catalog of the edge update (ADR 0028): artifacts and `catalog.json`. Not set: no catalog. */
+  SIM_RELEASE_DIR: optional(z.string().min(1).max(500)),
   /** Length of an `observations` period in seconds. 300 by default; shorter only for tests (the contract needs 60 or more). */
   SIM_OBSERVATION_PERIOD_SEC: z.coerce.number().int().min(60).max(3600).default(300),
   SIM_SEED: z.coerce.number().int().min(0).max(2 ** 31 - 1).default(1),
@@ -154,6 +156,8 @@ export interface SiteConfig {
   seedDir: string
   seedMaxAgeMin: number
   observationPeriodSec: number
+  /** Folder of the release catalog (edge update), or `null`: no catalog is written. */
+  releaseDir: string | null
 }
 
 export interface OnvifConfig {
@@ -234,6 +238,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       seedDir: e.SIM_SEED_DIR ?? join(e.SIM_DATA_DIR, 'seed'),
       seedMaxAgeMin: e.SIM_SEED_MAX_AGE_MIN,
       observationPeriodSec: e.SIM_OBSERVATION_PERIOD_SEC,
+      releaseDir: e.SIM_RELEASE_DIR ?? null,
     },
     onvif: {
       enabled: e.SIM_ONVIF === 'on',

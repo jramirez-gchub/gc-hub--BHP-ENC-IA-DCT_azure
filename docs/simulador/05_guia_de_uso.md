@@ -297,6 +297,7 @@ La pestaña agrupa las fallas en Cámara, Borde, Enlace e Identidad. Cada tarjet
 | Borde | `malformed_message` | Publica un mensaje inválido y otro de más de 64 KiB en el tema de hallazgos. |
 | Borde | `evidence_tamper` | Cambia 1 byte de la próxima miniatura o clip, después de calcular su huella. |
 | Borde | `battery_low`, `no_sun` | Telemetría con batería baja o sin energía solar. |
+| Borde | `update_health_fails` | La comprobación de salud de la próxima actualización del borde falla. El borde vuelve a la versión anterior (sección 9.7). |
 | Enlace | `link_down` | Corta todos los proxies. |
 | Enlace | `mqtt_only_down` | Corta solo el proxy del broker. La evidencia sigue subiendo. |
 | Enlace | `link_latency`, `link_bandwidth`, `link_reset`, `link_slow_close` | Tóxicos de Toxiproxy en los dos sentidos. La latencia se da por sentido: el viaje de ida y vuelta suma el doble. |
@@ -398,6 +399,28 @@ Al terminar, la prueba deja P-01 con el escenario de la faena (`p01-frente-cargu
 
 PRECAUCIÓN: el último paso activa el rate limit. El login queda bloqueado cerca de 1 min.
 
+### 9.7 Actualización del borde
+
+El simulador hace el papel del proveedor del software del borde (ADR 0028).
+
+1. Al iniciar, antes de conectar los bordes, el simulador escribe el catálogo en el volumen `sim-releases` (`/releases`). El catálogo tiene `catalog.json` y 4 artefactos: software `sim-edge/0.1.0` y `sim-edge/0.2.0` (2 MiB cada uno), modelos `epp-v1.3` y `epp-v1.4` (1 MiB cada uno). Si el catálogo ya está completo, no lo escribe otra vez.
+2. La aplicación lee el catálogo (solo lectura), publica un `cfg/release` retenido y firmado con la clave de versiones (`/pki/cloud/release-signing.key`). Esta clave no es la clave de los comandos.
+3. El borde del punto comprueba el esquema, el punto, la firma (`release-signing.pub`) y la secuencia. Una secuencia menor responde `rejected`. La misma secuencia no hace nada: el mensaje retenido vuelve en cada reconexión.
+4. El borde espera si la batería está bajo el mínimo o si la hora es anterior a `notBefore`. Después descarga los artefactos de la aplicación (`GET /api/edge/v1/releases/<id>/artifacts/<nombre>`, con reanudación), comprueba el SHA-256 e instala en la ranura inactiva (A o B).
+5. El borde se reinicia con la versión nueva y hace la comprobación de salud (máximo 120 s): enlace MQTT, 1 cámara en línea o más, modelo íntegro y la falla `update_health_fails` apagada. Si pasa: `applied`. Si falla: vuelve a la ranura anterior, se reinicia otra vez y envía `rolled_back`.
+6. Cada fase sale en `evt/update`. La línea "Borde" de la pestaña "Fallas" muestra el software, el modelo, la ranura y la fase.
+
+Dónde queda el estado, por punto (`/data/points/<punto>/edge/release/`):
+
+- `state.json`: ranura activa, versión anterior, última secuencia aceptada y versión en curso. Un reinicio sigue desde aquí (también una descarga a medias).
+- `slots/a/` y `slots/b/`: artefactos y `manifest.json` de cada ranura.
+- `download/<id>/`: descargas en curso (`.part`).
+- La auditoría está en `edge/audit/commands.jsonl` (`command: cfg.release`).
+
+Los puntos sin activar (P-05 a P-10) no reciben versiones. Sus versiones son las de `faena.json`.
+
+PRECAUCIÓN: un volumen `sim-pki` anterior a esta función no tiene la clave de versiones. El servicio `pki` genera la PKI otra vez. Reinicia el broker, la aplicación y el simulador después.
+
 ## 10. Variables de entorno
 
 `make dev`, `make up` y `make sim` agregan al archivo `.env` las variables `SIM_*` que faltan, con valores aleatorios. No imprime valores. Usa `.env.example` como referencia.
@@ -418,7 +441,7 @@ PRECAUCIÓN: el último paso activa el rate limit. El login queda bloqueado cerc
 | `SIM_SEED_MAX_AGE_MIN` | Reusa una semilla completa con menos de estos minutos. Opcional (por defecto `0`: escribe una semilla nueva en cada arranque). |
 | `SIM_OBSERVATION_PERIOD_SEC` | Duración de un período de `observations`. Opcional (por defecto 300 s, mínimo 60 s). Solo para pruebas. |
 
-Variables del proceso que Compose ya define: `SIM_FAENA` (manifiesto, por defecto `faena/faena.json`), `SIM_SEED_DIR` (`/seed`), `SIM_EDGE_TLS_DIR` (`/pki/edge`, una carpeta por punto) y `SIM_POINTS` (filtro opcional, por ejemplo `P-01,P-05`). `SIM_SCENARIO` (opcional) reemplaza el mundo de su propio punto. `SIM_EDGE_POINT` ya no existe.
+Variables del proceso que Compose ya define: `SIM_FAENA` (manifiesto, por defecto `faena/faena.json`), `SIM_SEED_DIR` (`/seed`), `SIM_RELEASE_DIR` (`/releases`, catálogo de versiones del borde, sección 9.7), `SIM_EDGE_TLS_DIR` (`/pki/edge`, una carpeta por punto) y `SIM_POINTS` (filtro opcional, por ejemplo `P-01,P-05`). `SIM_SCENARIO` (opcional) reemplaza el mundo de su propio punto. `SIM_EDGE_POINT` ya no existe.
 
 ADVERTENCIA: son secretos de desarrollo. No los copies a un chat, a un commit ni a un log.
 

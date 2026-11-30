@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DeliveryTracker } from '../faults/reconciliation.ts'
 import type { SimContext } from '../runtime/context.ts'
 import { EdgeChaos } from './chaos.ts'
@@ -18,9 +18,9 @@ function setup() {
     agent: { bootId: `boot-${n}`, linkLatencyMs: () => 7, outbox: { length: 2, dropped: 1 } } as unknown as EdgeHandle['agent'],
     close: options => { closed.push(options?.crash); return Promise.resolve() },
   })
-  const ctx = { simulation: makeSimulation(), log: silentLogger(), config: { edge: { point: 'P-01' } } } as unknown as SimContext
   const testDir = tempDir()
   dirs.push(testDir)
+  const ctx = { simulation: makeSimulation(), log: silentLogger(), config: { dataDir: testDir, edge: { point: 'P-01' } } } as unknown as SimContext
   for (const name of ['expired', 'wrong-point', 'unknown-ca']) {
     mkdirSync(join(testDir, name), { recursive: true })
     writeFileSync(join(testDir, name, 'client.crt'), 'x')
@@ -102,6 +102,30 @@ describe('EdgeSupervisor', () => {
     expect(started[2]?.deps.identityDir).toBeUndefined()
     // The identity change is a clean stop.
     expect(closed).toEqual([undefined, undefined])
+  })
+
+  it('restartForRelease restarts cleanly with resume on, hands every agent the restart hook, and skips a stopped edge', async () => {
+    const { supervisor, started, closed } = setup()
+    supervisor.begin()
+    expect(typeof started[0]?.deps.restart).toBe('function')
+    await supervisor.restartForRelease()
+    expect(closed).toEqual([undefined])
+    expect(started[1]?.deps.resume).toBe(true)
+    expect(supervisor.restarts).toBe(1)
+    expect(supervisor.bootId()).toBe('boot-2')
+    // The hook of the agent goes through the same serial path.
+    started[1]?.deps.restart?.()
+    await vi.waitFor(() => expect(started).toHaveLength(3))
+    await supervisor.stop({ crash: false })
+    await supervisor.restartForRelease()
+    expect(started).toHaveLength(3)
+    expect(supervisor.running).toBe(false)
+  })
+
+  it('reports the release state from disk while the edge is stopped', async () => {
+    const { supervisor } = setup()
+    expect(supervisor.release()).toEqual({ activeSoftware: 'sim-edge/0.1.0', activeModel: 'sim-ground-truth-1', slot: null, phase: null, sequence: null })
+    await supervisor.close()
   })
 
   it('reports a missing test identity and does nothing after close', async () => {

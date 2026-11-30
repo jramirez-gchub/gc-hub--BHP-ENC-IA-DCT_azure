@@ -1,7 +1,8 @@
 /**
  * The simulated edge device of one monitoring point. It sits between the simulator (world, detector) and
  * the cloud and talks to the cloud only through the contract `@gchub/edge-contract`:
- * MQTT events (outbox, QoS 1), commands with a signed JWS, evidence files over HTTPS.
+ * MQTT events (outbox, QoS 1), commands with a signed JWS, evidence files over HTTPS, releases with a signed JWS
+ * (edge update, `updater.ts`).
  *
  * Time: `clock` is the edge wall clock. `capturedAt` of a finding is `clock()` at the moment it opens,
  * never the fictional time of the scenario. A later phase injects a skewed clock here.
@@ -21,7 +22,7 @@ import {
   pointIdOfZone,
   TOPIC_SPECS,
 } from '@gchub/edge-contract'
-import type { AnyCommandName, EdgeState, EvidenceDescriptor, EvidenceFetchRequest, Finding as ContractFinding, Health, Observations, PtzRequest, ReplayGuard, SnapshotRequest, Telemetry, TopicKind } from '@gchub/edge-contract'
+import type { AnyCommandName, EdgeState, EvidenceDescriptor, EvidenceFetchRequest, Finding as ContractFinding, Health, Observations, PtzRequest, ReplayGuard, SnapshotRequest, Telemetry, TopicKind, UpdateStatus } from '@gchub/edge-contract'
 import type { KeyObject } from 'node:crypto'
 import { CLIP_SECONDS } from '../evidence/recorder.ts'
 import type { DeliveryTracker } from '../faults/reconciliation.ts'
@@ -44,6 +45,8 @@ import { CONDITION_MAP, confidenceFor, EVENT_TYPE_MAP, SEVERITY_MAP, toContractC
 import { Outbox } from './outbox.ts'
 import type { OutboxClass, OutboxItem } from './outbox.ts'
 import type { Snapshots } from './snapshots.ts'
+import { Updater } from './updater.ts'
+import type { ReleaseView, UpdaterDeps, Versions } from './updater.ts'
 import type { EvidenceFileKind, EvidenceUploader } from './uploader.ts'
 
 export const SOFTWARE_VERSION = 'sim-edge/0.1.0'
@@ -118,6 +121,11 @@ export interface EdgeAgentDeps {
   evidenceFetch?: (request: EvidenceFetchRequest) => CommandOutcome | Promise<CommandOutcome>
   /** Battery charge at the start, in percent (the last telemetry of the seed). Default 85. */
   batteryStartPct?: number
+  /**
+   * Edge update (ADR 0028): release public key, artifact downloader and the restart of the supervisor.
+   * Without it, or with a `null` key or downloader, every `cfg/release` is ignored with one warning.
+   */
+  release?: Pick<UpdaterDeps, 'publicKey' | 'downloader' | 'restart' | 'timing'>
 }
 
 interface FindingTrack {
@@ -166,6 +174,9 @@ export class EdgeAgent {
   /** Last status sent per component (`energy`, `link`, `edge`). */
   readonly #componentHealth = new Map<string, string>()
   #offInventory: (() => void) | null = null
+  readonly #updater: Updater
+  /** Versions of the active release, or `null`: those of the point (manifest) or the fixed ones. */
+  #releaseVersions: Versions | null = null
 
   constructor(deps: EdgeAgentDeps) {
     this.#d = deps
@@ -190,11 +201,49 @@ export class EdgeAgent {
       ...(deps.snapshots === undefined ? {} : { snapshot: (request: SnapshotRequest, requestId: string) => (deps.snapshots as Snapshots).take(request, requestId) }),
       ...(deps.evidenceFetch === undefined ? {} : { evidenceFetch: deps.evidenceFetch }),
     })
+    this.#updater = new Updater({
+      pointId: deps.pointId,
+      dataDir: deps.dataDir,
+      publicKey: deps.release?.publicKey ?? null,
+      downloader: deps.release?.downloader ?? null,
+      restart: deps.release?.restart ?? null,
+      ...(deps.release?.timing === undefined ? {} : { timing: deps.release.timing }),
+      clock: deps.clock,
+      emit: status => this.#emitUpdate(status),
+      audit: this.#audit,
+      log: deps.log,
+      baseVersions: () => this.#baseVersions(),
+      battery: () => deps.chaos?.batteryPct ?? this.#battery,
+      health: () => ({ linkConnected: deps.link.connected, camerasOnline: [...this.#cameras.values()].filter(Boolean).length }),
+      healthFails: () => deps.chaos?.updateHealthFails === true,
+      setActiveVersions: (versions) => {
+        this.#releaseVersions = versions
+        deps.point?.setReleaseVersions?.(versions)
+      },
+      republish: () => {
+        if (this.#stopping) return
+        this.publishInventory()
+        this.publishState(true)
+      },
+    })
   }
 
-  /** Versions the edge reports: those of the point, or the fixed ones of the simulator. */
+  /** Versions the edge reports: those of the active release, else those of the point, else the fixed ones of the simulator. */
   #versions(): { software: string, model: string, rules: string } {
-    return this.#d.point?.versions() ?? { software: SOFTWARE_VERSION, model: MODEL_VERSION, rules: RULES_VERSION }
+    const base = this.#d.point?.versions() ?? { software: SOFTWARE_VERSION, model: MODEL_VERSION, rules: RULES_VERSION }
+    const release = this.#releaseVersions
+    return release === null ? base : { ...base, software: release.software, model: release.model }
+  }
+
+  /** Software and model versions when no release is active. */
+  #baseVersions(): Versions {
+    const v = this.#d.point?.versions() ?? { software: SOFTWARE_VERSION, model: MODEL_VERSION }
+    return { software: v.software, model: v.model }
+  }
+
+  /** State of the edge update for the console. */
+  releaseView(): ReleaseView {
+    return this.#updater.view()
   }
 
   #zonesVersion(): number {
@@ -250,6 +299,7 @@ export class EdgeAgent {
       if (topic?.kind === 'cmd_req') this.#commands.handle(message)
       else if (topic?.kind === 'cfg_zones' && topic.pointId === this.#d.pointId) this.#onConfig('zones', message)
       else if (topic?.kind === 'cfg_rules' && topic.pointId === this.#d.pointId) this.#onConfig('rules', message)
+      else if (topic?.kind === 'cfg_release' && topic.pointId === this.#d.pointId) this.#updater.handle(message)
     })
     if (this.#d.point !== undefined) {
       this.#offInventory = this.#d.point.onInventoryChange(() => {
@@ -278,6 +328,8 @@ export class EdgeAgent {
       every(() => { if (this.#d.link.connected) this.publishState(true) }, STATE_HEARTBEAT_MS)
       this.#d.uploader?.start()
     }
+    // After a restart: a release in progress goes on (download resume, health check of a new version).
+    this.#updater.start()
   }
 
   /** Clean shutdown: offline state, flush the outbox (bounded wait), close the link. */
@@ -288,6 +340,7 @@ export class EdgeAgent {
     this.#unsubscribe?.()
     this.#offCameras?.()
     this.#offInventory?.()
+    await this.#updater.stop()
     await this.#d.cameras?.stop()
     for (const timer of this.#timers) clearInterval(timer)
     if (this.#retry !== null) clearTimeout(this.#retry)
@@ -484,6 +537,11 @@ export class EdgeAgent {
   publishObservations(observations: Observations): void {
     if (this.#stopping) return
     this.#emit('observations', 'obs', MESSAGE_TYPES.observations, observations, observations.periodEnd)
+  }
+
+  /** One `evt/update` event of the edge update. QoS 1 through the outbox. */
+  #emitUpdate(status: UpdateStatus): void {
+    this.#emit('update', 'update', MESSAGE_TYPES.update, status, status.at)
   }
 
   publishState(online: boolean): void {

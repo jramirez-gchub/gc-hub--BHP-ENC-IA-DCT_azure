@@ -2,7 +2,8 @@
  * Light edge of a point that is not activated (Fase 10). It has no world, no camera and no detector. It connects with
  * the certificate of its point, publishes its retained `state` and its retained `inventory` (`not_activated`, no
  * cameras, no zones) on every connect, and a state heartbeat every 60 s. It sends through a disk outbox, so the
- * sequence of its source keeps growing across restarts. It subscribes to nothing: a command to it gets no answer.
+ * sequence of its source keeps growing across restarts. It subscribes to nothing: a command to it gets no answer, and
+ * it never receives a release (`cfg/release`, edge update): its versions stay the ones of the faena manifest.
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'

@@ -47,6 +47,8 @@ export interface EdgeState {
   mqttLatencyMs: number | null
   queued: number
   clockOffsetSec: number
+  /** Edge update: versions that run, active slot, phase and sequence of the current or last release. `null` without edge. */
+  release: { activeSoftware: string, activeModel: string, slot: 'a' | 'b' | null, phase: string | null, sequence: number | null } | null
 }
 
 export interface FaultSnapshot {
@@ -131,7 +133,7 @@ export class FaultController {
   /** State of the simulated edge for the console. */
   edgeState(): EdgeState {
     const edge = this.#env.edge
-    if (edge === undefined) return { enabled: false, running: false, bootId: null, identity: 'point', restarts: 0, mqttLatencyMs: null, queued: 0, clockOffsetSec: 0 }
+    if (edge === undefined) return { enabled: false, running: false, bootId: null, identity: 'point', restarts: 0, mqttLatencyMs: null, queued: 0, clockOffsetSec: 0, release: null }
     return {
       enabled: true,
       running: edge.running,
@@ -141,6 +143,7 @@ export class FaultController {
       mqttLatencyMs: edge.linkLatencyMs(),
       queued: edge.outboxLength(),
       clockOffsetSec: Math.round(edge.chaos.clockOffsetMs / 1000),
+      release: edge.release(),
     }
   }
 

@@ -29,6 +29,8 @@ export class EdgeChaos {
   /** Battery drain with no sun, in percent per minute. */
   drainPctPerMin = 0
   tamper: TamperRequest | null = null
+  /** The health check of an edge update fails (fault `update_health_fails`): the edge rolls back. */
+  updateHealthFails = false
   /** Events sent twice on purpose since the process started. */
   duplicatesSent = 0
   /** Files altered on purpose since the process started. */
@@ -59,5 +61,6 @@ export class EdgeChaos {
     this.noSun = false
     this.drainPctPerMin = 0
     this.tamper = null
+    this.updateHealthFails = false
   }
 }

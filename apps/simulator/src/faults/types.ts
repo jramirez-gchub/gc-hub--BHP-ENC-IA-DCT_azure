@@ -12,7 +12,7 @@ export type FaultGroup = (typeof FAULT_GROUPS)[number]
 export const FAULT_IDS = [
   'camera_down', 'video_freeze', 'low_fps', 'camera_tamper', 'image_dark', 'image_blurry',
   'edge_restart', 'clock_skew', 'duplicate_events', 'out_of_order_events', 'delayed_events',
-  'malformed_message', 'evidence_tamper', 'battery_low', 'no_sun',
+  'malformed_message', 'evidence_tamper', 'battery_low', 'no_sun', 'update_health_fails',
   'link_down', 'link_latency', 'link_bandwidth', 'link_reset', 'link_slow_close', 'mqtt_only_down',
   'cert_expired', 'cert_wrong_point', 'cert_unknown_ca',
 ] as const

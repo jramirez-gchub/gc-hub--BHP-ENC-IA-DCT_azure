@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, statSync } from 'node:fs'
+import { readFileSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { makeEvent, MESSAGE_TYPES, privateKeyFromPem, publicKeyFromPem, signCommand, verifyCommand } from '@gchub/edge-contract'
+import { makeEvent, MESSAGE_TYPES, privateKeyFromPem, publicKeyFromPem, signCommand, signRelease, verifyCommand, verifyRelease } from '@gchub/edge-contract'
 import { ensurePki } from './pki-init.ts'
 import { tempDir } from './test-support.ts'
 
@@ -10,6 +10,8 @@ const hasOpenssl = spawnSync('openssl', ['version']).status === 0
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
+/** `CN = P-01` (OpenSSL 3.0) or `CN=P-01` (OpenSSL 3.5). */
+const cnPattern = (cn: string): RegExp => new RegExp(`CN ?= ?${cn}\\b`)
 const openssl = (args: string[]): string => spawnSync('openssl', args, { encoding: 'utf8' }).stdout
 
 describe.skipIf(!hasOpenssl)('ensurePki', () => {
@@ -17,13 +19,13 @@ describe.skipIf(!hasOpenssl)('ensurePki', () => {
     const dir = tempDir()
     dirs.push(dir)
     expect(ensurePki({ dir, points: ['P-01', 'P-02'], days: 1 })).toBe('created')
-    for (const key of ['broker/server.key', 'cloud/client.key', 'cloud/cmd-signing.key', 'edge/P-01/client.key', 'edge/P-02/client.key', 'ca/ca.key']) {
+    for (const key of ['broker/server.key', 'cloud/client.key', 'cloud/cmd-signing.key', 'cloud/release-signing.key', 'edge/P-01/client.key', 'edge/P-02/client.key', 'ca/ca.key']) {
       expect(statSync(join(dir, key)).mode & 0o777).toBe(0o600)
     }
     // A client certificate of every point verifies against the CA and carries the point id as CN.
     for (const [file, cn] of [['edge/P-01/client.crt', 'P-01'], ['edge/P-02/client.crt', 'P-02'], ['cloud/client.crt', 'cloud']] as const) {
       expect(spawnSync('openssl', ['verify', '-CAfile', join(dir, 'ca/ca.crt'), join(dir, file)]).status).toBe(0)
-      expect(openssl(['x509', '-in', join(dir, file), '-noout', '-subject'])).toContain(`CN = ${cn}`)
+      expect(openssl(['x509', '-in', join(dir, file), '-noout', '-subject'])).toMatch(cnPattern(cn))
     }
     const san = openssl(['x509', '-in', join(dir, 'broker/server.crt'), '-noout', '-ext', 'subjectAltName'])
     expect(san).toContain('DNS:mqtt')
@@ -33,11 +35,27 @@ describe.skipIf(!hasOpenssl)('ensurePki', () => {
     const event = makeEvent({ type: MESSAGE_TYPES.ptzReq, source: 'gchub/cloud', seq: 1, data: { expiresAt: new Date(Date.now() + 5000).toISOString(), jti: 'j-1' } })
     const jws = signCommand(event, privateKeyFromPem(readFileSync(join(dir, 'cloud/cmd-signing.key'), 'utf8')))
     expect(verifyCommand(event, jws, publicKeyFromPem(readFileSync(join(dir, 'edge/P-01/cmd-signing.pub'), 'utf8')), { now: Date.now() }).ok).toBe(true)
+    // The release key pair works with the contract and is not the command key.
+    const releaseKey = privateKeyFromPem(readFileSync(join(dir, 'cloud/release-signing.key'), 'utf8'))
+    for (const point of ['P-01', 'P-02']) {
+      expect(statSync(join(dir, 'edge', point, 'release-signing.pub')).mode & 0o777).toBe(0o644)
+      const releasePub = publicKeyFromPem(readFileSync(join(dir, 'edge', point, 'release-signing.pub'), 'utf8'))
+      expect(verifyRelease(event, signRelease(event, releaseKey), releasePub).ok).toBe(true)
+    }
+    expect(readFileSync(join(dir, 'edge/P-01/release-signing.pub'), 'utf8')).not.toBe(readFileSync(join(dir, 'edge/P-01/cmd-signing.pub'), 'utf8'))
+    const commandPub = publicKeyFromPem(readFileSync(join(dir, 'edge/P-01/cmd-signing.pub'), 'utf8'))
+    expect(verifyRelease(event, signRelease(event, releaseKey), commandPub).ok).toBe(false)
     // Valid for 1 day only: the 2 day threshold asks for a new set.
     expect(ensurePki({ dir, points: ['P-01', 'P-02'], days: 1 })).toBe('renewed')
     expect(ensurePki({ dir, points: ['P-01', 'P-02'], days: 30 })).toBe('renewed')
     expect(ensurePki({ dir, points: ['P-01', 'P-02'], days: 30 })).toBe('kept')
     expect(ensurePki({ dir, points: ['P-01', 'P-02', 'P-03'], days: 30 })).toBe('renewed')
+    // A set of an older version without the release key is generated again.
+    unlinkSync(join(dir, 'edge/P-02/release-signing.pub'))
+    expect(ensurePki({ dir, points: ['P-01', 'P-02', 'P-03'], days: 30 })).toBe('renewed')
+    unlinkSync(join(dir, 'cloud/release-signing.key'))
+    expect(ensurePki({ dir, points: ['P-01', 'P-02', 'P-03'], days: 30 })).toBe('renewed')
+    expect(ensurePki({ dir, points: ['P-01', 'P-02', 'P-03'], days: 30 })).toBe('kept')
   })
 
   it('rejects an invalid point id before it runs openssl', () => {
@@ -59,16 +77,16 @@ describe.skipIf(!hasOpenssl)('ensurePki test identities (Fase 7)', () => {
 
     // The point certificate is fine. The wrong-point one is valid, for P-02.
     expect(verify('wrong-point').status).toBe(0)
-    expect(subject('wrong-point')).toContain('CN = P-02')
+    expect(subject('wrong-point')).toMatch(cnPattern('P-02'))
     // Expired: right CA, right point, dates in the past.
     const expired = verify('expired')
     expect(expired.status).not.toBe(0)
     expect(expired.out).toMatch(/expired/i)
-    expect(subject('expired')).toContain('CN = P-01')
+    expect(subject('expired')).toMatch(cnPattern('P-01'))
     // Unknown CA: the issuer is not the development CA.
     const unknown = verify('unknown-ca')
     expect(unknown.status).not.toBe(0)
-    expect(subject('unknown-ca')).toContain('CN = P-01')
+    expect(subject('unknown-ca')).toMatch(cnPattern('P-01'))
     // Keys are private; the folders carry the CA the broker trusts for the server check.
     for (const name of ['expired', 'wrong-point', 'unknown-ca']) {
       expect(statSync(join(dir, 'test', name, 'client.key')).mode & 0o777).toBe(0o600)

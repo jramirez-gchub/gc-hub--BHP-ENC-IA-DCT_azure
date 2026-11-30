@@ -108,6 +108,11 @@ export interface PointServices {
   profile(): PointProfile | null
   /** Called by the edge when the inventory may have changed. */
   onInventoryChange(listener: () => void): () => void
+  /**
+   * Software and model versions of the release that runs on the edge (edge update), or `null`: those of the faena
+   * manifest. `versions()` and the inventory report them. The edge publishes the inventory again itself.
+   */
+  setReleaseVersions?(versions: { software: string, model: string } | null): void
 }
 
 /** The site as the control API sees it. */

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { ConfigError, loadConfig } from './config.ts'
 import { startControlServer } from './control/server.ts'
 import { EvidenceNotFoundError } from './edge/evidence-fetch.ts'
+import { prepareReleaseCatalog } from './edge/release-catalog.ts'
 import type { RenderEvidenceFn } from './edge/evidence-fetch.ts'
 import { EpisodeError, episodeTruth, renderEvidence } from './episodes/index.ts'
 import { loadFaena } from './faena/index.ts'
@@ -34,6 +35,8 @@ async function main(): Promise<void> {
 
   // The seed is ready before any edge connects: the app loads it, then the live messages add to it.
   const seed = await prepareSeed({ faena, dir: site.seedDir, maxAgeMin: site.seedMaxAgeMin, seed: config.seed, now: new Date(), log })
+  // The release catalog too (edge update, ADR 0028): the app offers its versions and serves its artifacts.
+  if (site.releaseDir !== null) prepareReleaseCatalog({ dir: site.releaseDir, now: new Date(), log })
   const episodeDeps = { faena, cacheDir: join(config.dataDir, 'episodes'), ffmpegPath: config.ffmpegPath, log, width: config.width, height: config.height }
   const render: RenderEvidenceFn = async (recipe, kind) => {
     try {
