@@ -54,6 +54,7 @@ export async function assertConnectedToTestDatabase(db: Kysely<Database>): Promi
 
 /** Order that respects the foreign keys: children first. */
 export const DELETE_ORDER: readonly TableName[] = [
+  'ola1.edge_release',
   'ola1.evidence_export',
   'ola1.finding_evidence',
   'ola1.finding_review',

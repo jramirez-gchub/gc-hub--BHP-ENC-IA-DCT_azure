@@ -14,6 +14,8 @@ export const testRuntimeConfig = {
     // The frozen development seed of the repository (ADR 0020). The tests set the clock to its `now`.
     seedDir: fileURLToPath(new URL('../../../../fixtures/seed', import.meta.url)),
     seedWaitSeconds: 5,
+    // Release catalog of the edge update (ADR 0028). Empty: the specs that need it write a catalog to a temp folder.
+    releaseDir: '',
     // Test users without a scope in the seed get every point. One test sets '' to check the denial by default.
     defaultScope: 'all',
     mockDefaultScope: '',
@@ -27,6 +29,7 @@ export const testRuntimeConfig = {
       certFile: '',
       keyFile: '',
       cmdSigningKeyFile: '',
+      releaseSigningKeyFile: '',
       evidenceDir: '',
       evidenceQuotaBytes: 10_000_000_000,
       evidenceFetchedBytes: 2_000_000_000,

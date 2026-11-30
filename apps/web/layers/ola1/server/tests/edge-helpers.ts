@@ -141,6 +141,8 @@ export interface TestIngestionOptions extends Pick<EdgeIngestionOptions, 'reload
   now?: () => number
   /** PEM of the command signing key. Without it, commands answer 503. */
   signingKeyPem?: string
+  /** PEM of the release signing key (ADR 0028). Without it, no release is sent. */
+  releaseKeyPem?: string
   relayFetch?: RelayFetch
 }
 
@@ -155,6 +157,8 @@ export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() 
       certFile: 'cert',
       keyFile: 'key',
       cmdSigningKeyFile: options.signingKeyPem ? 'cmd-signing.key' : '',
+      releaseSigningKeyFile: options.releaseKeyPem ? 'release-signing.key' : '',
+      releaseDir: testRuntimeConfig.ola1.releaseDir,
       evidenceDir: testRuntimeConfig.ola1.edge.evidenceDir,
       evidenceQuotaBytes: testRuntimeConfig.ola1.edge.evidenceQuotaBytes,
       evidenceFetchedBytes: testRuntimeConfig.ola1.edge.evidenceFetchedBytes,
@@ -167,7 +171,7 @@ export async function startTestIngestion(broker: FakeBroker, nowOrOptions?: (() 
     },
     connector: broker.connector,
     dataset: async () => ola1Store(),
-    readPem: async path => Buffer.from(path === 'cmd-signing.key' && options.signingKeyPem ? options.signingKeyPem : 'test pem'),
+    readPem: async path => Buffer.from(path === 'cmd-signing.key' && options.signingKeyPem ? options.signingKeyPem : path === 'release-signing.key' && options.releaseKeyPem ? options.releaseKeyPem : 'test pem'),
     now,
     relayFetch: options.relayFetch,
     timers: false,

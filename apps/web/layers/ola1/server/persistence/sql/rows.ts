@@ -19,6 +19,7 @@ import type {
   NewAuditEntry,
   NewCamera,
   NewCameraSnapshot,
+  NewEdgeRelease,
   NewEventRule,
   NewEvidenceExport,
   NewFinding,
@@ -60,6 +61,8 @@ import {
 } from '../../../shared/ola1'
 import type { EventRule, Zone, ZoneVersion } from '../../../shared/ola1-config'
 import { exporterRoleLabel } from '../../../shared/ola1-evidence'
+import type { EdgeRelease } from '../../../shared/ola1-releases'
+import { RELEASE_ERROR_CODES, RELEASE_PHASES, RELEASE_STATUSES } from '../../../shared/ola1-releases'
 import type { Report, ReportSchedule } from '../../../shared/ola1-reports'
 import { DELIVERIES, REPORT_FORMATS, REPORT_TYPES } from '../../../shared/ola1-reports'
 import type { DataSource, EvidenceExpectation, EvidenceRecord, KnownUser, StoredAudit, StoredFinding, StoredHealth, StoredIncident, StoredOutage } from '../../store/store'
@@ -508,6 +511,36 @@ export function zoneVersionRow(v: ZoneVersion, zones: readonly Zone[] | null, so
     changes: json(v.changes),
     zones: zones === null ? null : json(zones),
     source,
+  }
+}
+
+/** One release of the edge (ADR 0028). The progress columns change with `release.progress`. */
+export function releaseRow(r: EdgeRelease): NewEdgeRelease {
+  const by = userColumns(r.by)
+  return {
+    release_id: r.releaseId,
+    point_id: r.pointId,
+    sequence: r.sequence,
+    software_version: r.softwareVersion,
+    software_artifact: r.artifacts.software.name,
+    software_sha256: r.artifacts.software.sha256,
+    software_bytes: r.artifacts.software.bytes,
+    model_version: r.modelVersion,
+    model_artifact: r.artifacts.model.name,
+    model_sha256: r.artifacts.model.sha256,
+    model_bytes: r.artifacts.model.bytes,
+    min_battery_pct: r.minBatteryPct,
+    published_at: instant(r.publishedAt),
+    by_sub: by.sub,
+    by_name: by.name,
+    by_initials: by.initials,
+    reason: cut(r.reason, 500),
+    status: r.status,
+    phase: r.phase,
+    progress_pct: r.progressPct,
+    error_code: r.errorCode,
+    updated_at: instant(r.updatedAt),
+    source: 'user',
   }
 }
 
@@ -1194,3 +1227,51 @@ export const counterDecoder = z.object({
   scope_year: z.number().int().min(0).max(9999),
   last_value: counterValue,
 }).transform(r => ({ name: r.name, year: r.scope_year, last: r.last_value }))
+
+/** A `bigint` byte count of an artifact (the driver gives a decimal string): 1 or more. */
+const byteCount = z.union([z.string().regex(/^\d{1,15}$/), z.number()]).transform(Number).pipe(z.number().int().min(1).max(Number.MAX_SAFE_INTEGER))
+const sha256Text = z.string().regex(/^[a-f0-9]{64}$/)
+
+export const releaseDecoder = z.object({
+  release_id: uuid,
+  point_id: pointIdSchema,
+  sequence: z.number().int().min(1),
+  software_version: text.min(1).max(40),
+  software_artifact: text.min(1),
+  software_sha256: sha256Text,
+  software_bytes: byteCount,
+  model_version: text.min(1).max(40),
+  model_artifact: text.min(1),
+  model_sha256: sha256Text,
+  model_bytes: byteCount,
+  min_battery_pct: z.number().int().min(0).max(100),
+  published_at: iso,
+  by_sub: text,
+  by_name: text,
+  by_initials: text,
+  reason: text,
+  status: z.enum(RELEASE_STATUSES),
+  phase: z.enum(RELEASE_PHASES).nullable(),
+  progress_pct: z.number().min(0).max(100).nullable(),
+  error_code: z.enum(RELEASE_ERROR_CODES).nullable(),
+  updated_at: iso,
+}).transform((r): EdgeRelease => ({
+  releaseId: r.release_id,
+  pointId: r.point_id,
+  sequence: r.sequence,
+  softwareVersion: r.software_version,
+  modelVersion: r.model_version,
+  artifacts: {
+    software: { name: r.software_artifact, sha256: r.software_sha256, bytes: r.software_bytes },
+    model: { name: r.model_artifact, sha256: r.model_sha256, bytes: r.model_bytes },
+  },
+  minBatteryPct: r.min_battery_pct,
+  publishedAt: r.published_at,
+  by: userRefOf(r.by_sub, r.by_name, r.by_initials),
+  reason: r.reason,
+  status: r.status,
+  phase: r.phase,
+  progressPct: r.progress_pct,
+  errorCode: r.error_code,
+  updatedAt: r.updated_at,
+}))

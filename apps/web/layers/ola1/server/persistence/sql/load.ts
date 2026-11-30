@@ -18,12 +18,13 @@ import type { ExpressionBuilder, Kysely } from 'kysely'
 import type { z } from 'zod'
 import type { Incident, TraceEntry } from '../../../shared/ola1'
 import type { Zone, ZoneDelivery, ZoneVersion } from '../../../shared/ola1-config'
+import type { EdgeRelease } from '../../../shared/ola1-releases'
 import type { ReportSchedule } from '../../../shared/ola1-reports'
 import { restorePresence } from '../../store/seed'
 import type { StoredFinding } from '../../store/store'
 import { Ola1Store, STORE_LIMITS, swapOla1Store } from '../../store/store'
 import type { AuditEntry, AuditRingClass, Ola1DurableState, ZoneStore } from '../../utils/ola1-data'
-import { AUDIT_EVIDENCE_VIEWS, AUDIT_MAX, auditRingOf, defaultSchedules, MAX_ON_DEMAND } from '../../utils/ola1-data'
+import { AUDIT_EVIDENCE_VIEWS, AUDIT_MAX, auditRingOf, defaultSchedules, MAX_ON_DEMAND, MAX_RELEASES_PER_POINT } from '../../utils/ola1-data'
 import { emptyDurableState, replaceDurableState } from '../durable-state'
 import type { Database } from './database'
 import {
@@ -45,6 +46,7 @@ import {
   pointDecoder,
   pointZoneStateDecoder,
   preservationDecoder,
+  releaseDecoder,
   reportDecoder,
   reviewDecoder,
   sampleDecoder,
@@ -276,6 +278,13 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
   const usedIncident = highestOf(await topId('ola1.incident', 'incident_id'), INCIDENT_ID)
   const usedExports = (await db.selectFrom('ola1.evidence_export').select(['local_year', eb => eb.fn.max<number>('sequence').as('top')]).groupBy('local_year').execute())
     .map(r => ({ year: Number(r.local_year), last: Number(r.top) })).filter(e => Number.isSafeInteger(e.year) && Number.isSafeInteger(e.last) && e.last > 0)
+  // Releases of the edge: the newest `MAX_RELEASES_PER_POINT` of each point, newest first (the bound of the state).
+  const releases = new Map<string, EdgeRelease[]>()
+  for (const pointId of pointIds) {
+    const rows = await db.selectFrom('ola1.edge_release').selectAll().where('point_id', '=', pointId).orderBy('sequence', 'desc').top(MAX_RELEASES_PER_POINT).execute()
+    const list = decodeAll(report, 'edge_release', rows, releaseDecoder)
+    if (list.length) releases.set(pointId, list)
+  }
   const seedRows = decodeAll(report, 'seed_import', await db.selectFrom('ola1.seed_import').selectAll().execute(), seedImportDecoder)
 
   // ---------------------------------------------------------------- files on disk
@@ -378,6 +387,8 @@ export async function loadOla1(db: Kysely<Database>, options: LoadOptions): Prom
   durable.exportSequence = newestYear >= 0 ? { year: newestYear, last: exportYears.get(newestYear)! } : null
   durable.incidentSequence = Math.max(usedIncident, ...countersBy('incident').map(c => c.last))
   count('incident', durable.incidents.length)
+  durable.releases = releases
+  count('edge_release', [...releases.values()].reduce((n, list) => n + list.length, 0))
 
   report.durationMs = Math.round(performance.now() - started)
   for (const [table, n] of Object.entries(report.invalid)) log('load_rows_invalid', { table, count: n })

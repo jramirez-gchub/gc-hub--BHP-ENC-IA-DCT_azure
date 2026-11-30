@@ -13,7 +13,8 @@ import { machineRequestOf, requestPaths } from './machine-routes'
 /** Default limit: the global `requestSizeLimiter.maxRequestSizeInBytes` of nuxt.config.ts. */
 export const DEFAULT_BODY_LIMIT = 1_000_000
 /** Exact limits of the machine routes (sim mode). Evidence: the clip limit of the contract (ADR 0018). */
-export const MACHINE_BODY_LIMITS = { evidence: 500_000_000, snapshot: 1_048_576, relay_auth: 16_384 } as const
+/** Release artifact: a GET of the edge, no body. */
+export const MACHINE_BODY_LIMITS = { evidence: 500_000_000, snapshot: 1_048_576, relay_auth: 16_384, release_artifact: 0 } as const
 /** WHEP offer of the browser: an SDP of at most 32 768 characters (ADR 0019). */
 export const WHEP_BODY_LIMIT = 32_768
 const WHEP_PATH = /^\/api\/ola1\/cameras\/[^/]+\/live\/whep$/

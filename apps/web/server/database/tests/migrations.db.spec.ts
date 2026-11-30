@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { sql } from 'kysely'
 import type { Kysely } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { NO_MIGRATIONS } from 'kysely/migration'
 import { createMigrator, LATEST_MIGRATION, MIGRATIONS } from '../migrations'
 import type { Database } from '../schema'
 import { TABLE_COLUMNS } from '../schema'
@@ -13,6 +14,11 @@ import { assertConnectedToTestDatabase, assertTestDatabaseName, migrateToLatest,
 
 const WEB_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const TABLE_COUNT = Object.keys(TABLE_COLUMNS).length
+/** Every migration, in order, as the migrator reports them. */
+const ALL = (direction: 'Up' | 'Down') => {
+  const names = Object.keys(MIGRATIONS)
+  return (direction === 'Up' ? names : [...names].reverse()).map(migrationName => ({ migrationName, direction, status: 'Success' }))
+}
 
 let owner: Kysely<Database>
 
@@ -75,7 +81,7 @@ describe('migrations', () => {
   it('applies every migration on an empty database, and a second run changes nothing', async () => {
     const first = await createMigrator(owner).migrateToLatest()
     expect(first.error).toBeUndefined()
-    expect(first.results).toEqual([{ migrationName: '0001_ola1_initial', direction: 'Up', status: 'Success' }])
+    expect(first.results).toEqual(ALL('Up'))
     expect(await ola1TableCount()).toBe(TABLE_COUNT)
 
     const second = await createMigrator(owner).migrateToLatest()
@@ -96,14 +102,14 @@ describe('migrations', () => {
   })
 
   it('goes down to an empty schema and up again', async () => {
-    const down = await createMigrator(owner).migrateDown()
+    const down = await createMigrator(owner).migrateTo(NO_MIGRATIONS)
     expect(down.error).toBeUndefined()
-    expect(down.results).toEqual([{ migrationName: '0001_ola1_initial', direction: 'Down', status: 'Success' }])
+    expect(down.results).toEqual(ALL('Down'))
     expect(await ola1TableCount()).toBe(0)
 
     const up = await createMigrator(owner).migrateToLatest()
     expect(up.error).toBeUndefined()
-    expect(up.results).toEqual([{ migrationName: '0001_ola1_initial', direction: 'Up', status: 'Success' }])
+    expect(up.results).toEqual(ALL('Up'))
     expect(await ola1TableCount()).toBe(TABLE_COUNT)
   })
 
@@ -112,7 +118,7 @@ describe('migrations', () => {
     const first = runCli()
     expect(first.status, first.raw).toBe(0)
     expect(first.lines.map(line => [line.msg, line.migration ?? null, line.status ?? null])).toEqual([
-      ['migration', '0001_ola1_initial', 'Success'],
+      ...Object.keys(MIGRATIONS).map(name => ['migration', name, 'Success']),
       ['migrations applied', null, null],
     ])
     expect(first.raw).not.toContain(ownerSettings().password)

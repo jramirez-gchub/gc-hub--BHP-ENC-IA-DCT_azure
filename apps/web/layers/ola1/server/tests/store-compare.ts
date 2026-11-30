@@ -131,6 +131,7 @@ export function stateSnapshot(s: StateLike, seedIncidentIds: readonly string[] =
     scopes: canonical(s.scopes),
     exportSequence: canonical(s.exportSequence),
     incidentSequence: Math.max(...numbers),
+    releases: canonical(s.releases),
   }
 }
 

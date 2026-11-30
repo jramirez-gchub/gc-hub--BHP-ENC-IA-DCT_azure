@@ -62,6 +62,7 @@ export function pointRow(ds: Ola1Store, p: DatasetPoint): PointRow {
     edge: {
       tempC: tel?.edgeTempC ?? null,
       inferenceFps: tel?.inferenceFps ?? null,
+      softwareVersion: presence?.state?.softwareVersion ?? inventory.softwareVersion,
       modelVersion: presence?.state?.modelVersion ?? inventory.modelVersion,
       rulesVersion: presence?.state?.rulesVersion ?? inventory.rulesVersion,
       storageUsedPct: tel?.storageUsedPct ?? null,

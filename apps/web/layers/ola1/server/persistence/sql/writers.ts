@@ -40,6 +40,8 @@ import type {
   Ola1Change,
   OutageClosedChange,
   PreservedAddedChange,
+  ReleaseProgressChange,
+  ReleasePublishedChange,
   ReportScheduleSetChange,
   ReviewSetChange,
   SampleUpsertChange,
@@ -71,6 +73,7 @@ import {
   pointRow,
   preservationRow,
   receiptRow,
+  releaseRow,
   reportRow,
   reviewRow,
   sampleRow,
@@ -250,12 +253,14 @@ interface Plan {
   reports: Report[]
   exportSequences: ExportSequenceChange[]
   seedInfo: SeedInfoChange[]
+  /** Releases of the edge and their progress, in their original order (a release before its progress). */
+  releases: (ReleasePublishedChange | ReleaseProgressChange)[]
 }
 
 const emptyPlan = (): Plan => ({
   inventories: [], findings: [], closed: [], findingEvidence: [], evidenceRecords: [], observations: [], outages: [], outagesClosed: [],
   health: [], samples: [], maintenance: [], incidents: [], incidentUpdates: [], audit: [], scopes: [], users: [], receipts: [],
-  snapshots: [], reviews: [], preserved: [], traces: [], zones: [], rules: [], schedules: [], reports: [], exportSequences: [], seedInfo: [],
+  snapshots: [], reviews: [], preserved: [], traces: [], zones: [], rules: [], schedules: [], reports: [], exportSequences: [], seedInfo: [], releases: [],
 })
 
 /** The writer of each change kind. Exhaustive: a new kind of `Ola1Change` without a case fails the typecheck. */
@@ -328,6 +333,9 @@ export function planChanges(changes: readonly Ola1Change[]): Plan {
       case 'export.sequence': plan.exportSequences.push(change)
         break
       case 'seed.info': plan.seedInfo.push(change)
+        break
+      case 'release.published':
+      case 'release.progress': plan.releases.push(change)
         break
       default: {
         const unknown: never = change
@@ -462,6 +470,34 @@ async function writeZoneVersions(ctx: Context, rows: readonly Insertable<'ola1.z
     const known = await ctx.db.selectFrom('ola1.zone_version').select(['zones', 'by_sub', 'published_at']).where('point_id', '=', row.point_id).where('version', '=', row.version).executeTakeFirst(ctx.query)
     if (!known) await ctx.db.insertInto('ola1.zone_version').values(row).execute(ctx.query)
     else if (keyText([known.zones, known.by_sub, known.published_at]) !== keyText([row.zones ?? null, row.by_sub, row.published_at ?? null])) throw new Ola1WriteConflictError('zone_version')
+  }
+}
+
+/**
+ * Releases of the edge (ADR 0028). A release is insert only: the same release again (same id, point, sequence,
+ * versions, author and time) is a retried commit (no-op); other content with the same id, or another release with the
+ * same point and sequence, is a conflict (the sequence was used by a commit that the memory does not know, see
+ * `writeExports`). A progress updates the status columns of its release.
+ */
+async function writeReleases(ctx: Context, changes: Plan['releases']): Promise<void> {
+  const db = ctx.db
+  for (const change of changes) {
+    if (change.kind === 'release.progress') {
+      await db.updateTable('ola1.edge_release')
+        .set({ status: change.status, phase: change.phase, progress_pct: change.progressPct, error_code: change.errorCode, updated_at: instant(change.at) })
+        .where('release_id', '=', change.releaseId).where('point_id', '=', change.pointId).execute(ctx.query)
+      continue
+    }
+    const row = releaseRow(change.release)
+    const known = await db.selectFrom('ola1.edge_release').select(['release_id', 'sequence', 'software_version', 'model_version', 'by_sub', 'published_at'])
+      .where('point_id', '=', row.point_id).where(eb => eb.or([eb('release_id', '=', row.release_id), eb('sequence', '=', row.sequence)])).execute(ctx.query)
+    if (!known.length) {
+      await db.insertInto('ola1.edge_release').values(row).execute(ctx.query)
+      continue
+    }
+    const same = known.length === 1 && keyText([known[0]!.release_id, known[0]!.sequence, known[0]!.software_version, known[0]!.model_version, known[0]!.by_sub, known[0]!.published_at])
+      === keyText([row.release_id, row.sequence, row.software_version, row.model_version, row.by_sub, row.published_at])
+    if (!same) throw new Ola1WriteConflictError('edge_release')
   }
 }
 
@@ -633,6 +669,7 @@ export async function writeChanges(db: Kysely<Database>, changes: readonly Ola1C
   await writeRules(ctx, plan.rules)
   await writeSchedules(ctx, plan.schedules)
   await writeRows(ctx, 'ola1.report_request', ['report_id'], plan.reports.map(reportRow), 'insert-missing')
+  await writeReleases(ctx, plan.releases)
   await writeCounters(ctx, plan)
   await writeRows(ctx, 'ola1.seed_import', ['import_id'], plan.seedInfo.map(seedImportRow), 'insert-missing')
 }

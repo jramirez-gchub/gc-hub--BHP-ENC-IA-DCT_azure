@@ -68,13 +68,20 @@ export class SqlPersistence implements Ola1Persistence {
     await inTransaction(this.#db, signal, trx => writeChanges(trx, changes, { signal, evidenceDir: this.#evidenceDir, origin: this.#origin, nowIso: new Date(ola1Now()).toISOString() }))
   }
 
-  /** The export counter of the year (`ola1.counter`), or the newest zone version of the point. 0 when there is none. */
+  /**
+   * The export counter of the year (`ola1.counter`), the newest zone version of the point, or the newest release
+   * sequence of the point. 0 when there is none.
+   */
   async storedSequence(sequence: Ola1Sequence, options: Ola1CommitOptions = {}): Promise<number> {
     const query = { signal: options.signal, inflightQueryAbortStrategy: 'cancel query' as const }
     let value: unknown
     if (sequence.kind === 'export') {
       const row = await this.#db.selectFrom('ola1.counter').select('last_value').where('name', '=', 'export').where('scope_year', '=', sequence.year).executeTakeFirst(query)
       value = row?.last_value ?? 0
+    }
+    else if (sequence.kind === 'release') {
+      const row = await this.#db.selectFrom('ola1.edge_release').select(eb => eb.fn.max<number | null>('sequence').as('top')).where('point_id', '=', sequence.pointId).executeTakeFirst(query)
+      value = row?.top ?? 0
     }
     else {
       const row = await this.#db.selectFrom('ola1.zone_version').select(eb => eb.fn.max<number | null>('version').as('top')).where('point_id', '=', sequence.pointId).executeTakeFirst(query)

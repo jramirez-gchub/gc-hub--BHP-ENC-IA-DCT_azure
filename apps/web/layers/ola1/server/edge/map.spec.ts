@@ -157,6 +157,8 @@ describe('edgeStartDecision', () => {
     certFile: '/pki/cloud/client.crt',
     keyFile: '/pki/cloud/client.key',
     cmdSigningKeyFile: '',
+    releaseSigningKeyFile: '',
+    releaseDir: '',
     evidenceDir: '/tmp/evidence',
     evidenceQuotaBytes: 10_000_000_000,
     evidenceFetchedBytes: 2_000_000_000,

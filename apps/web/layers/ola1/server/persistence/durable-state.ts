@@ -22,6 +22,7 @@ export function emptyDurableState(): Ola1DurableState {
     scopes: new Map(),
     exportSequence: null,
     incidentSequence: 0,
+    releases: new Map(),
   }
 }
 

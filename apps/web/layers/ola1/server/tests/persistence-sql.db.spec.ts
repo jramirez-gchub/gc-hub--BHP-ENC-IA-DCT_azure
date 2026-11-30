@@ -26,10 +26,13 @@ import type { Ola1Loaded } from '../persistence/sql/load'
 import { atParam, localDateOf } from '../persistence/sql/rows'
 import { importSeedBundle } from '../persistence/sql/seed-import'
 import { CommitAbortedError, SqlPersistence } from '../persistence/sql/sql-persistence'
+import { Ola1WriteConflictError } from '../persistence/sql/writers'
+import type { ReleasesResponse } from '../../shared/ola1-releases'
 import type { NewOutage, Ola1Store, StoredFinding, StoredOutage } from '../store/store'
 import { replaceOla1Store } from '../store/store'
 import { applyMachineChange, audit, nextIncidentId, ola1State } from '../utils/ola1-data'
 import { USERS } from './handlers.cases'
+import { clearTestReleaseCatalog, releaseBody, useTestReleaseCatalog } from './release-helpers'
 import { SEED_NOW, seedFindingId } from './seed-data'
 import { expectSameState, expectSameStore } from './store-compare'
 import { frozenBundle, resetOla1State, resetOla1Store } from './state'
@@ -246,6 +249,53 @@ describe('round trip: commit -> load = memory', () => {
     expect(loaded.store.evidence.get(id)?.stored).toEqual({})
     expect(loaded.store.evidence.get(id)?.announced).toEqual(new Set(['thumbnail', 'clip']))
     expect(loaded.store.snapshots.size).toBe(0)
+  })
+})
+
+describe('releases of the edge (ADR 0028)', () => {
+  it('stores a published release and its progress, loads them back, and keeps the sequence of the point', async () => {
+    useTestReleaseCatalog()
+    try {
+      const first = await call(USERS.admin, 'POST', '/api/ola1/releases/publish', releaseBody(['P-01', 'P-02'], { reason: `Versión ${NASTY}` })) as ReleasesResponse
+      const p01 = first.items.find(p => p.pointId === 'P-01')!.latest!
+      expect(p01).toMatchObject({ sequence: 1, status: 'pending_delivery' })
+      // Progress inside an edge message (machine change), committed with the journal.
+      applyMachineChange(ds, { kind: 'release.progress', releaseId: p01.releaseId, pointId: 'P-01', status: 'in_progress', phase: 'downloading', progressPct: 37.5, errorCode: null, at: iso(SEED_NOW) })
+      await commitJournal()
+      const second = await call(USERS.admin, 'POST', '/api/ola1/releases/publish', releaseBody(['P-01'])) as ReleasesResponse
+      const next = second.items.find(p => p.pointId === 'P-01')!.latest!
+      expect(next.sequence).toBe(2)
+      applyMachineChange(ds, { kind: 'release.progress', releaseId: next.releaseId, pointId: 'P-01', status: 'rolled_back', phase: 'rolled_back', progressPct: null, errorCode: 'health_check_failed', at: iso(SEED_NOW + 1000) })
+      await commitJournal()
+
+      const loaded = await expectWorld()
+      expect(loaded.state.releases.get('P-01')?.map(r => [r.sequence, r.status, r.phase, r.progressPct, r.errorCode])).toEqual([[2, 'rolled_back', 'rolled_back', null, 'health_check_failed'], [1, 'in_progress', 'downloading', 37.5, null]])
+      expect(loaded.state.releases.get('P-01')?.[1]?.reason).toBe(`Versión ${NASTY}`)
+      expect(await persistence.storedSequence({ kind: 'release', pointId: 'P-01' })).toBe(2)
+      expect(await persistence.storedSequence({ kind: 'release', pointId: 'P-03' })).toBe(0)
+
+      // The same release again is a retried commit (no-op); another release with a used sequence is a conflict.
+      const stored = ola1State().releases.get('P-01')![0]!
+      await persistence.commit([{ kind: 'release.published', release: structuredClone(stored) as typeof stored }])
+      await expect(persistence.commit([{ kind: 'release.published', release: { ...structuredClone(stored), releaseId: randomUUID() } as typeof stored }])).rejects.toBeInstanceOf(Ola1WriteConflictError)
+      await expect(persistence.commit([{ kind: 'release.published', release: { ...structuredClone(stored), softwareVersion: 'otra' } as typeof stored }])).rejects.toBeInstanceOf(Ola1WriteConflictError)
+      const rows = await owner.selectFrom('ola1.edge_release').select(['point_id', 'sequence', 'status']).orderBy('point_id').orderBy('sequence').execute()
+      expect(rows).toEqual([
+        { point_id: 'P-01', sequence: 1, status: 'in_progress' },
+        { point_id: 'P-01', sequence: 2, status: 'rolled_back' },
+        { point_id: 'P-02', sequence: 1, status: 'pending_delivery' },
+      ])
+    }
+    finally {
+      clearTestReleaseCatalog()
+    }
+  })
+
+  it('refuses a status, a phase or an error code outside the contract (CHECK constraints)', async () => {
+    const row = await owner.selectFrom('ola1.edge_release').select(['release_id']).where('point_id', '=', 'P-02').executeTakeFirstOrThrow()
+    for (const set of [{ status: 'done' }, { phase: 'sleeping' }, { error_code: 'oops' }, { progress_pct: 101 }] as const) {
+      await expect(app.updateTable('ola1.edge_release').set(set).where('release_id', '=', row.release_id).execute()).rejects.toBeDefined()
+    }
   })
 })
 
