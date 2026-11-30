@@ -9,7 +9,7 @@
 
 GC-HUB debe actualizar las aplicaciones y los modelos de cada borde sin viajar al punto. El contrato pide controlar formalmente las versiones de software, modelos y reglas (ARQ-14, IA-11). También pide documentar las condiciones de actualización de cada modelo (IA-09).
 
-El diseño del carro H0 (`docs/Carro`, revisión B del 27-11-2026) fija el equipo del borde y su entorno:
+El diseño del carro H0 ([`docs/carro-h0`](../carro-h0/index.html), revisión B del 27-11-2026) fija el equipo del borde y su entorno:
 
 | Tema | Valor | Consecuencia para la actualización |
 | --- | --- | --- |
@@ -70,6 +70,6 @@ En el simulador, los 2 artefactos (software y modelo) son archivos deterministas
 
 ## Fuentes
 
-- Diseño del carro H0: `docs/Carro/Carro H0 - Diseño y confirmaciones para BHP y BE-Energy - Rev B.docx`.
+- Diseño del carro H0: [`docs/carro-h0/index.html`](../carro-h0/index.html), versión web de «Carro H0 - Diseño y confirmaciones para BHP y BE-Energy - Rev B».
 - NVIDIA Jetson Linux, Update and Redundancy: <https://docs.nvidia.com/jetson/archives/r39.2/DeveloperGuide/SD/Bootloader/UpdateAndRedundancy.html>
 - Contrato: `packages/edge-contract` (revisión 2.1), `asyncapi.yaml`.
