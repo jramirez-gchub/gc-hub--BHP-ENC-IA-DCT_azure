@@ -67,6 +67,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 main { display: block; }
 .slide { min-height: 100vh; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: calc(var(--bar-h) + 28px) clamp(16px, 3.5vw, 64px) 40px; max-width: 1840px; margin: 0 auto; border-bottom: 1px solid var(--line); }
 .slide.alto { justify-content: flex-start; }
+.modelo-img { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin: 12px 0 16px; overflow-x: auto; }
+.modelo-img img { display: block; width: 100%; min-width: 900px; height: auto; }
 .kicker { color: var(--primary); font-weight: 600; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .lead { font-size: 1.12rem; color: var(--muted); max-width: 80ch; }
 .muted { color: var(--muted); }
@@ -683,6 +685,26 @@ scripts/               .env, smoke y pruebas de extremo a extremo
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="PRI-01">PRI-01</span> <span class="ref req" data-ref="PRI-03">PRI-03</span> <span class="ref req" data-ref="PRI-04">PRI-04</span> <span class="ref req" data-ref="PRI-05">PRI-05</span> <span class="ref req" data-ref="PRI-07">PRI-07</span> <span class="ref req" data-ref="ALC-22">ALC-22</span> <span class="ref req" data-ref="IA-13">IA-13</span> <span class="ref req" data-ref="SEG-04">SEG-04</span> <span class="ref req" data-ref="DAT-05">DAT-05</span> <span class="ref req" data-ref="DAT-11">DAT-11</span> <span class="ref rule" data-ref="Plan · principios">Plan · principios</span></p></div>
   </div>
   <p class="small muted">Un test falla si una respuesta de la API trae un campo por persona. ADVERTENCIA: no se agregan videos ni imágenes reales de la faena al repositorio.</p>
+</section>
+
+<!-- 10b -->
+<section class="slide alto" id="a-modelo" data-titulo="Modelo de datos">
+  <p class="kicker">Datos · SQL Server</p>
+  <h2>Modelo de datos: 30 tablas en el esquema <code>tower</code></h2>
+  <p class="lead">El diagrama muestra las claves y las relaciones de cada tabla. Un test lo genera desde las migraciones, junto con el modelo DBML: si una migración cambia y el diagrama no, <code>pnpm test</code> falla.</p>
+  <div class="modelo-img"><a href="../base-de-datos/tower-resumen.svg"><img src="../base-de-datos/tower-resumen.svg" alt="Diagrama del esquema tower: 30 tablas agrupadas en inventario, hallazgos, observaciones y salud, incidentes, auditoría, usuarios y configuración, medios y borde. Cada tabla muestra su clave primaria y sus claves foráneas con la tabla destino."></a></div>
+  <div class="grid g2">
+    <div class="card"><h3>Archivos</h3><ul class="small">
+      <li><a href="../base-de-datos/tower.dbml"><code>docs/base-de-datos/tower.dbml</code></a>: modelo DBML con tipos, nulos, índices, restricciones CHECK y la descripción de cada columna.</li>
+      <li><a href="../base-de-datos/tower.svg"><code>tower.svg</code></a>: todas las columnas. <a href="../base-de-datos/tower-resumen.svg"><code>tower-resumen.svg</code></a>: solo claves.</li>
+      <li>Las descripciones salen de <code>docs/dashboards/tower/09_modelo_de_datos.md</code>.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0025">ADR 0025</span> <span class="ref rule" data-ref="AGENTS §5.4">AGENTS §5.4</span></p></div>
+    <div class="card"><h3>Cómo se actualiza</h3><ul class="small">
+      <li>El test <code>server/database/tests/db-model.spec.ts</code> ejecuta las migraciones sin base de datos y reconstruye las tablas desde su SQL.</li>
+      <li>También compara las columnas con <code>schema.ts</code>.</li>
+      <li>Después de cambiar una migración: <code>pnpm --filter web exec vitest run server/database/tests/db-model.spec.ts -u</code>.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0025">ADR 0025</span></p></div>
+  </div>
 </section>
 
 <!-- 11 -->
@@ -1461,6 +1483,8 @@ make dev
 'use strict';
 window.GCDATA = (function () {
 const SIGLAS = {
+'DBML': { expansion: 'Database Markup Language', significado: 'Lenguaje de texto para describir el esquema de una base de datos: tablas, columnas, índices y relaciones.' },
+'SVG': { expansion: 'Scalable Vector Graphics', significado: 'Formato de imagen vectorial. El diagrama del modelo de datos es un archivo SVG.' },
 'ACR': { expansion: 'Azure Container Registry', significado: 'Registro privado de imágenes de contenedor de Azure. En el PoV es el de BHP.' },
 'PoV': { expansion: 'Proof of Value', significado: 'Prueba de valor: el primer despliegue en el tenant de BHP, con 1 solo ambiente (poc).' },
 'VM': { expansion: 'Virtual Machine', significado: 'Máquina virtual. En el PoV, BHP tiene una con GPU para entrenar IA y otra para el agente de Azure DevOps.' },
@@ -1628,7 +1652,7 @@ const SIGLAS = {
 'XML': { expansion: 'Extensible Markup Language', significado: 'Formato de los mensajes SOAP de ONVIF.' },
 'fps': { expansion: 'frames per second', significado: 'Cuadros por segundo. Las cámaras simuladas entregan 15 fps.' }
 };
-const NO_SIGLAS = ['GC-HUB', 'US', 'ZED', 'NX', 'NVIDIA', 'GX', 'BE-Energy', 'SD8A840', 'IR1800', 'TSW200', 'OS1-Max', 'MS-C8477-HPG1', 'MS-C5342-X25RPG1', 'MS-C5342', 'MS-C8477', 'PDW3849', 'DH-IPC-PDW3849-A180-AS-PV', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
+const NO_SIGLAS = ['GC-HUB', 'CHECK', 'US', 'ZED', 'NX', 'NVIDIA', 'GX', 'BE-Energy', 'SD8A840', 'IR1800', 'TSW200', 'OS1-Max', 'MS-C8477-HPG1', 'MS-C5342-X25RPG1', 'MS-C5342', 'MS-C8477', 'PDW3849', 'DH-IPC-PDW3849-A180-AS-PV', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
 'CONNECT', 'DISCONNECT', 'ALL', 'OpenID', 'AGENTS.md', 'README.md', 'ADVERTENCIA', 'PRECAUCIÓN', 'EXP-2026-000001', 'PTZ-1', 'H-02900', 'KPI-11', 'ADR 0018'];
 const AREAS = [
 { x: 10, y: 30, w: 598, h: 810, t: 'Sitio: red local del punto', c: 'd-area' },

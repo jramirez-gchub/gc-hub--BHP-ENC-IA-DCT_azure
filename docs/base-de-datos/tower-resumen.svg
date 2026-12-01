@@ -1,0 +1,365 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2284 1086" width="2284" height="1086" role="img" aria-label="Modelo de datos: esquema tower (claves y relaciones)">
+<style>
+text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12px;fill:#1b2430}
+.tt{font-family:system-ui,'Segoe UI',sans-serif;font-size:20px;font-weight:600}
+.st{font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;fill:#5b6675}
+.gl{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:600;fill:#1f5fae;letter-spacing:.06em;text-transform:uppercase}
+.bx{fill:#ffffff;stroke:#c9d1db;stroke-width:1.2}
+.hd{fill:#eef3fa}
+.tn{font-weight:700;font-size:13px}
+.ty{fill:#5b6675;text-anchor:end}
+.mt{fill:#5b6675;font-style:italic}
+.pk{fill:#1f5fae;font-size:10px;font-weight:700}
+.fk{fill:#a05a00;font-size:10px;font-weight:700}
+.to{fill:#a05a00}
+.ln{fill:none;stroke:#7d8796;stroke-width:1.3;opacity:.85}
+</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text class="tt" x="64" y="38">Modelo de datos: esquema tower (claves y relaciones)</text>
+<text class="st" x="64" y="60">30 tablas de SQL Server · generado desde las migraciones 0001_ola1_initial a 0003_edge_release · PK clave primaria · FK clave foránea (→ tabla destino)</text>
+<path class="ln" d="M64 265C28.833333333333336 265 28.833333333333336 155 64 155"><title>fk_camera_point: camera.point_id → point.point_id</title></path>
+<path class="ln" d="M64 375C19.66666666666667 375 19.66666666666667 155 64 155"><title>fk_zone_point: zone.point_id → point.point_id</title></path>
+<path class="ln" d="M412 173C370 173 370 155 328 155"><title>fk_finding_point: finding.point_id → point.point_id</title></path>
+<path class="ln" d="M412 191C370 191 370 357 328 357"><title>fk_finding_zone: finding.zone_id → zone.zone_id</title></path>
+<path class="ln" d="M412 283C375.3333333333333 283 375.3333333333333 155 412 155"><title>fk_finding_evidence_finding: finding_evidence.finding_id → finding.finding_id</title></path>
+<path class="ln" d="M412 393C366.1666666666667 393 366.1666666666667 155 412 155"><title>fk_finding_review_finding: finding_review.finding_id → finding.finding_id</title></path>
+<path class="ln" d="M412 485C358.5 485 358.5 155 412 155"><title>fk_finding_preservation_finding: finding_preservation.finding_id → finding.finding_id</title></path>
+<path class="ln" d="M412 595C349.3333333333333 595 349.3333333333333 155 412 155"><title>fk_finding_trace_finding: finding_trace.finding_id → finding.finding_id</title></path>
+<path class="ln" d="M1172.8 507C1136.1333333333332 507 1136.1333333333332 379 1172.8 379"><title>fk_evidence_export_audit: evidence_export.audit_id → audit_entry.audit_id</title></path>
+<path class="ln" d="M1585.6 357C1550.4333333333332 357 1550.4333333333332 247 1585.6 247"><title>fk_user_scope_point_scope: user_scope_point.sub, source → user_scope.sub, source</title></path>
+<text class="gl" x="64" y="106">Inventario</text>
+<text class="gl" x="412" y="106">Hallazgos</text>
+<text class="gl" x="824.8" y="106">Observaciones, cortes, salud y telemetría</text>
+<text class="gl" x="1172.8" y="106">Incidentes y mantenciones</text>
+<text class="gl" x="1172.8" y="330">Auditoría y exportación</text>
+<text class="gl" x="1585.6" y="106">Usuarios y configuración</text>
+<text class="gl" x="1955.1999999999998" y="106">Usuarios y configuración</text>
+<text class="gl" x="1955.1999999999998" y="496">Medios, contadores y semilla</text>
+<text class="gl" x="1955.1999999999998" y="922">Borde</text>
+<g><title>tower.point: El inventario vigente de cada punto (mensaje `inventory`, contrato v0.2). Una fila por punto.</title>
+<rect class="bx" x="64" y="114" width="264" height="74" rx="6"/>
+<path class="hd" d="M64 144V120a6 6 0 0 1 6 -6H322a6 6 0 0 1 6 6V144Z"/>
+<text class="tn" x="74" y="134">point</text>
+<text class="pk" x="70" y="158">PK</text>
+<text class="cn" x="94" y="158">point_id</text>
+<text class="ty" x="320" y="158">nvarchar(8)</text>
+<text class="mt" x="94" y="176">+ 13 columnas</text>
+</g>
+<g><title>tower.camera: Las cámaras del inventario vigente, como filas. Sirve para filtros y para claves foráneas.</title>
+<rect class="bx" x="64" y="206" width="264" height="92" rx="6"/>
+<path class="hd" d="M64 236V212a6 6 0 0 1 6 -6H322a6 6 0 0 1 6 6V236Z"/>
+<text class="tn" x="74" y="226">camera</text>
+<text class="pk" x="70" y="250">PK</text>
+<text class="cn" x="94" y="250">camera_id</text>
+<text class="ty" x="320" y="250">nvarchar(16)</text>
+<text class="fk" x="70" y="268">FK</text>
+<text class="cn" x="94" y="268">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="320" y="268">nvarchar(8)</text>
+<text class="mt" x="94" y="286">+ 5 columnas</text>
+</g>
+<g><title>tower.zone: Cada zona vista en un inventario, vigente o anterior (`zonesById`). Un dato histórico conserva el nombre de su zona.</title>
+<rect class="bx" x="64" y="316" width="264" height="92" rx="6"/>
+<path class="hd" d="M64 346V322a6 6 0 0 1 6 -6H322a6 6 0 0 1 6 6V346Z"/>
+<text class="tn" x="74" y="336">zone</text>
+<text class="pk" x="70" y="360">PK</text>
+<text class="cn" x="94" y="360">zone_id</text>
+<text class="ty" x="320" y="360">nvarchar(16)</text>
+<text class="fk" x="70" y="378">FK</text>
+<text class="cn" x="94" y="378">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="320" y="378">nvarchar(8)</text>
+<text class="mt" x="94" y="396">+ 8 columnas</text>
+</g>
+<g><title>tower.finding: Cada hallazgo (`StoredFinding`). La decisión, la preservación y la trazabilidad están en tablas propias.</title>
+<rect class="bx" x="412" y="114" width="328.8" height="110" rx="6"/>
+<path class="hd" d="M412 144V120a6 6 0 0 1 6 -6H734.8a6 6 0 0 1 6 6V144Z"/>
+<text class="tn" x="422" y="134">finding</text>
+<text class="pk" x="418" y="158">PK</text>
+<text class="cn" x="442" y="158">finding_id</text>
+<text class="ty" x="732.8" y="158">uniqueidentifier</text>
+<text class="fk" x="418" y="176">FK</text>
+<text class="cn" x="442" y="176">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="732.8" y="176">nvarchar(8)</text>
+<text class="fk" x="418" y="194">FK</text>
+<text class="cn" x="442" y="194">zone_id<tspan class="to"> → zone</tspan></text>
+<text class="ty" x="732.8" y="194">nvarchar(16)</text>
+<text class="mt" x="442" y="212">+ 34 columnas</text>
+</g>
+<g><title>tower.finding_evidence: El estado de la foto y del clip de un hallazgo (`EvidenceRecord`). Los archivos siguen en disco. La tabla guarda la ruta.</title>
+<rect class="bx" x="412" y="242" width="328.8" height="92" rx="6"/>
+<path class="hd" d="M412 272V248a6 6 0 0 1 6 -6H734.8a6 6 0 0 1 6 6V272Z"/>
+<text class="tn" x="422" y="262">finding_evidence</text>
+<text class="pk" x="418" y="286">PK</text>
+<text class="cn" x="442" y="286">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="732.8" y="286">uniqueidentifier</text>
+<text class="pk" x="418" y="304">PK</text>
+<text class="cn" x="442" y="304">kind</text>
+<text class="ty" x="732.8" y="304">nvarchar(16)</text>
+<text class="mt" x="442" y="322">+ 9 columnas</text>
+</g>
+<g><title>tower.finding_review: La decisión humana sobre un hallazgo (`FindingReview`). Una fila por hallazgo decidido. "Pendiente" es la ausencia de fila.</title>
+<rect class="bx" x="412" y="352" width="328.8" height="74" rx="6"/>
+<path class="hd" d="M412 382V358a6 6 0 0 1 6 -6H734.8a6 6 0 0 1 6 6V382Z"/>
+<text class="tn" x="422" y="372">finding_review</text>
+<text class="pk" x="418" y="396">PK</text>
+<text class="cn" x="442" y="396">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="732.8" y="396">uniqueidentifier</text>
+<text class="mt" x="442" y="414">+ 9 columnas</text>
+</g>
+<g><title>tower.finding_preservation: La preservación de la evidencia (DAT-05).</title>
+<rect class="bx" x="412" y="444" width="328.8" height="74" rx="6"/>
+<path class="hd" d="M412 474V450a6 6 0 0 1 6 -6H734.8a6 6 0 0 1 6 6V474Z"/>
+<text class="tn" x="422" y="464">finding_preservation</text>
+<text class="pk" x="418" y="488">PK</text>
+<text class="cn" x="442" y="488">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="732.8" y="488">uniqueidentifier</text>
+<text class="mt" x="442" y="506">+ 6 columnas</text>
+</g>
+<g><title>tower.finding_trace: Los pasos de trazabilidad que agregan las personas (`TowerState.extraTrace`): vista, nota, preservación, exportación.</title>
+<rect class="bx" x="412" y="536" width="328.8" height="92" rx="6"/>
+<path class="hd" d="M412 566V542a6 6 0 0 1 6 -6H734.8a6 6 0 0 1 6 6V566Z"/>
+<text class="tn" x="422" y="556">finding_trace</text>
+<text class="pk" x="418" y="580">PK</text>
+<text class="cn" x="442" y="580">trace_id</text>
+<text class="ty" x="732.8" y="580">bigint</text>
+<text class="fk" x="418" y="598">FK</text>
+<text class="cn" x="442" y="598">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="732.8" y="598">uniqueidentifier</text>
+<text class="mt" x="442" y="616">+ 10 columnas</text>
+</g>
+<g><title>tower.observation_period: Cada período de observaciones EPP (mensaje `observations`). El almacén suma los períodos en baldes de 1 hora. La tabla guarda los períodos, no los baldes.</title>
+<rect class="bx" x="824.8" y="114" width="264" height="92" rx="6"/>
+<path class="hd" d="M824.8 144V120a6 6 0 0 1 6 -6H1082.8a6 6 0 0 1 6 6V144Z"/>
+<text class="tn" x="834.8" y="134">observation_period</text>
+<text class="pk" x="830.8" y="158">PK</text>
+<text class="cn" x="854.8" y="158">zone_id<tspan class="to"> → zone</tspan></text>
+<text class="ty" x="1080.8" y="158">nvarchar(16)</text>
+<text class="pk" x="830.8" y="176">PK</text>
+<text class="cn" x="854.8" y="176">period_start</text>
+<text class="ty" x="1080.8" y="176">datetime2(3)</text>
+<text class="mt" x="854.8" y="194">+ 11 columnas</text>
+</g>
+<g><title>tower.outage: Cada corte de un punto (`StoredOutage`).</title>
+<rect class="bx" x="824.8" y="224" width="264" height="92" rx="6"/>
+<path class="hd" d="M824.8 254V230a6 6 0 0 1 6 -6H1082.8a6 6 0 0 1 6 6V254Z"/>
+<text class="tn" x="834.8" y="244">outage</text>
+<text class="pk" x="830.8" y="268">PK</text>
+<text class="cn" x="854.8" y="268">outage_id</text>
+<text class="ty" x="1080.8" y="268">uniqueidentifier</text>
+<text class="fk" x="830.8" y="286">FK</text>
+<text class="cn" x="854.8" y="286">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="1080.8" y="286">nvarchar(8)</text>
+<text class="mt" x="854.8" y="304">+ 5 columnas</text>
+</g>
+<g><title>tower.health_event: Cada cambio de salud de un componente (`StoredHealth`).</title>
+<rect class="bx" x="824.8" y="334" width="264" height="74" rx="6"/>
+<path class="hd" d="M824.8 364V340a6 6 0 0 1 6 -6H1082.8a6 6 0 0 1 6 6V364Z"/>
+<text class="tn" x="834.8" y="354">health_event</text>
+<text class="pk" x="830.8" y="378">PK</text>
+<text class="cn" x="854.8" y="378">health_id</text>
+<text class="ty" x="1080.8" y="378">bigint</text>
+<text class="mt" x="854.8" y="396">+ 8 columnas</text>
+</g>
+<g><title>tower.telemetry_sample: La muestra de telemetría de cada minuto (`TelemetrySample`).</title>
+<rect class="bx" x="824.8" y="426" width="264" height="92" rx="6"/>
+<path class="hd" d="M824.8 456V432a6 6 0 0 1 6 -6H1082.8a6 6 0 0 1 6 6V456Z"/>
+<text class="tn" x="834.8" y="446">telemetry_sample</text>
+<text class="pk" x="830.8" y="470">PK</text>
+<text class="cn" x="854.8" y="470">point_id</text>
+<text class="ty" x="1080.8" y="470">nvarchar(8)</text>
+<text class="pk" x="830.8" y="488">PK</text>
+<text class="cn" x="854.8" y="488">minute_start</text>
+<text class="ty" x="1080.8" y="488">datetime2(3)</text>
+<text class="mt" x="854.8" y="506">+ 14 columnas</text>
+</g>
+<g><title>tower.incident: Los incidentes técnicos (`StoredIncident` e `Incident`). Una sola tabla para los 3 orígenes.</title>
+<rect class="bx" x="1172.8" y="114" width="328.8" height="92" rx="6"/>
+<path class="hd" d="M1172.8 144V120a6 6 0 0 1 6 -6H1495.6a6 6 0 0 1 6 6V144Z"/>
+<text class="tn" x="1182.8" y="134">incident</text>
+<text class="pk" x="1178.8" y="158">PK</text>
+<text class="cn" x="1202.8" y="158">incident_id</text>
+<text class="ty" x="1493.6" y="158">nvarchar(64)</text>
+<text class="fk" x="1178.8" y="176">FK</text>
+<text class="cn" x="1202.8" y="176">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="1493.6" y="176">nvarchar(8)</text>
+<text class="mt" x="1202.8" y="194">+ 19 columnas</text>
+</g>
+<g><title>tower.maintenance: Las mantenciones programadas (`Maintenance`). Hoy solo las trae la semilla.</title>
+<rect class="bx" x="1172.8" y="224" width="328.8" height="74" rx="6"/>
+<path class="hd" d="M1172.8 254V230a6 6 0 0 1 6 -6H1495.6a6 6 0 0 1 6 6V254Z"/>
+<text class="tn" x="1182.8" y="244">maintenance</text>
+<text class="pk" x="1178.8" y="268">PK</text>
+<text class="cn" x="1202.8" y="268">maintenance_id</text>
+<text class="ty" x="1493.6" y="268">nvarchar(64)</text>
+<text class="mt" x="1202.8" y="286">+ 9 columnas</text>
+</g>
+<g><title>tower.audit_entry: La auditoría (PR-4, SEG-04, DAT-11). Solo inserción: `tower_app` tiene `DENY UPDATE, DELETE`.</title>
+<rect class="bx" x="1172.8" y="338" width="328.8" height="74" rx="6"/>
+<path class="hd" d="M1172.8 368V344a6 6 0 0 1 6 -6H1495.6a6 6 0 0 1 6 6V368Z"/>
+<text class="tn" x="1182.8" y="358">audit_entry</text>
+<text class="pk" x="1178.8" y="382">PK</text>
+<text class="cn" x="1202.8" y="382">audit_seq</text>
+<text class="ty" x="1493.6" y="382">bigint</text>
+<text class="mt" x="1202.8" y="400">+ 16 columnas</text>
+</g>
+<g><title>tower.evidence_export: El registro de cada exportación de evidencia (ADR 0021). Solo inserción.</title>
+<rect class="bx" x="1172.8" y="430" width="328.8" height="110" rx="6"/>
+<path class="hd" d="M1172.8 460V436a6 6 0 0 1 6 -6H1495.6a6 6 0 0 1 6 6V460Z"/>
+<text class="tn" x="1182.8" y="450">evidence_export</text>
+<text class="pk" x="1178.8" y="474">PK</text>
+<text class="cn" x="1202.8" y="474">export_id</text>
+<text class="ty" x="1493.6" y="474">nvarchar(20)</text>
+<text class="fk" x="1178.8" y="492">FK</text>
+<text class="cn" x="1202.8" y="492">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="1493.6" y="492">uniqueidentifier</text>
+<text class="fk" x="1178.8" y="510">FK</text>
+<text class="cn" x="1202.8" y="510">audit_id<tspan class="to"> → audit_entry</tspan></text>
+<text class="ty" x="1493.6" y="510">nvarchar(64)</text>
+<text class="mt" x="1202.8" y="528">+ 10 columnas</text>
+</g>
+<g><title>tower.app_user: Los usuarios conocidos de P9 (`KnownUser`).</title>
+<rect class="bx" x="1585.6" y="114" width="285.6" height="74" rx="6"/>
+<path class="hd" d="M1585.6 144V120a6 6 0 0 1 6 -6H1865.1999999999998a6 6 0 0 1 6 6V144Z"/>
+<text class="tn" x="1595.6" y="134">app_user</text>
+<text class="pk" x="1591.6" y="158">PK</text>
+<text class="cn" x="1615.6" y="158">sub</text>
+<text class="ty" x="1863.1999999999998" y="158">nvarchar(128)</text>
+<text class="mt" x="1615.6" y="176">+ 6 columnas</text>
+</g>
+<g><title>tower.user_scope: El alcance por punto de cada usuario (`TowerState.scopes` y `seedScopes`).</title>
+<rect class="bx" x="1585.6" y="206" width="285.6" height="92" rx="6"/>
+<path class="hd" d="M1585.6 236V212a6 6 0 0 1 6 -6H1865.1999999999998a6 6 0 0 1 6 6V236Z"/>
+<text class="tn" x="1595.6" y="226">user_scope</text>
+<text class="pk" x="1591.6" y="250">PK</text>
+<text class="cn" x="1615.6" y="250">sub</text>
+<text class="ty" x="1863.1999999999998" y="250">nvarchar(128)</text>
+<text class="pk" x="1591.6" y="268">PK</text>
+<text class="cn" x="1615.6" y="268">source</text>
+<text class="ty" x="1863.1999999999998" y="268">nvarchar(8)</text>
+<text class="mt" x="1615.6" y="286">+ 2 columnas</text>
+</g>
+<g><title>tower.user_scope_point: El alcance por punto de cada usuario (`TowerState.scopes` y `seedScopes`).</title>
+<rect class="bx" x="1585.6" y="316" width="285.6" height="92" rx="6"/>
+<path class="hd" d="M1585.6 346V322a6 6 0 0 1 6 -6H1865.1999999999998a6 6 0 0 1 6 6V346Z"/>
+<text class="tn" x="1595.6" y="336">user_scope_point</text>
+<text class="pk" x="1591.6" y="360">PK</text>
+<text class="cn" x="1615.6" y="360">sub<tspan class="to"> → user_scope</tspan></text>
+<text class="ty" x="1863.1999999999998" y="360">nvarchar(128)</text>
+<text class="pk" x="1591.6" y="378">PK</text>
+<text class="cn" x="1615.6" y="378">source<tspan class="to"> → user_scope</tspan></text>
+<text class="ty" x="1863.1999999999998" y="378">nvarchar(8)</text>
+<text class="pk" x="1591.6" y="396">PK</text>
+<text class="cn" x="1615.6" y="396">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="1863.1999999999998" y="396">nvarchar(8)</text>
+</g>
+<g><title>tower.zone_version: Cada versión publicada de las zonas de un punto (`ZoneStore.versions` y `snapshots`).</title>
+<rect class="bx" x="1585.6" y="426" width="285.6" height="92" rx="6"/>
+<path class="hd" d="M1585.6 456V432a6 6 0 0 1 6 -6H1865.1999999999998a6 6 0 0 1 6 6V456Z"/>
+<text class="tn" x="1595.6" y="446">zone_version</text>
+<text class="pk" x="1591.6" y="470">PK</text>
+<text class="cn" x="1615.6" y="470">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="1863.1999999999998" y="470">nvarchar(8)</text>
+<text class="pk" x="1591.6" y="488">PK</text>
+<text class="cn" x="1615.6" y="488">version</text>
+<text class="ty" x="1863.1999999999998" y="488">int</text>
+<text class="mt" x="1615.6" y="506">+ 9 columnas</text>
+</g>
+<g><title>tower.zone_draft: El borrador de zonas de un punto.</title>
+<rect class="bx" x="1585.6" y="536" width="285.6" height="74" rx="6"/>
+<path class="hd" d="M1585.6 566V542a6 6 0 0 1 6 -6H1865.1999999999998a6 6 0 0 1 6 6V566Z"/>
+<text class="tn" x="1595.6" y="556">zone_draft</text>
+<text class="pk" x="1591.6" y="580">PK</text>
+<text class="cn" x="1615.6" y="580">point_id</text>
+<text class="ty" x="1863.1999999999998" y="580">nvarchar(8)</text>
+<text class="mt" x="1615.6" y="598">+ 6 columnas</text>
+</g>
+<g><title>tower.point_zone_state: La entrega de la versión publicada al borde (`ZoneStore.delivery`).</title>
+<rect class="bx" x="1955.1999999999998" y="114" width="264" height="74" rx="6"/>
+<path class="hd" d="M1955.1999999999998 144V120a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V144Z"/>
+<text class="tn" x="1965.1999999999998" y="134">point_zone_state</text>
+<text class="pk" x="1961.1999999999998" y="158">PK</text>
+<text class="cn" x="1985.1999999999998" y="158">point_id</text>
+<text class="ty" x="2211.2" y="158">nvarchar(8)</text>
+<text class="mt" x="1985.1999999999998" y="176">+ 3 columnas</text>
+</g>
+<g><title>tower.event_rule: Las reglas de eventos después del primer cambio en P9 (`TowerState.rules`). Sin filas, la aplicación usa el catálogo (`shared/tower-catalog.ts`).</title>
+<rect class="bx" x="1955.1999999999998" y="206" width="264" height="74" rx="6"/>
+<path class="hd" d="M1955.1999999999998 236V212a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V236Z"/>
+<text class="tn" x="1965.1999999999998" y="226">event_rule</text>
+<text class="pk" x="1961.1999999999998" y="250">PK</text>
+<text class="cn" x="1985.1999999999998" y="250">rule_id</text>
+<text class="ty" x="2211.2" y="250">nvarchar(40)</text>
+<text class="mt" x="1985.1999999999998" y="268">+ 11 columnas</text>
+</g>
+<g><title>tower.report_schedule_version: Las versiones de la programación de reportes (`TowerState.scheduleVersions`). La versión más nueva de cada tipo es la programación vigente (`TowerState.schedules`).</title>
+<rect class="bx" x="1955.1999999999998" y="298" width="264" height="74" rx="6"/>
+<path class="hd" d="M1955.1999999999998 328V304a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V328Z"/>
+<text class="tn" x="1965.1999999999998" y="318">report_schedule_version</text>
+<text class="pk" x="1961.1999999999998" y="342">PK</text>
+<text class="cn" x="1985.1999999999998" y="342">version_id</text>
+<text class="ty" x="2211.2" y="342">bigint</text>
+<text class="mt" x="1985.1999999999998" y="360">+ 10 columnas</text>
+</g>
+<g><title>tower.report_request: Los reportes pedidos con "Generar ahora" (`TowerState.reports`).</title>
+<rect class="bx" x="1955.1999999999998" y="390" width="264" height="74" rx="6"/>
+<path class="hd" d="M1955.1999999999998 420V396a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V420Z"/>
+<text class="tn" x="1965.1999999999998" y="410">report_request</text>
+<text class="pk" x="1961.1999999999998" y="434">PK</text>
+<text class="cn" x="1985.1999999999998" y="434">report_id</text>
+<text class="ty" x="2211.2" y="434">nvarchar(44)</text>
+<text class="mt" x="1985.1999999999998" y="452">+ 11 columnas</text>
+</g>
+<g><title>tower.camera_snapshot: El último snapshot de cada cámara (`snapshots`). El archivo sigue en disco.</title>
+<rect class="bx" x="1955.1999999999998" y="504" width="264" height="74" rx="6"/>
+<path class="hd" d="M1955.1999999999998 534V510a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V534Z"/>
+<text class="tn" x="1965.1999999999998" y="524">camera_snapshot</text>
+<text class="pk" x="1961.1999999999998" y="548">PK</text>
+<text class="cn" x="1985.1999999999998" y="548">camera_id</text>
+<text class="ty" x="2211.2" y="548">nvarchar(16)</text>
+<text class="mt" x="1985.1999999999998" y="566">+ 3 columnas</text>
+</g>
+<g><title>tower.snapshot_receipt: La hora de recepción de cada snapshot (`snapshotReceipts`). P4 calcula IND-24 con ella.</title>
+<rect class="bx" x="1955.1999999999998" y="596" width="264" height="92" rx="6"/>
+<path class="hd" d="M1955.1999999999998 626V602a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V626Z"/>
+<text class="tn" x="1965.1999999999998" y="616">snapshot_receipt</text>
+<text class="pk" x="1961.1999999999998" y="640">PK</text>
+<text class="cn" x="1985.1999999999998" y="640">camera_id</text>
+<text class="ty" x="2211.2" y="640">nvarchar(16)</text>
+<text class="pk" x="1961.1999999999998" y="658">PK</text>
+<text class="cn" x="1985.1999999999998" y="658">received_at</text>
+<text class="ty" x="2211.2" y="658">datetime2(3)</text>
+<text class="mt" x="1985.1999999999998" y="676">+ 1 columnas</text>
+</g>
+<g><title>tower.counter: Los contadores de códigos legibles (sección 1.5).</title>
+<rect class="bx" x="1955.1999999999998" y="706" width="264" height="92" rx="6"/>
+<path class="hd" d="M1955.1999999999998 736V712a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V736Z"/>
+<text class="tn" x="1965.1999999999998" y="726">counter</text>
+<text class="pk" x="1961.1999999999998" y="750">PK</text>
+<text class="cn" x="1985.1999999999998" y="750">name</text>
+<text class="ty" x="2211.2" y="750">nvarchar(16)</text>
+<text class="pk" x="1961.1999999999998" y="768">PK</text>
+<text class="cn" x="1985.1999999999998" y="768">scope_year</text>
+<text class="ty" x="2211.2" y="768">smallint</text>
+<text class="mt" x="1985.1999999999998" y="786">+ 1 columnas</text>
+</g>
+<g><title>tower.seed_import: Registrar la importación única de la semilla de desarrollo (ADR 0025, sección 10).</title>
+<rect class="bx" x="1955.1999999999998" y="816" width="264" height="74" rx="6"/>
+<path class="hd" d="M1955.1999999999998 846V822a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V846Z"/>
+<text class="tn" x="1965.1999999999998" y="836">seed_import</text>
+<text class="pk" x="1961.1999999999998" y="860">PK</text>
+<text class="cn" x="1985.1999999999998" y="860">import_id</text>
+<text class="ty" x="2211.2" y="860">int</text>
+<text class="mt" x="1985.1999999999998" y="878">+ 6 columnas</text>
+</g>
+<g><title>tower.edge_release: </title>
+<rect class="bx" x="1955.1999999999998" y="930" width="264" height="92" rx="6"/>
+<path class="hd" d="M1955.1999999999998 960V936a6 6 0 0 1 6 -6H2213.2a6 6 0 0 1 6 6V960Z"/>
+<text class="tn" x="1965.1999999999998" y="950">edge_release</text>
+<text class="pk" x="1961.1999999999998" y="974">PK</text>
+<text class="cn" x="1985.1999999999998" y="974">release_id</text>
+<text class="ty" x="2211.2" y="974">uniqueidentifier</text>
+<text class="fk" x="1961.1999999999998" y="992">FK</text>
+<text class="cn" x="1985.1999999999998" y="992">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="2211.2" y="992">nvarchar(8)</text>
+<text class="mt" x="1985.1999999999998" y="1010">+ 21 columnas</text>
+</g>
+</svg>
