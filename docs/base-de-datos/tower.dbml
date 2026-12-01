@@ -1,0 +1,669 @@
+// Modelo de la base de datos de GC-HUB: esquema `tower` de SQL Server (ADR 0025).
+// Archivo generado por apps/web/server/database/tests/db-model.spec.ts desde las migraciones. No lo edites a mano.
+// Para actualizarlo: pnpm --filter web exec vitest run server/database/tests/db-model.spec.ts -u
+
+Project gchub {
+  database_type: 'SQL Server'
+  Note: 'Esquema tower de la Torre de Control HSS. Migraciones: 0001_ola1_initial, 0002_tower_schema, 0003_edge_release. Descripciones: docs/dashboards/tower/09_modelo_de_datos.md. El esquema migration tiene las tablas del migrador de Kysely.'
+}
+
+// ---- Inventario ----
+
+Table tower.point {
+  point_id nvarchar(8) [pk, not null, note: '`P-01`. Límite: `pointIdSchema` (8). Intercalación BIN2.']
+  name nvarchar(80) [not null, note: 'Nombre del punto (`inventorySchema.name`, 80).']
+  front nvarchar(80) [not null, note: 'Frente de trabajo (80).']
+  activation nvarchar(16) [not null, note: '`operating`, `not_activated`, `maintenance`, `relocating`. Intercalación BIN2.']
+  activated_at datetime2(3) [null, note: 'Nulo si el punto no está activado.']
+  lat float [not null, note: 'Ubicación.']
+  lon float [not null, note: 'Ubicación.']
+  software_version nvarchar(40) [not null, note: 'Versiones (`versionText`, 40).']
+  model_version nvarchar(40) [not null, note: 'Versiones (`versionText`, 40).']
+  rules_version nvarchar(40) [not null, note: 'Versiones (`versionText`, 40).']
+  zones_version int [not null, note: 'Versión de las zonas del inventario.']
+  inventory_doc nvarchar(max) [not null, note: 'Mensaje `inventory` completo, con el plano. `ISJSON`. Menos de 64 KiB (`INVENTORY_LIMITS`).']
+  received_at datetime2(3) [not null, note: 'Hora de recepción (`inventory.at`).']
+  source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+
+  Note: 'El inventario vigente de cada punto (mensaje `inventory`, contrato v0.2). Una fila por punto. Restricciones CHECK: ck_point_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_point_inventory_doc_json (ISJSON(inventory_doc) = 1).'
+}
+
+Table tower.camera {
+  camera_id nvarchar(16) [pk, not null, note: '`P-01-PTZ-1` (v1) o `P-01-PAN-1` (v2). Intercalación BIN2.']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  code nvarchar(8) [not null, note: '`PTZ-1`, `TOP`, `PAN-1`. Intercalación BIN2.']
+  role nvarchar(16) [not null, note: 'Valor de `kind` (v1) o `role` (v2). Intercalación BIN2.']
+  label nvarchar(80) [not null, note: 'Etiqueta (`inventoryCameraSchema.label`, 80).']
+  in_inventory bit [not null, note: '0 si el inventario vigente ya no la tiene.']
+  source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+
+  Note: 'Las cámaras del inventario vigente, como filas. Sirve para filtros y para claves foráneas. Restricciones CHECK: ck_camera_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.zone {
+  zone_id nvarchar(16) [pk, not null, note: '`Z-P01-ACC` (`zoneIdSchema`, 16). Intercalación BIN2.']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  name nvarchar(80) [not null, note: 'Nombre (`inventoryZoneSchema.name`, 80).']
+  kind nvarchar(20) [not null, note: '`monitoring`, `restricted`, `exclusion`, `operational_limit`. Intercalación BIN2.']
+  polygon nvarchar(max) [not null, note: 'Vértices `[x, y]` en metros. `ISJSON`. Máximo 32 vértices.']
+  camera_ids nvarchar(max) [not null, note: 'Lista de cámaras. `ISJSON`. Máximo 8.']
+  active_event_type_ids nvarchar(max) [not null, note: 'Tipos de evento activos. `ISJSON`. Máximo 6.']
+  published_version int [not null, note: '`max(1, zonesVersion)` del inventario.']
+  in_inventory bit [not null, note: '1 si el inventario vigente del punto la tiene.']
+  source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+
+  indexes {
+    (point_id, in_inventory) [name: 'ix_zone_point_in_inventory']
+  }
+
+  Note: 'Cada zona vista en un inventario, vigente o anterior (`zonesById`). Un dato histórico conserva el nombre de su zona. Restricciones CHECK: ck_zone_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_zone_polygon_json (ISJSON(polygon) = 1); ck_zone_camera_ids_json (ISJSON(camera_ids) = 1); ck_zone_active_event_type_ids_json (ISJSON(active_event_type_ids) = 1).'
+}
+
+// ---- Hallazgos ----
+
+Table tower.finding {
+  finding_id uniqueidentifier [pk, not null, note: '`findingId` del borde.']
+  code nvarchar(8) [unique, not null, note: '`H-00001` (`FINDING_CODE`, hasta `H-999999`). Intercalación BIN2.']
+  event_type_id nvarchar(32) [not null, note: '`no_helmet`, `restricted_zone_entry`, etc. Intercalación BIN2.']
+  severity nvarchar(16) [not null, note: '`critical` o `non_critical`. Intercalación BIN2.']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  zone_id nvarchar(16) [not null, note: 'Zona elegida por la ingesta. Intercalación BIN2.']
+  camera_id nvarchar(16) [not null, note: 'Cámara. Intercalación BIN2.']
+  captured_at datetime2(3) [not null, note: 'Hora de captura (reloj del borde, acotada).']
+  detected_at datetime2(3) [not null, note: 'Hora de detección.']
+  published_at datetime2(3) [null, note: 'Hora de publicación. Nulo si está en cola.']
+  latency_seconds int [null, note: 'Latencia calculada al ingerir (KPI-15). Se guarda para no recalcular con otro reloj.']
+  published_on_time bit [null, note: 'Dentro de `PUBLISH_DEADLINE_SECONDS`.']
+  queued_locally bit [not null, note: 'El borde lo guardó en cola.']
+  shift nvarchar(8) [not null, note: '`day` o `night`, calculado al escribir. Intercalación BIN2.']
+  local_date date [not null, note: 'Día local de `captured_at`, calculado al escribir.']
+  condition nvarchar(16) [not null, note: '`normal`, `backlight`, `dust`, `night`. Intercalación BIN2.']
+  confidence float [not null, note: '0 a 1.']
+  model_version nvarchar(40) [not null, note: 'Versiones (40).']
+  rules_version nvarchar(40) [not null, note: 'Versiones (40).']
+  location_x float [not null, note: 'Metros en el marco local.']
+  location_y float [not null, note: 'Metros en el marco local.']
+  location_lat float [not null, note: 'Posición geográfica calculada.']
+  location_lon float [not null, note: 'Posición geográfica calculada.']
+  location_estimated bit [not null, note: 'La posición es el centro de la zona.']
+  group_size tinyint [not null, note: 'Número anónimo de personas (1 a 20).']
+  clip_seconds int [not null, note: 'Duración del clip anunciada.']
+  evidence_complete bit [not null, note: 'KPI-17.']
+  boxes nvarchar(max) [not null, note: 'Recuadros en fracciones del cuadro, con `label` y `kind`. `ISJSON`. Máximo 20.']
+  frame_width int [null, note: 'Cuadro de los recuadros. Nulo hasta conocerlo.']
+  frame_height int [null, note: 'Cuadro de los recuadros. Nulo hasta conocerlo.']
+  closed_at datetime2(3) [null, note: 'Fin del evento informado por el borde.']
+  live_received_at datetime2(3) [null, note: 'Solo `live`: hora de recepción.']
+  live_captured_at_edge datetime2(3) [null, note: 'Solo `live`: hora original del borde si hubo desfase.']
+  live_clock_skew_seconds int [null, note: 'Solo `live`: desfase del reloj.']
+  live_zone_source nvarchar(16) [null, note: 'Solo `live`: `event`, `default` o `unknown_zone`. Intercalación BIN2.']
+  event_id uniqueidentifier [null, note: 'ID del CloudEvent que creó el hallazgo. Un hallazgo en vivo lo guarda. Un hallazgo de la semilla guarda NULL.']
+  source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+
+  indexes {
+    (point_id, captured_at) [name: 'cx_finding_point_captured', note: 'Índice clustered.']
+    event_id [unique, name: 'ux_finding_event_id', note: 'Filtrado: WHERE event_id IS NOT NULL.']
+    published_at [name: 'ix_finding_published_at', note: 'Filtrado: WHERE published_at IS NOT NULL.']
+    (zone_id, captured_at) [name: 'ix_finding_zone_captured']
+    (local_date, shift) [name: 'ix_finding_local_date_shift']
+  }
+
+  Note: 'Cada hallazgo (`StoredFinding`). La decisión, la preservación y la trazabilidad están en tablas propias. Clave primaria pk_finding no clustered. Restricciones CHECK: ck_finding_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_finding_boxes_json (ISJSON(boxes) = 1).'
+}
+
+Table tower.finding_evidence {
+  finding_id uniqueidentifier [not null, note: 'Hallazgo.']
+  kind nvarchar(16) [not null, note: '`thumbnail` o `clip`. Intercalación BIN2.']
+  announced bit [not null, note: 'El hallazgo anunció este archivo.']
+  expected_sha256 nchar(64) [null, note: 'Suma esperada. Intercalación BIN2.']
+  expected_bytes bigint [null, note: 'Tamaño esperado (hasta 500.000.000).']
+  expected_source nvarchar(16) [null, note: '`manifest` o `fetch`. Intercalación BIN2.']
+  duration_ms int [null, note: 'Duración del clip (hasta 120.000).']
+  render nvarchar(max) [null, note: 'Solo `fetch`: recuadros y cuadro del archivo pedido. `ISJSON`.']
+  stored_path nvarchar(400) [null, note: 'Ruta del archivo verificado, relativa a la carpeta de evidencia (`NUXT_TOWER_EDGE_EVIDENCE_DIR`).']
+  stored_at datetime2(3) [null, note: 'Hora de la subida verificada.']
+  source nvarchar(8) [not null, note: '`live`. Intercalación BIN2.']
+
+  indexes {
+    (finding_id, kind) [pk, name: 'pk_finding_evidence']
+  }
+
+  Note: 'El estado de la foto y del clip de un hallazgo (`EvidenceRecord`). Los archivos siguen en disco. La tabla guarda la ruta. Restricciones CHECK: ck_finding_evidence_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_finding_evidence_render_json (ISJSON(render) = 1).'
+}
+
+Table tower.finding_review {
+  finding_id uniqueidentifier [pk, not null, note: 'Hallazgo.']
+  status nvarchar(16) [not null, note: '`confirmed`, `dismissed`, `escalated`. Intercalación BIN2.']
+  decided_at datetime2(3) [not null, note: 'Hora de la decisión.']
+  decided_by_sub nvarchar(128) [not null, note: '`sub` (`seedUserSchema.sub`, 128). Intercalación BIN2.']
+  decided_by_name nvarchar(120) [not null, note: 'Nombre (120).']
+  decided_by_initials nvarchar(4) [not null, note: 'Iniciales (4).']
+  reason nvarchar(16) [null, note: 'Motivo de descarte (`DISMISS_REASONS`). Intercalación BIN2.']
+  "note" nvarchar(1000) [null, note: 'Nota (`decisionBodySchema`, 1.000).']
+  escalated_to nvarchar(60) [null, note: 'Destino del escalamiento (lista cerrada `ESCALATION_TARGETS`).']
+  source nvarchar(8) [not null, note: '`seed` o `user`. Intercalación BIN2.']
+
+  Note: 'La decisión humana sobre un hallazgo (`FindingReview`). Una fila por hallazgo decidido. "Pendiente" es la ausencia de fila. Restricciones CHECK: ck_finding_review_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.finding_preservation {
+  finding_id uniqueidentifier [pk, not null, note: 'Hallazgo.']
+  reason nvarchar(16) [not null, note: '`incident`, `investigation`, `legal_request`. Intercalación BIN2.']
+  at datetime2(3) [not null, note: 'Hora.']
+  by_sub nvarchar(128) [not null, note: 'Persona. Intercalación BIN2.']
+  by_name nvarchar(120) [not null, note: 'Persona.']
+  by_initials nvarchar(4) [not null, note: 'Persona.']
+  source nvarchar(8) [not null, note: '`seed` o `user`. Intercalación BIN2.']
+
+  Note: 'La preservación de la evidencia (DAT-05). Restricciones CHECK: ck_finding_preservation_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.finding_trace {
+  trace_id bigint [pk, increment, not null, note: 'Orden de inserción.']
+  finding_id uniqueidentifier [not null, note: 'Hallazgo.']
+  step nvarchar(16) [not null, note: '`viewed`, `noted`, `preserved`, `exported`, etc. (`TraceStep`). Intercalación BIN2.']
+  label nvarchar(1100) [not null, note: 'Texto del paso. Una nota cabe entera: "Nota: " más 1.000.']
+  at datetime2(3) [not null, note: 'Hora.']
+  actor_kind nvarchar(8) [not null, note: '`user` o `system`. Intercalación BIN2.']
+  actor_id nvarchar(64) [null, note: 'ID de sistema (por ejemplo `platform`).']
+  actor_sub nvarchar(128) [null, note: 'Persona, si `actor_kind = \'user\'`. Intercalación BIN2.']
+  actor_name nvarchar(120) [null, note: 'Persona, si `actor_kind = \'user\'`.']
+  actor_initials nvarchar(4) [null, note: 'Persona, si `actor_kind = \'user\'`.']
+  detail nvarchar(max) [null, note: 'Detalle. `ISJSON`.']
+  source nvarchar(8) [not null, note: '`user`. Intercalación BIN2.']
+
+  indexes {
+    (finding_id, trace_id) [name: 'ix_finding_trace_finding']
+  }
+
+  Note: 'Los pasos de trazabilidad que agregan las personas (`TowerState.extraTrace`): vista, nota, preservación, exportación. Restricciones CHECK: ck_finding_trace_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_finding_trace_detail_json (ISJSON(detail) = 1).'
+}
+
+// ---- Observaciones, cortes, salud y telemetría ----
+
+Table tower.observation_period {
+  zone_id nvarchar(16) [not null, note: 'Zona. Intercalación BIN2.']
+  period_start datetime2(3) [not null, note: 'Inicio.']
+  period_end datetime2(3) [not null, note: 'Fin (1 a 60 min después).']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  hour_start datetime2(3) [not null, note: 'Hora del balde, calculada al escribir.']
+  shift nvarchar(8) [not null, note: 'Turno, calculado al escribir. Intercalación BIN2.']
+  condition nvarchar(16) [not null, note: 'Condición. Intercalación BIN2.']
+  observations int [not null, note: 'Conteos anónimos (hasta 1.000.000).']
+  compliant int [not null, note: 'Conteos anónimos (hasta 1.000.000).']
+  no_helmet int [not null, note: 'Conteos anónimos (hasta 1.000.000).']
+  no_vest int [not null, note: 'Conteos anónimos (hasta 1.000.000).']
+  data_gap bit [not null, note: 'El borde no pudo observar parte del período.']
+  source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+
+  indexes {
+    (zone_id, period_start) [pk, name: 'pk_observation_period']
+    (point_id, hour_start) [name: 'ix_observation_period_point_hour']
+  }
+
+  Note: 'Cada período de observaciones EPP (mensaje `observations`). El almacén suma los períodos en baldes de 1 hora. La tabla guarda los períodos, no los baldes. Restricciones CHECK: ck_observation_period_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.outage {
+  outage_id uniqueidentifier [pk, not null, note: 'ID del corte. El almacén lo asigna. En la semilla se deriva de su línea: una importación nueva de la misma línea da el mismo ID.']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  start_at datetime2(3) [not null, note: 'Inicio.']
+  end_at datetime2(3) [null, note: 'Fin. Nulo si sigue abierto.']
+  cause nvarchar(16) [not null, note: '`link`, `energy`, `edge`, `maintenance`. Intercalación BIN2.']
+  "note" nvarchar(500) [not null, note: 'Nota (`seedOutageSchema.note`, 500).']
+  source nvarchar(8) [not null, note: '`seed` o `derived`. Intercalación BIN2.']
+
+  indexes {
+    (point_id, start_at) [name: 'ix_outage_point_start']
+    point_id [name: 'ix_outage_open', note: 'Filtrado: WHERE end_at IS NULL.']
+  }
+
+  Note: 'Cada corte de un punto (`StoredOutage`). Restricciones CHECK: ck_outage_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.health_event {
+  health_id bigint [pk, increment, not null, note: 'Orden de inserción.']
+  event_id uniqueidentifier [null, note: 'ID del CloudEvent. Nulo en la semilla.']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  component nvarchar(16) [not null, note: '`camera`, `link`, `energy`, `edge`. Intercalación BIN2.']
+  camera_id nvarchar(16) [null, note: 'Solo si `component = \'camera\'`. Intercalación BIN2.']
+  status nvarchar(16) [not null, note: '`ok`, `degraded`, `down`. Intercalación BIN2.']
+  reason nvarchar(32) [null, note: '`HEALTH_REASONS`. Intercalación BIN2.']
+  observed_at datetime2(3) [not null, note: 'Hora observada, acotada a la recepción.']
+  source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+
+  indexes {
+    event_id [unique, name: 'ux_health_event_event_id', note: 'Filtrado: WHERE event_id IS NOT NULL.']
+    (point_id, observed_at) [name: 'ix_health_event_point_observed']
+  }
+
+  Note: 'Cada cambio de salud de un componente (`StoredHealth`). Restricciones CHECK: ck_health_event_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.telemetry_sample {
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  minute_start datetime2(3) [not null, note: 'Minuto de la muestra (`at` truncado al minuto).']
+  at datetime2(3) [not null, note: 'Hora exacta de la muestra.']
+  no_data bit [not null, note: 'Sin dato en ese minuto.']
+  reason nvarchar(200) [null, note: 'Motivo de "sin dato".']
+  battery_soc_pct float [null, note: 'Energía.']
+  solar_w float [null, note: 'Energía.']
+  load_w float [null, note: 'Energía.']
+  link_type nvarchar(16) [not null, note: '`fiber`, `lte`, `5g`, `radio`, `satellite`, `other`. Intercalación BIN2.']
+  link_latency_ms float [null, note: 'Latencia.']
+  edge_temp_c float [null, note: 'Borde.']
+  inference_fps float [null, note: 'Borde.']
+  cameras_online tinyint [not null, note: 'Cámaras en línea.']
+  link_tx_kb float [null, note: 'Campos v0.2.']
+  storage_used_pct float [null, note: 'Campos v0.2.']
+  source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+
+  indexes {
+    (point_id, minute_start) [pk, name: 'pk_telemetry_sample']
+  }
+
+  Note: 'La muestra de telemetría de cada minuto (`TelemetrySample`). Restricciones CHECK: ck_telemetry_sample_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+// ---- Incidentes y mantenciones ----
+
+Table tower.incident {
+  incident_id nvarchar(64) [pk, not null, note: '`INC-0001` (`seedIncidentSchema.id`, 64). Intercalación BIN2.']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  component nvarchar(16) [not null, note: '`link`, `energy`, `edge`, `camera`, `platform`. Intercalación BIN2.']
+  title nvarchar(200) [not null, note: 'Título (200).']
+  "note" nvarchar(1000) [null, note: 'Descripción (`incidentCreateSchema.description`, 1.000).']
+  opened_at datetime2(3) [not null, note: 'Apertura.']
+  status nvarchar(16) [not null, note: '`open`, `assigned`, `resolved`. Intercalación BIN2.']
+  resolved_at datetime2(3) [null, note: 'Cierre.']
+  root_cause nvarchar(500) [null, note: 'Análisis (500).']
+  corrective_action nvarchar(500) [null, note: 'Análisis (500).']
+  assignee_sub nvarchar(128) [null, note: 'Persona asignada. Intercalación BIN2.']
+  assignee_name nvarchar(120) [null, note: 'Persona asignada.']
+  assignee_initials nvarchar(4) [null, note: 'Persona asignada.']
+  sla_response_minutes int [null, note: 'SLA (propuesta TBD-18).']
+  sla_resolution_minutes int [null, note: 'SLA (propuesta TBD-18).']
+  response_due_at datetime2(3) [null, note: 'Vencimientos.']
+  resolution_due_at datetime2(3) [null, note: 'Vencimientos.']
+  sla_proposal bit [null, note: 'El SLA es una propuesta.']
+  sla_tbd_id nvarchar(20) [null, note: 'ID del punto por definir (20).']
+  health_key nvarchar(40) [null, note: 'Solo incidentes automáticos: componente y cámara que los abrió. Intercalación BIN2.']
+  source nvarchar(8) [not null, note: '`seed`, `user` o `live` (automático por salud). Intercalación BIN2.']
+
+  indexes {
+    (point_id, opened_at) [name: 'ix_incident_point_opened']
+    (point_id, health_key) [name: 'ix_incident_open_health', note: 'Filtrado: WHERE status <> N\'resolved\' AND health_key IS NOT NULL.']
+  }
+
+  Note: 'Los incidentes técnicos (`StoredIncident` e `Incident`). Una sola tabla para los 3 orígenes. Restricciones CHECK: ck_incident_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.maintenance {
+  maintenance_id nvarchar(64) [pk, not null, note: 'ID (64). Intercalación BIN2.']
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  kind nvarchar(40) [not null, note: 'Tipo (40).']
+  title nvarchar(200) [not null, note: 'Título (200).']
+  start_at datetime2(3) [not null, note: 'Ventana.']
+  end_at datetime2(3) [not null, note: 'Ventana.']
+  impact nvarchar(500) [not null, note: 'Impacto (500).']
+  status nvarchar(40) [not null, note: 'Estado (40).']
+  excluded_from_availability bit [not null, note: 'No cuenta en la disponibilidad.']
+  source nvarchar(8) [not null, note: '`seed`. Intercalación BIN2.']
+
+  indexes {
+    (point_id, start_at) [name: 'ix_maintenance_point_start']
+  }
+
+  Note: 'Las mantenciones programadas (`Maintenance`). Hoy solo las trae la semilla. Restricciones CHECK: ck_maintenance_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+// ---- Auditoría y exportación ----
+
+Table tower.audit_entry {
+  audit_seq bigint [pk, increment, not null, note: 'Orden de inserción.']
+  audit_id nvarchar(64) [unique, not null, note: 'UUID en vivo. La semilla acepta hasta 64 caracteres (`seedAuditSchema.id`). Intercalación BIN2.']
+  at datetime2(3) [not null, note: 'Hora.']
+  action nvarchar(40) [not null, note: 'Acción (`^[a-z_.]{2,40}$`). Intercalación BIN2.']
+  user_sub nvarchar(128) [not null, note: 'Persona. Intercalación BIN2.']
+  user_name nvarchar(120) [not null, note: 'Persona.']
+  user_initials nvarchar(4) [not null, note: 'Persona.']
+  role nvarchar(200) [not null, note: 'Roles del IdP unidos por coma.']
+  target_kind nvarchar(40) [null, note: 'Tipo del objeto (40). Intercalación BIN2.']
+  target_id nvarchar(128) [null, note: 'ID del objeto (128).']
+  target_code nvarchar(40) [null, note: 'Código legible (40).']
+  target_version int [null, note: 'Versión (zonas, reglas).']
+  export_id nvarchar(20) [null, note: '`EXP-<año>-<secuencia>` (`EXPORT_ID`). Intercalación BIN2.']
+  verification_code nvarchar(12) [null, note: 'Código de verificación (`VERIFICATION_CODE`, 12). Intercalación BIN2.']
+  reason nvarchar(500) [null, note: 'Motivo (500).']
+  result nvarchar(8) [not null, note: '`ok` o `denied`. Intercalación BIN2.']
+  source nvarchar(8) [not null, note: '`seed` o `user`. Intercalación BIN2.']
+
+  indexes {
+    at [name: 'ix_audit_entry_at']
+    (user_sub, at) [name: 'ix_audit_entry_user_at']
+    (action, at) [name: 'ix_audit_entry_action_at']
+    (target_kind, target_id) [name: 'ix_audit_entry_target']
+  }
+
+  Note: 'La auditoría (PR-4, SEG-04, DAT-11). Solo inserción: `tower_app` tiene `DENY UPDATE, DELETE`. La aplicación solo inserta: tower_app tiene DENY UPDATE, DELETE (ADR 0025, sección 6). Restricciones CHECK: ck_audit_entry_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.evidence_export {
+  export_id nvarchar(20) [pk, not null, note: '`EXP-2026-000123`. Intercalación BIN2.']
+  local_year smallint [not null, note: 'Año local.']
+  sequence int [not null, note: 'Secuencia del año.']
+  finding_id uniqueidentifier [not null, note: 'Hallazgo.']
+  exported_at datetime2(3) [not null, note: 'Hora (la misma hora firmada en el código).']
+  by_sub nvarchar(128) [not null, note: 'Persona. Intercalación BIN2.']
+  by_name nvarchar(120) [not null, note: 'Persona.']
+  by_initials nvarchar(4) [not null, note: 'Persona.']
+  exporter_role nvarchar(40) [not null, note: 'Etiqueta del rol (40). Nunca el nombre en el archivo.']
+  reason nvarchar(500) [not null, note: 'Motivo (5 a 500).']
+  verification_code nvarchar(12) [not null, note: 'Código de verificación. Intercalación BIN2.']
+  audit_id nvarchar(64) [not null, note: 'Entrada `evidence_export` de la auditoría. Intercalación BIN2.']
+  source nvarchar(8) [not null, note: '`user`. Intercalación BIN2.']
+
+  indexes {
+    (local_year, sequence) [unique, name: 'uq_evidence_export_year_sequence']
+  }
+
+  Note: 'El registro de cada exportación de evidencia (ADR 0021). Solo inserción. La aplicación solo inserta: tower_app tiene DENY UPDATE, DELETE (ADR 0025, sección 6). Restricciones CHECK: ck_evidence_export_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+// ---- Usuarios y configuración ----
+
+Table tower.app_user {
+  sub nvarchar(128) [pk, not null, note: '`sub` del IdP. Intercalación BIN2.']
+  name nvarchar(120) [not null, note: 'Nombre.']
+  initials nvarchar(4) [not null, note: 'Iniciales.']
+  roles nvarchar(max) [not null, note: 'Roles del IdP. `ISJSON`.']
+  last_seen_at datetime2(3) [null, note: 'Última sesión.']
+  is_seed_actor bit [not null, note: 'Actor del historial. Nunca sale de la lista.']
+  source nvarchar(8) [not null, note: '`seed` o `user`. Intercalación BIN2.']
+
+  indexes {
+    last_seen_at [name: 'ix_app_user_last_seen']
+  }
+
+  Note: 'Los usuarios conocidos de P9 (`KnownUser`). Restricciones CHECK: ck_app_user_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_app_user_roles_json (ISJSON(roles) = 1).'
+}
+
+Table tower.user_scope {
+  sub nvarchar(128) [not null, note: 'Usuario. Intercalación BIN2.']
+  source nvarchar(8) [not null, note: '`seed` (alcance inicial) o `user` (fijado en P9). Intercalación BIN2.']
+  all_points bit [not null, note: '1 = `all`.']
+  updated_at datetime2(3) [not null, note: 'Hora del cambio.']
+
+  indexes {
+    (sub, source) [pk, name: 'pk_user_scope']
+  }
+
+  Note: 'El alcance por punto de cada usuario (`TowerState.scopes` y `seedScopes`). Restricciones CHECK: ck_user_scope_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.user_scope_point {
+  sub nvarchar(128) [not null, note: 'Usuario. Intercalación BIN2.']
+  source nvarchar(8) [not null, note: 'Igual que la fila padre. Intercalación BIN2.']
+  point_id nvarchar(8) [not null, note: 'Punto del alcance. Intercalación BIN2.']
+
+  indexes {
+    (sub, source, point_id) [pk, name: 'pk_user_scope_point']
+  }
+
+  Note: 'El alcance por punto de cada usuario (`TowerState.scopes` y `seedScopes`). Restricciones CHECK: ck_user_scope_point_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.zone_version {
+  point_id nvarchar(8) [not null, note: 'Punto. Intercalación BIN2.']
+  version int [not null, note: 'Versión (hasta 100.000).']
+  published_at datetime2(3) [null, note: 'Hora de publicación.']
+  by_sub nvarchar(128) [not null, note: 'Persona, o el usuario de sistema para la versión 1. Intercalación BIN2.']
+  by_name nvarchar(120) [not null, note: 'Persona, o el usuario de sistema para la versión 1.']
+  by_initials nvarchar(4) [not null, note: 'Persona, o el usuario de sistema para la versión 1.']
+  reason nvarchar(500) [null, note: 'Motivo (`zonePublishSchema.reason`, 500).']
+  status nvarchar(20) [null, note: 'Estado de la versión (`ZoneVersion.status`). Un `cfg/ack` del borde lo actualiza. Intercalación BIN2.']
+  changes nvarchar(max) [not null, note: 'Lista de cambios legibles. `ISJSON`.']
+  zones nvarchar(max) [null, note: 'Zonas de la versión. `ISJSON`. Nulo si la versión no se puede restaurar.']
+  source nvarchar(8) [not null, note: '`system` (versión 1 desde el inventario) o `user`. Intercalación BIN2.']
+
+  indexes {
+    (point_id, version) [pk, name: 'pk_zone_version']
+  }
+
+  Note: 'Cada versión publicada de las zonas de un punto (`ZoneStore.versions` y `snapshots`). Restricciones CHECK: ck_zone_version_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_zone_version_changes_json (ISJSON(changes) = 1); ck_zone_version_zones_json (ISJSON(zones) = 1).'
+}
+
+Table tower.zone_draft {
+  point_id nvarchar(8) [pk, not null, note: 'Punto. Intercalación BIN2.']
+  zones nvarchar(max) [not null, note: 'Zonas del borrador. `ISJSON`. Máximo 40 zonas (`MAX_ZONES_PER_POINT`).']
+  by_sub nvarchar(128) [null, note: 'Última persona que cambió el borrador (D-TD-04). Nulo si el borrador no tiene autor. Intercalación BIN2.']
+  by_name nvarchar(120) [null, note: 'Última persona que cambió el borrador (D-TD-04). Nulo si el borrador no tiene autor.']
+  by_initials nvarchar(4) [null, note: 'Última persona que cambió el borrador (D-TD-04). Nulo si el borrador no tiene autor.']
+  updated_at datetime2(3) [not null, note: 'Hora del cambio.']
+  source nvarchar(8) [not null, note: '`user`. Intercalación BIN2.']
+
+  Note: 'El borrador de zonas de un punto. Restricciones CHECK: ck_zone_draft_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_zone_draft_zones_json (ISJSON(zones) = 1).'
+}
+
+Table tower.point_zone_state {
+  point_id nvarchar(8) [pk, not null, note: 'Punto. Intercalación BIN2.']
+  delivery nvarchar(20) [not null, note: '`delivered` o `pending_delivery`. Intercalación BIN2.']
+  updated_at datetime2(3) [not null, note: 'Hora del cambio.']
+  source nvarchar(8) [not null, note: '`user` (publicación) o `live` (`cfg/ack` del borde). Intercalación BIN2.']
+
+  Note: 'La entrega de la versión publicada al borde (`ZoneStore.delivery`). Restricciones CHECK: ck_point_zone_state_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.event_rule {
+  rule_id nvarchar(40) [pk, not null, note: 'ID del tipo de evento o de la regla nueva. Intercalación BIN2.']
+  label nvarchar(60) [not null, note: 'Etiqueta (`eventRuleCreateSchema.label`, 60).']
+  severity nvarchar(16) [not null, note: 'Severidad. Intercalación BIN2.']
+  rule_text nvarchar(200) [not null, note: 'Descripción de la regla (200).']
+  min_confidence float [not null, note: '0,50 a 0,99.']
+  active bit [not null, note: 'Activa.']
+  requirement_ids nvarchar(max) [not null, note: 'IDs de requerimiento. `ISJSON`.']
+  params nvarchar(max) [null, note: 'Parámetros (por ejemplo, distancia). `ISJSON`.']
+  is_draft bit [not null, note: 'Regla nueva sin detector.']
+  position int [not null, note: 'Orden en la lista.']
+  updated_at datetime2(3) [not null, note: 'Hora del cambio.']
+  source nvarchar(8) [not null, note: '`user`. Intercalación BIN2.']
+
+  Note: 'Las reglas de eventos después del primer cambio en P9 (`TowerState.rules`). Sin filas, la aplicación usa el catálogo (`shared/tower-catalog.ts`). Restricciones CHECK: ck_event_rule_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_event_rule_requirement_ids_json (ISJSON(requirement_ids) = 1); ck_event_rule_params_json (ISJSON(params) = 1).'
+}
+
+Table tower.report_schedule_version {
+  version_id bigint [pk, increment, not null, note: 'Orden.']
+  report_type nvarchar(16) [not null, note: '`daily`, `weekly`, `monthly`, `hss_events`, `availability`, `timelapse`. Intercalación BIN2.']
+  since datetime2(3) [not null, note: 'La versión aplica a los períodos que empiezan desde esta hora.']
+  time nvarchar(20) [null, note: 'Hora o día y hora (`SCHEDULE_TIME`, 20).']
+  time_zone nvarchar(40) [not null, note: '`America/Santiago`.']
+  language nvarchar(2) [not null, note: '`es` o `en`. Intercalación BIN2.']
+  recipients nvarchar(max) [not null, note: 'Perfiles destinatarios (lista cerrada, PR-1). `ISJSON`.']
+  publish_to_sharepoint bit [not null, note: 'Publicar en SharePoint.']
+  active bit [not null, note: 'Activa.']
+  tbd_id nvarchar(20) [null, note: 'Punto por definir.']
+  source nvarchar(8) [not null, note: '`user`. Intercalación BIN2.']
+
+  indexes {
+    (report_type, since) [name: 'ix_report_schedule_version_type_since']
+  }
+
+  Note: 'Las versiones de la programación de reportes (`TowerState.scheduleVersions`). La versión más nueva de cada tipo es la programación vigente (`TowerState.schedules`). Restricciones CHECK: ck_report_schedule_version_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_report_schedule_version_recipients_json (ISJSON(recipients) = 1).'
+}
+
+Table tower.report_request {
+  report_id nvarchar(44) [pk, not null, note: '`RPT-…` (`REPORT_ID`, 44). Intercalación BIN2.']
+  report_type nvarchar(16) [not null, note: 'Tipo. Intercalación BIN2.']
+  label nvarchar(200) [not null, note: 'Etiqueta.']
+  period_from datetime2(3) [null, note: 'Período.']
+  period_to datetime2(3) [null, note: 'Período.']
+  requested_at datetime2(3) [not null, note: 'Hora del pedido.']
+  generated_at datetime2(3) [null, note: 'Hora de generación.']
+  delivery nvarchar(16) [not null, note: '`on_time`, `late`, `pending`, `tbd`. Intercalación BIN2.']
+  languages nvarchar(max) [not null, note: 'Listas. `ISJSON`.']
+  formats nvarchar(max) [not null, note: 'Listas. `ISJSON`.']
+  summary nvarchar(max) [null, note: 'Resumen numérico. `ISJSON`.']
+  source nvarchar(8) [not null, note: '`user`. Intercalación BIN2.']
+
+  indexes {
+    requested_at [name: 'ix_report_request_requested']
+  }
+
+  Note: 'Los reportes pedidos con "Generar ahora" (`TowerState.reports`). Restricciones CHECK: ck_report_request_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_report_request_languages_json (ISJSON(languages) = 1); ck_report_request_formats_json (ISJSON(formats) = 1); ck_report_request_summary_json (ISJSON(summary) = 1).'
+}
+
+// ---- Medios, contadores y semilla ----
+
+Table tower.camera_snapshot {
+  camera_id nvarchar(16) [pk, not null, note: 'Cámara. Intercalación BIN2.']
+  stored_path nvarchar(400) [not null, note: 'Ruta relativa del archivo.']
+  captured_at datetime2(3) [not null, note: 'Hora de captura, acotada a "ahora".']
+  source nvarchar(8) [not null, note: '`live`. Intercalación BIN2.']
+
+  Note: 'El último snapshot de cada cámara (`snapshots`). El archivo sigue en disco. Restricciones CHECK: ck_camera_snapshot_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.snapshot_receipt {
+  camera_id nvarchar(16) [not null, note: 'Cámara. Intercalación BIN2.']
+  received_at datetime2(3) [not null, note: 'Hora de recepción.']
+  source nvarchar(8) [not null, note: '`live`. Intercalación BIN2.']
+
+  indexes {
+    (camera_id, received_at) [pk, name: 'pk_snapshot_receipt']
+  }
+
+  Note: 'La hora de recepción de cada snapshot (`snapshotReceipts`). P4 calcula IND-24 con ella. Restricciones CHECK: ck_snapshot_receipt_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')).'
+}
+
+Table tower.counter {
+  name nvarchar(16) [not null, note: '`finding`, `incident` o `export`. Intercalación BIN2.']
+  scope_year smallint [not null, note: 'Año local para `export`. 0 para los otros.']
+  last_value bigint [not null, note: 'Último valor entregado.']
+
+  indexes {
+    (name, scope_year) [pk, name: 'pk_counter']
+  }
+
+  Note: 'Los contadores de códigos legibles (sección 1.5).'
+}
+
+Table tower.seed_import {
+  import_id int [pk, not null, note: 'Siempre 1. `CHECK (import_id = 1)`.']
+  seed_now datetime2(3) [not null, note: '`now` del manifiesto (fin del historial).']
+  generated_at datetime2(3) [not null, note: '`generatedAt` del manifiesto.']
+  seed bigint [not null, note: 'Semilla del generador.']
+  window_days smallint [not null, note: 'Días del historial (1 a 60).']
+  counts nvarchar(max) [not null, note: 'Líneas cargadas y rechazadas por archivo. `ISJSON`.']
+  imported_at datetime2(3) [not null, note: 'Hora de la importación.']
+
+  Note: 'Registrar la importación única de la semilla de desarrollo (ADR 0025, sección 10). Restricciones CHECK: ck_seed_import_single (import_id = 1); ck_seed_import_counts_json (ISJSON(counts) = 1).'
+}
+
+// ---- Borde ----
+
+Table tower.edge_release {
+  release_id uniqueidentifier [pk, not null]
+  point_id nvarchar(8) [not null, note: 'Intercalación BIN2.']
+  sequence int [not null]
+  software_version nvarchar(40) [not null]
+  software_artifact nvarchar(64) [not null, note: 'Intercalación BIN2.']
+  software_sha256 nchar(64) [not null, note: 'Intercalación BIN2.']
+  software_bytes bigint [not null]
+  model_version nvarchar(40) [not null]
+  model_artifact nvarchar(64) [not null, note: 'Intercalación BIN2.']
+  model_sha256 nchar(64) [not null, note: 'Intercalación BIN2.']
+  model_bytes bigint [not null]
+  min_battery_pct tinyint [not null]
+  published_at datetime2(3) [not null]
+  by_sub nvarchar(128) [not null, note: 'Intercalación BIN2.']
+  by_name nvarchar(120) [not null]
+  by_initials nvarchar(4) [not null]
+  reason nvarchar(500) [not null]
+  status nvarchar(20) [not null, note: 'Intercalación BIN2.']
+  phase nvarchar(20) [null, note: 'Intercalación BIN2.']
+  progress_pct float [null]
+  error_code nvarchar(32) [null, note: 'Intercalación BIN2.']
+  updated_at datetime2(3) [not null]
+  source nvarchar(8) [not null, note: 'Intercalación BIN2.']
+
+  indexes {
+    (point_id, sequence) [unique, name: 'uq_edge_release_point_sequence']
+    (point_id, status) [name: 'ix_edge_release_point_status']
+  }
+
+  Note: 'Restricciones CHECK: ck_edge_release_source (source IN (N\'seed\', N\'live\', N\'user\', N\'derived\', N\'system\')); ck_edge_release_sequence (sequence >= 1); ck_edge_release_status (status IN (N\'pending_delivery\', N\'in_progress\', N\'applied\', N\'rolled_back\', N\'rejected\', N\'failed\')); ck_edge_release_phase (phase IN (N\'received\', N\'waiting\', N\'downloading\', N\'verifying\', N\'installing\', N\'health_check\', N\'applied\', N\'rolled_back\', N\'rejected\', N\'failed\')); ck_edge_release_error_code (error_code IN (N\'bad_signature\', N\'wrong_point\', N\'stale_sequence\', N\'low_battery\', N\'download_failed\', N\'hash_mismatch\', N\'storage_full\', N\'health_check_failed\', N\'internal\')); ck_edge_release_progress (progress_pct >= 0 AND progress_pct <= 100); ck_edge_release_battery (min_battery_pct <= 100); ck_edge_release_bytes (software_bytes >= 1 AND model_bytes >= 1); ck_edge_release_artifacts (software_artifact LIKE N\'[a-z0-9]%\' AND model_artifact LIKE N\'[a-z0-9]%\' AND software_artifact <> model_artifact); ck_edge_release_sha256 (software_sha256 NOT LIKE N\'%[^0-9a-f]%\' AND model_sha256 NOT LIKE N\'%[^0-9a-f]%\').'
+}
+
+// ---- Relaciones ----
+
+Ref fk_camera_point: tower.camera.point_id > tower.point.point_id
+Ref fk_zone_point: tower.zone.point_id > tower.point.point_id
+Ref fk_finding_point: tower.finding.point_id > tower.point.point_id
+Ref fk_finding_zone: tower.finding.zone_id > tower.zone.zone_id
+Ref fk_finding_evidence_finding: tower.finding_evidence.finding_id > tower.finding.finding_id
+Ref fk_finding_review_finding: tower.finding_review.finding_id - tower.finding.finding_id
+Ref fk_finding_preservation_finding: tower.finding_preservation.finding_id - tower.finding.finding_id
+Ref fk_finding_trace_finding: tower.finding_trace.finding_id > tower.finding.finding_id
+Ref fk_observation_period_zone: tower.observation_period.zone_id > tower.zone.zone_id
+Ref fk_outage_point: tower.outage.point_id > tower.point.point_id
+Ref fk_incident_point: tower.incident.point_id > tower.point.point_id
+Ref fk_evidence_export_finding: tower.evidence_export.finding_id > tower.finding.finding_id
+Ref fk_evidence_export_audit: tower.evidence_export.audit_id > tower.audit_entry.audit_id
+Ref fk_user_scope_point_scope: tower.user_scope_point.(sub, source) > tower.user_scope.(sub, source)
+Ref fk_user_scope_point_point: tower.user_scope_point.point_id > tower.point.point_id
+Ref fk_zone_version_point: tower.zone_version.point_id > tower.point.point_id
+Ref fk_edge_release_point: tower.edge_release.point_id > tower.point.point_id
+
+TableGroup inventario {
+  tower.point
+  tower.camera
+  tower.zone
+}
+
+TableGroup hallazgos {
+  tower.finding
+  tower.finding_evidence
+  tower.finding_review
+  tower.finding_preservation
+  tower.finding_trace
+}
+
+TableGroup observaciones_cortes_salud_y_telemetria {
+  tower.observation_period
+  tower.outage
+  tower.health_event
+  tower.telemetry_sample
+}
+
+TableGroup incidentes_y_mantenciones {
+  tower.incident
+  tower.maintenance
+}
+
+TableGroup auditoria_y_exportacion {
+  tower.audit_entry
+  tower.evidence_export
+}
+
+TableGroup usuarios_y_configuracion {
+  tower.app_user
+  tower.user_scope
+  tower.user_scope_point
+  tower.zone_version
+  tower.zone_draft
+  tower.point_zone_state
+  tower.event_rule
+  tower.report_schedule_version
+  tower.report_request
+}
+
+TableGroup medios_contadores_y_semilla {
+  tower.camera_snapshot
+  tower.snapshot_receipt
+  tower.counter
+  tower.seed_import
+}
+
+TableGroup borde {
+  tower.edge_release
+}
