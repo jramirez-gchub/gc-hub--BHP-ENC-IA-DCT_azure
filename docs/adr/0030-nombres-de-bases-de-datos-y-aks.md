@@ -74,6 +74,19 @@ GC-HUB usa la convención de BHP: `it-<región>-<ambiente>-<tipo>-<carga>`, con 
 - Ningún servicio de GC-HUB tiene IP pública. mTLS, firmas y tokens se mantienen como defensa adicional.
 - `NUXT_PUBLIC_APP_ORIGIN` = `https://dctvisionai-poc.bhp.com`: la verificación de origen compara con ese valor.
 
+Tamaño propuesto. El clúster es de BHP: estos valores son lo que GC-HUB necesita, no una configuración de BHP.
+
+| Tema | Propuesta |
+| --- | --- |
+| Nivel del clúster | Standard, con SLA del plano de control |
+| Nodos para GC-HUB | 1 grupo de nodos Linux: 2 nodos `Standard_D4s_v5` (4 vCPU y 16 GiB cada uno), en zonas distintas si la región lo permite |
+| Reserva de las cargas | `web` 1 vCPU y 2 GiB, `media-relay` 1 vCPU y 1 GiB, `valkey` 0,25 vCPU y 0,5 GiB, `mqtt` 0,25 vCPU y 0,25 GiB, `db-migrate` 0,25 vCPU y 0,5 GiB (solo durante el despliegue). Total: unos 2,75 vCPU y 4,25 GiB |
+| Discos | 2 Azure Disk pequeños, para `valkey` y `mqtt` |
+| Funciones del clúster | Azure CNI, emisor OIDC y Workload Identity, driver Secrets Store CSI, políticas de red, permiso `AcrPull` sobre el ACR y balanceadores internos |
+| API del clúster | Privada, o con IP autorizadas para el agente de Azure DevOps. Decide BHP |
+
+PRECAUCIÓN: la reserva es una estimación desde los límites de memoria del entorno de desarrollo (por ejemplo, `mem_limit: 768m` de `web` en `infra/compose.dev.yaml`). No está medida bajo carga.
+
 ### 4. Flujos de red y reglas del firewall que pedimos a BHP
 
 | # | Origen | Destino | Puerto | Uso |
@@ -110,6 +123,7 @@ GC-HUB usa la convención de BHP: `it-<región>-<ambiente>-<tipo>-<carga>`, con 
 
 ## Fuentes
 
+- Reporte para BHP: [`docs/propuesta-despliegue-pov/index.html`](../propuesta-despliegue-pov/index.html). Tiene la misma información, con el diagrama de despliegue y la descripción de cada parte.
 - Diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment», 2026-11-06 (compartido por el cliente, fuera del repositorio).
 - Reglas de nombres de recursos de Azure: <https://learn.microsoft.com/azure/azure-resource-manager/management/resource-name-rules>
 - Lista de regiones de Azure: <https://learn.microsoft.com/azure/reliability/regions-list>

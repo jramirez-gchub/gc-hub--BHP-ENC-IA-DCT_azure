@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Despliegue PoV DCT Vision</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical proposal sent to the client, edited to be scanned
+   IDEA a deployment drawing from an engineering submittal: numbered flows keyed to a table
+   PICTURE the deployment diagram, zones of BHP's network with GC-HUB's workloads, flows numbered 1-10
+   COLOUR white ground, GC-HUB ink #1B2532, brand blue #1F5CA8 leading, amber #A85B00 for open items, red #C2332B for non-compliant
+   TYPE Jost (GC-HUB brand) for display and text
+   LAYOUT laptop: title + ask, 4 key figures, diagram full width; then sections with tables. Phone: stacked, diagram scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1320);--card:light-dark(#f5f7fa,#121c2c);--ink:light-dark(#1b2532,#e8eef6);--muted:light-dark(#566475,#9aa9bc);--line:light-dark(#d9e0e9,#24334d);--strong:light-dark(#8492a4,#586e8c);--blue:light-dark(#1f5ca8,#6fa0f0);--tint:light-dark(#e3edfb,#1b2f4e);--on-tint:light-dark(#17467f,#cfe0fb);--warn:light-dark(#a85b00,#f2b24a);--warn-bg:light-dark(#fdf3e6,#2a2113);--crit:light-dark(#c2332b,#f0766b);--crit-bg:light-dark(#fbebeb,#2c1618);--ok:light-dark(#1a7f4b,#4cc38a);--ok-bg:light-dark(#e5f4e4,#12261c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Jost,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+.top{border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--blue)}
+.brand svg{width:34px;height:24px}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;color:var(--muted);font-size:14px;margin-top:6px}
+.notice{border-left:4px solid var(--warn);background:var(--warn-bg);padding:8px 14px;border-radius:4px;font-size:14px;margin:18px 0 0}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.08;letter-spacing:-.02em;margin:18px 0 12px;font-weight:600;max-width:22ch}
+.ask{font-size:18px;max-width:68ch;margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:22px}
+.fig-n{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.fig-n b{display:block;font-size:34px;line-height:1.1;font-weight:600;color:var(--blue);font-variant-numeric:tabular-nums}
+.fig-n.w b{color:var(--warn)}
+.fig-n span{font-size:14px;color:var(--muted)}
+.diagram{overflow-x:auto;margin-top:22px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.diagram svg{display:block;width:100%;min-width:900px;height:auto}
+.diagram text{font-family:Jost,system-ui,sans-serif;font-size:14px;fill:var(--ink)}
+.diagram .m{fill:var(--muted);font-size:12.5px}
+.diagram .t{font-weight:600;font-size:15px}
+.z{fill:var(--card);stroke:var(--strong);stroke-width:1.3;stroke-dasharray:6 4}
+.zp{fill:var(--tint);stroke:var(--blue);stroke-width:1.5}
+.bx{fill:var(--bg);stroke:var(--strong);stroke-width:1.2}
+.wk{fill:var(--bg);stroke:var(--blue);stroke-width:1.2}
+.ln{fill:none;stroke:var(--ink);stroke-width:1.7;marker-end:url(#ar)}
+.lw{fill:none;stroke:var(--warn);stroke-width:1.7;stroke-dasharray:6 4;marker-end:url(#aw)}
+.pt{fill:var(--ink)}.pw{fill:var(--warn)}
+.nb circle{fill:var(--blue)}.nb text{fill:#fff;font-size:12px;font-weight:600;text-anchor:middle}
+.nb.w circle{fill:var(--warn)}
+.cap{font-size:14px;color:var(--muted);margin:8px 0 0}
+h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 6px;font-weight:600}
+.lead{color:var(--muted);margin:0 0 16px;max-width:75ch}
+section+section{border-top:1px solid var(--line)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:14px;color:var(--muted);border-bottom:1.5px solid var(--strong)}
+code{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;font-size:.86em;background:var(--card);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.ok{color:var(--ok);background:var(--ok-bg)}.no{color:var(--crit);background:var(--crit-bg)}.cf{color:var(--warn);background:var(--warn-bg)}
+.n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:600}
+.n.w{background:var(--warn)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30em),1fr));gap:24px}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+.kv dt{color:var(--muted);font-size:14px;padding-top:2px}
+.kv dd{margin:0}
+.wl{display:grid;gap:8px}
+.wl div{display:grid;grid-template-columns:minmax(9em,auto) 1fr auto;gap:12px;align-items:baseline;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:6px;padding:8px 12px;background:var(--card)}
+.wl b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px}
+.wl span{font-size:14px;color:var(--muted)}
+.wl i{font-style:normal;font-size:13px;white-space:nowrap}
+.issues{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21em),1fr));gap:14px}
+.is{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--card)}
+.is.hi{border-color:var(--warn);border-top:4px solid var(--warn)}
+.is h3{margin:0 0 6px;font-size:17px;font-weight:600}
+.is p{margin:0 0 6px;font-size:15px}
+.is .ask2{color:var(--warn);font-weight:500}
+.next{columns:2 18em;gap:28px;padding-left:1.2em;margin:0}
+.next li{margin-bottom:6px;break-inside:avoid}
+.src{font-size:14px;color:var(--muted)}
+.src a{color:var(--blue)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-size:12px}.wl div{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+@media print{.band{padding-block:18px}.diagram svg{min-width:0}section{break-inside:avoid-page}.is,.wl div,tr{break-inside:avoid}}
+.hit{cursor:help;outline:none}
+.hit:hover>rect,.hit:focus-visible>rect,.hit.on>rect{stroke:var(--blue);stroke-width:2.4}
+.hit.nb:hover circle,.hit.nb:focus-visible circle,.hit.nb.on circle{stroke:var(--ink);stroke-width:2}
+#tip{position:fixed;z-index:9;max-width:340px;padding:10px 12px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none;opacity:0;transition:opacity .12s}
+#tip.on{opacity:1}#tip b{display:block;margin-bottom:3px}
+.legend{display:none}
+.sz{margin:18px 0 8px;font-size:17px;font-weight:600}
+@media print{#tip{display:none}.legend{display:block;margin-top:12px;font-size:12.5px;columns:2;column-gap:24px}.legend p{margin:0 0 6px;break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M9 3a9 9 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="2.4" opacity=".55"/><path d="M17 3a9 9 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="2.4" opacity=".55"/><circle cx="24" cy="12" r="8" fill="currentColor"/></svg>GC-HUB · ENC AI DCT Vision</div>
+  <div class="meta"><span>Propuesta técnica de GC-HUB para BHP · Revisión A</span><span>1 de diciembre de 2026</span></div>
+  <p class="notice"><b>Confidencial.</b> Uso interno de BHP y GC-HUB bajo el NDA del proyecto. Propuesta para validar: no es una configuración aprobada.</p>
+  <h1>Despliegue del PoV en Azure de BHP: nombres, base de datos, AKS y red</h1>
+  <p class="ask">GC-HUB adopta el diagrama de despliegue de BHP del 2026-11-06 y su convención de nombres. Pedimos a BHP validar esta propuesta, abrir las reglas del firewall de la sección 4 y decidir los 3 temas críticos de la sección 5 antes del despliegue.</p>
+  <div class="figs">
+    <div class="fig-n"><b>1</b><span>ambiente: <code>poc</code></span></div>
+    <div class="fig-n"><b>5</b><span>cargas de GC-HUB en el AKS de BHP</span></div>
+    <div class="fig-n"><b>0</b><span>IP públicas de GC-HUB</span></div>
+    <div class="fig-n"><b>10</b><span>flujos de red a habilitar</span></div>
+    <div class="fig-n w"><b>8</b><span>temas por resolver (3 críticos)</span></div>
+  </div>
+
+  <div class="diagram" role="img" aria-label="Diagrama de despliegue: usuarios de Escondida y el carro H0 entran por el hub de BHP en US West 2 al AKS de BHP, donde corren las 5 cargas de GC-HUB, que usan Azure SQL, Key Vault, Container Registry y Blob Storage por private endpoints. Los flujos están numerados del 1 al 10.">
+  <svg viewBox="0 0 1000 560">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="pt"/></marker>
+      <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="pw"/></marker>
+    </defs>
+    <rect class="z" x="10" y="14" width="215" height="140" rx="12"/>
+    <text class="t" x="24" y="38">Escondida · red TI</text>
+    <g class="hit" tabindex="0" data-name="Escritorio BHP" data-tip="Computador de un usuario de BHP en la red TI de Escondida. Abre la Torre de Control HSS en https://dctvisionai-poc.bhp.com e inicia sesión con su cuenta de Entra ID."><title>Escritorio BHP</title><rect class="bx" x="24" y="54" width="187" height="76" rx="8"/>
+    <text x="38" y="82" font-weight="600">Escritorio BHP</text>
+    <text class="m" x="38" y="104">dctvisionai-poc.bhp.com</text></g>
+    <rect class="z" x="10" y="262" width="215" height="196" rx="12"/>
+    <text class="t" x="24" y="286">Carro H0 · SD-WAN</text>
+    <g class="hit" tabindex="0" data-name="Edge ZED Box" data-tip="Equipo de cómputo del carro H0. Lee las cámaras, ejecuta la IA en el borde y envía a la nube eventos, evidencia y video. El módulo de GC-HUB corre en este equipo."><title>Edge ZED Box</title><rect class="bx" x="24" y="300" width="187" height="66" rx="8"/>
+    <text x="38" y="326" font-weight="600">Edge ZED Box</text>
+    <text class="m" x="38" y="347">Módulo GC-HUB del borde</text></g>
+    <g class="hit" tabindex="0" data-name="Router SD-WAN" data-tip="Router Cisco IR1800 del carro. Conecta el borde con la red de BHP por SD-WAN, con Starlink como enlace."><title>Router SD-WAN</title><rect class="bx" x="24" y="376" width="187" height="66" rx="8"/>
+    <text x="38" y="402" font-weight="600">Router SD-WAN</text>
+    <text class="m" x="38" y="423">Cisco IR1800 · Starlink</text></g>
+    <g class="hit" tabindex="0" data-name="Hub BHP" data-tip="Hub de red de BHP en US West 2. Toda entrada al PoV pasa por el Application Gateway (usuarios) o por el firewall interno (carro)."><title>Hub BHP</title><rect class="z" x="250" y="14" width="205" height="444" rx="12"/>
+    <text class="t" x="264" y="38">Hub BHP · US West 2</text></g>
+    <g class="hit" tabindex="0" data-name="Application Gateway interno" data-tip="Entrada HTTPS de BHP para los usuarios. Termina TLS con el certificado de dctvisionai-poc.bhp.com y envía el tráfico al servicio web del AKS. Lo administra BHP."><title>Application Gateway interno</title><rect class="bx" x="264" y="54" width="177" height="76" rx="8"/>
+    <text x="278" y="82" font-weight="600">Application Gateway</text>
+    <text class="m" x="278" y="104">Interno · HTTPS 443</text></g>
+    <g class="hit" tabindex="0" data-name="Firewall interno" data-tip="Firewall del hub de BHP. Deja pasar desde el carro solo 3 puertos: 8883 (MQTT con TLS mutuo), 443 (HTTPS) y 8322 (video RTSPS). Lo administra BHP."><title>Firewall interno</title><rect class="bx" x="264" y="336" width="177" height="76" rx="8"/>
+    <text x="278" y="364" font-weight="600">Firewall interno</text>
+    <text class="m" x="278" y="386">TCP 8883 · 443 · 8322</text></g>
+    <g class="hit" tabindex="0" data-name="Suscripción PoV" data-tip="Suscripción y grupo de recursos de BHP para el PoV (it-poc-dctvisionaiminam), con la VNet it-poc-vnt-10.xx.xx.xx-dctai. Todo lo que está dentro es de BHP; GC-HUB despliega sus cargas en el AKS."><title>Suscripción PoV</title><rect class="zp" x="482" y="14" width="508" height="444" rx="12"/>
+    <text class="t" x="496" y="38">Suscripción PoV · it-poc-dctvisionaiminam</text></g>
+    <g class="hit" tabindex="0" data-name="AKS it-usw2-aks-dctvisionai" data-tip="Clúster de Kubernetes administrado de BHP (Azure Kubernetes Service) en US West 2, subred sub-poc-aks-dctvisionai. GC-HUB usa solo el espacio de nombres dctvisionai. Propuesta: nivel Standard y 1 grupo de nodos Linux de 2 nodos Standard_D4s_v5 (4 vCPU y 16 GiB cada uno). Detalle en la sección 3."><title>AKS it-usw2-aks-dctvisionai</title><rect class="bx" x="496" y="54" width="292" height="290" rx="10"/>
+    <text class="t" x="510" y="78">AKS it-usw2-aks-dctvisionai</text>
+    <text class="m" x="510" y="97">Espacio de nombres dctvisionai</text></g>
+    <g>
+      <g class="hit" tabindex="0" data-name="web" data-tip="Aplicación Nuxt: interfaz, API, login OIDC y recepción de datos del borde. Deployment de 1 réplica con estrategia Recreate, porque guarda el modelo de lectura en memoria. Reserva propuesta: 1 vCPU y 2 GiB."><title>web</title><rect class="wk" x="510" y="108" width="264" height="40" rx="6"/><text x="524" y="133">web · 1 réplica</text></g>
+      <g class="hit" tabindex="0" data-name="valkey" data-tip="Base en memoria para las sesiones de los usuarios (Valkey 9.1). StatefulSet de 1 réplica con disco persistente. Sin acceso desde fuera del clúster. Reserva propuesta: 0,25 vCPU y 0,5 GiB."><title>valkey</title><rect class="wk" x="510" y="154" width="264" height="40" rx="6"/><text x="524" y="179">valkey · sesiones</text></g>
+      <g class="hit" tabindex="0" data-name="mqtt" data-tip="Broker MQTT 5 (Mosquitto) para el borde, con TLS mutuo: cada carro usa su propio certificado. StatefulSet de 1 réplica con disco. Balanceador interno en el puerto 8883. Reserva propuesta: 0,25 vCPU y 0,25 GiB."><title>mqtt</title><rect class="wk" x="510" y="200" width="264" height="40" rx="6"/><text x="524" y="225">mqtt · balanceador interno</text></g>
+      <g class="hit" tabindex="0" data-name="media-relay" data-tip="Relé de video en vivo (MediaMTX). Recibe el video del borde por RTSPS (8322) y lo entrega al navegador por WebRTC. Balanceador interno. Reserva propuesta: 1 vCPU y 1 GiB."><title>media-relay</title><rect class="wk" x="510" y="246" width="264" height="40" rx="6"/><text x="524" y="271">media-relay · balanceador interno</text></g>
+      <g class="hit" tabindex="0" data-name="db-migrate" data-tip="Job de Kubernetes que aplica los cambios de esquema de la base antes de cada versión. Usa una identidad con permisos de propietario; la aplicación no tiene esos permisos. Corre solo durante el despliegue."><title>db-migrate</title><rect class="wk" x="510" y="292" width="264" height="40" rx="6"/><text x="524" y="317">db-migrate · job por versión</text></g>
+    </g>
+    <g class="hit" tabindex="0" data-name="Azure SQL" data-tip="Azure SQL Database. Servidor it-clc1-poc-sql-dctvisionai, base dctvisionai. General Purpose, 2 vCore. Solo Entra ID y private endpoint. Es el registro durable: decisiones, auditoría y datos del borde."><title>Azure SQL</title><rect class="bx" x="808" y="54" width="168" height="56" rx="8"/><text x="820" y="78" font-weight="600">Azure SQL</text><text class="m" x="820" y="98">base dctvisionai</text></g>
+    <g class="hit" tabindex="0" data-name="Key Vault" data-tip="Guarda secretos, certificados y llaves de firma. El AKS los lee con Workload Identity y el driver Secrets Store CSI. Las imágenes no contienen secretos."><title>Key Vault</title><rect class="bx" x="808" y="118" width="168" height="56" rx="8"/><text x="820" y="142" font-weight="600">Key Vault</text><text class="m" x="820" y="162">secretos y llaves</text></g>
+    <g class="hit" tabindex="0" data-name="Container Registry (ACR)" data-tip="Registro de imágenes de contenedor de BHP. GC-HUB publica las imágenes firmadas con cosign, y el AKS las descarga por digest."><title>Container Registry (ACR)</title><rect class="bx" x="808" y="182" width="168" height="56" rx="8"/><text x="820" y="206" font-weight="600">Container Registry</text><text class="m" x="820" y="226">imágenes y modelos</text></g>
+    <g class="hit" tabindex="0" data-name="Blob Storage" data-tip="Almacenamiento de la evidencia de los hallazgos (imágenes y clips), con retención de 60 días. Acceso solo por private endpoint."><title>Blob Storage</title><rect class="bx" x="808" y="246" width="168" height="56" rx="8"/><text x="820" y="270" font-weight="600">Blob Storage</text><text class="m" x="820" y="290">evidencia · 60 días</text></g>
+    <text class="m" x="808" y="324">private endpoints (clc1)</text>
+    <g class="hit" tabindex="0" data-name="VM de BHP" data-tip="2 VM de BHP en la red del PoV: MUSW20ETDCT001 con GPU, para entrenar modelos de IA, y MUSW20ETDCT002, el agente de Azure DevOps que despliega en el AKS."><title>VM de BHP</title><rect class="z" x="496" y="362" width="292" height="80" rx="8"/>
+    <text x="510" y="390" font-weight="600">VM de BHP</text>
+    <text class="m" x="510" y="412">GPU (entrenamiento IA) y agente</text>
+    <text class="m" x="510" y="430">de Azure DevOps</text></g>
+    <g class="hit" tabindex="0" data-name="Servicios de BHP fuera de la suscripción" data-tip="Servicios SaaS de BHP: Entra ID para el login, Azure DevOps para CI/CD, Power BI para reportes y Azure Virtual Desktop para administrar la base de datos."><title>Servicios de BHP fuera de la suscripción</title><rect class="z" x="250" y="478" width="740" height="66" rx="10"/>
+    <text x="264" y="504" font-weight="600">Servicios de BHP fuera de la suscripción</text>
+    <text class="m" x="264" y="527">Entra ID (login) · Azure DevOps (CI/CD) · Power BI · Azure Virtual Desktop (administración)</text></g>
+    <path class="ln" d="M211 92H262"/>
+    <path class="ln" d="M441 92H468V128H508"/>
+    <path class="lw" d="M118 130V222H476V266H508"/>
+    <path class="ln" d="M211 409H236V374H262"/>
+    <path class="ln" d="M441 374H478V220H508"/>
+    <path class="ln" d="M478 220V138H508"/>
+    <path class="ln" d="M478 274H508"/>
+    <path class="ln" d="M788 160H806"/>
+    <path class="ln" d="M700 344V476"/>
+    <path class="ln" d="M642 362V346"/>
+    <path class="ln" d="M964 476V306"/>
+    <g class="nb hit" tabindex="0" data-flow="1"><circle cx="236" cy="78" r="11"/><text x="236" y="82">1</text></g>
+    <g class="nb w hit" tabindex="0" data-flow="2"><circle cx="300" cy="222" r="11"/><text x="300" y="226">2</text></g>
+    <g class="nb hit" tabindex="0" data-flow="3"><circle cx="494" cy="206" r="11"/><text x="494" y="210">3</text></g>
+    <g class="nb hit" tabindex="0" data-flow="4"><circle cx="494" cy="152" r="11"/><text x="494" y="156">4</text></g>
+    <g class="nb hit" tabindex="0" data-flow="5"><circle cx="494" cy="288" r="11"/><text x="494" y="292">5</text></g>
+    <g class="nb hit" tabindex="0" data-flow="6"><circle cx="797" cy="140" r="11"/><text x="797" y="144">6</text></g>
+    <g class="nb hit" tabindex="0" data-flow="7"><circle cx="797" cy="182" r="11"/><text x="797" y="186">7</text></g>
+    <g class="nb hit" tabindex="0" data-flow="8"><circle cx="716" cy="460" r="11"/><text x="716" y="464">8</text></g>
+    <g class="nb hit" tabindex="0" data-flow="9"><circle cx="626" cy="354" r="11"/><text x="626" y="358">9</text></g>
+    <g class="nb hit" tabindex="0" data-flow="10"><circle cx="948" cy="460" r="11"/><text x="948" y="464">10</text></g>
+  </svg>
+  </div>
+  <p class="cap">Pasa el cursor, toca o enfoca cada parte para ver qué es. Los números corresponden a las reglas de red de la sección 4. Las líneas discontinuas en ámbar son flujos por resolver.</p>
+  <div class="legend" id="legend"></div>
+  <div id="tip" role="tooltip"></div>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap">
+  <h2>1. Nombres: usamos la convención de BHP</h2>
+  <p class="lead">Patrón <code>it-&lt;región&gt;-&lt;ambiente&gt;-&lt;tipo&gt;-&lt;carga&gt;</code>, con la carga <code>dctvisionai</code> y el ambiente <code>poc</code>. Tres nombres del diagrama no cumplen las reglas de Azure y proponemos su corrección.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Recurso</th><th>Nombre en el diagrama</th><th>Estado</th><th>Propuesta</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Recurso">AKS</td><td data-l="Diagrama"><code>it-usw2-aks-dctvisionai</code></td><td data-l="Estado"><span class="tag cf">Confirmar</span></td><td data-l="Propuesta">No lleva <code>poc</code>, a diferencia del resto</td></tr>
+      <tr><td data-l="Recurso">Azure SQL (servidor)</td><td data-l="Diagrama"><code>it-clc1-poc-sql-dctvisionai</code></td><td data-l="Estado"><span class="tag ok">Válido</span></td><td data-l="Propuesta">Sin cambios</td></tr>
+      <tr><td data-l="Recurso">Key Vault</td><td data-l="Diagrama"><code>it-clc1-poc-akv-dctvisionai</code></td><td data-l="Estado"><span class="tag no">No cumple</span></td><td data-l="Propuesta">27 caracteres; el máximo es 24. Nombre a definir por BHP</td></tr>
+      <tr><td data-l="Recurso">Container Registry</td><td data-l="Diagrama"><code>it-clc1-poc-acr-dctvisionai</code></td><td data-l="Estado"><span class="tag no">No cumple</span></td><td data-l="Propuesta"><code>itclc1pocacrdctvisionai</code> (sin guiones)</td></tr>
+      <tr><td data-l="Recurso">Cuenta de almacenamiento</td><td data-l="Diagrama"><code>it-clc1-poc-stg-dctvisionai</code></td><td data-l="Estado"><span class="tag no">No cumple</span></td><td data-l="Propuesta"><code>itclc1pocstgdctvisionai</code> (23 caracteres)</td></tr>
+      <tr><td data-l="Recurso">Espacio de nombres de Kubernetes</td><td data-l="Diagrama">—</td><td data-l="Estado"><span class="tag cf">Propuesto</span></td><td data-l="Propuesta"><code>dctvisionai</code></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>2. Base de datos</h2>
+    <p class="lead">Una base de datos <code>dctvisionai</code> en el servidor del diagrama, accesible solo por private endpoint y sin contraseñas de SQL.</p>
+    <dl class="kv">
+      <dt>Servidor</dt><dd><code>it-clc1-poc-sql-dctvisionai</code></dd>
+      <dt>Base de datos</dt><dd><code>dctvisionai</code>. BHP puede elegir otro nombre sin cambios de código</dd>
+      <dt>Esquemas</dt><dd><code>tower</code> (Torre de Control HSS) y <code>migration</code>. Un dominio nuevo agrega su propio esquema</dd>
+      <dt>Nivel</dt><dd>General Purpose provisionado, 2 vCore, con redundancia de zona si la región la ofrece</dd>
+      <dt>Autenticación</dt><dd>Solo Microsoft Entra ID: la aplicación lee y escribe; el job de migraciones administra el esquema</dd>
+      <dt>Administración</dt><dd>Por Azure Virtual Desktop</dd>
+      <dt>Respaldos</dt><dd>ZRS o LRS, nunca geo-redundante: no salen de la región de los datos</dd>
+    </dl>
+  </div>
+  <div>
+    <h2>3. Cargas de GC-HUB en el AKS</h2>
+    <p class="lead">Todas en el espacio de nombres <code>dctvisionai</code> y sin IP pública. El diagrama de BHP muestra solo la aplicación; declaramos las 5.</p>
+    <div class="wl">
+      <div><b>web</b><span>Interfaz, API, login y recepción de datos del borde. Detrás del Application Gateway</span><i>1 réplica</i></div>
+      <div><b>valkey</b><span>Sesiones de los usuarios. Solo dentro del clúster</span><i>1 réplica · disco</i></div>
+      <div><b>mqtt</b><span>Broker Mosquitto con TLS mutuo para el borde. Balanceador interno</span><i>1 réplica · disco</i></div>
+      <div><b>media-relay</b><span>Relé de video en vivo (MediaMTX). Balanceador interno</span><i>1 réplica</i></div>
+      <div><b>db-migrate</b><span>Actualiza el esquema antes de cada versión</span><i>job</i></div>
+    </div>
+    <p class="cap">Imágenes por digest desde el registro de BHP, firmadas con cosign. Secretos desde Key Vault con Workload Identity.</p>
+    <h3 class="sz">Tamaño propuesto del AKS</h3>
+    <dl class="kv">
+      <dt>Clúster</dt><dd>El AKS de BHP, <code>it-usw2-aks-dctvisionai</code>. Nivel Standard, con SLA del plano de control</dd>
+      <dt>Nodos</dt><dd>1 grupo de nodos Linux para GC-HUB: 2 nodos <code>Standard_D4s_v5</code> (4 vCPU y 16 GiB cada uno), en zonas distintas si la región lo permite</dd>
+      <dt>Reserva de las cargas</dt><dd>Unos 2,75 vCPU y 4,25 GiB en total. Estimación desde el entorno de desarrollo, sin medir bajo carga</dd>
+      <dt>Discos</dt><dd>2 discos persistentes pequeños (Azure Disk) para valkey y mqtt</dd>
+      <dt>Funciones del clúster</dt><dd>Azure CNI, emisor OIDC y Workload Identity, driver Secrets Store CSI, políticas de red, permiso AcrPull sobre el ACR y balanceadores internos</dd>
+      <dt>API del clúster</dt><dd>Privada, o con IP autorizadas para el agente de Azure DevOps. Decide BHP</dd>
+    </dl>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>4. Reglas de red que pedimos a BHP</h2>
+  <p class="lead">Diez flujos, todos por la red privada de BHP. TLS en todos; el borde además usa certificados de cliente y mensajes firmados.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>#</th><th>Origen</th><th>Destino</th><th>Puerto</th><th>Uso</th></tr></thead>
+    <tbody>
+      <tr><td data-l="#"><span class="n">1</span></td><td data-l="Origen">Escritorio BHP (Escondida)</td><td data-l="Destino">Application Gateway → web</td><td data-l="Puerto">TCP 443</td><td data-l="Uso">Interfaz, API y señalización del video</td></tr>
+      <tr><td data-l="#"><span class="n w">2</span></td><td data-l="Origen">Escritorio BHP</td><td data-l="Destino">media-relay</td><td data-l="Puerto">UDP 8189 o TURN</td><td data-l="Uso">Video en vivo (por resolver, tema B)</td></tr>
+      <tr><td data-l="#"><span class="n">3</span></td><td data-l="Origen">Borde del carro (SD-WAN)</td><td data-l="Destino">Firewall → mqtt</td><td data-l="Puerto">TCP 8883</td><td data-l="Uso">Eventos, comandos, configuración y versiones</td></tr>
+      <tr><td data-l="#"><span class="n">4</span></td><td data-l="Origen">Borde del carro</td><td data-l="Destino">Firewall → web</td><td data-l="Puerto">TCP 443</td><td data-l="Uso">Subida de evidencia, descarga de versiones</td></tr>
+      <tr><td data-l="#"><span class="n">5</span></td><td data-l="Origen">Borde del carro</td><td data-l="Destino">Firewall → media-relay</td><td data-l="Puerto">TCP 8322</td><td data-l="Uso">Video en vivo del borde (RTSPS)</td></tr>
+      <tr><td data-l="#"><span class="n">6</span></td><td data-l="Origen">AKS</td><td data-l="Destino">Azure SQL (private endpoint)</td><td data-l="Puerto">TCP 1433</td><td data-l="Uso">Base de datos</td></tr>
+      <tr><td data-l="#"><span class="n">7</span></td><td data-l="Origen">AKS</td><td data-l="Destino">Key Vault, ACR y almacenamiento</td><td data-l="Puerto">TCP 443</td><td data-l="Uso">Secretos, imágenes y evidencia</td></tr>
+      <tr><td data-l="#"><span class="n">8</span></td><td data-l="Origen">AKS</td><td data-l="Destino">Entra ID</td><td data-l="Puerto">TCP 443</td><td data-l="Uso">Login de los usuarios</td></tr>
+      <tr><td data-l="#"><span class="n">9</span></td><td data-l="Origen">Agente de Azure DevOps</td><td data-l="Destino">API del AKS y ACR</td><td data-l="Puerto">TCP 443</td><td data-l="Uso">Despliegue</td></tr>
+      <tr><td data-l="#"><span class="n">10</span></td><td data-l="Origen">Azure Virtual Desktop</td><td data-l="Destino">Azure SQL (private endpoint)</td><td data-l="Puerto">TCP 1433</td><td data-l="Uso">Administración de la base de datos</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>5. Temas por resolver con BHP</h2>
+  <p class="lead">Los 3 primeros bloquean el despliegue con el carro real. Los demás se pueden cerrar en paralelo.</p>
+  <div class="issues">
+    <div class="is hi"><h3>A. Residencia de los datos</h3><p>El cómputo está en US West 2 y los datos parecen estar en Chile Central (<code>clc1</code>). El contrato pide aprobación previa de BHP para procesar fuera de Chile. Con la aplicación y la base en regiones distintas, cada consulta suma unos 150 ms (estimado).</p><p class="ask2">Pedimos: aprobación escrita y aplicación y base en la misma región.</p></div>
+    <div class="is hi"><h3>B. Video en vivo</h3><p>El video llega al navegador por WebRTC sobre UDP. El Application Gateway solo pasa HTTPS.</p><p class="ask2">Pedimos: una regla UDP (flujo 2) o aceptar un servidor TURN sobre TCP 443 dentro del AKS.</p></div>
+    <div class="is hi"><h3>C. Conexión del borde real</h3><p>Hay que definir los certificados del carro: PKI de BHP o de GC-HUB, con una credencial por punto.</p><p class="ask2">Pedimos: la política de certificados de BHP para equipos de terreno.</p></div>
+    <div class="is"><h3>D. CI/CD</h3><p>BHP usa Azure DevOps con un agente propio. GC-HUB desarrolla en GitHub. ¿Desde dónde se despliega?</p></div>
+    <div class="is"><h3>E. Queue Storage</h3><p>El diagrama incluye colas. La solución de GC-HUB no las usa. ¿Cuál es su uso previsto?</p></div>
+    <div class="is"><h3>F. Power BI</h3><p>Si Power BI lee la base, proponemos vistas de reporte sin datos por persona y un acceso de solo lectura.</p></div>
+    <div class="is"><h3>G. Identidad del borde</h3><p>El diagrama une el borde con Entra ID. ¿BHP espera que el borde se autentique con Entra ID?</p></div>
+    <div class="is"><h3>H. Nombres</h3><p>Corregir Key Vault, ACR y almacenamiento (sección 1). Confirmar el nombre del AKS y de la base.</p></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>6. Lo que GC-HUB hace después de la validación</h2>
+  <ol class="next">
+    <li>Conexión a la base de datos con identidades de Entra ID.</li>
+    <li>Evidencia en Blob Storage, con retención de 60 días.</li>
+    <li>Video del borde cifrado (RTSPS) en el relé.</li>
+    <li>Manifiestos de Kubernetes de las 5 cargas y su pipeline.</li>
+    <li>Recepción de datos del borde real, según el tema C.</li>
+    <li>Más de una réplica por carga, en una etapa posterior al PoV.</li>
+  </ol>
+  <p class="src">Fuentes: diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment» (2026-11-06); <a href="https://learn.microsoft.com/azure/azure-resource-manager/management/resource-name-rules">reglas de nombres de recursos de Azure</a>; <a href="https://learn.microsoft.com/azure/reliability/regions-list">lista de regiones de Azure</a>; registro de decisiones de GC-HUB, <a href="../adr/0030-nombres-de-bases-de-datos-y-aks.md">ADR 0030</a>.</p>
+</div></section>
+</main>
+<script>
+(()=>{const tip=document.getElementById('tip'),rows=document.querySelectorAll('table.stack')[1].tBodies[0].rows,legend=document.getElementById('legend');
+const info=g=>{if(g.dataset.flow){const c=rows[g.dataset.flow-1].cells;return['Flujo '+g.dataset.flow+': '+c[1].textContent+' → '+c[2].textContent,c[3].textContent+'. '+c[4].textContent]}return[g.dataset.name,g.dataset.tip]};
+const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let cur=null;
+const show=(g,x,y)=>{const[n,t]=info(g);tip.innerHTML='<b>'+esc(n)+'</b>'+esc(t);document.querySelectorAll('.hit.on').forEach(e=>e.classList.remove('on'));g.classList.add('on');cur=g;tip.classList.add('on');
+ const r=tip.getBoundingClientRect();let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=x-r.width-14;if(L<8)L=8;if(T+r.height>innerHeight-8)T=y-r.height-14;if(T<8)T=8;tip.style.left=L+'px';tip.style.top=T+'px'};
+const hide=()=>{tip.classList.remove('on');cur&&cur.classList.remove('on');cur=null};
+document.querySelectorAll('.hit').forEach(g=>{const t=g.querySelector('title');t&&t.remove();g.setAttribute('role','button');g.setAttribute('aria-label',info(g).join('. '));
+ g.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')show(g,e.clientX,e.clientY)});
+ g.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hide()});
+ g.addEventListener('click',e=>{e.stopPropagation();if(cur===g)return hide();const b=g.getBoundingClientRect();show(g,b.left+b.width/2,b.bottom)});
+ g.addEventListener('focus',()=>{const b=g.getBoundingClientRect();show(g,b.left+b.width/2,b.bottom)});
+ g.addEventListener('blur',hide)});
+document.addEventListener('click',hide);document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});addEventListener('scroll',()=>{if(cur){const b=cur.getBoundingClientRect();if(b.bottom<0||b.top>innerHeight)hide();else show(cur,b.left+b.width/2,b.bottom)}},{passive:true});
+legend.innerHTML=[...document.querySelectorAll('.hit:not([data-flow])')].map(g=>'<p><b>'+esc(g.dataset.name)+'.</b> '+esc(g.dataset.tip)+'</p>').join('')})();
+</script>
+</body>
+</html>
