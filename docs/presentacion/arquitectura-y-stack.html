@@ -377,7 +377,7 @@ abbr.sigla { text-decoration: none; }
 <section class="slide alto" id="a-limites" data-titulo="Límites del núcleo GC-HUB">
   <p class="kicker">Límites de la solución</p>
   <h2>Núcleo GC-HUB: qué es nuestro, qué se declara y qué es de BHP</h2>
-  <p class="lead">El núcleo GC-HUB es la solución base de GC-HUB. En la nube son los componentes de este repositorio, que se despliegan en Azure Kubernetes Service (AKS). En el borde falta definir el módulo de comunicación y de recepción de comandos. Ese módulo también será parte del núcleo. Las licencias de cada componente están en la diapositiva siguiente.</p>
+  <p class="lead">El núcleo GC-HUB es la solución base de GC-HUB. En la nube son los componentes de este repositorio, que se despliegan en el Azure Kubernetes Service (AKS) de BHP (diapositiva «Despliegue en Azure»). En el borde falta definir el módulo de comunicación y de recepción de comandos. Ese módulo también será parte del núcleo. Las licencias de cada componente están en la diapositiva siguiente.</p>
   <div class="grid g3">
     <div class="card accent"><h3>Núcleo GC-HUB (propiedad de GC-HUB)</h3><ul class="small">
       <li>Aplicación <code>web</code>: interfaz, BFF, API, ingesta, comandos firmados y autorización del relé.</li>
@@ -389,7 +389,7 @@ abbr.sigla { text-decoration: none; }
     <div class="card"><h3>Out-house: se declara y BHP lo aprueba</h3><ul class="small">
       <li>Software abierto, configurado por GC-HUB: Mosquitto (broker), MediaMTX (relé), Valkey. La configuración es de BHP (ARQ-03).</li>
       <li>Librerías: Nuxt, Vue, Kysely, <code>mqtt</code>, Zod y las demás del lockfile.</li>
-      <li>Servicios de Azure: AKS y Azure SQL Database.</li>
+      <li>Servicios de Azure del tenant de BHP: AKS, Azure SQL Database, Key Vault, Container Registry y Blob Storage.</li>
       <li>Cada uno pasa el proceso TPCRM de BHP.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="SEG-07">SEG-07</span> <span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref req" data-ref="SEG-05">SEG-05</span></p></div>
     <div class="card"><h3>Propiedad de BHP</h3><ul class="small">
@@ -403,13 +403,13 @@ abbr.sigla { text-decoration: none; }
   <div class="tabla"><table class="min">
     <thead><tr><th>Componente</th><th>Origen</th><th>Destino propuesto en Azure</th><th>Estado</th></tr></thead>
     <tbody>
-      <tr><td>Aplicación <code>web</code> (Nuxt 4)</td><td>Núcleo GC-HUB</td><td>AKS: imagen <code>web</code> con réplicas. Las sesiones ya viven en Valkey.</td><td><span class="etiqueta prim">Implementado</span> Sin despliegue: no hay entorno ni manifiestos.</td></tr>
-      <tr><td>Migraciones <code>web-migrate</code></td><td>Núcleo GC-HUB</td><td>AKS: un job antes de cada versión, con el usuario propietario <code>gchub_owner</code>.</td><td><span class="etiqueta prim">Implementado</span> Target <code>migrate</code> del Dockerfile. Publicación pendiente.</td></tr>
-      <tr><td>Broker MQTT (Mosquitto 2.1.2)</td><td>Out-house; ACL, TLS y PKI hechas por GC-HUB</td><td>AKS con volumen persistente, o un broker administrado.</td><td><span class="etiqueta nv">Por definir (TBD-12)</span> Hoy solo en desarrollo.</td></tr>
-      <tr><td>Relé de medios (MediaMTX 1.21.3)</td><td>Out-house; configuración hecha por GC-HUB</td><td>AKS, con el UDP de WebRTC expuesto.</td><td><span class="etiqueta nv">Por definir</span> Hoy solo en desarrollo.</td></tr>
-      <tr><td>Valkey 9.1</td><td>Out-house</td><td>AKS o un servicio administrado.</td><td><span class="etiqueta nv">Por definir</span></td></tr>
-      <tr><td>Base de datos</td><td>Servicio de Azure</td><td>Azure SQL Database, fuera de AKS.</td><td><span class="etiqueta prim">Elegido (ADR 0025)</span> Falta región y respaldos.</td></tr>
-      <tr><td>IdP</td><td>BHP</td><td>Entra ID de BHP.</td><td><span class="etiqueta nv">Por definir (TBD-12)</span></td></tr>
+      <tr><td>Aplicación <code>web</code> (Nuxt 4)</td><td>Núcleo GC-HUB</td><td>AKS de BHP: 1 réplica (ADR 0025), detrás del Application Gateway interno de BHP.</td><td><span class="etiqueta prim">Implementado</span> Sin despliegue: no hay entorno ni manifiestos.</td></tr>
+      <tr><td>Migraciones <code>web-migrate</code></td><td>Núcleo GC-HUB</td><td>AKS de BHP: un job antes de cada versión, con la identidad de migraciones de Entra ID.</td><td><span class="etiqueta prim">Implementado</span> Target <code>migrate</code> del Dockerfile. Publicación pendiente.</td></tr>
+      <tr><td>Broker MQTT (Mosquitto 2.1.2)</td><td>Out-house; ACL, TLS y PKI hechas por GC-HUB</td><td>AKS de BHP, con disco persistente y balanceador interno. El borde llega por SD-WAN y el firewall de BHP.</td><td><span class="etiqueta nv">Propuesto (ADR 0030)</span> Hoy solo en desarrollo.</td></tr>
+      <tr><td>Relé de medios (MediaMTX 1.21.3)</td><td>Out-house; configuración hecha por GC-HUB</td><td>AKS de BHP, con balanceador interno. El UDP de WebRTC hacia los navegadores está por resolver con BHP.</td><td><span class="etiqueta nv">Propuesto (ADR 0030)</span> Hoy solo en desarrollo.</td></tr>
+      <tr><td>Valkey 9.1</td><td>Out-house</td><td>AKS de BHP: 1 réplica con disco persistente, solo interno.</td><td><span class="etiqueta nv">Propuesto (ADR 0030)</span></td></tr>
+      <tr><td>Base de datos</td><td>Servicio de Azure</td><td>Azure SQL Database <code>it-clc1-poc-sql-dctvisionai</code>, base <code>dctvisionai</code>, por private endpoint.</td><td><span class="etiqueta prim">Elegido (ADR 0025)</span> Confirmar región y respaldos.</td></tr>
+      <tr><td>IdP</td><td>BHP</td><td>Entra ID de BHP.</td><td><span class="etiqueta prim">Definido por BHP</span> Diagrama de despliegue del 2026-11-06.</td></tr>
     </tbody>
   </table></div>
   <div class="card warn"><h3>Borde: módulo de comunicación y comandos <span class="etiqueta nv">Por definir</span></h3>
@@ -432,7 +432,95 @@ abbr.sigla { text-decoration: none; }
     </div>
     <p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0018">ADR 0018</span> <span class="ref adr" data-ref="ADR 0024">ADR 0024</span> <span class="ref req" data-ref="ARQ-16">ARQ-16</span> <span class="ref req" data-ref="ARQ-19">ARQ-19</span></p>
   </div>
-  <p class="small muted">PRECAUCIÓN: AKS no está en un ADR. El contrato dice que la nube puede ser AWS o Azure y que BHP valida la opción (ARQ-05, TBD-12). La propiedad del núcleo y del módulo del borde debe quedar en el contrato y en un ADR.</p>
+  <p class="small muted">PRECAUCIÓN: el despliegue sigue el diagrama de BHP del 2026-11-06 (ADR 0030, en estado Propuesta). El cómputo está en US West 2: procesar fuera de Chile necesita la aprobación previa de BHP (ARQ-06). La propiedad del núcleo y del módulo del borde debe quedar en el contrato.</p>
+</section>
+
+<section class="slide alto" id="a-despliegue" data-titulo="Despliegue en Azure">
+  <p class="kicker">Despliegue · PoV de BHP</p>
+  <h2>Despliegue en Azure: el núcleo GC-HUB en el tenant de BHP</h2>
+  <p class="lead">BHP fijó el despliegue de la prueba de valor (PoV) en su diagrama del 2026-11-06. GC-HUB lo adopta: 1 ambiente <code>poc</code>, el AKS de BHP, su convención de nombres y ninguna IP pública. Usuarios y borde entran por la red privada de BHP.</p>
+  <svg class="arq-svg" viewBox="0 0 1000 545" role="img" aria-label="El escritorio de BHP en Escondida entra por HTTPS 443 al Application Gateway interno del hub de BHP en US West 2, que llega a web en el AKS de BHP. El carro H0 sale por SD-WAN y Starlink al firewall interno del hub, que llega a mqtt, web y media-relay. En el AKS corren web, valkey, mqtt, media-relay y el job db-migrate. El AKS usa por private endpoints Azure SQL, Key Vault, Container Registry y Blob Storage. Entra ID, Azure DevOps, Power BI y Azure Virtual Desktop son servicios de BHP fuera de la suscripción.">
+    <defs><marker id="arr-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="punta"></path></marker></defs>
+    <rect class="box-warn" x="5" y="10" width="225" height="130" rx="12"></rect>
+    <text class="t-title" x="20" y="34">Escondida · red TI</text>
+    <rect class="box" x="20" y="50" width="195" height="72" rx="8"></rect>
+    <text x="34" y="78" font-weight="600">Escritorio BHP</text>
+    <text class="t-muted" x="34" y="100">dctvisionai-poc.bhp.com</text>
+    <rect class="box-warn" x="5" y="250" width="225" height="210" rx="12"></rect>
+    <text class="t-title" x="20" y="274">Carro H0 · red SD-WAN</text>
+    <rect class="box" x="20" y="290" width="195" height="72" rx="8"></rect>
+    <text x="34" y="318" font-weight="600">Edge ZED Box</text>
+    <text class="t-muted" x="34" y="340">Módulo GC-HUB del borde</text>
+    <rect class="box" x="20" y="372" width="195" height="72" rx="8"></rect>
+    <text x="34" y="400" font-weight="600">Router SD-WAN</text>
+    <text class="t-muted" x="34" y="422">Cisco IR1800 · Starlink</text>
+    <rect class="box-warn" x="255" y="10" width="205" height="450" rx="12"></rect>
+    <text class="t-title" x="270" y="34">Hub de BHP · US West 2</text>
+    <rect class="box" x="270" y="50" width="175" height="72" rx="8"></rect>
+    <text x="284" y="78" font-weight="600">Application Gateway</text>
+    <text class="t-muted" x="284" y="100">Interno · HTTPS 443</text>
+    <rect class="box" x="270" y="330" width="175" height="72" rx="8"></rect>
+    <text x="284" y="358" font-weight="600">Firewall interno</text>
+    <text class="t-muted" x="284" y="380">TCP 8883 · 443 · 8322</text>
+    <rect class="box-accent" x="485" y="10" width="510" height="450" rx="12"></rect>
+    <text class="t-title" x="500" y="34">Suscripción PoV · tenant BHP · it-poc-dctvisionaiminam</text>
+    <rect class="box" x="500" y="50" width="290" height="290" rx="10"></rect>
+    <text class="t-title" x="515" y="74">AKS it-usw2-aks-dctvisionai</text>
+    <text class="t-muted" x="515" y="93">Espacio de nombres dctvisionai</text>
+    <rect class="box-ok" x="515" y="104" width="260" height="40" rx="6"></rect>
+    <text x="528" y="129">web · Nuxt · 1 réplica</text>
+    <rect class="box-ok" x="515" y="150" width="260" height="40" rx="6"></rect>
+    <text x="528" y="175">valkey · sesiones</text>
+    <rect class="box-ok" x="515" y="196" width="260" height="40" rx="6"></rect>
+    <text x="528" y="221">mqtt · balanceador interno</text>
+    <rect class="box-ok" x="515" y="242" width="260" height="40" rx="6"></rect>
+    <text x="528" y="267">media-relay · balanceador interno</text>
+    <rect class="box-ok" x="515" y="288" width="260" height="40" rx="6"></rect>
+    <text x="528" y="313">db-migrate · job por versión</text>
+    <rect class="box" x="810" y="50" width="170" height="56" rx="8"></rect>
+    <text x="822" y="74" font-weight="600">Azure SQL</text>
+    <text class="t-muted" x="822" y="94">dctvisionai · tower</text>
+    <rect class="box" x="810" y="114" width="170" height="56" rx="8"></rect>
+    <text x="822" y="138" font-weight="600">Key Vault</text>
+    <text class="t-muted" x="822" y="158">Secretos y llaves</text>
+    <rect class="box" x="810" y="178" width="170" height="56" rx="8"></rect>
+    <text x="822" y="202" font-weight="600">Container Registry</text>
+    <text class="t-muted" x="822" y="222">Imágenes y modelos</text>
+    <rect class="box" x="810" y="242" width="170" height="56" rx="8"></rect>
+    <text x="822" y="266" font-weight="600">Blob Storage</text>
+    <text class="t-muted" x="822" y="286">Evidencia · 60 días</text>
+    <text class="t-muted" x="810" y="320">Private endpoints (clc1)</text>
+    <rect class="box-warn" x="500" y="360" width="290" height="80" rx="8"></rect>
+    <text x="514" y="388" font-weight="600">VM de IaaS de BHP</text>
+    <text class="t-muted" x="514" y="410">GPU (entrenamiento IA) y agente</text>
+    <text class="t-muted" x="514" y="428">de Azure DevOps</text>
+    <rect class="box-warn" x="255" y="478" width="740" height="56" rx="10"></rect>
+    <text x="270" y="503" font-weight="600">Servicios de BHP fuera de la suscripción</text>
+    <text class="t-muted" x="270" y="523">Entra ID (login OIDC) · Azure DevOps (CI/CD) · Power BI · Azure Virtual Desktop (administración)</text>
+    <path class="arrow" style="marker-end:url(#arr-dep)" d="M215 86H268"></path>
+    <path class="arrow" style="marker-end:url(#arr-dep)" d="M445 86H470V124H513"></path>
+    <path class="arrow" style="marker-end:url(#arr-dep)" d="M215 408H242V366H268"></path>
+    <path class="arrow" style="marker-end:url(#arr-dep)" d="M445 366H480V216H513"></path>
+    <path class="arrow" style="marker-end:url(#arr-dep)" d="M480 262H513"></path>
+    <path class="arrow" style="marker-end:url(#arr-dep)" d="M480 216V136H513"></path>
+    <path class="arrow" style="marker-end:url(#arr-dep)" d="M790 172H808"></path>
+  </svg>
+  <div class="grid g2">
+    <div class="card"><h3>Qué cambia para GC-HUB</h3><ul class="small">
+      <li>Nombres con la convención de BHP: <code>it-&lt;región&gt;-poc-&lt;tipo&gt;-dctvisionai</code>. Base de datos <code>dctvisionai</code>, esquemas <code>tower</code> y <code>migration</code>.</li>
+      <li>Ninguna IP pública: <code>mqtt</code> y <code>media-relay</code> usan balanceadores internos. mTLS y firmas se mantienen.</li>
+      <li>Login con Entra ID de BHP. La base de datos usa identidades de Entra ID, sin contraseñas de SQL.</li>
+      <li>El diagrama de BHP no muestra <code>valkey</code>, <code>mqtt</code>, <code>media-relay</code> ni <code>db-migrate</code>: GC-HUB los declara.</li>
+      <li>Key Vault, ACR y la cuenta de almacenamiento necesitan otros nombres: el del diagrama no cumple las reglas de Azure.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0030">ADR 0030</span> <span class="ref req" data-ref="ARQ-03">ARQ-03</span> <span class="ref req" data-ref="SEG-07">SEG-07</span></p></div>
+    <div class="card warn"><h3>Por resolver con BHP</h3><ul class="small">
+      <li><b>Residencia de datos:</b> el cómputo está en US West 2 y los datos parecen estar en Chile Central. Procesar fuera de Chile necesita aprobación previa. Con la aplicación y la base en regiones distintas, cada consulta suma latencia.</li>
+      <li><b>Video en vivo:</b> WebRTC usa UDP y el Application Gateway solo pasa HTTPS. Opciones: regla UDP o un servidor TURN en el AKS.</li>
+      <li><b>Ingesta del borde real:</b> hoy existe solo con el simulador. Falta un ADR de PKI, credencial por punto y fuente de producción.</li>
+      <li><b>CI/CD:</b> Azure DevOps de BHP o GitHub Actions. Uso de Queue Storage y de Power BI.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-06">ARQ-06</span> <span class="ref req" data-ref="ARQ-07">ARQ-07</span> <span class="ref adr" data-ref="ADR 0019">ADR 0019</span> <span class="ref adr" data-ref="ADR 0020">ADR 0020</span></p></div>
+  </div>
+  <p class="fuente">Fuente: diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment» (2026-11-06), <code>docs/adr/0030-nombres-de-bases-de-datos-y-aks.md</code>.</p>
 </section>
 
 <!-- 5 -->
@@ -745,10 +833,10 @@ make dev
         <li><code>docs/requerimientos/ola1/</code>: requerimientos y trazabilidad.</li>
       </ul></div>
       <div class="card warn"><h3>Pendiente de definir</h3><ul class="small">
-        <li>Base de datos de producción: Azure SQL Database elegida por el equipo (ADR 0025). Falta la región, los respaldos y el despliegue.</li>
+        <li>Base de datos de producción: Azure SQL Database (ADR 0025), base <code>dctvisionai</code> (ADR 0030). Falta confirmar la región y los respaldos.</li>
         <li>IdP corporativo y fuente del alcance por punto.</li>
         <li>Fuente real de los datos: borde y VMS.</li>
-        <li>Entorno de despliegue en Azure (AKS), manifiestos e imágenes endurecidas.</li>
+        <li>Despliegue en el AKS de BHP: manifiestos, ingesta del borde real y temas por resolver con BHP (ADR 0030).</li>
         <li>Módulo de comunicación y comandos del borde: lenguaje, repositorio y licencia.</li>
         <li>Protección de la rama <code>main</code> en GitHub.</li>
       </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-05">ARQ-05</span> <span class="ref req" data-ref="ARQ-09">ARQ-09</span> <span class="ref req" data-ref="ARQ-10">ARQ-10</span> <span class="ref req" data-ref="INT-03">INT-03</span> <span class="ref req" data-ref="VIS-15">VIS-15</span></p></div>
@@ -1372,6 +1460,11 @@ make dev
 'use strict';
 window.GCDATA = (function () {
 const SIGLAS = {
+'ACR': { expansion: 'Azure Container Registry', significado: 'Registro privado de imágenes de contenedor de Azure. En el PoV es el de BHP.' },
+'PoV': { expansion: 'Proof of Value', significado: 'Prueba de valor: el primer despliegue en el tenant de BHP, con 1 solo ambiente (poc).' },
+'VM': { expansion: 'Virtual Machine', significado: 'Máquina virtual. En el PoV, BHP tiene una con GPU para entrenar IA y otra para el agente de Azure DevOps.' },
+'SD-WAN': { expansion: 'Software-Defined Wide Area Network', significado: 'Red de área amplia definida por software. El router del carro une el punto con la red de BHP por Starlink.' },
+'CD': { expansion: 'Continuous Delivery', significado: 'Entrega continua: el pipeline que despliega una versión. En el PoV, BHP usa Azure DevOps.' },
 'FAT': { expansion: 'Factory Acceptance Test', significado: 'Pruebas de aceptación en fábrica. Las del carro H0 son en Buin, del 21 al 23-dic-2026.' },
 'GNSS': { expansion: 'Global Navigation Satellite System', significado: 'Posicionamiento satelital. El carro usa 2 antenas para medir su rumbo.' },
 'GPU': { expansion: 'Graphics Processing Unit', significado: 'Procesador gráfico. El edge NVIDIA Jetson la usa para la inferencia.' },
@@ -1534,7 +1627,7 @@ const SIGLAS = {
 'XML': { expansion: 'Extensible Markup Language', significado: 'Formato de los mensajes SOAP de ONVIF.' },
 'fps': { expansion: 'frames per second', significado: 'Cuadros por segundo. Las cámaras simuladas entregan 15 fps.' }
 };
-const NO_SIGLAS = ['GC-HUB', 'ZED', 'NX', 'NVIDIA', 'GX', 'BE-Energy', 'SD8A840', 'IR1800', 'TSW200', 'OS1-Max', 'MS-C8477-HPG1', 'MS-C5342-X25RPG1', 'MS-C5342', 'MS-C8477', 'PDW3849', 'DH-IPC-PDW3849-A180-AS-PV', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
+const NO_SIGLAS = ['GC-HUB', 'US', 'ZED', 'NX', 'NVIDIA', 'GX', 'BE-Energy', 'SD8A840', 'IR1800', 'TSW200', 'OS1-Max', 'MS-C8477-HPG1', 'MS-C5342-X25RPG1', 'MS-C5342', 'MS-C8477', 'PDW3849', 'DH-IPC-PDW3849-A180-AS-PV', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
 'CONNECT', 'DISCONNECT', 'ALL', 'OpenID', 'AGENTS.md', 'README.md', 'ADVERTENCIA', 'PRECAUCIÓN', 'EXP-2026-000001', 'PTZ-1', 'H-02900', 'KPI-11', 'ADR 0018'];
 const AREAS = [
 { x: 10, y: 30, w: 598, h: 810, t: 'Sitio: red local del punto', c: 'd-area' },
@@ -1938,6 +2031,22 @@ ptz: { panRange: { min: -170, max: 170 }, tiltRange: { min: -70, max: 10 }, zoom
 '… (3 cámaras más)'], zonesVersion: 3, zones: '…' }
 };
 const REFS = {
+"ADR 0019": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados."
+],
+"ADR 0030": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Despliegue del PoV en el tenant Azure de BHP: convención de nombres de BHP, base dctvisionai, AKS de BHP sin IP públicas y reglas del firewall."
+],
+"ARQ-06": [
+"Contrato · SoW p.4, §4.2; p.27–28, §9.1; p.37",
+"GC-HUB declara la ubicación de los servidores. Todo procesamiento fuera de Chile necesita aprobación previa de BHP."
+],
+"ARQ-07": [
+"Contrato · KOM L.26",
+"Propuesta: los datos residen en Chile."
+],
 "ADR 0027": [
 "Decisión del proyecto · docs/adr · Aceptada",
 "Valkey como almacén de sesiones en todos los entornos y licencia propietaria del núcleo GC-HUB (archivo LICENSE)."

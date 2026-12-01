@@ -32,6 +32,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0027](0027-valkey-y-licencias-del-nucleo.md) | Valkey como almacén de sesiones y licencia propietaria del núcleo GC-HUB | Aceptada |
 | [0028](0028-actualizacion-del-borde.md) | Actualización del borde: versión deseada firmada, descarga de salida y A/B con vuelta atrás | Aceptada para el simulador; pendiente de validar en el equipo real |
 | [0029](0029-nombre-torre-de-control-hss.md) | Nombre "Torre de Control HSS": se retira "Ola 1" del sistema | Aceptada |
+| [0030](0030-nombres-de-bases-de-datos-y-aks.md) | Despliegue del PoV en Azure de BHP: nombres, base de datos, AKS y red | Propuesta |
 
 Nota: los ADR 0001 a 0028 usan el nombre anterior "Ola 1" (ADR 0029).
 
