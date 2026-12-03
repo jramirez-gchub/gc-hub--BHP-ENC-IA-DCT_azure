@@ -44,7 +44,7 @@ Agrega el bloque de evidencia en la sección "Verificación" del pull request:
 
 ```text
 Afirmación: GET /api/tower/points/:id responde 404 a un usuario sin alcance sobre el punto
-Prueba:     pnpm --filter web exec vitest run layers/tower/server/tests/handlers.spec.ts -t "points/\[id\]/index"
+Prueba:     pnpm --filter web exec vitest run layers/tower/server/tests/handlers-rows -t "points/\[id\]/index"
 Resultado:  ✓ tower/points/[id]/index.get.ts > answers 404 for an object out of the point scope, and works inside the scope
 Captura:    no aplica
 Veredicto:  VERIFICADO

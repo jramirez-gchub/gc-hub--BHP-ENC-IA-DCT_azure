@@ -83,7 +83,7 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 | `make smoke` | Smoke test de seguridad y de datos. Necesita `make up` |
 | `make db-e2e` | Prueba que el estado de las personas sobrevive a un reinicio de `web` (59 comprobaciones, unos 3 min). Necesita `make up` |
 | `make db-e2e FAILURE_DRILL=1` | Lo anterior y una falla de la base: detiene `mssql` unos 60 s durante la ingesta (unos 8 min). Necesita `make up OBSERVATION_PERIOD=60` |
-| `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 15 min). Necesita `make up OBSERVATION_PERIOD=60` |
+| `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 7 min). Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` |
 | `make scan-images` | Construye las imágenes `runtime` y `migrate` y las escanea con Grype, igual que el job `containers` del CI (unos 3 min). No necesita el stack |
 
 `make up OBSERVATION_PERIOD=60` fija en 60 s el período de observación EPP del simulador (por defecto 300 s). Usa la variable `OBSERVATION_PERIOD` con cualquier comando que levante el stack.

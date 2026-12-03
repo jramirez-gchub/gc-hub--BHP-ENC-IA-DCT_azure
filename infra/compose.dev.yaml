@@ -181,8 +181,9 @@ services:
       NUXT_TOWER_EDGE_EVIDENCE_FETCHED_BYTES: "200000000"
       # Bearer token of PUT /api/edge/v1/evidence (live findings and evidence on demand). The same value as the simulator (make sim creates it).
       NUXT_TOWER_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
-      # The edge sends telemetry every 10 s: 2 periods of 30 s without a message set the point offline.
-      NUXT_TOWER_EDGE_HEARTBEAT_SECONDS: "30"
+      # The edge sends telemetry every 10 s: 2 periods without a message set the point offline.
+      # `make up HEARTBEAT=15` shortens it for the faster end-to-end test (scripts/sim-e2e.sh reads the value).
+      NUXT_TOWER_EDGE_HEARTBEAT_SECONDS: ${SIM_EDGE_HEARTBEAT_SEC:-30}
     ports: ["127.0.0.1:3100:3100"]
     # `default` keeps Valkey and the IdP; `cloud` reaches the broker and the relay and is where the link ends.
     networks:

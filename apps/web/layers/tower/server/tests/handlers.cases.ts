@@ -1,5 +1,6 @@
 // One row per handler file of `layers/tower/server/api` (ADR 0014).
-// `handlers.spec.ts` builds the 401, 403, 404, 400 and correct-case tests from these rows.
+// `handlers-rows-1/2/3.spec.ts` build the 401, 403, 404, 400 and correct-case tests from these rows (`handlers.shared.ts`).
+// `handlers.spec.ts` checks that each row matches the source of its handler.
 // A new handler without a row makes `pnpm test` fail. See apps/web/AGENTS.md section 8.
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -336,7 +337,7 @@ export const HANDLER_CASES: HandlerCase[] = [
     invalid: { params: { id: 'camara' } },
     audit: 'live_session_end',
     auditInOk: false,
-    auditNote: 'Only a real close writes it: edge-video.spec.ts closes a session with a fake edge, and handlers.spec.ts checks that a call without a session writes nothing.',
+    auditNote: 'Only a real close writes it: edge-video.spec.ts closes a session with a fake edge, and handlers-more.spec.ts checks that a call without a session writes nothing.',
   },
   {
     file: 'tower/cameras/[id]/live/whep.post.ts',

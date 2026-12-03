@@ -41,5 +41,7 @@ describe('server entry points', () => {
       layer === 'tower' ? { middleware: ['tower-no-store.ts'], plugins: ['tower-edge.ts', 'tower-guard.ts', 'tower-store.ts'] } : { middleware: [], plugins: [] },
     )
     expect(existsSync(dir(`${server}/tests/handlers.spec.ts`)) || files(`${server}/api`).length === 0, 'a layer with handlers needs server/tests/handlers.spec.ts').toBe(true)
+    // The generated tests of the rows (401, 403, 404, 400 and correct case) live in handlers-rows-*.spec.ts.
+    expect(existsSync(dir(`${server}/tests/handlers-rows-1.spec.ts`)) || files(`${server}/api`).length === 0, 'a layer with handlers needs server/tests/handlers-rows-*.spec.ts').toBe(true)
   })
 })

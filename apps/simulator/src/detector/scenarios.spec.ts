@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadScenarioFile } from '../scenario/load.ts'
+import { TICK_HZ } from '../world/types.ts'
 import { createDetector } from './detector.ts'
 import type { Detector } from './detector.ts'
 import { fakeSpawner, makeHarness } from './test-support.ts'
@@ -36,6 +37,17 @@ describe('shipped scenarios', () => {
     const list = detector.list()
     expect(list.map(f => f.type).sort()).toEqual(['ingreso_zona_restringida', 'sin_casco', 'uso_celular_zona_prohibida'])
     expect(list.every(f => f.status === 'closed')).toBe(true)
+    expect(list.find(f => f.type === 'ingreso_zona_restringida')?.zoneId).toBe('excavadora')
+    expect(list.find(f => f.type === 'uso_celular_zona_prohibida')?.zoneId).toBe('cruce-via')
+  }, 120_000)
+
+  // scripts/sim-e2e.sh: the same 3 situations as the guided demo, all captured in the first 15 s (the demo needs 76 s).
+  it('p01-e2e-rapido produces the 3 findings of the demo in the first 15 simulated seconds', async () => {
+    const detector = await run('p01-e2e-rapido.json')
+    const list = detector.list()
+    expect(list.map(f => f.type).sort()).toEqual(['ingreso_zona_restringida', 'sin_casco', 'uso_celular_zona_prohibida'])
+    expect(list.every(f => f.status === 'closed')).toBe(true)
+    expect(Math.max(...list.map(f => f.tick)) / TICK_HZ).toBeLessThan(15)
     expect(list.find(f => f.type === 'ingreso_zona_restringida')?.zoneId).toBe('excavadora')
     expect(list.find(f => f.type === 'uso_celular_zona_prohibida')?.zoneId).toBe('cruce-via')
   }, 120_000)
