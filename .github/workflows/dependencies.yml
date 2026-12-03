@@ -5,7 +5,9 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 6 * * *' # daily: new CVEs appear for unchanged code
+    # Weekly (Monday): new CVEs appear for unchanged code. Pull requests and pushes to main also run it.
+    # pnpm-workspace.yaml quarantines new versions for 7 days, so a daily alert rarely allows an earlier fix.
+    - cron: '17 6 * * 1'
 
 permissions: {}
 
