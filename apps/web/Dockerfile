@@ -44,8 +44,8 @@ RUN node /tmp/copy-runtime-deps.mjs apps/web /out kysely tedious tarn \
 
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS migrate
 ENV NODE_ENV=production
-# Same clean-up as `runtime`: no npm, corepack or yarn, and the fixed zlib and OpenSSL libraries (ADR 0004).
-RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 \
+# Same clean-up as `runtime`: no npm, corepack or yarn, and the fixed zlib, OpenSSL and BusyBox packages (ADR 0004).
+RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 busybox busybox-binsh ssl_client \
   && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 WORKDIR /app
@@ -74,8 +74,9 @@ ENV NODE_ENV=production NUXT_TELEMETRY_DISABLED=1 PORT=3000 HOST=0.0.0.0
 # The runtime runs `node` only. Remove npm, corepack and yarn of the base image: their bundled packages
 # are not used and add vulnerabilities to the image scan. Take the fixed zlib and OpenSSL libraries of the
 # Alpine repository: temporary, remove each package from the `apk add` when the base image digest has
-# zlib 1.4 or later, and libcrypto3 and libssl3 3.5.9-r1 or later (ADR 0004).
-RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 \
+# zlib 1.4 or later, libcrypto3 and libssl3 3.5.9-r1 or later, and busybox, busybox-binsh and ssl_client
+# 1.37.0-r32 or later (CVE-2026-140044) (ADR 0004).
+RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 busybox busybox-binsh ssl_client \
   && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 WORKDIR /app
