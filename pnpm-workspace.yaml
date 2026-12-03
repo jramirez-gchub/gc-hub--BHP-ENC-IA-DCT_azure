@@ -1,6 +1,8 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  # Browser tests (ADR 0031). Not an app and not a library: its own folder.
+  - 'e2e'
 
 # --- Supply chain hardening (see AGENTS.md section 7). Do not relax without an ADR. ---
 

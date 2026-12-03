@@ -184,6 +184,9 @@ services:
       # The edge sends telemetry every 10 s: 2 periods without a message set the point offline.
       # `make up HEARTBEAT=15` shortens it for the faster end-to-end test (scripts/sim-e2e.sh reads the value).
       NUXT_TOWER_EDGE_HEARTBEAT_SECONDS: ${SIM_EDGE_HEARTBEAT_SEC:-30}
+      # Requests per minute and client IP of /api (ADR 0031). `make up E2E=1` sets 3000 for the browser tests: all
+      # Playwright workers share 127.0.0.1. The app accepts 300 to 5000; the login limit (/auth) does not change.
+      NUXT_RATE_LIMIT_API: ${SIM_RATE_LIMIT_API:-300}
     ports: ["127.0.0.1:3100:3100"]
     # `default` keeps Valkey and the IdP; `cloud` reaches the broker and the relay and is where the link ends.
     networks:

@@ -22,8 +22,8 @@ select_jobs() {
       # `make test-db` uses the compose files. A simulator test reads infra/sim/mosquitto.acl.
       infra/*) web_db=true; packages=true ;;
       Makefile | scripts/*) web_db=true ;;
-      # No job reads these folders.
-      docs/* | .claude/*) ;;
+      # No job reads these folders. The workflow e2e checks and runs the browser tests (ADR 0031).
+      docs/* | .claude/* | e2e/*) ;;
       # Every other path inside a folder: workflows, this script, unknown folders.
       */*) web=true; web_db=true; packages=true ;;
       # Markdown files of the repository root only (README.md, AGENTS.md): the folders are already decided above.

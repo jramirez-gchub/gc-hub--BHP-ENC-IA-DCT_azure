@@ -1,12 +1,8 @@
 import { clientIp } from '../utils/client-ip'
 import { machineRequestOf, underPrefix } from '../utils/machine-routes'
+import { RATE_LIMIT_WINDOW_SECONDS as WINDOW_SECONDS, rateLimits } from '../utils/rate-limit'
 import { logSecurity } from '../utils/security-log'
 import { valkey } from '../utils/valkey'
-
-const WINDOW_SECONDS = 60
-// edge: machine routes of the sim mode. Evidence (2 files per finding plus retries), snapshots (4 cameras every
-// 30 s) and the relay hook (a few calls per live session) share it per client IP.
-const LIMITS = { auth: 20, api: 300, edge: 240 } as const
 
 /** Fixed-window rate limit per client IP, shared across instances through Valkey. */
 export default defineEventHandler(async (event) => {
@@ -24,7 +20,7 @@ export default defineEventHandler(async (event) => {
     // Fail open: availability over strictness if Valkey is down (the session check fails anyway).
     return
   }
-  if (count > LIMITS[bucket]) {
+  if (count > rateLimits(useRuntimeConfig(event).rateLimit)[bucket]) {
     logSecurity(event, 'rate_limited', { bucket })
     setResponseHeader(event, 'Retry-After', WINDOW_SECONDS)
     throw createError({ statusCode: 429, statusMessage: 'Too many requests' })

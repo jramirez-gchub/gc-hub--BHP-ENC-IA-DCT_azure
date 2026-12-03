@@ -1,7 +1,7 @@
 # Local development. `make dev` prepares what is missing and starts the app together with the simulated world.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
 # The app has one data source: the simulated world (ADR 0020). No target starts the app without it.
-.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e sim-env db-migrate test-db clean-images scan-images
+.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e e2e e2e-changed sim-env db-migrate test-db clean-images scan-images
 
 # Optional: length in seconds of a PPE observation period of the simulated worlds (60 or more; the default is 300).
 # Example: `make up OBSERVATION_PERIOD=60`. The origin test of `make sim-e2e` needs 60.
@@ -17,6 +17,13 @@ ifneq ($(HEARTBEAT),)
 export SIM_EDGE_HEARTBEAT_SEC := $(HEARTBEAT)
 endif
 
+# Optional: `make up E2E=1` raises the limit of /api to 3000 requests per minute and IP for the browser tests (ADR 0031).
+# The limit of the login (/auth) does not change. Example: `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`.
+E2E ?=
+ifneq ($(E2E),)
+export SIM_RATE_LIMIT_API := 3000
+endif
+
 # One Compose project: Valkey, SQL Server and IdP, the simulated world, and the app with the cloud media relay.
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.sim.yaml -f infra/compose.dev.yaml
 # The simulated world alone, for work on the simulator.
@@ -25,6 +32,8 @@ SIM_COMPOSE := docker compose --env-file .env -f infra/compose.sim.yaml
 PRUNE_DEV_IMAGES := docker image prune --force --filter "label=cl.gchub.dev-image" | tail -n 1
 # Same image and digest as apps/web/Dockerfile.
 NODE_IMAGE := node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+# Browser tests (ADR 0031). Same version as @playwright/test in e2e/package.json (e2e/checks/versions.spec.ts checks it).
+PLAYWRIGHT_IMAGE := mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
 
 help:
 	@echo "make dev      Levanta la aplicación y el mundo simulado con hot reload (http://localhost:3100, consola del simulador en :8700). Ctrl+C detiene"
@@ -40,8 +49,11 @@ help:
 	@echo "make smoke    Smoke test de seguridad y de datos contra http://localhost:3100 (necesita make up)"
 	@echo "make db-e2e   Prueba que el estado persiste tras reiniciar web: decisión, preservación, incidente, alcance, zonas, exportación y auditoría (necesita make up). Con FAILURE_DRILL=1 agrega la falla de la base"
 	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60 HEARTBEAT=15; unos 7 min)"
+	@echo "make e2e      Pruebas de navegador (Playwright) de todas las pantallas (necesita make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15). AREAS=p2,p5 ejecuta solo esas áreas"
+	@echo "make e2e-changed  Pruebas de navegador solo de las áreas que cambian contra origin/main (e2e/impact-map.json)"
 	@echo "make scan-images  Construye las imágenes runtime y migrate y las escanea con Grype, igual que el CI (unos 3 min; no necesita el stack)"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
+	@echo "Variable E2E=1  Sube el límite de /api a 3000 peticiones por minuto para las pruebas de navegador (ADR 0031). Ejemplo: make up E2E=1"
 	@echo "Variable HEARTBEAT=<s>  Latido de la ingesta en vivo (5 a 3600; por defecto 30). 2 latidos sin mensajes dejan el punto offline"
 
 # Random development secrets. Runs only if .env does not exist.
@@ -105,6 +117,14 @@ db-e2e:
 # about 7 minutes (faults run in real time; with the default heartbeat of 30 s, about 8 minutes). It reads SIM_CONTROL_TOKEN from .env and never prints it. Uses the admin test user of the dev IdP.
 sim-e2e: .env
 	./scripts/sim-e2e.sh .env
+
+# Browser tests (Playwright, ADR 0031). Need `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`. They write to the dev
+# database (decisions, incidents, zone drafts), like db-e2e. AREAS=p2,p5 runs only the tests with the tags @p2 and @p5.
+e2e: .env
+	./scripts/e2e.sh $(AREAS)
+
+e2e-changed: .env
+	./scripts/e2e.sh --changed
 
 # Same image scan as .github/workflows/containers.yml: Grype, advisories with a fix only, fails on high or critical.
 # Builds the images without a tag and removes them at the end. Does not need the stack.

@@ -63,6 +63,9 @@ export default defineNuxtConfig({
     database: { host: '', port: 1433, name: '', user: '', password: '', caFile: '' },
     // Comma-separated IPs of reverse proxies allowed to set X-Forwarded-For.
     trustedProxies: '',
+    // Requests per minute and client IP of /api (server/utils/rate-limit.ts). Only up, 300 to 5000 (ADR 0031): the
+    // browser tests of `make up E2E=1` set 3000 in development. Production keeps 300.
+    rateLimit: { api: 300 },
     // allowInsecureLocalIdp: plain HTTP to a local dev IdP. Only `make dev` and the dev .env set it (ADR 0010).
     oidc: { issuer: '', clientId: '', clientSecret: '', redirectUri: '', allowInsecureLocalIdp: false },
     // Torre de Control HSS dashboards (ADR 0020): every datum comes from the simulated world, through the store of the layer.

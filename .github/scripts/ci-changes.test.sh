@@ -21,6 +21,7 @@ check() {
 }
 
 check 'documentation only' false,false,false docs/adr/0026-x.md README.md AGENTS.md docs/presentacion/a.html
+check 'browser tests only (workflow e2e)' false,false,false e2e/tests/p2-alerts.e2e.ts e2e/impact-map.json
 check 'agent configuration only' false,false,false .claude/skills/prove-it-validation/SKILL.md .claude/settings.json
 check 'no changed file' false,false,false ''
 check 'web' true,true,false apps/web/server/api/health.get.ts
