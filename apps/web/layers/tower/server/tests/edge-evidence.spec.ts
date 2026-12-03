@@ -279,8 +279,15 @@ describe('evidence on demand', () => {
     expect((await status(f.id)).status).toBe(202)
     expect(fetches()).toHaveLength(1)
     behavior = okAnswer
-    await new Promise(resolve => setTimeout(resolve, 2100))
-    expect((await status(f.id)).body.state).toBe('ready')
+    // The busy block uses the wall clock (Date.now): move it past BUSY_MS instead of waiting.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + 2100)
+      expect((await status(f.id)).body.state).toBe('ready')
+    }
+    finally {
+      vi.useRealTimers()
+    }
     expect(fetches()).toHaveLength(2)
   })
 

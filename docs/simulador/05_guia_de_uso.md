@@ -28,7 +28,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | `make ps` | Muestra el estado de los servicios. |
 | `make sim` | Levanta solo el simulador, sin la aplicación, con `--watch`. Sirve para trabajar en el simulador. |
 | `make smoke` | Smoke test de seguridad y de datos de la aplicación (sección 9.6). Necesita `make up`. |
-| `make sim-e2e` | Prueba de extremo a extremo: fallas, recuadros y origen del dato (sección 9.5). Necesita `make up OBSERVATION_PERIOD=60`. Dura unos 15 min. |
+| `make sim-e2e` | Prueba de extremo a extremo: fallas, recuadros y origen del dato (sección 9.5). Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15`. Dura unos 7 min. |
 
 La variable `OBSERVATION_PERIOD=<segundos>` fija el período de observación EPP del simulador (`SIM_OBSERVATION_PERIOD_SEC`: 60 o más, por defecto 300). Funciona con `make dev`, `make up` y `make sim`. Ejemplo: `make up OBSERVATION_PERIOD=60`.
 
@@ -215,6 +215,7 @@ Los escenarios están en `apps/simulator/scenarios/`.
 | --- | --- | --- |
 | `p01-turno-normal` | P-01 turno normal | Turno sin incidentes. No genera hallazgos. |
 | `p01-demo-guiado` | Demostración guiada | Demostración con 3 hallazgos. |
+| `p01-e2e-rapido` | Prueba e2e rápida | Las 3 situaciones de la demostración en los primeros 15 s. La usa `make sim-e2e`. |
 | `p01-frente-carguio` | Frente de carguío | Frente con equipos y ciclo de carguío. La cámara `p01-top` hace 3 movimientos PTZ. |
 | `p01-noche-polvo` | Frente de carguío de noche con polvo | Mismo frente. A los 90 s pasa a noche con 80 m de visibilidad. |
 
@@ -361,11 +362,14 @@ La pestaña compara lo que el simulador generó con lo que la nube confirmó. La
 
 ### 9.5 Prueba de extremo a extremo
 
-`make sim-e2e` ejecuta `scripts/sim-e2e.sh`. Necesita `make up OBSERVATION_PERIOD=60`. Dura unos 15 min porque las fallas corren en tiempo real.
+`make sim-e2e` ejecuta `scripts/sim-e2e.sh`. Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15`. Dura unos 7 min porque las fallas corren en tiempo real.
+
+- `HEARTBEAT=15` baja el latido de la ingesta de 30 a 15 s. El corte del broker del grupo b dura 60 s en lugar de 120 s. Sin el mensaje de última voluntad (Will), el punto pasa a offline después de 30 s sin señal, en lugar de 60 s.
+- Sin `HEARTBEAT`, la prueba también pasa: usa el latido de 30 s y dura unos 8 min. El script lee el latido del contenedor `web`.
 
 1. Lee `SIM_CONTROL_TOKEN` del archivo `.env` y no lo imprime. También acepta la variable de entorno.
 2. Inicia sesión en la aplicación como el usuario de prueba `admin` del IdP de desarrollo.
-3. Carga la demo guiada, inyecta fallas y comprueba la reacción con la API de la aplicación (grupos a a g, solo sobre P-01).
+3. Carga el escenario `p01-e2e-rapido` (las 3 situaciones de la demo guiada en los primeros 15 s), inyecta fallas y comprueba la reacción con la API de la aplicación (grupos a a g, solo sobre P-01).
 4. Compara las imágenes y los recuadros con la verdad-terreno del simulador (grupo h).
 5. Quita el casco a un trabajador de P-02 y comprueba qué datos cambian (grupo i).
 

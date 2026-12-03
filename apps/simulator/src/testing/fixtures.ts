@@ -22,8 +22,8 @@ export function p01Demo(): Scenario {
 }
 
 export const SCENARIO_FILES = [
-  'p01-demo-guiado', 'p01-frente-carguio', 'p01-noche-polvo', 'p01-turno-normal', 'p02-camino-acarreo', 'p03-acopio-sur',
-  'p04-plataforma-3',
+  'p01-demo-guiado', 'p01-e2e-rapido', 'p01-frente-carguio', 'p01-noche-polvo', 'p01-turno-normal', 'p02-camino-acarreo',
+  'p03-acopio-sur', 'p04-plataforma-3',
 ] as const
 
 /** Live worlds of the operating points P-02 to P-04 (Fase 10). Calm by default: no timeline. */

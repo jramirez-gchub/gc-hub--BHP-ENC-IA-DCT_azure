@@ -117,7 +117,10 @@ La suite de la base de datos está aparte: archivos `*.db.spec.ts` y `vitest.db.
 | `server/tests/harness.ts` | Carga los handlers de una carpeta `server/api`, crea la sesión de prueba y envía peticiones. |
 | `server/tests/setup.ts` | Define los auto-imports de Nitro como globales para Vitest. |
 | `layers/tower/server/tests/handlers.cases.ts` | Tabla de casos: una fila por handler del layer `tower`. |
-| `layers/tower/server/tests/handlers.spec.ts` | Genera los tests desde la tabla. Tiene también los casos especiales. |
+| `layers/tower/server/tests/handlers.spec.ts` | Comprueba que la tabla coincide con el código de cada handler: 1 fila por handler, permiso, validación, auditoría y alcance. También comprueba que los 3 archivos `handlers-rows-*` cubren todas las filas. No monta la app. |
+| `layers/tower/server/tests/handlers.shared.ts` | Hooks, ayudas de petición y los tests generados de una fila (`describeHandlerRows`). |
+| `layers/tower/server/tests/handlers-rows-1/2/3.spec.ts` | Generan los tests desde la tabla: cada archivo toma 1 de cada 3 filas. Vitest ejecuta los archivos en paralelo. |
+| `layers/tower/server/tests/handlers-more.spec.ts` | Casos especiales de un handler (por ejemplo un 409). |
 | `layers/tower/server/tests/state.ts` | Crea un almacén nuevo con la semilla congelada `fixtures/seed` y limpia el estado de los usuarios entre tests. Fija el reloj en el "ahora" de la semilla. |
 | `layers/tower/server/tests/seed-data.ts` | Búsquedas en la semilla congelada (por ejemplo "el hallazgo pendiente más nuevo de P-01"). Los tests no fijan UUID ni códigos. |
 | `server/tests/api.spec.ts`, `origin.spec.ts` | Tests de `/api/me`, `/api/health` y de los middlewares de sesión y de origen. |
@@ -138,7 +141,7 @@ Para agregar un handler al layer `tower`:
    - `invalid`, si el handler valida una entrada.
    - `audit`, si el handler llama a `audit()`. Si el caso correcto no escribe esa acción (necesita un borde en vivo), agrega `auditInOk: false` y `auditNote` con el spec que la comprueba.
 3. Ejecuta `pnpm test`. El spec genera los tests de 401, 403, 404, 400, caso correcto y privacidad.
-4. Si el handler tiene una regla propia (por ejemplo un 409), agrega un test en "more cases" de `handlers.spec.ts`.
+4. Si el handler tiene una regla propia (por ejemplo un 409), agrega un test en `handlers-more.spec.ts`.
 
 Un handler de máquina (lo llama un dispositivo, no un navegador) va en `MACHINE_HANDLER_CASES` de `handlers.cases.ts`, con su propio spec. Su primera instrucción es la función de autenticación de la fila.
 
@@ -149,7 +152,7 @@ Reglas:
 - Solo los archivos `*.spec.ts` y los archivos de una carpeta `tests/` importan `server/tests/harness.ts`. Es un atajo de sesión y no puede llegar al build. ESLint lo comprueba.
 - No pongas funciones de prueba en `server/utils`: Nitro las entrega como auto-import a todos los handlers.
 - Si agregas una ruta en `server/routes`, un middleware o un plugin, actualiza `server/tests/structure.spec.ts` y agrega sus tests. El middleware de sesión protege solo `/api`.
-- Para un layer nuevo, copia `handlers.cases.ts` y `handlers.spec.ts` a `layers/<dominio>/server/tests/`.
+- Para un layer nuevo, copia `handlers.cases.ts`, `handlers.shared.ts` y los archivos `handlers*.spec.ts` a `layers/<dominio>/server/tests/`.
 - El smoke test (`make smoke`) prueba el stack completo: OIDC, cookies, cabeceras y rate limit. No reemplaza estos tests.
 
 ## 9. Layer `tower` (dashboards HSS)

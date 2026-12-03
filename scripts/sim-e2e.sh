@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # End-to-end test of the simulated world against the app (development only): faults (a-g), evidence boxes (h) and
 # origin of the data (i) and the edge update (j, ADR 0028). Needs the stack up with a short observation period: `make up OBSERVATION_PERIOD=60`.
-# It takes about 15 min: the faults run in real time. Requires: bash, curl, python3 and sha256sum.
+# With `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` it takes about 7 min (the faults run in real time); with the default
+# heartbeat of 30 s, about 8 min. Requires: bash, curl, python3, sha256sum and docker compose (to read the heartbeat).
 #
 # Usage: scripts/sim-e2e.sh [env-file]
 #   SIM_CONTROL_TOKEN comes from the environment, or from the line SIM_CONTROL_TOKEN= of the env file
 #   (default: none; `make sim-e2e` passes .env). The value is never printed and never goes in a process argument.
 #   APP (default http://localhost:3100) and SIM (default http://127.0.0.1:8700) change the addresses.
 #
-# Groups a-g act on point P-01: they load the guided demo scenario (3 findings at 20 s, 45 s and 75 s), inject faults
+# Groups a-g act on point P-01: they load the scenario p01-e2e-rapido (the 3 situations of the guided demo, captured in
+# the first 15 s), or p01-turno-normal when they need no finding, inject faults
 # through the control API of the simulator and check the reaction of the app through its own API, logged in as the
 # admin test user. The ids of P-01 are filtered by point: the other 3 operating points keep their own life.
 #   h. boxes: the image and the first box that the app serves equal the ground truth of the simulator.
@@ -42,6 +44,17 @@ fi
 printf 'Authorization: Bearer %s\n' "$TOKEN" > "$WORK/sim.hdr"
 unset TOKEN
 
+# Heartbeat of the live ingestion (`make up HEARTBEAT=<s>`): 2 periods without a message set a point offline. The waits
+# and the length of the broker cut of group b follow it. The value comes from the running container (30 if unknown).
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+HEARTBEAT=$(cd "$ROOT" && docker compose --env-file "${ENV_FILE:-.env}" -f infra/compose.yaml -f infra/compose.sim.yaml \
+  -f infra/compose.dev.yaml exec -T web printenv NUXT_TOWER_EDGE_HEARTBEAT_SECONDS 2>/dev/null | tr -dc '0-9' || true)
+# 10# reads a value with a leading zero (08) as decimal, like the app does.
+if [[ ! "$HEARTBEAT" =~ ^[0-9]{1,4}$ ]] || (( 10#$HEARTBEAT < 5 || 10#$HEARTBEAT > 3600 )); then HEARTBEAT=30; fi
+HEARTBEAT=$((10#$HEARTBEAT))
+OFFLINE_WAIT=$((2 * HEARTBEAT + 15))
+MQTT_DOWN_SEC=$((4 * HEARTBEAT > 40 ? 4 * HEARTBEAT : 40))
+
 check() { # name expected actual
   if [[ "$2" == "$3" ]]; then PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"
   else FAIL=$((FAIL + 1)); printf '  FALLA %s (esperado %s, obtenido %s)\n' "$1" "$2" "$3"; fi
@@ -72,6 +85,14 @@ app_login() {
     --data-urlencode "username=admin" \
     --data-urlencode 'claims={"name":"Ana Admin","email":"admin@gchub.local","roles":["admin"]}')
   curl -s -o /dev/null -b "$JAR" -c "$JAR" -w '%{http_code}' "$callback"
+}
+# Login with one retry, like scripts/db-e2e.sh: the rate limit of /auth is 20 requests per minute (fixed window of 60 s),
+# so a run right after the smoke test or db-e2e can hit it.
+app_login_retry() {
+  local r
+  r=$(app_login)
+  if [[ "$r" != 302 ]]; then sleep 65; r=$(app_login); fi
+  echo "$r"
 }
 app() { # method path -> status code; body in $WORK/app.json
   curl -s -o "$WORK/app.json" -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$1" -H "Origin: $APP" "$APP$2"
@@ -114,6 +135,12 @@ until_ok() { # timeout_sec command... : runs the command every 3 s until it succ
 
 # ------------------------------------------------------------------ conditions for until_ok
 c_point_status() { [[ "$(point_val "d['status']")" == "$1" ]]; }
+# until_operating <timeout_sec>: waits for P-01 in operating. On a timeout it prints the status and its reason (stderr).
+until_operating() {
+  until_ok "$1" c_point_status operating && return 0
+  printf '        P-01 sigue en %s\n' "$(point_val "d['status'] + ': ' + str(d.get('statusReason'))")" >&2
+  return 1
+}
 c_camera_online() { [[ "$(point_val "[c['online'] for c in d['cameras'] if c['id'] == '$1'][0]")" == "$2" ]]; }
 c_delivered_all() { [[ "$(recon_val "d['totals']['pending']")" == 0 && "$(recon_val "d['totals']['generated']")" -ge "$1" ]]; }
 c_generated() { [[ "$(recon_val "d['totals']['generated']")" -ge "$1" ]]; }
@@ -134,15 +161,17 @@ echo "0. Requisitos"
 check "Consola del simulador responde (200)" 200 "$(sim GET /api/faults)"
 check "Catálogo de fallas completo (25)" 25 "$(json "len(d['catalog'])" < "$WORK/sim.json")"
 check "Controlador del enlace alcanzable" True "$(json "d['link']['reachable']" < "$WORK/sim.json")"
-check "Login del usuario de prueba en la app" 302 "$(app_login)"
+check "Login del usuario de prueba en la app" 302 "$(app_login_retry)"
 check "La app responde (200)" 200 "$(app GET /api/tower/points/P-01)"
 check "La app lista los 10 puntos de la faena y 4 activados" "10 4" "$(app GET /api/tower/points >/dev/null; json "str(len(d['items'])) + ' ' + str(len([p for p in d['items'] if p['status'] != 'not_activated']))" < "$WORK/app.json")"
 check "El simulador aloja 4 mundos con vida y 10 puntos" "4 10" "$(sim GET /api/points >/dev/null; json "str(len([p for p in d['points'] if p['world']])) + ' ' + str(len(d['points']))" < "$WORK/sim.json")"
-check "P-01 en línea antes de empezar" operating "$(point_val "d['status']")"
+note "latido de la ingesta: $HEARTBEAT s (offline en ≤ $OFFLINE_WAIT s; corte del broker de $MQTT_DOWN_SEC s)"
+# A run right after another one can find P-01 still in attention (a camera of the last scenario coming back): wait for it.
+check "P-01 en línea antes de empezar (≤ 120 s)" 0 "$(until_operating 120; echo $?)"
 
 # ------------------------------------------------------------------ (a)
 echo "a. Demo guiada con eventos duplicados: la app tiene exactamente los hallazgos generados"
-begin_run p01-demo-guiado "$WORK/before-a.txt"
+begin_run p01-e2e-rapido "$WORK/before-a.txt"
 check "Falla duplicate_events inicia (200)" 200 "$(sim POST /api/faults/duplicate_events/start '{"durationSec":300}')"
 until_ok 170 c_delivered_all 3 || true
 until_ok 90 c_evidence_done || true
@@ -158,17 +187,17 @@ note "copias enviadas: $(recon_val "d['totals']['duplicatesSentOnPurpose']")"
 sim POST /api/faults/stop-all >/dev/null
 
 # ------------------------------------------------------------------ (b)
-echo "b. Solo el broker caído 120 s: punto sin enlace, luego operativo; hallazgos con entrega consistente"
-begin_run p01-demo-guiado "$WORK/before-b.txt"
+echo "b. Solo el broker caído $MQTT_DOWN_SEC s: punto sin enlace, luego operativo; hallazgos con entrega consistente"
+begin_run p01-e2e-rapido "$WORK/before-b.txt"
 sleep 3
-check "Falla mqtt_only_down inicia (200)" 200 "$(sim POST /api/faults/mqtt_only_down/start '{"durationSec":120}')"
-# The Will of the broker or 2 heartbeat periods of 30 s without a message set the point offline: up to about 65 s.
-check "P-01 pasa a offline en menos de 75 s" 0 "$(until_ok 75 c_point_status offline; echo $?)"
+check "Falla mqtt_only_down inicia (200)" 200 "$(sim POST /api/faults/mqtt_only_down/start "{\"durationSec\":$MQTT_DOWN_SEC}")"
+# The Will of the broker or 2 heartbeat periods without a message set the point offline: up to 2 periods and a few seconds.
+check "P-01 pasa a offline en menos de $OFFLINE_WAIT s" 0 "$(until_ok "$OFFLINE_WAIT" c_point_status offline; echo $?)"
 sim GET /api/faults >/dev/null
 check "Solo el proxy del broker está cortado" "mqtt:False web:True relay:True" "$(json "' '.join(n + ':' + str(e) for n, e in [(n, [p['enabled'] for p in d['link']['proxies'] if p['name'] == n][0]) for n in ('mqtt', 'web', 'relay')])" < "$WORK/sim.json")"
 until_ok 60 c_generated 1 || true
 check "Durante el corte hay hallazgos pendientes de entrega" True "$(recon_val "d['totals']['pending'] >= 1")"
-check "P-01 vuelve a operating después del corte" 0 "$(until_ok 150 c_point_status operating; echo $?)"
+check "P-01 vuelve a operating después del corte" 0 "$(until_operating 150; echo $?)"
 until_ok 170 c_delivered_all 3 || true
 until_ok 90 c_evidence_done || true
 recon
@@ -201,11 +230,11 @@ check "P-01-PTZ-1 aparece fuera de línea (≤ 45 s)" 0 "$(until_ok 45 c_camera_
 check "Las otras cámaras siguen en línea" True "$(point_val "all(c['online'] for c in d['cameras'] if c['id'] != 'P-01-PTZ-1')")"
 check "El punto pasa a atención por la cámara" attention "$(point_val "d['status']")"
 check "P-01-PTZ-1 vuelve a línea al terminar la falla" 0 "$(until_ok 120 c_camera_online P-01-PTZ-1 True; echo $?)"
-check "P-01 vuelve a operating" 0 "$(until_ok 60 c_point_status operating; echo $?)"
+check "P-01 vuelve a operating" 0 "$(until_operating 60; echo $?)"
 
 # ------------------------------------------------------------------ (d)
 echo "d. Evidencia alterada: la nube rechaza el clip alterado y solo sirve un clip verificado"
-begin_run p01-demo-guiado "$WORK/before-d.txt"
+begin_run p01-e2e-rapido "$WORK/before-d.txt"
 check "Falla evidence_tamper inicia (200)" 200 "$(sim POST /api/faults/evidence_tamper/start '{"kind":"clip","count":1,"durationSec":300}')"
 until_ok 170 c_delivered_all 3 || true
 until_ok 90 c_evidence_done || true
@@ -226,7 +255,7 @@ check "Un hallazgo sin alterar sí tiene su clip guardado" stored "$(json "d['ev
 
 # ------------------------------------------------------------------ (e)
 echo "e. Certificado de otro punto: la app no acepta datos de P-01 mientras la falla está activa"
-begin_run p01-demo-guiado "$WORK/before-e.txt"
+begin_run p01-e2e-rapido "$WORK/before-e.txt"
 sleep 3
 check "Falla cert_wrong_point inicia (200)" 200 "$(sim POST /api/faults/cert_wrong_point/start '{"durationSec":50}')"
 check "El borde reconecta con la identidad de otro punto" 0 "$(until_ok 20 c_identity wrong-point; echo $?)"
@@ -251,12 +280,12 @@ check "Falla malformed_message se ejecuta (200)" 200 "$(sim POST /api/faults/mal
 note "$(sim GET /api/faults >/dev/null; json "d['history'][0]['detail']" < "$WORK/sim.json")"
 sleep 8
 check "La app sigue respondiendo (200)" 200 "$(app GET /api/tower/summary)"
-check "El punto sigue o vuelve a operating" 0 "$(until_ok 60 c_point_status operating; echo $?)"
+check "El punto sigue o vuelve a operating" 0 "$(until_operating 60; echo $?)"
 check "No aparece ningún hallazgo nuevo" 0 "$(new_ids "$WORK/before-f.txt" | grep -c . || true)"
 
 # ------------------------------------------------------------------ (g)
 echo "g. Reloj con desfase de 300 s: el hallazgo queda marcado y sin latencia"
-begin_run p01-demo-guiado "$WORK/before-g.txt"
+begin_run p01-e2e-rapido "$WORK/before-g.txt"
 check "Falla clock_skew inicia (200)" 200 "$(sim POST /api/faults/clock_skew/start '{"offsetSec":300,"durationSec":150}')"
 check "El borde informa 300 s de desfase" 300 "$(edge_val "['clockOffsetSec']")"
 until_ok 120 c_new_ids "$WORK/before-g.txt" 1 || true

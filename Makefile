@@ -10,6 +10,13 @@ ifneq ($(OBSERVATION_PERIOD),)
 export SIM_OBSERVATION_PERIOD_SEC := $(OBSERVATION_PERIOD)
 endif
 
+# Optional: heartbeat period in seconds of the live ingestion (5 to 3600; the default is 30). 2 periods without a message
+# from the edge set a point offline. Example: `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` (the faster `make sim-e2e`).
+HEARTBEAT ?=
+ifneq ($(HEARTBEAT),)
+export SIM_EDGE_HEARTBEAT_SEC := $(HEARTBEAT)
+endif
+
 # One Compose project: Valkey, SQL Server and IdP, the simulated world, and the app with the cloud media relay.
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.sim.yaml -f infra/compose.dev.yaml
 # The simulated world alone, for work on the simulator.
@@ -32,9 +39,10 @@ help:
 	@echo "make test-db  Tests de integración con SQL Server en la base gchub_test (la borra; nunca toca gchub). Levanta mssql si falta"
 	@echo "make smoke    Smoke test de seguridad y de datos contra http://localhost:3100 (necesita make up)"
 	@echo "make db-e2e   Prueba que el estado persiste tras reiniciar web: decisión, preservación, incidente, alcance, zonas, exportación y auditoría (necesita make up). Con FAILURE_DRILL=1 agrega la falla de la base"
-	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60; unos 15 min)"
+	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60 HEARTBEAT=15; unos 7 min)"
 	@echo "make scan-images  Construye las imágenes runtime y migrate y las escanea con Grype, igual que el CI (unos 3 min; no necesita el stack)"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
+	@echo "Variable HEARTBEAT=<s>  Latido de la ingesta en vivo (5 a 3600; por defecto 30). 2 latidos sin mensajes dejan el punto offline"
 
 # Random development secrets. Runs only if .env does not exist.
 .env:
@@ -93,8 +101,8 @@ smoke:
 db-e2e:
 	./scripts/db-e2e.sh $(if $(FAILURE_DRILL),--failure-drill)
 
-# End-to-end test (faults, boxes, origin of the data). Needs `make up OBSERVATION_PERIOD=60`. It takes about 15 minutes:
-# faults run in real time. It reads SIM_CONTROL_TOKEN from .env and never prints it. Uses the admin test user of the dev IdP.
+# End-to-end test (faults, boxes, origin of the data). Needs `make up OBSERVATION_PERIOD=60`; with `HEARTBEAT=15` it takes
+# about 7 minutes (faults run in real time; with the default heartbeat of 30 s, about 8 minutes). It reads SIM_CONTROL_TOKEN from .env and never prints it. Uses the admin test user of the dev IdP.
 sim-e2e: .env
 	./scripts/sim-e2e.sh .env
 
