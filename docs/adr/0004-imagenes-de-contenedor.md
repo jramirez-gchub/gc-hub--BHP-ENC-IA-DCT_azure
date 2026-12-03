@@ -37,3 +37,11 @@ El escaneo de la imagen `runtime` falló otra vez, sin cambios en la aplicación
 - La etapa `runtime` instala también `libcrypto3` y `libssl3` 3.5.9-r1 del repositorio de Alpine. Es la misma medida temporal que `zlib`: quita cada paquete de la línea `apk add` cuando el digest de la imagen base lo traiga corregido.
 - `zlib` sigue en la línea: el digest nuevo trae `zlib` 1.3.2-r1.
 - Toda etapa nueva que el CI escanea debe repetir esa línea `apk add`.
+
+## Actualización (3-dic-2026): BusyBox de Alpine
+
+El escaneo de las imágenes `runtime` y `migrate` falló otra vez, sin cambios en la aplicación: 1 aviso alto (CVE-2026-140044) en `busybox`, `busybox-binsh` y `ssl_client` 1.37.0-r31 de la imagen base.
+
+- Las etapas `runtime` y `migrate` instalan también `busybox`, `busybox-binsh` y `ssl_client` 1.37.0-r32 del repositorio de Alpine. Es la misma medida temporal que `zlib` y OpenSSL.
+- Quita los 3 paquetes de la línea `apk add` cuando el digest de `node:24-alpine` traiga 1.37.0-r32 o superior. El digest publicado el 2026-12-01 (`sha256:da569d43…061a4c`, Node 24.23.0) todavía trae 1.37.0-r31.
+- Con este cambio, Grype da 0 avisos en las 2 imágenes.
