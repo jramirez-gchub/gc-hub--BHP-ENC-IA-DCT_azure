@@ -10,7 +10,7 @@ const detail = (e: TraceEntry) => (e.detail ? Object.entries(e.detail).map(([k, 
 </script>
 
 <template>
-  <ol class="relative ml-2 border-l pl-5">
+  <ol class="relative ml-2 border-l pl-5" data-testid="finding-trace">
     <li v-for="(e, i) in props.trace" :key="i" class="relative pb-3 last:pb-0" :title="detail(e) || undefined">
       <span class="absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-background" :class="e.actor.kind === 'user' ? 'bg-series-1' : 'bg-muted-foreground'" />
       <p class="text-sm break-words">

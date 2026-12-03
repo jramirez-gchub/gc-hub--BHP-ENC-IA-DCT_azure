@@ -253,6 +253,7 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
               <TableRow
                 v-for="f in data?.items ?? []"
                 :key="f.id"
+                data-testid="finding-row"
                 class="cursor-pointer"
                 :data-state="f.id === selectedId ? 'selected' : undefined"
                 @click="select(f)"
@@ -325,7 +326,7 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
           <template v-else-if="detail">
             <TowerEvidenceViewer :finding="detail" />
 
-            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm" data-testid="finding-metadata">
               <dt class="text-muted-foreground">
                 Regla
               </dt><dd>{{ detail.typeRule }}</dd>

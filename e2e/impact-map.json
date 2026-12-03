@@ -75,6 +75,15 @@
     },
     {
       "paths": [
+        "e2e/tests/support/findings.ts"
+      ],
+      "areas": [
+        "@p2",
+        "@live"
+      ]
+    },
+    {
+      "paths": [
         "e2e/tests/p1-*.e2e.ts"
       ],
       "areas": [

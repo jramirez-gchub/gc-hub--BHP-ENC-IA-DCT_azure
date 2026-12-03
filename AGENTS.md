@@ -130,6 +130,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Levantar solo el simulador, para trabajar en él | `make sim` |
 | Prueba de fallas, recuadros y origen del dato (extremo a extremo) | `make sim-e2e` (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15`; unos 7 min) |
+| Pruebas de navegador (Playwright) de todas las pantallas (necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`) | `make e2e` (`AREAS=p2,p5` para algunas áreas; `make e2e-changed` para las áreas cambiadas). Ver `e2e/README.md` |
 | Escanear las imágenes de contenedor como el CI (Grype; no necesita el stack; unos 3 min) | `make scan-images` |
 | Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
@@ -397,7 +398,7 @@ Un cambio funciona solo si una verificación real lo demuestra. La evidencia deb
 | --- | --- |
 | Endpoint o lógica de servidor | Test de Vitest que falla sin el cambio y pasa con el cambio |
 | Autenticación, permisos o stack | Lo anterior y `make smoke` |
-| Pantalla o componente | Captura de pantalla. Si cambia una pantalla existente, captura de antes y de después |
+| Pantalla o componente | Captura de pantalla y una prueba de navegador del área (`make e2e AREAS=<área>`). Si cambia una pantalla existente, captura de antes y de después |
 | Flujo con varios pasos en la interfaz | Grabación corta (GIF o MP4, menos de 30 s) |
 | Datos simulados o contrato de API | Diff de `fixtures/seed` y test del esquema |
 | Esquema de la base de datos o persistencia | Lo de "Endpoint o lógica de servidor", la salida de `make test-db` en verde y la salida de `make db-e2e` (con `FAILURE_DRILL=1` si el cambio toca la política de falla de la ingesta) |

@@ -21,6 +21,7 @@ ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador`, `docs/p
 apps/web/            Nuxt 4: Torre de Control HSS, BFF OIDC y API de datos (SQL Server y almacén en memoria)
 apps/simulator/      Mundo simulado: 10 puntos, cámaras, borde, historial de 1 mes, consola. Solo desarrollo
 packages/edge-contract/ Contrato de mensajes entre el borde y la nube (v0.2, ADR 0018 y 0020)
+e2e/                 Pruebas de navegador (Playwright) de las pantallas P1 a P9 (ADR 0031). Ver e2e/README.md
 infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé)
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
@@ -84,6 +85,7 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 | `make db-e2e` | Prueba que el estado de las personas sobrevive a un reinicio de `web` (59 comprobaciones, unos 3 min). Necesita `make up` |
 | `make db-e2e FAILURE_DRILL=1` | Lo anterior y una falla de la base: detiene `mssql` unos 60 s durante la ingesta (unos 8 min). Necesita `make up OBSERVATION_PERIOD=60` |
 | `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 7 min). Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` |
+| `make e2e` | Pruebas de navegador de todas las pantallas (Playwright, ADR 0031). Necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`. `AREAS=p2,p5` ejecuta solo esas áreas; `make e2e-changed`, solo las áreas cambiadas |
 | `make scan-images` | Construye las imágenes `runtime` y `migrate` y las escanea con Grype, igual que el job `containers` del CI (unos 3 min). No necesita el stack |
 
 `make up OBSERVATION_PERIOD=60` fija en 60 s el período de observación EPP del simulador (por defecto 300 s). Usa la variable `OBSERVATION_PERIOD` con cualquier comando que levante el stack.
@@ -136,12 +138,14 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | `make smoke` o `./scripts/smoke-test.sh` | Flujo completo con el mundo simulado: OIDC, permisos, CSRF, alcance por punto (IDOR), Torre de Control HSS, evidencia bajo demanda, revocación de sesión y rate limit |
 | `make db-e2e` o `./scripts/db-e2e.sh` | Persistencia: decisión, preservación, incidente, alcance, zonas y exportación sobreviven a un reinicio de `web`, y el registro de auditoría no tiene ruta de escritura. Con `FAILURE_DRILL=1` (`--failure-drill` en el script) detiene `mssql` durante la ingesta |
 | `make sim-e2e` o `./scripts/sim-e2e.sh .env` | Fallas del simulador (a a g), recuadros contra la verdad-terreno (h) y origen del dato entre puntos (i) |
+| `make e2e` o `./scripts/e2e.sh [p2,p5 \| --changed]` | Pantallas en un navegador (Chromium): login, filtros, roles y alcance, y los casos de uso de P1 a P9. Corre en la imagen de Playwright. Ver `e2e/README.md` |
 | `make scan-images` o `./scripts/scan-images.sh [runtime\|migrate]` | Escaneo de vulnerabilidades de las imágenes, con las mismas opciones del CI: solo avisos con corrección, falla con avisos altos o críticos. Ejecútalo antes de un push que cambia el `Dockerfile`, el lockfile o la imagen base |
 
 - `pnpm lint`, `pnpm typecheck` y `pnpm test` necesitan Node en el equipo y `pnpm install --frozen-lockfile`.
 - Sin Node en el equipo, ejecuta las mismas pruebas dentro del contenedor, con `make dev` en marcha: `docker exec gchub-web-1 pnpm test`. Cambia `test` por `lint` o `typecheck`.
 - El smoke test y la prueba de extremo a extremo necesitan `bash`, `curl` y `python3` en el equipo, y el stack en marcha (`make up`).
 - PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
+- PRECAUCIÓN: `make e2e` escribe en la base de desarrollo: decisiones, notas, incidentes y borradores de zonas. Esos datos quedan hasta `make reset`.
 - PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`. El script restaura solo el alcance del usuario de prueba.
 - `make db-e2e` necesita `bash`, `curl`, `python3` y `docker compose`. Con `FAILURE_DRILL=1` necesita hallazgos en vivo: ejecuta `make up OBSERVATION_PERIOD=60` antes.
 
