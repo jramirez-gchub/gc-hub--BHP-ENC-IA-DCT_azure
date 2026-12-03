@@ -42,3 +42,15 @@ reason = "Nuxt and the message and data of unhandled errors during server render
 id = "GHSA-hf59-9xwc-2g4p"
 ignoreUntil = 2026-12-16
 reason = "Nuxt island props sharing one /__nuxt_island path. The advisory fixes the 4.x line in 4.6.4 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. Low severity. pnpm audit does not report it. The project does not enable component islands (AGENTS.md section 6)."
+
+# The next 2 advisories were published on 2026-12-01. Both fixes need a new major version of a build or lint tool.
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-02
+reason = "glob 13 comes from nitropack (@vercel/nft, and archiver through readdir-glob) and runs at build time only. The ignore patterns are ours, not user input. The fix needs glob 14 (major). Medium severity. Remove when Nitro updates the dependency."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-02
+reason = "minimatch 10 comes from build and lint tools only (nitropack, eslint, typescript-eslint). The project does not call minimatch.escape(). The fix needs minimatch 11 (major). Medium severity."
