@@ -48,7 +48,7 @@ reason = "Nuxt island props sharing one /__nuxt_island path. The advisory fixes 
 [[IgnoredVulns]]
 id = "GHSA-qxr8-q827-836c"
 ignoreUntil = 2027-03-02
-reason = "glob 13 comes from nitropack (@vercel/nft) and runs at build time only. The ignore patterns are ours, not user input. The fix needs glob 14 (major). Medium severity. Remove when Nitro updates the dependency."
+reason = "glob 13 comes from nitropack (@vercel/nft, and archiver through readdir-glob) and runs at build time only. The ignore patterns are ours, not user input. The fix needs glob 14 (major). Medium severity. Remove when Nitro updates the dependency."
 
 [[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
