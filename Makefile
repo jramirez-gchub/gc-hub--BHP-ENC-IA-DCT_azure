@@ -1,7 +1,7 @@
 # Local development. `make dev` prepares what is missing and starts the app together with the simulated world.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
 # The app has one data source: the simulated world (ADR 0020). No target starts the app without it.
-.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e sim-env db-migrate test-db clean-images
+.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e sim-env db-migrate test-db clean-images scan-images
 
 # Optional: length in seconds of a PPE observation period of the simulated worlds (60 or more; the default is 300).
 # Example: `make up OBSERVATION_PERIOD=60`. The origin test of `make sim-e2e` needs 60.
@@ -33,6 +33,7 @@ help:
 	@echo "make smoke    Smoke test de seguridad y de datos contra http://localhost:3100 (necesita make up)"
 	@echo "make db-e2e   Prueba que el estado persiste tras reiniciar web: decisión, preservación, incidente, alcance, zonas, exportación y auditoría (necesita make up). Con FAILURE_DRILL=1 agrega la falla de la base"
 	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60; unos 15 min)"
+	@echo "make scan-images  Construye las imágenes runtime y migrate y las escanea con Grype, igual que el CI (unos 3 min; no necesita el stack)"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
 
 # Random development secrets. Runs only if .env does not exist.
@@ -96,3 +97,8 @@ db-e2e:
 # faults run in real time. It reads SIM_CONTROL_TOKEN from .env and never prints it. Uses the admin test user of the dev IdP.
 sim-e2e: .env
 	./scripts/sim-e2e.sh .env
+
+# Same image scan as .github/workflows/containers.yml: Grype, advisories with a fix only, fails on high or critical.
+# Builds the images without a tag and removes them at the end. Does not need the stack.
+scan-images:
+	./scripts/scan-images.sh

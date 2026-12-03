@@ -84,6 +84,7 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 | `make db-e2e` | Prueba que el estado de las personas sobrevive a un reinicio de `web` (59 comprobaciones, unos 3 min). Necesita `make up` |
 | `make db-e2e FAILURE_DRILL=1` | Lo anterior y una falla de la base: detiene `mssql` unos 60 s durante la ingesta (unos 8 min). Necesita `make up OBSERVATION_PERIOD=60` |
 | `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 15 min). Necesita `make up OBSERVATION_PERIOD=60` |
+| `make scan-images` | Construye las imágenes `runtime` y `migrate` y las escanea con Grype, igual que el job `containers` del CI (unos 3 min). No necesita el stack |
 
 `make up OBSERVATION_PERIOD=60` fija en 60 s el período de observación EPP del simulador (por defecto 300 s). Usa la variable `OBSERVATION_PERIOD` con cualquier comando que levante el stack.
 
@@ -135,6 +136,7 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | `make smoke` o `./scripts/smoke-test.sh` | Flujo completo con el mundo simulado: OIDC, permisos, CSRF, alcance por punto (IDOR), Torre de Control HSS, evidencia bajo demanda, revocación de sesión y rate limit |
 | `make db-e2e` o `./scripts/db-e2e.sh` | Persistencia: decisión, preservación, incidente, alcance, zonas y exportación sobreviven a un reinicio de `web`, y el registro de auditoría no tiene ruta de escritura. Con `FAILURE_DRILL=1` (`--failure-drill` en el script) detiene `mssql` durante la ingesta |
 | `make sim-e2e` o `./scripts/sim-e2e.sh .env` | Fallas del simulador (a a g), recuadros contra la verdad-terreno (h) y origen del dato entre puntos (i) |
+| `make scan-images` o `./scripts/scan-images.sh [runtime\|migrate]` | Escaneo de vulnerabilidades de las imágenes, con las mismas opciones del CI: solo avisos con corrección, falla con avisos altos o críticos. Ejecútalo antes de un push que cambia el `Dockerfile`, el lockfile o la imagen base |
 
 - `pnpm lint`, `pnpm typecheck` y `pnpm test` necesitan Node en el equipo y `pnpm install --frozen-lockfile`.
 - Sin Node en el equipo, ejecuta las mismas pruebas dentro del contenedor, con `make dev` en marcha: `docker exec gchub-web-1 pnpm test`. Cambia `test` por `lint` o `typecheck`.
