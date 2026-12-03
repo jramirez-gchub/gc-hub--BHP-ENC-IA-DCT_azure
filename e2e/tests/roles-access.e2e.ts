@@ -43,14 +43,17 @@ test.describe('Roles y alcance por punto', { tag: '@roles' }, () => {
 
     test('la flota muestra solo sus puntos', { annotation: req('VIS-14') }, async ({ page }) => {
       await page.goto('/app/tower/points')
-      const ids = await page.getByRole('row').filter({ hasText: /P-\d{2}/ }).allTextContents()
-      expect(ids.length).toBeGreaterThan(0)
-      for (const row of ids) expect(row).toMatch(/P-0[12]/)
+      const rows = page.getByTestId('fleet-table').getByRole('row').filter({ hasText: /P-\d{2}/ })
+      await expect(rows.first()).toBeVisible()
+      const ids = (await rows.allTextContents()).map(row => row.match(/P-\d{2}/)?.[0])
+      expect(new Set(ids)).toEqual(new Set(['P-01', 'P-02']))
     })
 
-    test('un punto fuera del alcance responde como si no existiera (404)', { annotation: req('VIS-14') }, async ({ page }) => {
+    test('un punto fuera del alcance se muestra como si no existiera', { annotation: req('VIS-14') }, async ({ page }) => {
+      const detail = page.waitForResponse(res => res.url().endsWith('/api/tower/points/P-05'))
       await page.goto('/app/tower/points/P-05')
-      await expect(page.getByTestId('error-page')).toContainText('Esta página no existe')
+      expect((await detail).status()).toBe(404)
+      await expect(page.getByText('El punto no existe, no está activado o no está en tu alcance.')).toBeVisible()
     })
   })
 })

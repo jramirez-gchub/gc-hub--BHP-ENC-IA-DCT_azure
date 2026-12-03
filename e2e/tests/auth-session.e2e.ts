@@ -8,7 +8,8 @@ test.describe('Sesión y acceso', { tag: '@auth' }, () => {
 
     test('una pantalla protegida lleva al login con returnTo', { annotation: req('SEG-02') }, async ({ page }) => {
       await page.goto('/app/tower/alerts')
-      await expect(page).toHaveURL(/\/login\?returnTo=%2Fapp%2Ftower%2Falerts/)
+      await page.waitForURL(url => url.pathname === '/login')
+      expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/app/tower/alerts')
       await expect(page.getByTestId('login-button')).toBeVisible()
     })
 

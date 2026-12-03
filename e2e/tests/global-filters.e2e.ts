@@ -14,10 +14,10 @@ test.describe('Barra superior y filtros globales', { tag: '@global' }, () => {
 
   test('el período queda en la URL y sobrevive a una recarga', async ({ page }) => {
     const period = page.getByRole('group', { name: 'Período' })
-    await period.getByRole('radio', { name: '7 días' }).click()
+    await period.getByRole('button', { name: '7 días' }).click()
     await expect(page).toHaveURL(/period=7d/)
     await page.reload()
-    await expect(period.getByRole('radio', { name: '7 días' })).toHaveAttribute('data-state', 'on')
+    await expect(period.getByRole('button', { name: '7 días' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('el turno queda en la URL', async ({ page }) => {
@@ -35,7 +35,7 @@ test.describe('Barra superior y filtros globales', { tag: '@global' }, () => {
   })
 
   test('el período personalizado rechaza más de 60 días y acepta un rango válido', { annotation: req('DAT-04') }, async ({ page }) => {
-    await page.getByRole('group', { name: 'Período' }).getByRole('radio', { name: 'Personalizado' }).click()
+    await page.getByRole('group', { name: 'Período' }).getByRole('button', { name: 'Personalizado' }).click()
     await page.getByLabel('Inicio').fill('2026-08-01T00:00')
     await page.getByLabel('Fin').fill('2026-11-01T00:00')
     await page.getByRole('button', { name: 'Aplicar período' }).click()
