@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -21,6 +21,12 @@ describe('impact map (ADR 0031)', () => {
     const rule = ruleOf(map, path)
     expect(rule, 'add the file to e2e/impact-map.json').toBeDefined()
     expect(rule?.fallback, 'the fallback rule of the server folder does not count: add the file to e2e/impact-map.json').toBeFalsy()
+  })
+
+  // Every declared area has at least one browser test: a selection never runs an empty set of tests.
+  const testSources = files('e2e/tests').filter(path => path.endsWith('.e2e.ts')).map(path => readFileSync(join(ROOT, path), 'utf8'))
+  it.each(map.areas)('area %s has at least one browser test', (area) => {
+    expect(testSources.some(source => new RegExp(`tag: (?:\\[[^\\]]*)?'${area}'`).test(source)), `add a test with the tag ${area}`).toBe(true)
   })
 
   it('uses only the declared areas', () => {

@@ -87,7 +87,9 @@ test.describe('P1 Resumen', { tag: '@p1' }, () => {
       await route.fulfill({ response, json: body })
     })
     await page.goto('/app/tower')
-    const row = page.getByTestId('health-row')
+    // Other components of the live world can be in attention too: pick the row of the link by its target.
+    await expect(page.getByTestId('health-row').first()).toBeVisible()
+    const row = page.locator('[data-testid="health-row"][href$="component=link"]')
     await expect(row).toHaveCount(1)
     await expect(row).toContainText('Atención')
     await row.click()

@@ -16,7 +16,8 @@ Pruebas de las pantallas de la Torre de Control HSS contra el stack de desarroll
 
 - Las pruebas corren en la imagen oficial de Playwright. El equipo necesita Docker y git, no Node.
 - El reporte HTML queda en `e2e/playwright-report/`. Las trazas de las fallas quedan en `e2e/test-results/`.
-- PRECAUCIÓN: las pruebas escriben en la base de desarrollo: decisiones, notas, incidentes y borradores de zonas. Esos datos quedan hasta `make reset`.
+- PRECAUCIÓN: las pruebas escriben en la base de desarrollo: decisiones, notas, incidentes, reportes a pedido, versiones de zonas de P-04, tipos de evento en borrador y entradas de auditoría. Esos datos quedan hasta `make reset`.
+- La prueba de alcance de P9 inicia sesión 1 vez como `e2e-alcance` en el IdP de desarrollo, y la aplicación registra ese usuario. La prueba no cambia el alcance de las 4 personas.
 - PRECAUCIÓN: sin `E2E=1`, el límite de `/api` es 300 peticiones por minuto y las pruebas reciben 429.
 
 ## Áreas
@@ -59,6 +60,14 @@ Pruebas de las pantallas de la Torre de Control HSS contra el stack de desarroll
 
 `pnpm --filter @gchub/e2e test` ejecuta los checks sin el stack:
 
-- `checks/impact-map.spec.ts`: cada archivo de interfaz y cada handler tiene su regla.
+- `checks/impact-map.spec.ts`: cada archivo de interfaz y cada handler tiene su regla. Cada área tiene al menos 1 prueba de navegador.
 - `checks/select-areas.spec.ts`: reglas de selección de áreas.
 - `checks/versions.spec.ts`: la imagen de Playwright del `Makefile` y del workflow tiene la versión del paquete.
+- `checks/requirements.spec.ts`: cada ID de `req()` existe en la matriz de trazabilidad.
+
+## Cobertura de requisitos
+
+`node e2e/scripts/coverage.ts` (Node 24) imprime una tabla: cada ID de interfaz de `docs/requerimientos/ola1/matriz_trazabilidad.csv` y las pruebas que lo declaran con `req()`.
+
+- Un ID sin prueba muestra `—`.
+- Muchos IDs sin prueba no se prueban en un navegador: la detección de la IA, las metas de los modelos, Power BI y el enlace del borde.
