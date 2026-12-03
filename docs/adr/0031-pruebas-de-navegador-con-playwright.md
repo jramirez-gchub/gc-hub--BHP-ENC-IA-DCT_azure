@@ -34,7 +34,8 @@ El rate limit de la API es de 300 peticiones por minuto y por IP (`server/middle
    - En un pull request y en un push a `main`, ejecuta solo las áreas de los archivos cambiados (diff `HEAD^1..HEAD`). Si ningún área cambia, omite el job de pruebas.
    - Ejecuta la suite completa solo con `workflow_dispatch` y `alcance: completo`.
    - Levanta un stack nuevo con `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15` y lo borra al final (`make reset`).
-   - Si una prueba falla, sube el reporte y las trazas como artifact por 7 días. Solo contienen datos simulados.
+   - Si una prueba falla, sube el reporte y las trazas como artifact por 7 días. Los datos son simulados.
+   - Las trazas guardan las cabeceras de las peticiones: la cookie de sesión de las personas y el token de la consola del simulador. Son credenciales efímeras: `make up` crea secretos aleatorios en el runner y `make reset` destruye el stack al final del job.
 6. En el equipo: `make e2e` (todo), `make e2e AREAS=p2,p5` y `make e2e-changed` (diff contra `origin/main`).
 7. El límite de `/api` es configurable con `runtimeConfig.rateLimit.api` (`NUXT_RATE_LIMIT_API`):
    - Valores aceptados: 300 a 5000. Un valor fuera del rango, o que no es un entero, usa 300. El límite solo puede subir.
