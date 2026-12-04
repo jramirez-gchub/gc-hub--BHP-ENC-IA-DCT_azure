@@ -11,6 +11,7 @@ Archivos de reglas adicionales:
 - Plan, contrato de API y reglas de privacidad de la Torre de Control HSS: `docs/dashboards/tower/`. Lee su `README.md` primero.
 - Requerimientos de la Torre de Control HSS: `docs/requerimientos/ola1/`.
 - Propuesta inicial de arquitectura (enlace privado): <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>
+- Presentaciones de arquitectura y de seguridad: `docs/presentacion/`. Deben estar siempre al día (sección 4, regla 10).
 
 ---
 
@@ -130,6 +131,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Levantar solo el simulador, para trabajar en él | `make sim` |
 | Prueba de fallas, recuadros y origen del dato (extremo a extremo) | `make sim-e2e` (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15`; unos 7 min) |
+| Pruebas de navegador (Playwright) de todas las pantallas (necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`) | `make e2e` (`AREAS=p2,p5` para algunas áreas; `make e2e-changed` para las áreas cambiadas). Ver `e2e/README.md` |
 | Escanear las imágenes de contenedor como el CI (Grype; no necesita el stack; unos 3 min) | `make scan-images` |
 | Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
@@ -159,6 +161,10 @@ Si la tarea toca el esquema o la persistencia, ejecuta también `make test-db`.
 7. Usa Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `security:`.
 8. No hagas `git push`, `git push --force` ni cambios en `main` sin una orden explícita del usuario.
 9. Si no estás seguro de un dato (versión, API, comportamiento), verifícalo en la documentación oficial o en el código. No inventes APIs.
+10. Mantén al día las 2 presentaciones de `docs/presentacion/`. Actualízalas en el mismo pull request del cambio:
+    - `arquitectura-y-stack.html`: si el cambio altera la arquitectura, el stack, el despliegue, el contrato borde–nube o la forma de trabajar.
+    - `seguridad-estado-y-brechas.html`: si el cambio agrega, quita o debilita un control de seguridad, o si cierra o abre una brecha. Cambia el estado (Bien, Parcial, Falta) y las prioridades.
+    - Cambia la fecha de la portada. Si agregas una sigla o una etiqueta de origen, agrégala a `SIGLAS` o a `REFS` del mismo archivo.
 
 ### 4.1 Flujo de git
 
@@ -370,6 +376,7 @@ Una tarea está terminada si se cumplen todas estas condiciones:
 - [ ] No hay secretos, `console.log` de depuración ni código comentado.
 - [ ] Las migraciones nuevas están en el cambio.
 - [ ] La documentación y los ADR están actualizados.
+- [ ] Las presentaciones de `docs/presentacion/` están al día (sección 4, regla 10).
 - [ ] La revisión de seguridad de la sección 5.10 está hecha, si aplica.
 - [ ] El cambio está en una rama y sigue el flujo de git de la sección 4.1.
 - [ ] La descripción del pull request tiene la evidencia de la sección 11.
@@ -397,7 +404,7 @@ Un cambio funciona solo si una verificación real lo demuestra. La evidencia deb
 | --- | --- |
 | Endpoint o lógica de servidor | Test de Vitest que falla sin el cambio y pasa con el cambio |
 | Autenticación, permisos o stack | Lo anterior y `make smoke` |
-| Pantalla o componente | Captura de pantalla. Si cambia una pantalla existente, captura de antes y de después |
+| Pantalla o componente | Captura de pantalla y una prueba de navegador del área (`make e2e AREAS=<área>`). Si cambia una pantalla existente, captura de antes y de después |
 | Flujo con varios pasos en la interfaz | Grabación corta (GIF o MP4, menos de 30 s) |
 | Datos simulados o contrato de API | Diff de `fixtures/seed` y test del esquema |
 | Esquema de la base de datos o persistencia | Lo de "Endpoint o lógica de servidor", la salida de `make test-db` en verde y la salida de `make db-e2e` (con `FAILURE_DRILL=1` si el cambio toca la política de falla de la ingesta) |

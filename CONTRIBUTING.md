@@ -53,6 +53,7 @@ Veredicto:  VERIFICADO
 Recomendaciones:
 
 - Si usas Claude Code, usa el skill `prove-it-validation` antes de abrir el pull request. El skill aplica la sección 11 paso a paso.
+- Si el cambio toca una pantalla, ejecuta sus pruebas de navegador: `make e2e-changed` (ver `e2e/README.md`). Si agregas un archivo de interfaz, agrega su regla en `e2e/impact-map.json`.
 - Si el cambio es visual, adjunta capturas de antes y de después. Escribe debajo de cada captura qué demuestra.
 - Si una parte no se pudo verificar, márcala como `SIN VERIFICAR` y explica el motivo. Una evidencia incompleta declarada es mejor que una afirmación sin prueba.
 

@@ -133,6 +133,8 @@ function openHour(bar: HourlyBar) {
             <li v-for="f in data?.feed ?? []" :key="f.id">
               <NuxtLink
                 :to="`/app/tower/alerts/${f.id}`"
+                data-testid="critical-feed-item"
+                :data-new="isNew(f) ? 'true' : undefined"
                 class="flex items-center gap-3 border-l-4 px-4 py-2.5 hover:bg-muted/50"
                 :class="isNew(f) ? 'border-l-status-critical bg-status-critical/5' : 'border-l-transparent'"
               >
@@ -186,6 +188,7 @@ function openHour(bar: HourlyBar) {
             v-for="h in attention"
             :key="h.component"
             :to="{ path: '/app/tower/points', query: { component: h.component } }"
+            data-testid="health-row"
             class="flex items-start gap-3 rounded-md px-3 py-2 hover:bg-muted/50"
           >
             <TowerStatusBadge :tone="h.status === 'critical' ? 'critical' : 'warning'" :label="h.status === 'critical' ? 'Crítico' : 'Atención'" />

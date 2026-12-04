@@ -26,6 +26,8 @@ const ticks = computed(() => [0, Math.round(max.value / 2), max.value])
         v-for="(b, i) in props.bars"
         :key="i"
         :class="b.future || props.mode === 'hour_of_day' ? '' : 'cursor-pointer'"
+        data-testid="hourly-bar"
+        :data-selectable="!b.future && props.mode === 'hours' ? 'true' : 'false'"
         @mouseenter="hovered = i"
         @mouseleave="hovered = null"
         @click="!b.future && props.mode === 'hours' && emit('select', b)"
