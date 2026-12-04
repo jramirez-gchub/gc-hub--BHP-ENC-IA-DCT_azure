@@ -11,6 +11,7 @@ Archivos de reglas adicionales:
 - Plan, contrato de API y reglas de privacidad de la Torre de Control HSS: `docs/dashboards/tower/`. Lee su `README.md` primero.
 - Requerimientos de la Torre de Control HSS: `docs/requerimientos/ola1/`.
 - Propuesta inicial de arquitectura (enlace privado): <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>
+- Presentaciones de arquitectura y de seguridad: `docs/presentacion/`. Deben estar siempre al día (sección 4, regla 10).
 
 ---
 
@@ -160,6 +161,10 @@ Si la tarea toca el esquema o la persistencia, ejecuta también `make test-db`.
 7. Usa Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `security:`.
 8. No hagas `git push`, `git push --force` ni cambios en `main` sin una orden explícita del usuario.
 9. Si no estás seguro de un dato (versión, API, comportamiento), verifícalo en la documentación oficial o en el código. No inventes APIs.
+10. Mantén al día las 2 presentaciones de `docs/presentacion/`. Actualízalas en el mismo pull request del cambio:
+    - `arquitectura-y-stack.html`: si el cambio altera la arquitectura, el stack, el despliegue, el contrato borde–nube o la forma de trabajar.
+    - `seguridad-estado-y-brechas.html`: si el cambio agrega, quita o debilita un control de seguridad, o si cierra o abre una brecha. Cambia el estado (Bien, Parcial, Falta) y las prioridades.
+    - Cambia la fecha de la portada. Si agregas una sigla o una etiqueta de origen, agrégala a `SIGLAS` o a `REFS` del mismo archivo.
 
 ### 4.1 Flujo de git
 
@@ -371,6 +376,7 @@ Una tarea está terminada si se cumplen todas estas condiciones:
 - [ ] No hay secretos, `console.log` de depuración ni código comentado.
 - [ ] Las migraciones nuevas están en el cambio.
 - [ ] La documentación y los ADR están actualizados.
+- [ ] Las presentaciones de `docs/presentacion/` están al día (sección 4, regla 10).
 - [ ] La revisión de seguridad de la sección 5.10 está hecha, si aplica.
 - [ ] El cambio está en una rama y sigue el flujo de git de la sección 4.1.
 - [ ] La descripción del pull request tiene la evidencia de la sección 11.

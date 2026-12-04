@@ -9,11 +9,12 @@ Sistema web interno: Torre de Control HSS. Aplicación Nuxt 4 (web, BFF OIDC y A
 - Requerimientos de la Torre de Control HSS: [docs/requerimientos/ola1](docs/requerimientos/ola1/README.md)
 - Simulador de borde y cámaras (búsqueda de arte previo, protocolo, plan y mundo 3D): [docs/simulador](docs/simulador/README.md)
 - Presentación de la arquitectura, del stack y de la conexión con el borde (protocolos, formatos, seguridad y 3 diagramas interactivos): [docs/presentacion/arquitectura-y-stack.html](docs/presentacion/arquitectura-y-stack.html). Abre el archivo en un navegador.
+- Presentación de seguridad (controles actuales, brechas, normativa de Chile y prioridades): [docs/presentacion/seguridad-estado-y-brechas.html](docs/presentacion/seguridad-estado-y-brechas.html). Informe completo: [docs/seguridad](docs/seguridad/README.md). Abre el archivo en un navegador. Las 2 presentaciones deben estar siempre al día (`AGENTS.md` sección 4, regla 10).
 - Propuesta de stack: <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>. El enlace es privado: pide acceso a su autor. Describe la propuesta inicial. Los ADR tienen el estado vigente.
 
 Licencia: propietaria de GC-HUB SpA. Lee [LICENSE](LICENSE) y el [ADR 0027](docs/adr/0027-valkey-y-licencias-del-nucleo.md).
 
-ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador`, `docs/presentacion` y `fixtures/seed` son confidenciales (NDA). No copies su contenido fuera del repositorio.
+ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador`, `docs/presentacion`, `docs/seguridad` y `fixtures/seed` son confidenciales (NDA). No copies su contenido fuera del repositorio.
 
 ## Estructura
 
