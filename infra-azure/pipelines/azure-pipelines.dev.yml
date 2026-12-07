@@ -1,9 +1,12 @@
 # Azure DevOps pipeline: DEV environment with the simulated world on AKS (ADR 0032). Development only.
-# Runs on every push to `main` that changes the app, the simulator, the contract or the infrastructure.
+# Runs on every push to `main` and on every pull request to `main` that changes the app, the simulator, the contract
+# or the infrastructure.
 # Stages:
-#   Build   az acr build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator`. The tag is the
+#   Validate  every run, pull requests included. No service connection and no variable group: render tests, render of
+#             the manifests with example values and YAML check. Pull request code never reaches Azure.
+#   Build   only on `main`. az acr build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator`. The tag is the
 #           commit; the deployment uses the digest. Grype scans both images in the registry.
-#   Deploy  environment `gchub-aks-dev` (history and optional approvals). Renders the manifests with the digests and
+#   Deploy  only on `main`. Environment `gchub-infra-aks` (history and optional approvals). Renders the manifests with the digests and
 #           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
 # Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
 #   AZURE_SERVICE_CONNECTION  ARM service connection (Workload identity federation)
@@ -27,34 +30,84 @@ trigger:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
 
-pr: none
+# Pull requests run only the Validate stage (the Build and Deploy conditions need refs/heads/main).
+pr:
+  autoCancel: true
+  branches:
+    include: [main]
+  paths:
+    include:
+      - apps/web
+      - apps/simulator
+      - packages
+      - infra
+      - infra-azure
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
 
 parameters:
-  # Empty: Microsoft-hosted agent (ubuntu-24.04). Otherwise the name of a self-hosted agent pool.
+  # Agent pool of every job. Default: Microsoft-hosted agent (ubuntu-24.04). For a self-hosted pool, run the pipeline
+  # with `name: <pool>` (infra-azure/README.md). Each job takes the whole pool from this parameter of type object:
+  # template expressions are not allowed in the top-level pool.
   - name: agentPool
-    type: string
-    default: ''
+    type: object
+    default:
+      vmImage: ubuntu-24.04
 
 variables:
-  - group: gchub-aks-dev
   - name: IMAGE_TAG
     value: $(Build.SourceVersion)
   # Same image and digest as scripts/scan-images.sh.
   - name: GRYPE_IMAGE
     value: anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
 
-pool:
-  ${{ if eq(parameters.agentPool, '') }}:
-    vmImage: ubuntu-24.04
-  ${{ else }}:
-    name: ${{ parameters.agentPool }}
-
 stages:
+  # No service connection, no variable group and no secret: safe for pull requests, forks included.
+  - stage: Validate
+    displayName: Validate manifests
+    jobs:
+      - job: render
+        displayName: Render tests and manifests
+        pool: ${{ parameters.agentPool }}
+        timeoutInMinutes: 15
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            persistCredentials: false
+
+          - bash: |
+              set -euo pipefail
+              python3 -I -m unittest discover -s infra-azure/scripts -p 'test_*.py'
+              out="$(Agent.TempDirectory)/rendered.yaml"
+              infra-azure/scripts/deploy.sh --render-only "$out"
+              # kubectl kustomize already parsed every document; render.py failed on any placeholder left.
+              echo "rendered $(grep -c '^kind:' "$out") Kubernetes resources"
+            displayName: Test render.py and render the manifests
+            # Example values only (same as test_render.py, fake ids). The real values stay in the variable group.
+            env:
+              WEB_IMAGE: example.azurecr.io/gchub/web@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              SIMULATOR_IMAGE: example.azurecr.io/gchub/simulator@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              APP_HOST: gchub-dev.example.com
+              IDP_HOST: idp.gchub-dev.example.com
+              TLS_CERT_URI: https://kv-example.vault.azure.net/certificates/gchub-dev-tls
+              KEYVAULT_NAME: kv-example
+              TENANT_ID: 00000000-0000-0000-0000-000000000000
+              WORKLOAD_CLIENT_ID: 00000000-0000-0000-0000-000000000000
+              RELAY_PUBLIC_IP: 20.30.40.50
+              ALLOWED_CIDRS: 203.0.113.0/24
+              CLUSTER_CIDRS: 20.1.2.3/32,10.224.0.0/16
+
   - stage: Build
     displayName: Build images
+    dependsOn: Validate
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: gchub-aks-dev
     jobs:
       - job: images
         displayName: Build and scan web and simulator
+        pool: ${{ parameters.agentPool }}
         timeoutInMinutes: 60
         steps:
           - checkout: self
@@ -116,12 +169,16 @@ stages:
     dependsOn: Build
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     variables:
-      WEB_IMAGE: $[ stageDependencies.Build.images.outputs['acr.WEB_IMAGE'] ]
-      SIMULATOR_IMAGE: $[ stageDependencies.Build.images.outputs['acr.SIMULATOR_IMAGE'] ]
+      - group: gchub-aks-dev
+      - name: WEB_IMAGE
+        value: $[ stageDependencies.Build.images.outputs['acr.WEB_IMAGE'] ]
+      - name: SIMULATOR_IMAGE
+        value: $[ stageDependencies.Build.images.outputs['acr.SIMULATOR_IMAGE'] ]
     jobs:
       - deployment: aks
         displayName: Deploy the DEV environment
-        environment: gchub-aks-dev
+        pool: ${{ parameters.agentPool }}
+        environment: gchub-infra-aks
         timeoutInMinutes: 90
         strategy:
           runOnce:
