@@ -1,0 +1,133 @@
+# The simulated world (apps/simulator, ADR 0016): 10 points, cameras, detector and edges. Development only.
+# Same settings as infra/compose.sim.yaml and compose.dev.yaml, with these changes for a shared cluster:
+#   - SIM_CONTROL_AUTH=token: the console always asks for the token.
+#   - The console is not on the Ingress. It accepts only a local Host (127.0.0.1 or localhost), so open it with
+#     `kubectl -n gchub-dev port-forward svc/simulator 8700:8700` (infra-azure/README.md).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: simulator
+  labels:
+    app.kubernetes.io/name: simulator
+    gchub.cl/phase: app
+spec:
+  serviceName: simulator
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: simulator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: simulator
+    spec:
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: simulator
+          image: __SIMULATOR_IMAGE__
+          env:
+            - { name: SIM_EDGE, value: 'on' }
+            - { name: SIM_EDGE_MQTT_URL, value: 'mqtts://mqtt:8883' }
+            - { name: SIM_EDGE_TLS_DIR, value: /pki/edge }
+            - { name: SIM_ACTIVITY, value: '1' }
+            - { name: SIM_SEED_DIR, value: /seed }
+            - { name: SIM_SEED_MAX_AGE_MIN, value: '0' }
+            - { name: SIM_RELEASE_DIR, value: /releases }
+            - { name: SIM_OBSERVATION_PERIOD_SEC, value: '300' }
+            # The edge reaches the cloud only through `link` (Services web, media-relay and mqtt).
+            - { name: SIM_EDGE_CLOUD_URL, value: 'http://web:3100' }
+            - { name: SIM_EDGE_RELAY_URL, value: 'rtsp://media-relay:8554' }
+            - { name: SIM_LINK_URL, value: 'http://link:8474' }
+            - { name: SIM_EDGE_TEST_PKI_DIR, value: /pki/test }
+            - { name: SIM_DATA_DIR, value: /data }
+            - { name: SIM_CONTROL_HOST, value: 0.0.0.0 }
+            - { name: SIM_CONTROL_PORT, value: '8700' }
+            - { name: SIM_CONTROL_AUTH, value: token }
+            - { name: SIM_RAW_HOST, value: 0.0.0.0 }
+            - { name: SIM_RAW_PORT, value: '8710' }
+            - { name: SIM_VIDEO, value: 'on' }
+            - { name: SIM_ONVIF, value: 'on' }
+            - { name: SIM_ONVIF_HOST, value: 0.0.0.0 }
+            - { name: SIM_ONVIF_PORT, value: '8720' }
+            - { name: SIM_ONVIF_USER, value: edge }
+            - { name: SIM_ONVIF_RTSP_BASE, value: 'rtsp://mediamtx:8554' }
+            - { name: SIM_EDGE_CAMERA_MODE, value: onvif }
+            - { name: SIM_EDGE_RTSP_USER, value: viewer }
+            - name: SIM_EDGE_UPLOAD_TOKEN
+              valueFrom: { secretKeyRef: { name: simulator-secrets, key: SIM_EDGE_UPLOAD_TOKEN } }
+            - name: SIM_LINK_TOKEN
+              valueFrom: { secretKeyRef: { name: simulator-secrets, key: SIM_LINK_TOKEN } }
+            - name: SIM_CONTROL_TOKEN
+              valueFrom: { secretKeyRef: { name: simulator-secrets, key: SIM_CONTROL_TOKEN } }
+            - name: SIM_RAW_TOKEN
+              valueFrom: { secretKeyRef: { name: simulator-secrets, key: SIM_RAW_TOKEN } }
+            - name: SIM_ONVIF_PASS
+              valueFrom: { secretKeyRef: { name: simulator-secrets, key: SIM_ONVIF_PASS } }
+            - name: SIM_EDGE_RTSP_PASS
+              valueFrom: { secretKeyRef: { name: simulator-secrets, key: SIM_RTSP_READ_PASS } }
+          ports:
+            - { name: console, containerPort: 8700 }
+            - { name: raw, containerPort: 8710 }
+          # The raw port answers 401 without a token: a TCP connect proves the simulator is up (as in Compose).
+          readinessProbe:
+            tcpSocket: { port: raw }
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: raw }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 1000m, memory: 512Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: shared, mountPath: /seed, subPath: sim-seed }
+            - { name: shared, mountPath: /releases, subPath: sim-releases }
+            - { name: shared, mountPath: /pki/edge, subPath: sim-pki/edge, readOnly: true }
+            - { name: shared, mountPath: /pki/test, subPath: sim-pki/test, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        - name: tmp
+          emptyDir: {}
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: simulator-kv }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: managed-csi
+        resources:
+          requests: { storage: 5Gi }
+---
+# Console (8700, port-forward only) and raw video (8710, only mediamtx). ONVIF (8720) stays inside the pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: simulator
+  labels:
+    app.kubernetes.io/name: simulator
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: simulator
+  ports:
+    - { name: console, port: 8700, targetPort: console }
+    - { name: raw, port: 8710, targetPort: raw }

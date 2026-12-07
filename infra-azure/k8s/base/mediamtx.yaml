@@ -1,0 +1,75 @@
+# MediaMTX 1.21.3 of the simulated site: RTSP server of the simulated cameras (infra/sim/mediamtx.yml). Same image and
+# digest as infra/compose.sim.yaml. Only the simulator (edge) reaches it. Nothing is published outside the cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mediamtx
+  labels:
+    app.kubernetes.io/name: mediamtx
+    gchub.cl/phase: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mediamtx
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mediamtx
+    spec:
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mediamtx
+          image: bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f1740a09a5ee63b6308e77ce0d54fce0456462f640e6bd9acfc62ebb5a2
+          command: ['/mediamtx', '/config/mediamtx.yml']
+          env:
+            - name: SIM_RAW_TOKEN
+              valueFrom: { secretKeyRef: { name: mediamtx-secrets, key: SIM_RAW_TOKEN } }
+            - { name: MTX_AUTHINTERNALUSERS_1_USER, value: viewer }
+            - name: MTX_AUTHINTERNALUSERS_1_PASS
+              valueFrom: { secretKeyRef: { name: mediamtx-secrets, key: SIM_RTSP_READ_PASS } }
+          ports:
+            - { name: rtsp, containerPort: 8554 }
+          readinessProbe:
+            exec: { command: ['wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9997/v3/paths/list'] }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: mediamtx-config }
+        - name: tmp
+          emptyDir: {}
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: mediamtx-kv }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mediamtx
+  labels:
+    app.kubernetes.io/name: mediamtx
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: mediamtx
+  ports:
+    - { name: rtsp, port: 8554, targetPort: rtsp }

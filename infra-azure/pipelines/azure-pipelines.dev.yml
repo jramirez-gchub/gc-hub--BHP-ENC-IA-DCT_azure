@@ -1,0 +1,156 @@
+# Azure DevOps pipeline: DEV environment with the simulated world on AKS (ADR 0032). Development only.
+# Runs on every push to `main` that changes the app, the simulator, the contract or the infrastructure.
+# Stages:
+#   Build   az acr build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator`. The tag is the
+#           commit; the deployment uses the digest. Grype scans both images in the registry.
+#   Deploy  environment `gchub-aks-dev` (history and optional approvals). Renders the manifests with the digests and
+#           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
+# Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
+#   AZURE_SERVICE_CONNECTION  ARM service connection (Workload identity federation)
+#   ACR_NAME, AKS_RESOURCE_GROUP, AKS_NAME, KEYVAULT_NAME, TENANT_ID, WORKLOAD_CLIENT_ID
+#   APP_HOST, IDP_HOST, TLS_CERT_URI, ALLOWED_CIDRS
+# No variable of the group is a secret. The secrets of the environment stay in Key Vault.
+# Azure DevOps tasks cannot be pinned by SHA: they are pinned by major version (ADR 0032).
+
+trigger:
+  batch: true
+  branches:
+    include: [main]
+  paths:
+    include:
+      - apps/web
+      - apps/simulator
+      - packages
+      - infra
+      - infra-azure
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+
+pr: none
+
+parameters:
+  # Empty: Microsoft-hosted agent (ubuntu-24.04). Otherwise the name of a self-hosted agent pool.
+  - name: agentPool
+    type: string
+    default: ''
+
+variables:
+  - group: gchub-aks-dev
+  - name: IMAGE_TAG
+    value: $(Build.SourceVersion)
+  # Same image and digest as scripts/scan-images.sh.
+  - name: GRYPE_IMAGE
+    value: anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+
+pool:
+  ${{ if eq(parameters.agentPool, '') }}:
+    vmImage: ubuntu-24.04
+  ${{ else }}:
+    name: ${{ parameters.agentPool }}
+
+stages:
+  - stage: Build
+    displayName: Build images
+    jobs:
+      - job: images
+        displayName: Build and scan web and simulator
+        timeoutInMinutes: 60
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            persistCredentials: false
+
+          - task: AzureCLI@2
+            name: acr
+            displayName: Build in ACR and read the digests
+            inputs:
+              azureSubscription: $(AZURE_SERVICE_CONNECTION)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
+                build() {
+                  local repository=$1 dockerfile=$2 target=${3:-}
+                  local args=(--registry "$ACR_NAME" --image "$repository:$IMAGE_TAG" --file "$dockerfile" --platform linux/amd64)
+                  [[ -n "$target" ]] && args+=(--target "$target")
+                  # The build log goes to stderr: stdout carries only the image reference.
+                  az acr build "${args[@]}" . >&2
+                  local digest
+                  digest=$(az acr repository show --name "$ACR_NAME" --image "$repository:$IMAGE_TAG" --query digest --output tsv)
+                  [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no digest for $repository:$IMAGE_TAG" >&2; exit 1; }
+                  echo "$login_server/$repository@$digest"
+                }
+                web=$(build gchub/web apps/web/Dockerfile dev)
+                simulator=$(build gchub/simulator apps/simulator/Dockerfile)
+                echo "web image: $web"
+                echo "simulator image: $simulator"
+                echo "##vso[task.setvariable variable=WEB_IMAGE;isOutput=true]$web"
+                echo "##vso[task.setvariable variable=SIMULATOR_IMAGE;isOutput=true]$simulator"
+                echo "##vso[task.setvariable variable=LOGIN_SERVER;isOutput=true]$login_server"
+
+          # Development images: the scan fails on a critical advisory with a fix. The report is in the log.
+          # The registry token goes to Grype through the environment (docker run -e NAME), never through argv.
+          - task: AzureCLI@2
+            displayName: Scan images (Grype)
+            inputs:
+              azureSubscription: $(AZURE_SERVICE_CONNECTION)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                GRYPE_REGISTRY_AUTH_PASSWORD=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
+                echo "##vso[task.setsecret]$GRYPE_REGISTRY_AUTH_PASSWORD"
+                export GRYPE_REGISTRY_AUTH_PASSWORD
+                export GRYPE_REGISTRY_AUTH_AUTHORITY="$(acr.LOGIN_SERVER)"
+                export GRYPE_REGISTRY_AUTH_USERNAME=00000000-0000-0000-0000-000000000000
+                for image in "$(acr.WEB_IMAGE)" "$(acr.SIMULATOR_IMAGE)"; do
+                  echo "scan $image"
+                  docker run --rm -e GRYPE_REGISTRY_AUTH_AUTHORITY -e GRYPE_REGISTRY_AUTH_USERNAME -e GRYPE_REGISTRY_AUTH_PASSWORD \
+                    "$GRYPE_IMAGE" "registry:$image" --only-fixed --fail-on critical --output table --quiet
+                done
+
+  - stage: Deploy
+    displayName: Deploy to AKS (gchub-dev)
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      WEB_IMAGE: $[ stageDependencies.Build.images.outputs['acr.WEB_IMAGE'] ]
+      SIMULATOR_IMAGE: $[ stageDependencies.Build.images.outputs['acr.SIMULATOR_IMAGE'] ]
+    jobs:
+      - deployment: aks
+        displayName: Deploy the DEV environment
+        environment: gchub-aks-dev
+        timeoutInMinutes: 90
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 1
+                  persistCredentials: false
+
+                - task: AzureCLI@2
+                  displayName: Render and deploy
+                  inputs:
+                    azureSubscription: $(AZURE_SERVICE_CONNECTION)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      for tool in kubectl kubelogin jq python3; do
+                        command -v "$tool" > /dev/null || { echo "the agent needs $tool (infra-azure/README.md)" >&2; exit 1; }
+                      done
+                      # Only the 2 named values are taken. render.py checks both before they reach a manifest.
+                      context=$(infra-azure/scripts/cluster-context.sh)
+                      CLUSTER_CIDRS=$(sed -n 's/^CLUSTER_CIDRS=//p' <<<"$context")
+                      RELAY_PUBLIC_IP=$(sed -n 's/^RELAY_PUBLIC_IP=//p' <<<"$context")
+                      export CLUSTER_CIDRS RELAY_PUBLIC_IP
+                      export KUBECONFIG="$(Agent.TempDirectory)/kubeconfig"
+                      az aks get-credentials --resource-group "$AKS_RESOURCE_GROUP" --name "$AKS_NAME" --file "$KUBECONFIG" --overwrite-existing
+                      kubelogin convert-kubeconfig -l azurecli
+                      infra-azure/scripts/deploy.sh
+                  env:
+                    WEB_IMAGE: $(WEB_IMAGE)
+                    SIMULATOR_IMAGE: $(SIMULATOR_IMAGE)

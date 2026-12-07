@@ -1,0 +1,21 @@
+# StorageClass of the shared volume (Azure Files NFS, Premium). Cluster resource: bootstrap-keyvault.sh applies it once.
+# NoRootSquash: the two root jobs (pki, mssql-tls) must chown the files. No pod reaches the NFS endpoint itself
+# (egress NetworkPolicy): the kubelet mounts the share from the node.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gchub-dev-nfs
+  labels:
+    gchub.cl/phase: foundation
+provisioner: file.csi.azure.com
+parameters:
+  protocol: nfs
+  skuName: Premium_LRS
+  rootSquashType: NoRootSquash
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+allowVolumeExpansion: true
+mountOptions:
+  - nconnect=4
+  - noresvport
+  - actimeo=30

@@ -29,6 +29,8 @@ describe.skipIf(!hasOpenssl)('ensurePki', () => {
     }
     const san = openssl(['x509', '-in', join(dir, 'broker/server.crt'), '-noout', '-ext', 'subjectAltName'])
     expect(san).toContain('DNS:mqtt')
+    // Name of the broker on the cloud side of the link in AKS (infra-azure, ADR 0032): the app connects there directly.
+    expect(san).toContain('DNS:cloud-mqtt')
     expect(san).toContain('DNS:localhost')
     expect(san).toContain('IP Address:127.0.0.1')
     // The command key pair works with the contract.
