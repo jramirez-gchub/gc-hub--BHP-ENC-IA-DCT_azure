@@ -66,11 +66,10 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
    ```
 
    El script no cambia un secreto que ya existe. Crea también el espacio de nombres `gchub-dev` y la clase de almacenamiento `gchub-dev-nfs` (`k8s/cluster/`): necesita permisos de administración del clúster. Al final muestra `TENANT_ID`, `WORKLOAD_CLIENT_ID` y `TLS_CERT_URI`.
-2. Crea el grupo de variables `gchub-aks-dev` en Azure DevOps. Ninguna variable es secreta:
+2. Crea el grupo de variables `gchub-aks-dev` en Azure DevOps. Ninguna variable es secreta. El nombre de la conexión de servicio no va en el grupo: Azure DevOps lo necesita al compilar el pipeline, así que está en `AZURE_SERVICE_CONNECTION` del YAML (`azure-connection`):
 
    | Variable | Ejemplo |
    | --- | --- |
-   | `AZURE_SERVICE_CONNECTION` | `azure-connection` |
    | `ACR_NAME` | `gchubdevacr` |
    | `AKS_RESOURCE_GROUP` | `rg-gchub-dev` |
    | `AKS_NAME` | `aks-gchub-dev` |

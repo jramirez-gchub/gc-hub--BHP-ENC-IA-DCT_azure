@@ -10,7 +10,6 @@
 #   Deploy  only on `main`. Environment `gchub-infra-aks` (history and optional approvals). Renders the manifests with the digests and
 #           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
 # Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
-#   AZURE_SERVICE_CONNECTION  ARM service connection (Workload identity federation): AcrPush (Build) and AKS (Deploy)
 #   ACR_NAME, AKS_RESOURCE_GROUP, AKS_NAME, KEYVAULT_NAME, TENANT_ID, WORKLOAD_CLIENT_ID
 #   APP_HOST, IDP_HOST, TLS_CERT_URI, ALLOWED_CIDRS
 # No variable of the group is a secret. The secrets of the environment stay in Key Vault.
@@ -64,6 +63,11 @@ parameters:
 variables:
   - name: IMAGE_TAG
     value: $(Build.SourceVersion)
+  # ARM service connection (Workload identity federation): AcrPush (Build) and AKS (Deploy). Azure DevOps resolves a
+  # service connection when it compiles the pipeline, before a variable group exists: the name stays in this file and
+  # the steps take it with a template expression.
+  - name: AZURE_SERVICE_CONNECTION
+    value: azure-connection
   # Same image and digest as scripts/scan-images.sh.
   - name: GRYPE_IMAGE
     value: anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
@@ -130,7 +134,7 @@ stages:
             name: acr
             displayName: Build, scan (Grype) and push web and simulator
             inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
+              azureSubscription: ${{ variables.AZURE_SERVICE_CONNECTION }}
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
@@ -204,7 +208,7 @@ stages:
                 - task: AzureCLI@2
                   displayName: Render and deploy
                   inputs:
-                    azureSubscription: $(AZURE_SERVICE_CONNECTION)
+                    azureSubscription: ${{ variables.AZURE_SERVICE_CONNECTION }}
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: |
