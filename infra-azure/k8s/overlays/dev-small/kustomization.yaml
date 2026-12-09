@@ -2,7 +2,7 @@
 #   kubectl kustomize --load-restrictor=LoadRestrictionsNone infra-azure/k8s/overlays/dev-small
 # Same stack as overlays/dev. Only 2 changes:
 #   resources.yaml  lower CPU requests (scheduling reservation). Memory requests and limits do not change.
-#   simulator.yaml  lighter simulated world: 640x360 render and half activity. The 10 points keep running.
+#   simulator.yaml  lighter simulated world: half activity. The 10 points keep running.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 

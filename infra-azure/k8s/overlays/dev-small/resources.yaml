@@ -10,7 +10,7 @@ spec:
       containers:
         - name: web
           resources:
-            requests: { cpu: 300m }
+            requests: { cpu: 200m }
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -59,3 +59,16 @@ spec:
         - name: mssql
           resources:
             requests: { cpu: 250m }
+---
+# Short job: it runs when the whole stack already reserves the node. With 250m it stays Pending (Insufficient cpu).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+spec:
+  template:
+    spec:
+      containers:
+        - name: db-migrate
+          resources:
+            requests: { cpu: 50m }
