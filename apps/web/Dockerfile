@@ -5,7 +5,10 @@
 # Source arrives with `docker compose watch` (infra/compose.dev.yaml). Runs as the `node` user.
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS dev
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=/opt/corepack NUXT_TELEMETRY_DISABLED=1
-RUN corepack enable && mkdir -p /opt/corepack /repo && chown node:node /opt/corepack /repo
+# The fixed zlib, OpenSSL and BusyBox packages, same as `runtime` (ADR 0004): the AKS pipeline scans this target.
+# Temporary: remove each package when the base image digest has the fixed versions (see the `runtime` comment).
+RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 busybox busybox-binsh ssl_client \
+  && corepack enable && mkdir -p /opt/corepack /repo && chown node:node /opt/corepack /repo
 USER node
 WORKDIR /repo
 COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./

@@ -18,7 +18,9 @@ COPY apps/simulator apps/simulator
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 ENV NODE_ENV=production
 # Remove npm, corepack and yarn of the base image (same as apps/web/Dockerfile): the app runs `node` only.
-RUN apk add --no-cache ffmpeg openssl \
+# With the fixed zlib, OpenSSL and BusyBox packages, same as apps/web/Dockerfile (ADR 0004).
+# Temporary: remove each package when the base image digest has the fixed versions (see the `runtime` comment of apps/web/Dockerfile).
+RUN apk add --no-cache --upgrade ffmpeg openssl zlib libcrypto3 libssl3 busybox busybox-binsh ssl_client \
   && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
   && mkdir -p /data /seed /releases \
