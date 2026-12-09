@@ -541,7 +541,7 @@ abbr.sigla { text-decoration: none; }
     </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span></p></div>
     <div class="card"><h3>Pipeline y entrada</h3><ul class="small">
       <li>Build: <code>docker build</code> en el agente de <code>gchub/web</code> y <code>gchub/simulator</code>, escaneo Grype y después <code>docker push</code>. El despliegue usa el digest.</li>
-      <li>Región <code>westus2</code>, 1 nodo de 4 vCPU. El overlay <code>dev-small</code> baja las reservas de CPU de 3800m a 1550m.</li>
+      <li>Región <code>westus2</code>, 1 nodo de 4 vCPU. El overlay <code>dev-small</code> baja las reservas de CPU de 3800m a 1450m.</li>
       <li>Deploy: <code>render.py</code> valida cada valor; <code>deploy.sh</code> aplica por fases y espera cada Job.</li>
       <li>Ingress NGINX de App Routing con TLS de Key Vault y lista de IP: 2 controladores, aplicación e IdP, cada uno con su IP y su nombre <code>*.westus2.cloudapp.azure.com</code>. Certificado TLS autofirmado de Key Vault (ambiente de pruebas).</li>
       <li>Video en vivo: UDP 8190 por un balanceador con IP pública estática y la misma lista de IP.</li>
