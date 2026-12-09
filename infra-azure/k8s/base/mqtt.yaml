@@ -47,13 +47,17 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
           volumeMounts:
-            - { name: config, mountPath: /mosquitto/config, readOnly: true }
+            # Mosquitto 2.1 does not open an acl_file that is a symbolic link, and the files of a ConfigMap volume are
+            # links. subPath mounts each file as a regular file. The ConfigMap name has a hash: a change restarts the pod.
+            - { name: config, mountPath: /mosquitto/config/mosquitto.conf, subPath: mosquitto.conf, readOnly: true }
+            - { name: config, mountPath: /mosquitto/config/acl.conf, subPath: acl.conf, readOnly: true }
             - { name: shared, mountPath: /pki/broker, subPath: sim-pki/broker, readOnly: true }
             - { name: data, mountPath: /mosquitto/data }
             - { name: tmp, mountPath: /tmp }
       volumes:
         - name: config
-          configMap: { name: mqtt-config }
+          # Readable by the group fsGroup (1883) only: Mosquitto warns on world-readable ACL files.
+          configMap: { name: mqtt-config, defaultMode: 0440 }
         - name: shared
           persistentVolumeClaim: { claimName: shared }
         - name: tmp
