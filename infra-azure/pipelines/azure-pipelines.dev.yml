@@ -4,12 +4,13 @@
 # Stages:
 #   Validate  every run, pull requests included. No service connection and no variable group: render tests, render of
 #             the manifests with example values and YAML check. Pull request code never reaches Azure.
-#   Build   only on `main`. az acr build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator`. The tag is the
-#           commit; the deployment uses the digest. Grype scans both images in the registry.
+#   Build   only on `main`. docker build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator` on the
+#           agent, Grype scan of the local image, then docker push with a short-lived token (az acr login, role AcrPush).
+#           The tag is the commit; the deployment uses the digest.
 #   Deploy  only on `main`. Environment `gchub-infra-aks` (history and optional approvals). Renders the manifests with the digests and
 #           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
 # Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
-#   AZURE_SERVICE_CONNECTION  ARM service connection (Workload identity federation)
+#   AZURE_SERVICE_CONNECTION  ARM service connection (Workload identity federation): AcrPush (Build) and AKS (Deploy)
 #   ACR_NAME, AKS_RESOURCE_GROUP, AKS_NAME, KEYVAULT_NAME, TENANT_ID, WORKLOAD_CLIENT_ID
 #   APP_HOST, IDP_HOST, TLS_CERT_URI, ALLOWED_CIDRS
 # No variable of the group is a secret. The secrets of the environment stay in Key Vault.
@@ -50,6 +51,11 @@ parameters:
   # Agent pool of every job. Default: Microsoft-hosted agent (ubuntu-24.04). For a self-hosted pool, run the pipeline
   # with `name: <pool>` (infra-azure/README.md). Each job takes the whole pool from this parameter of type object:
   # template expressions are not allowed in the top-level pool.
+  # Kustomize overlay of the deployment: dev-small for 1 node of 4 vCPU, dev for the full CPU requests (ADR 0032).
+  - name: overlay
+    type: string
+    default: dev-small
+    values: [dev-small, dev]
   - name: agentPool
     type: object
     default:
@@ -79,10 +85,12 @@ stages:
           - bash: |
               set -euo pipefail
               python3 -I -m unittest discover -s infra-azure/scripts -p 'test_*.py'
-              out="$(Agent.TempDirectory)/rendered.yaml"
-              infra-azure/scripts/deploy.sh --render-only "$out"
-              # kubectl kustomize already parsed every document; render.py failed on any placeholder left.
-              echo "rendered $(grep -c '^kind:' "$out") Kubernetes resources"
+              # Both overlays: kubectl kustomize parses every document; render.py fails on any placeholder left.
+              for overlay in dev-small dev; do
+                out="$(Agent.TempDirectory)/rendered-$overlay.yaml"
+                OVERLAY=$overlay infra-azure/scripts/deploy.sh --render-only "$out"
+                echo "$overlay: rendered $(grep -c '^kind:' "$out") Kubernetes resources"
+              done
             displayName: Test render.py and render the manifests
             # Example values only (same as test_render.py, fake ids). The real values stay in the variable group.
             env:
@@ -114,55 +122,60 @@ stages:
             fetchDepth: 1
             persistCredentials: false
 
+          # Build, scan, then push: an image with a critical advisory never reaches the registry.
+          # Development images: the scan fails on a critical advisory with a fix. The report is in the log.
+          # Grype reads the image from a local archive: it needs no registry credential.
+          # ARM service connection (Workload identity federation, role AcrPush on the ACR): no static credential.
           - task: AzureCLI@2
             name: acr
-            displayName: Build in ACR and read the digests
+            displayName: Build, scan (Grype) and push web and simulator
             inputs:
               azureSubscription: $(AZURE_SERVICE_CONNECTION)
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
-                set -euo pipefail
-                login_server=$(az acr show --name "$ACR_NAME" --query loginServer --output tsv)
-                build() {
-                  local repository=$1 dockerfile=$2 target=${3:-}
-                  local args=(--registry "$ACR_NAME" --image "$repository:$IMAGE_TAG" --file "$dockerfile" --platform linux/amd64)
-                  [[ -n "$target" ]] && args+=(--target "$target")
-                  # The build log goes to stderr: stdout carries only the image reference.
-                  az acr build "${args[@]}" . >&2
-                  local digest
-                  digest=$(az acr repository show --name "$ACR_NAME" --image "$repository:$IMAGE_TAG" --query digest --output tsv)
-                  [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no digest for $repository:$IMAGE_TAG" >&2; exit 1; }
-                  echo "$login_server/$repository@$digest"
-                }
-                web=$(build gchub/web apps/web/Dockerfile dev)
-                simulator=$(build gchub/simulator apps/simulator/Dockerfile)
-                echo "web image: $web"
-                echo "simulator image: $simulator"
-                echo "##vso[task.setvariable variable=WEB_IMAGE;isOutput=true]$web"
-                echo "##vso[task.setvariable variable=SIMULATOR_IMAGE;isOutput=true]$simulator"
-                echo "##vso[task.setvariable variable=LOGIN_SERVER;isOutput=true]$login_server"
+                  set -euo pipefail
+                  # Same rule as render.py: the push goes only to an ACR login server.
+                  [[ "$ACR_NAME" =~ ^[a-z0-9]{5,50}$ ]] || { echo "invalid variable: ACR_NAME" >&2; exit 1; }
+                  login_server="${ACR_NAME}.azurecr.io"
+                  # Short-lived ACR token of the ARM service connection (role AcrPush): no registry password.
+                  az acr login --name "$ACR_NAME"
+                  scan_dir="$(Agent.TempDirectory)/scan"
+                  mkdir -p "$scan_dir"
+                  digest_pattern='^sha256:[a-f0-9]{64}$'
+                  # No command substitution around publish: set -e stays active, so a failed scan stops the step
+                  # before docker push. The result goes to the global variable PUBLISHED.
+                  publish() {
+                    local repository=$1 dockerfile=$2 target=${3:-}
+                    local ref="$login_server/$repository:$IMAGE_TAG"
+                    local args=(--file "$dockerfile" --tag "$ref" --platform linux/amd64)
+                    [[ -n "$target" ]] && args+=(--target "$target")
+                    DOCKER_BUILDKIT=1 docker build "${args[@]}" .
+                    docker save --output "$scan_dir/image.tar" "$ref"
+                    echo "scan $ref"
+                    # The template expression takes the pinned image of this file: a variable group cannot replace it.
+                    docker run --rm --volume "$scan_dir:/scan:ro" "${{ variables.GRYPE_IMAGE }}" docker-archive:/scan/image.tar \
+                      --only-fixed --fail-on critical --output table --quiet
+                    rm -f "$scan_dir/image.tar"
+                    docker push "$ref" | tee "$scan_dir/push.log"
+                    # The digest of this push, not a cached one: the last line of docker push.
+                    local digest
+                    digest=$(sed -n 's/^.*digest: \(sha256:[a-f0-9]\{64\}\) size: [0-9]*$/\1/p' "$scan_dir/push.log" | tail -n 1)
+                    [[ "$digest" =~ $digest_pattern ]] || { echo "no digest for $ref" >&2; exit 1; }
+                    PUBLISHED="$login_server/$repository@$digest"
+                  }
+                  publish gchub/web apps/web/Dockerfile dev
+                  web=$PUBLISHED
+                  publish gchub/simulator apps/simulator/Dockerfile
+                  simulator=$PUBLISHED
+                  echo "web image: $web"
+                  echo "simulator image: $simulator"
+                  echo "##vso[task.setvariable variable=WEB_IMAGE;isOutput=true]$web"
+                  echo "##vso[task.setvariable variable=SIMULATOR_IMAGE;isOutput=true]$simulator"
 
-          # Development images: the scan fails on a critical advisory with a fix. The report is in the log.
-          # The registry token goes to Grype through the environment (docker run -e NAME), never through argv.
-          - task: AzureCLI@2
-            displayName: Scan images (Grype)
-            inputs:
-              azureSubscription: $(AZURE_SERVICE_CONNECTION)
-              scriptType: bash
-              scriptLocation: inlineScript
-              inlineScript: |
-                set -euo pipefail
-                GRYPE_REGISTRY_AUTH_PASSWORD=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
-                echo "##vso[task.setsecret]$GRYPE_REGISTRY_AUTH_PASSWORD"
-                export GRYPE_REGISTRY_AUTH_PASSWORD
-                export GRYPE_REGISTRY_AUTH_AUTHORITY="$(acr.LOGIN_SERVER)"
-                export GRYPE_REGISTRY_AUTH_USERNAME=00000000-0000-0000-0000-000000000000
-                for image in "$(acr.WEB_IMAGE)" "$(acr.SIMULATOR_IMAGE)"; do
-                  echo "scan $image"
-                  docker run --rm -e GRYPE_REGISTRY_AUTH_AUTHORITY -e GRYPE_REGISTRY_AUTH_USERNAME -e GRYPE_REGISTRY_AUTH_PASSWORD \
-                    "$GRYPE_IMAGE" "registry:$image" --only-fixed --fail-on critical --output table --quiet
-                done
+          - bash: docker logout "${ACR_NAME}.azurecr.io" || true
+            displayName: Log out of the ACR
+            condition: always()
 
   - stage: Deploy
     displayName: Deploy to AKS (gchub-dev)
@@ -209,5 +222,6 @@ stages:
                       kubelogin convert-kubeconfig -l azurecli
                       infra-azure/scripts/deploy.sh
                   env:
+                    OVERLAY: ${{ parameters.overlay }}
                     WEB_IMAGE: $(WEB_IMAGE)
                     SIMULATOR_IMAGE: $(SIMULATOR_IMAGE)

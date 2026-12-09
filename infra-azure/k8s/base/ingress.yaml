@@ -1,6 +1,8 @@
 # Entry of the people: AKS application routing add-on (managed NGINX). TLS certificates come from Key Vault
 # (annotation tls-cert-keyvault-uri). Only the allowed IPs reach the hosts (whitelist-source-range): the IPs of the
 # pipeline variable ALLOWED_CIDRS and the addresses of the cluster (web calls the IdP issuer through this Ingress).
+# web uses the add-on controller `default`; idp uses the controller gchub-dev-idp (infra-azure/k8s/cluster): each has
+# its own public IP and Azure DNS label.
 # The console of the simulator is not here: it accepts a local Host only (port-forward, infra-azure/README.md).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -47,7 +49,7 @@ metadata:
     nginx.ingress.kubernetes.io/ssl-redirect: 'true'
     nginx.ingress.kubernetes.io/proxy-body-size: 64k
 spec:
-  ingressClassName: webapprouting.kubernetes.azure.com
+  ingressClassName: gchub-dev-idp
   tls:
     - hosts: [__IDP_HOST__]
       secretName: keyvault-idp
