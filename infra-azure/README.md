@@ -11,7 +11,7 @@ ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuari
 | `pipelines/azure-pipelines.dev.yml` | Pipeline: valida los manifiestos (pull request y `main`). En `main` construye las imágenes en el agente, las escanea, las sube al ACR con un token de corta duración y despliega |
 | `k8s/base/` | Manifiestos de Kubernetes (Kustomize). Los valores del ambiente son marcadores `__NOMBRE__` |
 | `k8s/overlays/dev/` | Overlay del ambiente DEV con las reservas de CPU completas (3800m) |
-| `k8s/overlays/dev-small/` | Overlay por defecto: el mismo stack para 1 nodo de 4 vCPU (reservas de CPU de 1550m, render de 640 × 360 y la mitad de la actividad) |
+| `k8s/overlays/dev-small/` | Overlay por defecto: el mismo stack para 1 nodo de 4 vCPU (reservas de CPU de 1550m, la mitad de la actividad del simulador) |
 | `k8s/cluster/` | Recursos del clúster (espacio de nombres, clase de almacenamiento y los 2 controladores NGINX con su etiqueta DNS). Una persona los aplica una vez |
 | `scripts/bootstrap-keyvault.sh` | Preparación única: identidad, secretos en Key Vault e IP pública del relé |
 | `scripts/cluster-context.sh` | Lee de Azure las direcciones del clúster y la IP del relé |

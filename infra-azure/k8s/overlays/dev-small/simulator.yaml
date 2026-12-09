@@ -1,5 +1,7 @@
 # Lighter simulated world. Only P-01 to P-04 have a live world that is rendered; P-05 to P-10 are light edges.
 # No SIM_POINTS filter: a filtered point would have no edge and would show as offline in the app.
+# No SIM_WIDTH or SIM_HEIGHT: MediaMTX encodes the live video at a fixed 1280x720 (infra/sim/mediamtx.yml), and a
+# smaller frame shows as a mosaic of 2 x 4 copies.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -10,6 +12,4 @@ spec:
       containers:
         - name: simulator
           env:
-            - { name: SIM_WIDTH, value: '640' }
-            - { name: SIM_HEIGHT, value: '360' }
             - { name: SIM_ACTIVITY, value: '0.5' }
