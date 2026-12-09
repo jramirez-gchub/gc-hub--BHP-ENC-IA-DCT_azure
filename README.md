@@ -176,3 +176,7 @@ ADVERTENCIA: el IdP de `infra/idp` es solo para desarrollo. Acepta cualquier usu
 
 in the folder infra-azure create all necesary code for deploy to
 new commit 3
+
+ 424b9dff-6afc-4225-8626-08e00812f6dd
+
+ │ ID            │ 424b9dff-6afc-4225-8626-08e00812f6dd
