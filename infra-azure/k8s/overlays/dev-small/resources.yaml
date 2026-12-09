@@ -1,0 +1,61 @@
+# CPU requests for 1 node of 4 vCPU. A pod can still use the free CPU of the node (no CPU limits).
+# Measure with `kubectl top pods -n gchub-dev` and adjust.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  template:
+    spec:
+      containers:
+        - name: web
+          resources:
+            requests: { cpu: 300m }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: simulator
+spec:
+  template:
+    spec:
+      containers:
+        - name: simulator
+          resources:
+            requests: { cpu: 400m }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mediamtx
+spec:
+  template:
+    spec:
+      containers:
+        - name: mediamtx
+          resources:
+            requests: { cpu: 150m }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-relay
+spec:
+  template:
+    spec:
+      containers:
+        - name: media-relay
+          resources:
+            requests: { cpu: 150m }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mssql
+spec:
+  template:
+    spec:
+      containers:
+        - name: mssql
+          resources:
+            requests: { cpu: 250m }

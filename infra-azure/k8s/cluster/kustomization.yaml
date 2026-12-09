@@ -1,5 +1,6 @@
 # Cluster resources of the DEV environment (ADR 0032). A person applies them once, with cluster rights:
 #   kubectl apply -k infra-azure/k8s/cluster   (bootstrap-keyvault.sh does it)
+# It holds the namespace, the StorageClass and the NGINX controllers of the application routing add-on.
 # The pipeline does not apply them: its identity needs rights in the namespace gchub-dev only.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -7,3 +8,4 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - storageclass.yaml
+  - ingress-controllers.yaml

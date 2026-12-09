@@ -92,6 +92,9 @@ spec:
               valueFrom: { secretKeyRef: { name: web-secrets, key: VALKEY_PASSWORD } }
             - { name: NUXT_VALKEY_URL, value: 'redis://:$(VALKEY_PASSWORD)@valkey:6379/0' }
             # Development IdP over HTTPS (Ingress). NUXT_OIDC_ALLOW_INSECURE_LOCAL_IDP stays false.
+            # The Ingress certificate is self-signed (bootstrap-keyvault.sh): Node trusts its public part, and only it.
+            # TLS verification stays on. Node reads the file at start: restart web after a new certificate.
+            - { name: NODE_EXTRA_CA_CERTS, value: /mnt/secrets-store/ingress-ca-cert }
             - { name: NUXT_OIDC_ISSUER, value: 'https://__IDP_HOST__/gchub' }
             - { name: NUXT_OIDC_CLIENT_ID, value: gchub-web }
             - name: NUXT_OIDC_CLIENT_SECRET

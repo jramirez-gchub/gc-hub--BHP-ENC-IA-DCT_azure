@@ -10,8 +10,15 @@
 #   app         link, simulator, mediamtx, media-relay, web
 # Input: the current kubectl context (az aks get-credentials) and the variables of infra-azure/scripts/render.py.
 # Jobs are immutable: each deployment deletes them and creates them again. Nothing is pruned.
-# Usage: infra-azure/scripts/deploy.sh [--render-only <file>]
+# OVERLAY selects the overlay: dev-small (default, 1 node of 4 vCPU) or dev (full CPU requests). Nothing else is accepted.
+# Usage: [OVERLAY=dev|dev-small] infra-azure/scripts/deploy.sh [--render-only <file>]
 set -euo pipefail
+
+OVERLAY=${OVERLAY:-dev-small}
+case "$OVERLAY" in
+  dev | dev-small) ;;
+  *) echo "deploy: invalid OVERLAY (allowed: dev, dev-small)" >&2; exit 2 ;;
+esac
 
 NS=gchub-dev
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -22,7 +29,7 @@ RENDERED="$WORK/rendered.yaml"
 log() { printf '%s deploy: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
 render() {
-  kubectl kustomize --load-restrictor=LoadRestrictionsNone "$ROOT/infra-azure/k8s/overlays/dev" > "$WORK/kustomized.yaml"
+  kubectl kustomize --load-restrictor=LoadRestrictionsNone "$ROOT/infra-azure/k8s/overlays/$OVERLAY" > "$WORK/kustomized.yaml"
   python3 "$ROOT/infra-azure/scripts/render.py" < "$WORK/kustomized.yaml" > "$RENDERED"
 }
 

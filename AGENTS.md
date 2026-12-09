@@ -130,7 +130,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lo anterior y una falla de la base de datos: detiene `mssql` unos 60 s durante la ingesta (necesita `make up OBSERVATION_PERIOD=60`; unos 8 min) | `make db-e2e FAILURE_DRILL=1` |
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Levantar solo el simulador, para trabajar en él | `make sim` |
-| Probar el render de los manifiestos del ambiente DEV en AKS (ADR 0032), sin clúster | `python3 -I -m unittest discover -s infra-azure/scripts -p 'test_*.py'` y `kubectl kustomize --load-restrictor=LoadRestrictionsNone infra-azure/k8s/overlays/dev` |
+| Probar el render de los manifiestos del ambiente DEV en AKS (ADR 0032), sin clúster | `python3 -I -m unittest discover -s infra-azure/scripts -p 'test_*.py'` y `kubectl kustomize --load-restrictor=LoadRestrictionsNone infra-azure/k8s/overlays/dev-small` |
 | Prueba de fallas, recuadros y origen del dato (extremo a extremo) | `make sim-e2e` (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15`; unos 7 min) |
 | Pruebas de navegador (Playwright) de todas las pantallas (necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`) | `make e2e` (`AREAS=p2,p5` para algunas áreas; `make e2e-changed` para las áreas cambiadas). Ver `e2e/README.md` |
 | Escanear las imágenes de contenedor como el CI (Grype; no necesita el stack; unos 3 min) | `make scan-images` |

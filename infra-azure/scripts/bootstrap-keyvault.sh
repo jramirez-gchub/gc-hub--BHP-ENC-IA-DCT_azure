@@ -8,13 +8,24 @@
 #   2. The random secrets of the environment in Key Vault (same rules as scripts/generate-dev-env.mjs).
 #      An existing secret is never changed. Values never go to argv, to the terminal or to a log.
 #   3. The static public IP `gchub-dev-relay-pip` of the WebRTC load balancer, in the node resource group.
-#   4. The cluster resources of infra-azure/k8s/cluster: the namespace gchub-dev and the StorageClass gchub-dev-nfs.
-#      The pipeline does not create them, so its identity needs rights in the namespace only.
+#   4. The cluster resources of infra-azure/k8s/cluster: the namespace gchub-dev, the StorageClass gchub-dev-nfs and
+#      the NGINX controllers. The pipeline does not create them, so its identity needs rights in the namespace only.
+#   5. The self-signed TLS certificate `gchub-dev-tls` of the Ingress (APP_HOST and IDP_HOST, 12 months), created by
+#      Key Vault. The key is exportable: App Routing copies it to the Ingress Secrets, and the shared identity can read
+#      it (ADR 0032). Its public part goes to the secret `ingress-ca-cert`, so that web
+#      trusts the IdP issuer (NODE_EXTRA_CA_CERTS). A new certificate version is made when the hosts change.
+#      Needs the "Key Vault Certificates Officer" role. Test environment only: browsers warn (infra-azure/README.md).
 # At the end it prints the values for the variable group `gchub-aks-dev` (no secret among them).
-# Usage: AKS_RESOURCE_GROUP=... AKS_NAME=... KEYVAULT_NAME=... infra-azure/scripts/bootstrap-keyvault.sh
+# Usage: AKS_RESOURCE_GROUP=... AKS_NAME=... KEYVAULT_NAME=... APP_HOST=... IDP_HOST=... \
+#          infra-azure/scripts/bootstrap-keyvault.sh
 set -euo pipefail
 
-: "${AKS_RESOURCE_GROUP:?}" "${AKS_NAME:?}" "${KEYVAULT_NAME:?}"
+: "${AKS_RESOURCE_GROUP:?}" "${AKS_NAME:?}" "${KEYVAULT_NAME:?}" "${APP_HOST:?}" "${IDP_HOST:?}"
+# Same rule as render.py: the hosts go into a certificate policy and the manifests.
+host_pattern='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+for host in "$APP_HOST" "$IDP_HOST"; do
+  [[ ${#host} -le 63 && "$host" =~ $host_pattern ]] || { echo "bootstrap: invalid host: $host" >&2; exit 1; }
+done
 IDENTITY_NAME=${IDENTITY_NAME:-gchub-dev-secrets}
 NS=gchub-dev
 SA=gchub-dev-secrets
@@ -109,8 +120,56 @@ az aks get-credentials --resource-group "$AKS_RESOURCE_GROUP" --name "$AKS_NAME"
 if command -v kubelogin > /dev/null; then KUBECONFIG="$kubeconfig" kubelogin convert-kubeconfig -l azurecli; fi
 KUBECONFIG="$kubeconfig" kubectl apply -k "$root/infra-azure/k8s/cluster"
 
+# 5. Self-signed TLS certificate of the Ingress, made by Key Vault (exportable: App Routing reads it as a secret).
+cert=gchub-dev-tls
+python3 -I - "$APP_HOST" "$IDP_HOST" > "$work/policy.json" <<'PY'
+import json, sys
+app, idp = sys.argv[1], sys.argv[2]
+json.dump({
+    "issuerParameters": {"name": "Self"},
+    "keyProperties": {"exportable": True, "keyType": "RSA", "keySize": 2048, "reuseKey": False},
+    "secretProperties": {"contentType": "application/x-pkcs12"},
+    "x509CertificateProperties": {
+        "subject": f"CN={app}",
+        "subjectAlternativeNames": {"dnsNames": [app, idp]},
+        "keyUsage": ["digitalSignature", "keyEncipherment"],
+        "ekus": ["1.3.6.1.5.5.7.3.1"],
+        "validityInMonths": 12,
+    },
+    "lifetimeActions": [{"trigger": {"daysBeforeExpiry": 30}, "action": {"actionType": "EmailContacts"}}],
+}, sys.stdout)
+PY
+wanted=$(printf '%s\n' "$APP_HOST" "$IDP_HOST" | sort | tr '\n' ' ')
+current=$(az keyvault certificate show --vault-name "$KEYVAULT_NAME" --name "$cert" \
+  --query 'policy.x509CertificateProperties.subjectAlternativeNames.dnsNames' --output tsv 2>/dev/null | sort | tr '\n' ' ' || true)
+if [[ "$current" != "$wanted" ]]; then
+  az keyvault certificate create --vault-name "$KEYVAULT_NAME" --name "$cert" --policy "@$work/policy.json" --output none
+  for _ in $(seq 1 30); do
+    status=$(az keyvault certificate pending show --vault-name "$KEYVAULT_NAME" --name "$cert" --query status --output tsv 2>/dev/null || echo completed)
+    [[ "$status" == completed ]] && break
+    sleep 5
+  done
+  [[ "$status" == completed ]] || { echo "bootstrap: certificate $cert not ready ($status)" >&2; exit 1; }
+  echo "bootstrap: certificate $cert created for $APP_HOST and $IDP_HOST"
+else
+  echo "bootstrap: certificate $cert exists for $APP_HOST and $IDP_HOST, kept"
+fi
+# Public part only (no key): web trusts it. Updated when the certificate changes.
+az keyvault certificate download --vault-name "$KEYVAULT_NAME" --name "$cert" --encoding PEM --file "$work/ingress-ca.pem"
+if ! grep -q 'BEGIN CERTIFICATE' "$work/ingress-ca.pem" || grep -q 'PRIVATE KEY' "$work/ingress-ca.pem"; then
+  echo "bootstrap: unexpected content in the public certificate" >&2
+  exit 1
+fi
+stored=$(az keyvault secret show --vault-name "$KEYVAULT_NAME" --name ingress-ca-cert --query value --output tsv 2>/dev/null || true)
+if [[ "$stored" != "$(cat "$work/ingress-ca.pem")" ]]; then
+  az keyvault secret set --vault-name "$KEYVAULT_NAME" --name ingress-ca-cert --file "$work/ingress-ca.pem" \
+    --encoding utf-8 --content-type application/x-pem-file --output none
+  echo "bootstrap: secret ingress-ca-cert updated. If web runs: kubectl -n $NS rollout restart deployment/web"
+fi
+
 echo
 echo "Values for the variable group gchub-aks-dev (not secret):"
 echo "  KEYVAULT_NAME=$KEYVAULT_NAME"
 echo "  TENANT_ID=$tenant_id"
 echo "  WORKLOAD_CLIENT_ID=$client_id"
+echo "  TLS_CERT_URI=https://$KEYVAULT_NAME.vault.azure.net/certificates/$cert"

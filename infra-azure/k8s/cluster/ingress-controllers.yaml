@@ -1,0 +1,32 @@
+# NGINX controllers of the application routing add-on (ADR 0032). Each public IP gets 1 Azure DNS label, so each host
+# has its own controller:
+#   default        https://gchub-dev.westus2.cloudapp.azure.com      (web, class webapprouting.kubernetes.azure.com)
+#   gchub-dev-idp  https://gchub-dev-idp.westus2.cloudapp.azure.com  (idp, class gchub-dev-idp)
+# The add-on creates `default`; this file adds its DNS label and limits it to 1 replica. The Services keep
+# externalTrafficPolicy Local (add-on default): deploy.sh stops otherwise.
+apiVersion: approuting.kubernetes.azure.com/v1alpha1
+kind: NginxIngressController
+metadata:
+  name: default
+spec:
+  controllerNamePrefix: nginx
+  ingressClassName: webapprouting.kubernetes.azure.com
+  # 1 replica: the single node of 4 vCPU has no room for a 2nd one (ADR 0032, item 15).
+  scaling:
+    minReplicas: 1
+    maxReplicas: 1
+  loadBalancerAnnotations:
+    service.beta.kubernetes.io/azure-dns-label-name: gchub-dev
+---
+apiVersion: approuting.kubernetes.azure.com/v1alpha1
+kind: NginxIngressController
+metadata:
+  name: gchub-dev-idp
+spec:
+  controllerNamePrefix: nginx-idp
+  ingressClassName: gchub-dev-idp
+  scaling:
+    minReplicas: 1
+    maxReplicas: 1
+  loadBalancerAnnotations:
+    service.beta.kubernetes.io/azure-dns-label-name: gchub-dev-idp
