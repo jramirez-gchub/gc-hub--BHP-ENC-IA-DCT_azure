@@ -205,6 +205,25 @@ stages:
                   fetchDepth: 1
                   persistCredentials: false
 
+                # The Microsoft-hosted agent has no kubelogin. Fixed version and SHA-256 of the release zip: the step
+                # fails if the download differs. An agent that already has kubelogin skips the download.
+                - bash: |
+                    set -euo pipefail
+                    if command -v kubelogin > /dev/null; then kubelogin --version; exit 0; fi
+                    dir="$(Agent.TempDirectory)/kubelogin"
+                    mkdir -p "$dir"
+                    curl --fail --silent --show-error --location --proto '=https' --output "$dir/kubelogin.zip" \
+                      "https://github.com/Azure/kubelogin/releases/download/$KUBELOGIN_VERSION/kubelogin-linux-amd64.zip"
+                    echo "$KUBELOGIN_SHA256  $dir/kubelogin.zip" | sha256sum --check --strict
+                    unzip -q -j "$dir/kubelogin.zip" bin/linux_amd64/kubelogin -d "$dir"
+                    rm -f "$dir/kubelogin.zip"
+                    "$dir/kubelogin" --version
+                    echo "##vso[task.prependpath]$dir"
+                  displayName: Install kubelogin
+                  env:
+                    KUBELOGIN_VERSION: v0.2.22
+                    KUBELOGIN_SHA256: 716cbcb1880bca8f0e976b8917d06fcfe04de2c1e737eaaabbb26e2782330119
+
                 - task: AzureCLI@2
                   displayName: Render and deploy
                   inputs:
