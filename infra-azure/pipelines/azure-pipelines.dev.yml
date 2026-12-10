@@ -24,6 +24,7 @@ trigger:
       - apps/web
       - apps/simulator
       - packages
+      - fixtures/seed
       - infra
       - infra-azure
       - package.json
@@ -40,6 +41,7 @@ pr:
       - apps/web
       - apps/simulator
       - packages
+      - fixtures/seed
       - infra
       - infra-azure
       - package.json
@@ -94,6 +96,9 @@ stages:
                 out="$(Agent.TempDirectory)/rendered-$overlay.yaml"
                 OVERLAY=$overlay infra-azure/scripts/deploy.sh --render-only "$out"
                 echo "$overlay: rendered $(grep -c '^kind:' "$out") Kubernetes resources"
+                # web runs `nuxt dev` behind the Ingress: Nuxt DevTools must stay off (ADR 0032, apps/web/nuxt.config.ts).
+                grep -A1 -x ' *- name: NUXT_DEVTOOLS' "$out" | grep -qx ' *value: "false"' \
+                  || { echo "$overlay: web must set NUXT_DEVTOOLS=false" >&2; exit 1; }
               done
             displayName: Test render.py and render the manifests
             # Example values only (same as test_render.py, fake ids). The real values stay in the variable group.

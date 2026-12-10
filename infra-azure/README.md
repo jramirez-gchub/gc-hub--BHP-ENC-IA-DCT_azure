@@ -4,6 +4,8 @@ Esta carpeta despliega en AKS el mismo stack que `make dev`: la aplicación en m
 
 ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuario de prueba y `web` corre con `nuxt dev`. No cargues datos reales. No uses este ambiente como producción.
 
+`web` corre con `NUXT_DEVTOOLS=false`: `apps/web/nuxt.config.ts` apaga Nuxt DevTools con ese valor. No quites esa variable de `k8s/base/web.yaml`.
+
 ## Contenido
 
 | Ruta | Uso |
@@ -35,6 +37,7 @@ ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuari
 El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, una persona prepara:
 
 1. Un AKS con estas funciones:
+   - Integración con Entra ID y Azure RBAC para Kubernetes (`az aks update --enable-aad --enable-azure-rbac`). Sin eso, `kubelogin` y los roles "Azure Kubernetes Service RBAC" del paso 5 no funcionan. Si la cuenta local está activa, desactívala con `--disable-local-accounts`.
    - Emisor OIDC y Workload Identity (`az aks update --enable-oidc-issuer --enable-workload-identity`).
    - Driver Secrets Store CSI (`az aks enable-addons --addons azure-keyvault-secrets-provider`).
    - Add-on de App Routing con Key Vault (`az aks approuting enable` y `az aks approuting update --enable-kv --attach-kv <id del Key Vault>`).

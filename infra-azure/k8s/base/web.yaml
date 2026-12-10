@@ -137,7 +137,7 @@ spec:
               valueFrom: { secretKeyRef: { name: web-secrets, key: SIM_EDGE_UPLOAD_TOKEN } }
             - { name: NUXT_TOWER_EDGE_HEARTBEAT_SECONDS, value: '30' }
             - { name: NUXT_RATE_LIMIT_API, value: '300' }
-            # Shared server behind the Ingress: no Nuxt DevTools (apps/web/nuxt.config.ts).
+            # Shared server behind the Ingress: apps/web/nuxt.config.ts turns Nuxt DevTools off with this value.
             - { name: NUXT_DEVTOOLS, value: 'false' }
           ports:
             - { name: http, containerPort: 3100 }

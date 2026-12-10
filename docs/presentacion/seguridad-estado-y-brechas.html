@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>La presentación lista debilidades de un sistema de BHP. No la compartas fuera del equipo del proyecto. No es asesoría legal.</p>
 </div>
-<p class="small">Fecha: 2026-12-04. Estado de la rama <code>test/e2e-playwright</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
+<p class="small">Fecha: 2026-12-10. Estado de la rama <code>infra-azure</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -434,7 +434,7 @@ abbr.sigla { text-decoration: none; }
 <tr><td class="nw">Cadena de suministro y CI</td><td><span class="etiqueta ok">Bien</span></td><td>Sin CODEOWNERS. <code>harden-runner</code> en modo <code>audit</code>.</td></tr>
 <tr><td class="nw">Borde, MQTT y video</td><td><span class="etiqueta warn">Parcial</span></td><td>La ingesta de producción no tiene diseño. 1 token compartido para las subidas de todos los puntos.</td></tr>
 <tr><td class="nw">Privacidad, legal e IA</td><td><span class="etiqueta warn">Parcial</span></td><td>Sin DPIA, contrato de encargado ni método de anonimización.</td></tr>
-<tr><td class="nw">Datos e infraestructura</td><td><span class="etiqueta crit">Falta</span></td><td>Sin IaC de Azure: Entra ID para SQL, private endpoint, Key Vault y TLS de Valkey.</td></tr>
+<tr><td class="nw">Datos e infraestructura</td><td><span class="etiqueta crit">Falta</span></td><td>Sin IaC de producción en Azure: Entra ID para SQL, private endpoint y TLS de Valkey. El ambiente DEV en AKS ya usa Key Vault con Workload Identity (<span class="ref adr" data-ref="ADR 0032">ADR 0032</span>).</td></tr>
 <tr><td class="nw">Operación</td><td><span class="etiqueta crit">Falta</span></td><td>Sin plan de incidentes, SIEM, alertas, respaldos probados ni pentest.</td></tr>
 </tbody></table></div>
 <p class="small muted">Cada dominio tiene su tabla detallada en el informe: control, referencia externa, evidencia, acción y prioridad.</p>
@@ -489,7 +489,8 @@ abbr.sigla { text-decoration: none; }
 <tr><td class="nw">Sesión</td><td>Sin MFA verificado ni back-channel logout. El SID no rota en el refresh.</td><td>Pedir <code>acr_values</code>. Índice de sesiones por usuario y endpoint de logout.</td><td><span class="etiqueta crit">Alta</span></td></tr>
 <tr><td class="nw">Roles</td><td>El mismo <code>admin</code> asigna alcances y lee su propia auditoría.</td><td>Rol <code>auditor</code> de solo lectura. Doble aprobación para preservar evidencia.</td><td><span class="etiqueta warn">Media</span></td></tr>
 <tr><td class="nw">MediaMTX</td><td>Avisos críticos publicados en 2026.</td><td>Fijar la versión corregida y reducir la superficie expuesta.</td><td><span class="etiqueta warn">Media</span></td></tr>
-<tr><td class="nw">Contenedores</td><td><code>mssql</code> corre como <code>user: '0:0'</code>.</td><td>Quitar <code>0:0</code>. En AKS: <code>securityContext</code>, NetworkPolicy y PodSecurity.</td><td><span class="etiqueta warn">Media</span></td></tr>
+<tr><td class="nw">Contenedores</td><td><code>mssql</code> corre como <code>user: '0:0'</code> en Compose. En el ambiente DEV en AKS corre como uid 10001, con NetworkPolicy y PodSecurity <code>baseline</code>.</td><td>Quitar <code>0:0</code> de Compose.</td><td><span class="etiqueta warn">Media</span></td></tr>
+<tr><td class="nw">Ambiente DEV en AKS</td><td>Expone por Internet el IdP de prueba y <code>nuxt dev</code>, con un certificado autofirmado. Una lista de IP mal escrita abre el acceso.</td><td>Mantener la lista de IP corta (<code>render.py</code> rechaza rangos más amplios que /16). Checks "Branch control" en Azure DevOps. Nunca datos reales (<span class="ref adr" data-ref="ADR 0032">ADR 0032</span>).</td><td><span class="etiqueta warn">Media</span></td></tr>
 </tbody></table></div>
 <p class="fuente">Fuente: informe §3.1, §3.2 y §3.4; <code>server/middleware/00.rate-limit.ts</code>, <code>tower-export-code.ts</code>, <code>infra/compose.yaml</code>.</p>
 </section>
@@ -703,8 +704,12 @@ const SIGLAS = {
 'WebRTC': { expansion: 'Web Real-Time Communication', significado: 'Video en vivo del relé al navegador.' },
 'RTSP': { expansion: 'Real Time Streaming Protocol', significado: 'Protocolo de video de las cámaras, del servidor del sitio y del relé.' },
 };
-const NO_SIGLAS = ["A03", "A10", "ADR 0011", "ADR 0013", "ADR 0018", "ADVERTENCIA", "AGENTS", "AGENTS.md", "ALL", "ASD-STE100", "BE-Energy", "BHP-ENC-IA-DCT", "BHP-ENC-IA-DCT.git", "CHECK", "CODEOWNERS", "CONFIG", "CONNECT", "CU11-ubuntu-24.04", "DELETE", "DENY", "DH-IPC-PDW3849-A180-AS-PV", "DISCONNECT", "ESLint", "EXP-2026-000001", "Ed25519", "FFD8", "GC", "GC-HUB", "GC-Hub-cl", "GET", "GNU", "GX", "H-02900", "H0", "HUB", "IR1800", "KPI-11", "LICENSE", "MS-C5342", "MS-C5342-X25RPG1", "MS-C8477", "MS-C8477-HPG1", "NUXT_APP_SECRET", "NVIDIA", "NX", "OS1-Max", "OpenID", "P-01-PAN-1", "PAN", "PATCH", "PDW3849", "POST", "PRECAUCIÓN", "PTZ-1", "PUT", "README.md", "RESTORE", "S256", "SD8A840", "SIL", "SIM-D5", "SQL", "TSW200", "UNLICENSED", "UPDATE", "US", "X-Content-SHA256", "Z-P01-ACC", "ZED"];
+const NO_SIGLAS = ["A03", "DEV", "A10", "ADR 0011", "ADR 0013", "ADR 0018", "ADVERTENCIA", "AGENTS", "AGENTS.md", "ALL", "ASD-STE100", "BE-Energy", "BHP-ENC-IA-DCT", "BHP-ENC-IA-DCT.git", "CHECK", "CODEOWNERS", "CONFIG", "CONNECT", "CU11-ubuntu-24.04", "DELETE", "DENY", "DH-IPC-PDW3849-A180-AS-PV", "DISCONNECT", "ESLint", "EXP-2026-000001", "Ed25519", "FFD8", "GC", "GC-HUB", "GC-Hub-cl", "GET", "GNU", "GX", "H-02900", "H0", "HUB", "IR1800", "KPI-11", "LICENSE", "MS-C5342", "MS-C5342-X25RPG1", "MS-C8477", "MS-C8477-HPG1", "NUXT_APP_SECRET", "NVIDIA", "NX", "OS1-Max", "OpenID", "P-01-PAN-1", "PAN", "PATCH", "PDW3849", "POST", "PRECAUCIÓN", "PTZ-1", "PUT", "README.md", "RESTORE", "S256", "SD8A840", "SIL", "SIM-D5", "SQL", "TSW200", "UNLICENSED", "UPDATE", "US", "X-Content-SHA256", "Z-P01-ACC", "ZED"];
 const REFS = {
+"ADR 0032": [
+"Decisión del proyecto · docs/adr · Aceptada para DEV",
+"Ambiente DEV con el mundo simulado en un AKS propio, desplegado por un pipeline de Azure DevOps. Solo desarrollo."
+],
 "ADR 0002": [
 "Decisión del proyecto · docs/adr · Aceptada",
 "Autenticación con BFF OIDC y tokens en el servidor."

@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-11-30. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-10. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -522,6 +522,11 @@ abbr.sigla { text-decoration: none; }
       <li><b>CI/CD:</b> Azure DevOps de BHP o GitHub Actions. Uso de Queue Storage y de Power BI.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-06">ARQ-06</span> <span class="ref req" data-ref="ARQ-07">ARQ-07</span> <span class="ref adr" data-ref="ADR 0019">ADR 0019</span> <span class="ref adr" data-ref="ADR 0020">ADR 0020</span></p></div>
   </div>
+  <div class="card small"><h3>Ambiente DEV en AKS (no es el PoV)</h3><ul class="small">
+    <li><code>infra-azure/</code> despliega en un AKS propio el mismo stack que <code>make dev</code>: modo <code>sim</code>, mundo simulado, SQL Server, Valkey e IdP de prueba.</li>
+    <li>Pipeline de Azure DevOps: <code>Validate</code> en cada pull request; <code>Build</code> (Grype antes del push al ACR) y <code>Deploy</code> solo en <code>main</code>.</li>
+    <li>Secretos solo en Key Vault, leídos con Workload Identity. Entrada por App Routing con TLS y lista de IP.</li>
+  </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span></p></div>
   <p class="small"><a href="../propuesta-despliegue-pov/index.html">Abrir el reporte para BHP</a>: diagrama con la descripción de cada parte, tamaño propuesto del AKS, reglas de red y temas por resolver.</p>
   <p class="fuente">Fuente: diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment» (2026-11-06), <code>docs/adr/0030-nombres-de-bases-de-datos-y-aks.md</code>, <a href="../propuesta-despliegue-pov/index.html"><code>docs/propuesta-despliegue-pov/index.html</code></a>.</p>
 </section>
@@ -1652,7 +1657,7 @@ const SIGLAS = {
 'XML': { expansion: 'Extensible Markup Language', significado: 'Formato de los mensajes SOAP de ONVIF.' },
 'fps': { expansion: 'frames per second', significado: 'Cuadros por segundo. Las cámaras simuladas entregan 15 fps.' }
 };
-const NO_SIGLAS = ['GC-HUB', 'CHECK', 'US', 'ZED', 'NX', 'NVIDIA', 'GX', 'BE-Energy', 'SD8A840', 'IR1800', 'TSW200', 'OS1-Max', 'MS-C8477-HPG1', 'MS-C5342-X25RPG1', 'MS-C5342', 'MS-C8477', 'PDW3849', 'DH-IPC-PDW3849-A180-AS-PV', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
+const NO_SIGLAS = ['GC-HUB', 'DEV', 'CHECK', 'US', 'ZED', 'NX', 'NVIDIA', 'GX', 'BE-Energy', 'SD8A840', 'IR1800', 'TSW200', 'OS1-Max', 'MS-C8477-HPG1', 'MS-C5342-X25RPG1', 'MS-C5342', 'MS-C8477', 'PDW3849', 'DH-IPC-PDW3849-A180-AS-PV', 'H0', 'LICENSE', 'SIL', 'UNLICENSED', 'GNU', 'ESLint', 'AGENTS', 'ASD-STE100', 'CU11-ubuntu-24.04', 'BHP-ENC-IA-DCT', 'BHP-ENC-IA-DCT.git', 'GC-Hub-cl', 'SQL', 'ADR 0011', 'ADR 0013', 'PAN', 'P-01-PAN-1', 'SIM-D5', 'Z-P01-ACC', 'FFD8', 'X-Content-SHA256', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH',
 'CONNECT', 'DISCONNECT', 'ALL', 'OpenID', 'AGENTS.md', 'README.md', 'ADVERTENCIA', 'PRECAUCIÓN', 'EXP-2026-000001', 'PTZ-1', 'H-02900', 'KPI-11', 'ADR 0018'];
 const AREAS = [
 { x: 10, y: 30, w: 598, h: 810, t: 'Sitio: red local del punto', c: 'd-area' },
@@ -2059,6 +2064,10 @@ const REFS = {
 "ADR 0019": [
 "Decisión del proyecto · docs/adr · Propuesta",
 "Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados."
+],
+"ADR 0032": [
+"Decisión del proyecto · docs/adr · Aceptada para DEV",
+"Ambiente DEV con el mundo simulado en un AKS propio, desplegado por un pipeline de Azure DevOps. Solo desarrollo."
 ],
 "ADR 0030": [
 "Decisión del proyecto · docs/adr · Propuesta",
