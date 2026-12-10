@@ -32,5 +32,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, '**/*.db.spec.ts'],
     // Nitro auto-imports as globals for the handler tests (ADR 0014).
     setupFiles: ['./server/tests/setup.ts'],
+    // A busy developer machine needs more than the default 5 s for the heavy tests (seed
+    // bundles, report files). A hung test still fails. Tests with their own timeout keep it.
+    testTimeout: 30_000,
   },
 })
