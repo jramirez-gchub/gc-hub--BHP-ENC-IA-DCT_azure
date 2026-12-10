@@ -1,0 +1,230 @@
+# SQL Server 2025 (ADR 0025), the same image, digest and scripts as infra/compose.yaml. Developer edition: development
+# and test only, never production. The EULA was accepted by the project owner on 2026-11-24 (infra/compose.yaml).
+# TLS is always on, with the development CA that the job `mssql-tls` writes in the folder mssql-tls of the shared volume:
+#   mssql-tls/ca          public CA certificate: web, db-migrate, db-init, mssql
+#   mssql-tls/ca-private  CA key: the job mssql-tls only
+#   mssql-tls/server      server certificate and key (uid 10001, mode 0600): mssql only
+# The certificate names `mssql`: the Service below has that name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mssql-tls
+  labels:
+    app.kubernetes.io/name: mssql-tls
+    gchub.cl/phase: setup
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mssql-tls
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: tls-init
+          image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9
+          command: ['/bin/sh', '/init/tls-init.sh']
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          # Root is needed to give the server key to uid 10001 (same as Compose).
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE, FOWNER]
+          volumeMounts:
+            - { name: shared, mountPath: /tls, subPath: mssql-tls }
+            - { name: config, mountPath: /init/tls-init.sh, subPath: tls-init.sh, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        - name: config
+          configMap: { name: mssql-config }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mssql
+  labels:
+    app.kubernetes.io/name: mssql
+    gchub.cl/phase: data
+spec:
+  serviceName: mssql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mssql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mssql
+    spec:
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mssql
+          image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9
+          env:
+            - { name: ACCEPT_EULA, value: 'Y' }
+            - { name: MSSQL_PID, value: Developer }
+            - { name: SSL_CERT_FILE, value: /tls/ca/ca.crt }
+            - name: MSSQL_SA_PASSWORD
+              valueFrom: { secretKeyRef: { name: mssql-secrets, key: MSSQL_SA_PASSWORD } }
+            - name: SQLCMDPASSWORD
+              valueFrom: { secretKeyRef: { name: mssql-secrets, key: MSSQL_SA_PASSWORD } }
+          ports:
+            - { name: mssql, containerPort: 1433 }
+          # Ready only when every database is ONLINE (same check as the Compose healthcheck).
+          readinessProbe:
+            exec:
+              command:
+                - /opt/mssql-tools18/bin/sqlcmd
+                - -S
+                - localhost
+                - -U
+                - sa
+                - -N
+                - -b
+                - -Q
+                - "IF EXISTS (SELECT 1 FROM sys.databases WHERE state_desc <> N'ONLINE') RAISERROR(N'a database is not online yet', 16, 1)"
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket: { port: mssql }
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 500m, memory: 2Gi }
+            limits: { memory: 2560Mi }
+          # sqlservr has the file capability cap_net_bind_service: it must stay in the bounding set (as in Compose).
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [NET_BIND_SERVICE]
+          volumeMounts:
+            - { name: data, mountPath: /var/opt/mssql }
+            - { name: config, mountPath: /var/opt/mssql/mssql.conf, subPath: mssql.conf, readOnly: true }
+            - { name: shared, mountPath: /tls/ca, subPath: mssql-tls/ca, readOnly: true }
+            - { name: shared, mountPath: /tls/server, subPath: mssql-tls/server, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: mssql-config }
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        - name: tmp
+          emptyDir: {}
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: mssql-kv }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: managed-csi-premium
+        resources:
+          requests: { storage: 32Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mssql
+  labels:
+    app.kubernetes.io/name: mssql
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: mssql
+  ports:
+    - { name: mssql, port: 1433, targetPort: mssql }
+---
+# One-shot: databases gchub and gchub_test, their logins, users, role and schema (infra/mssql/init.sql). Idempotent:
+# infra-azure/scripts/deploy.sh runs it again on every deployment. Verified TLS; passwords only from the environment.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init
+  labels:
+    app.kubernetes.io/name: db-init
+    gchub.cl/phase: dbinit
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db-init
+    spec:
+      restartPolicy: Never
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: db-init
+          image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9
+          command: ['/bin/sh', '/init/init-entrypoint.sh']
+          env:
+            - { name: SSL_CERT_FILE, value: /tls/ca/ca.crt }
+            - name: SQLCMDPASSWORD
+              valueFrom: { secretKeyRef: { name: db-init-secrets, key: MSSQL_SA_PASSWORD } }
+            - name: MSSQL_OWNER_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-init-secrets, key: MSSQL_OWNER_PASSWORD } }
+            - name: MSSQL_APP_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-init-secrets, key: MSSQL_APP_PASSWORD } }
+            - name: MSSQL_TEST_OWNER_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-init-secrets, key: MSSQL_TEST_OWNER_PASSWORD } }
+            - name: MSSQL_TEST_APP_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-init-secrets, key: MSSQL_TEST_APP_PASSWORD } }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /init, readOnly: true }
+            - { name: shared, mountPath: /tls/ca, subPath: mssql-tls/ca, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: mssql-config }
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        - name: tmp
+          emptyDir: {}
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: db-init-kv }

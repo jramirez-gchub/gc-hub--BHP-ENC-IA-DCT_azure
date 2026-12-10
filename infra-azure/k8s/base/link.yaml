@@ -1,0 +1,118 @@
+# The link between the simulated site and the cloud (Toxiproxy 2.13.0), as in infra/compose.sim.yaml. Compose uses
+# 2 networks. Here the split is made with Service names:
+#   mqtt, web, media-relay        -> this pod (the names the simulated edges use; the certificates do not change)
+#   cloud-mqtt, cloud-web, cloud-relay -> the real services (the upstreams of this proxy, config/toxiproxy.json)
+# Only the simulator reaches this pod (NetworkPolicy). The API (8474) needs SIM_LINK_TOKEN.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: link
+  labels:
+    app.kubernetes.io/name: link
+    gchub.cl/phase: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: link
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: link
+    spec:
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: link
+          image: ghcr.io/shopify/toxiproxy:2.13.0@sha256:5d3dae09bc185dcc5ff6cf43abf6062a4a720aff0c4306a471e773acdcd107aa
+          command: ['/toxiproxy']
+          args: ['-host=0.0.0.0', '-port=8474', '-config=/config/toxiproxy.json']
+          env:
+            - name: TOXIPROXY_AUTH_TOKEN
+              valueFrom: { secretKeyRef: { name: link-secrets, key: SIM_LINK_TOKEN } }
+          ports:
+            - { name: api, containerPort: 8474 }
+            - { name: mqtts, containerPort: 8883 }
+            - { name: web, containerPort: 3100 }
+            - { name: rtsp, containerPort: 8554 }
+          readinessProbe:
+            tcpSocket: { port: api }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: link-config }
+        - name: tmp
+          emptyDir: {}
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: link-kv }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: link
+  labels:
+    app.kubernetes.io/name: link
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: link
+  ports:
+    - { name: api, port: 8474, targetPort: api }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mqtt
+  labels:
+    app.kubernetes.io/name: link
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: link
+  ports:
+    - { name: mqtts, port: 8883, targetPort: mqtts }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: link
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: link
+  ports:
+    - { name: web, port: 3100, targetPort: web }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: media-relay
+  labels:
+    app.kubernetes.io/name: link
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: link
+  ports:
+    - { name: rtsp, port: 8554, targetPort: rtsp }

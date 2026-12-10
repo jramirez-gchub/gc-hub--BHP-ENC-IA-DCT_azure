@@ -1,0 +1,66 @@
+# Development identity provider (mock-oauth2-server), the same image and configuration as infra/compose.yaml.
+# Development only: it signs in any test user. It is reached at https://__IDP_HOST__ through the Ingress (TLS and the
+# list of allowed IPs). The issuer must be the same URL for the browser and for `web`: `web` calls it through the
+# Ingress too (the outbound IP of the cluster is in the allowed list, infra-azure/scripts/render.py).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: idp
+  labels:
+    app.kubernetes.io/name: idp
+    gchub.cl/phase: data
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: idp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: idp
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: idp
+          image: ghcr.io/navikt/mock-oauth2-server:6.1.4@sha256:647dd8c78a54f0e6fcd58d79c884e612f8f998a0662276f3e1db22e464a50192
+          env:
+            - { name: SERVER_PORT, value: '8090' }
+            - { name: JSON_CONFIG_PATH, value: /config/config.json }
+          ports:
+            - { name: http, containerPort: 8090 }
+          readinessProbe:
+            httpGet: { path: /gchub/.well-known/openid-configuration, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: idp-config }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: idp
+  labels:
+    app.kubernetes.io/name: idp
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: idp
+  ports:
+    - { name: http, port: 8090, targetPort: http }

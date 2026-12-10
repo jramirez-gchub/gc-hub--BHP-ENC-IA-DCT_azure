@@ -1,0 +1,73 @@
+# One-shot: development PKI of the simulated edges (apps/simulator/src/edge/pki-init.ts), in the folder sim-pki of the
+# shared volume. Idempotent: it keeps a complete and valid set. Certificates last 30 days: every deployment runs this
+# job again, and pki-init issues a new set 2 days before the end. Restart mqtt, simulator and web after a new set
+# (infra-azure/scripts/deploy.sh does it when the CA changes).
+# The init container creates the folders of the seed and of the release catalog for the `node` user (uid 1000):
+# the simulator writes them, `web` reads them.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pki
+  labels:
+    app.kubernetes.io/name: pki
+    gchub.cl/phase: setup
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pki
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: shared-folders
+          image: __SIMULATOR_IMAGE__
+          command: ['sh', '-c', 'mkdir -p /shared/sim-seed /shared/sim-releases && chown 1000:1000 /shared/sim-seed /shared/sim-releases && chmod 0755 /shared/sim-seed /shared/sim-releases']
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE, FOWNER]
+          volumeMounts:
+            - { name: shared, mountPath: /shared }
+      containers:
+        - name: pki
+          image: __SIMULATOR_IMAGE__
+          command: ['node', 'src/edge/pki-init.ts']
+          env:
+            - { name: PKI_DIR, value: /pki }
+            - { name: PKI_POINTS, value: 'P-01,P-02,P-03,P-04,P-05,P-06,P-07,P-08,P-09,P-10' }
+            - { name: PKI_BROKER_UID, value: '1883' }
+            - { name: PKI_APP_UID, value: '1000' }
+            # Test identities of the identity faults (expired, other point, unknown CA). Development only.
+            - { name: PKI_TEST_IDENTITIES, value: 'on' }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          # Root is needed to give each key to the user that reads it (same as Compose).
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE, FOWNER]
+          volumeMounts:
+            - { name: shared, mountPath: /pki, subPath: sim-pki }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        - name: tmp
+          emptyDir: {}
