@@ -25,6 +25,12 @@ allowBuilds:
   # Reviewed 2026-11-11: not needed with Vue 3 (version switch script).
   vue-demi: false
 
+# Security overrides. Each one has the advisory and a removal condition.
+overrides:
+  # tar 7.x has High advisories fixed only in 8.x (GHSA-mhqm-9wj8-w7r4 and others). @mapbox/node-pre-gyp 2.0.3 (latest,
+  # through @vercel/nft in nitropack) still asks for ^7.4.0. tar 8 keeps a CommonJS build. Remove when node-pre-gyp accepts 8.
+  '@mapbox/node-pre-gyp>tar': 8.1.1
+
 # Re-check the lockfile against the policies above.
 trustLockfile: false
 verifyDepsBeforeRun: error
