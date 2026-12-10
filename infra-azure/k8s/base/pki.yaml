@@ -32,7 +32,8 @@ spec:
             limits: { memory: 64Mi }
           securityContext:
             runAsUser: 0
-            runAsNonRoot: false
+            # Root by design: this one-shot job gives each key to the uid that reads it (chown). ADR 0032, decision 18.
+            runAsNonRoot: false # nosemgrep: yaml.kubernetes.security.run-as-non-root-unsafe-value.run-as-non-root-unsafe-value
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
@@ -57,7 +58,8 @@ spec:
           # Root is needed to give each key to the user that reads it (same as Compose).
           securityContext:
             runAsUser: 0
-            runAsNonRoot: false
+            # Root by design: this one-shot job gives each key to the uid that reads it (chown). ADR 0032, decision 18.
+            runAsNonRoot: false # nosemgrep: yaml.kubernetes.security.run-as-non-root-unsafe-value.run-as-non-root-unsafe-value
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:

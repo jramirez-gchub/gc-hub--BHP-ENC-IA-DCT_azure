@@ -31,7 +31,7 @@ El PoV de BHP (ADR 0030) es otro ambiente, en el tenant de BHP y sin IP pública
 15. Cada host tiene su controlador NGINX, con su IP pública y su etiqueta DNS de Azure. Cada controlador tiene 1 réplica: el nodo de 4 vCPU no tiene lugar para una segunda.
 16. El overlay por defecto es `dev-small`: el mismo stack para 1 nodo de 4 vCPU. Baja las reservas de CPU y la actividad del simulador a la mitad. Los 10 puntos siguen activos. `dev` usa las reservas completas y necesita un nodo de 8 vCPU o más.
 17. El volumen compartido (PKI, semilla, catálogo de versiones y CA de SQL Server) es Azure Files NFS Premium con `NoRootSquash`. Los discos de un solo pod son Azure Disks.
-18. NetworkPolicies niegan por defecto el tráfico de entrada y de salida. PodSecurity aplica `baseline`. Solo los Jobs `pki` y `mssql-tls` corren como root, con `CHOWN`, `DAC_OVERRIDE` y `FOWNER`.
+18. NetworkPolicies niegan por defecto el tráfico de entrada y de salida. PodSecurity aplica `baseline`. Solo los Jobs `pki` y `mssql-tls` corren como root, con `CHOWN`, `DAC_OVERRIDE` y `FOWNER`. Semgrep marca el valor `runAsNonRoot: false`. Las 3 líneas de esos Jobs tienen un comentario `nosemgrep` con el motivo. Ningún otro manifiesto usa esa excepción.
 19. El video en vivo usa un balanceador UDP con una IP pública estática (`gchub-dev-relay-pip`), limitado a `ALLOWED_CIDRS`.
 20. La consola del simulador no está en el Ingress. Se abre solo con `kubectl port-forward`.
 21. Nuxt DevTools está apagado en el ambiente (`NUXT_DEVTOOLS=false`, leído por `apps/web/nuxt.config.ts`).
