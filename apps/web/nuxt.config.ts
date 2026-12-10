@@ -15,7 +15,7 @@ const devAllowedHosts = isProd
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   modules: ['nuxt-security', 'nuxt-auth-utils', 'shadcn-nuxt', '@nuxt/eslint'],
-  // NUXT_DEVTOOLS=false turns DevTools off in a shared dev server (AKS DEV environment, ADR 0032). Never on in production.
+  // NUXT_DEVTOOLS=false turns DevTools off in a shared development server (AKS, ADR 0032). Never on in production.
   devtools: { enabled: !isProd && process.env.NUXT_DEVTOOLS !== 'false' },
   css: ['~/assets/css/main.css'],
   // Loading screen of the SPA zone (/app/**, ssr: false): app/spa-loading-template.html. Markup and style only, no script.
