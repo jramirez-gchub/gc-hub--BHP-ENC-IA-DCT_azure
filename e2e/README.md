@@ -17,6 +17,8 @@ Pruebas de las pantallas de la Torre de Control HSS contra el stack de desarroll
 - Duración medida en un equipo de 20 CPU (4 workers, stack en marcha): suite completa (144 pruebas) unos 2 min; `AREAS=p2` (29 pruebas) unos 25 s. `make up` tarda de 1 a 3 min.
 - En el CI (`CI=true`) la suite usa 1 worker, reintenta 1 vez cada prueba fallida y se detiene a las 15 pruebas fallidas. Motivo: el runner de GitHub de un repositorio privado tiene 2 CPU para el stack y los navegadores.
 - Duración medida con el stack y el navegador limitados a 2 CPU (2026-12-11): 1 worker, unos 11 min y 4 s por prueba; 2 workers, unos 10 min y 8 s por prueba; 4 workers, 25 pruebas fallidas. El límite de cada `expect` es 10 s.
+- Duración medida en GitHub (pull request #35, 2026-12-11, suite completa): 20 min 52 s el workflow entero, con el build de las imágenes incluido.
+- El inicio de sesión previo a las pruebas (`global-setup.ts`) espera hasta 90 s la primera página: el servidor de desarrollo la compila en la primera visita.
 - `E2E_WORKERS=<n>` cambia el número de workers en el equipo y en el CI.
 - Las pruebas corren en la imagen oficial de Playwright. El equipo necesita Docker y git, no Node.
 - El reporte HTML queda en `e2e/playwright-report/`. Las trazas de las fallas quedan en `e2e/test-results/`.
