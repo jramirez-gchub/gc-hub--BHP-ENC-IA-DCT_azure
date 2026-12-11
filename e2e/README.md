@@ -19,6 +19,7 @@ Pruebas de las pantallas de la Torre de Control HSS contra el stack de desarroll
 - Duración medida con el stack y el navegador limitados a 2 CPU (2026-12-11): 1 worker, unos 11 min y 4 s por prueba; 2 workers, unos 10 min y 8 s por prueba; 4 workers, 25 pruebas fallidas. El límite de cada `expect` es 10 s.
 - Duración medida en GitHub (pull request #35, 2026-12-11, suite completa): 20 min 52 s el workflow entero, con el build de las imágenes incluido.
 - El inicio de sesión previo a las pruebas (`global-setup.ts`) espera hasta 90 s la primera página: el servidor de desarrollo la compila en la primera visita.
+- Falla intermitente conocida (medida el 2026-12-11 con 2 CPU): en cerca de 1 de cada 200 pruebas, el servidor de desarrollo (`nuxt dev`) no responde 1 petición `/api` del navegador. La prueba falla por tiempo de espera (`waitForResponse` o `expect`) y pasa en el reintento del CI. Cualquier prueba puede fallar así: no cambies la prueba. La causa no está identificada; el servidor responde bien las peticiones directas (1487 de 1487).
 - `E2E_WORKERS=<n>` cambia el número de workers en el equipo y en el CI.
 - Las pruebas corren en la imagen oficial de Playwright. El equipo necesita Docker y git, no Node.
 - El reporte HTML queda en `e2e/playwright-report/`. Las trazas de las fallas quedan en `e2e/test-results/`.
