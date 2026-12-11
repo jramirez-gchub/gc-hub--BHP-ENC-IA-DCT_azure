@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { expect, req, test } from '../fixtures/test.ts'
 
-// P7 · Desempeño del servicio (docs/dashboards/tower/03_pantallas.md, P7). The simulated world keeps 3 months: the
-// current one (open) and the 2 before it (closed). The tests read the month list from the API, not from fixed dates.
+// P7 · Desempeño del servicio (docs/dashboards/tower/03_pantallas.md, P7). The month list goes from the start of the
+// history to the current month (open). A fresh 30-day seed gives 2 months; an older dev database can give more. The
+// tests read the month list from the API, not from fixed dates.
 const kpisResponse = (page: Page, month: string) =>
   page.waitForResponse(res => res.url().includes('/api/tower/kpis?') && res.ok() && new URL(res.url()).searchParams.get('month') === month)
 
@@ -21,32 +22,37 @@ async function openMonth(page: Page, month?: string) {
 
 test.describe('P7 Desempeño', { tag: '@p7' }, () => {
   test('el mes anterior, el siguiente y el selector cambian el mes y la URL', { annotation: req('KPI-10', 'KPI-11', 'DAT-12') }, async ({ page }) => {
-    const [newest, middle, oldest] = await months(page)
+    const list = await months(page)
+    expect(list.length).toBeGreaterThanOrEqual(2)
+    const [newest, previousMonth] = list as [string, string]
+    const oldest = list.at(-1)!
     // Without a month, the screen shows the newest one (open).
     await openMonth(page)
     await expect(page.getByRole('combobox', { name: 'Mes' })).toContainText('2026')
     await expect(page.getByTestId('month-status')).toContainText('Mes abierto')
     await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeDisabled()
 
-    const previous = kpisResponse(page, middle!)
+    const previous = kpisResponse(page, previousMonth)
     await page.getByRole('button', { name: 'Mes anterior' }).click()
     await previous
-    await expect(page).toHaveURL(new RegExp(`month=${middle}`))
+    await expect(page).toHaveURL(new RegExp(`month=${previousMonth}`))
     await expect(page.getByTestId('month-status')).toContainText('Mes cerrado el')
     await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeEnabled()
 
+    const next = kpisResponse(page, newest)
+    await page.getByRole('button', { name: 'Mes siguiente' }).click()
+    await next
+    await expect(page).toHaveURL(new RegExp(`month=${newest}`))
+    await expect(page.getByTestId('month-status')).toContainText('Mes abierto')
+
+    // The last option of the selector is the oldest month: it has no previous month.
     await page.getByRole('combobox', { name: 'Mes' }).click()
-    const picked = kpisResponse(page, oldest!)
+    const picked = kpisResponse(page, oldest)
     await page.getByRole('option').last().click()
     await picked
     await expect(page).toHaveURL(new RegExp(`month=${oldest}`))
     await expect(page.getByRole('button', { name: 'Mes anterior' })).toBeDisabled()
-
-    const next = kpisResponse(page, middle!)
-    await page.getByRole('button', { name: 'Mes siguiente' }).click()
-    await next
-    await expect(page).toHaveURL(new RegExp(`month=${middle}`))
-    expect(newest).not.toBe(middle)
+    expect(newest).not.toBe(previousMonth)
   })
 
   test('un mes sin KPI muestra el mensaje dentro de la página', { annotation: req('KPI-10') }, async ({ page }) => {

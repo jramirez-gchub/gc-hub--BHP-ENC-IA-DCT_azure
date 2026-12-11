@@ -21,7 +21,13 @@ export default defineNuxtConfig({
   // Loading screen of the SPA zone (/app/**, ssr: false): app/spa-loading-template.html. Markup and style only, no script.
   spaLoadingTemplate: true,
   app: { head: { link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }] } },
-  vite: { plugins: [tailwindcss()], server: { watch: pollingWatch, allowedHosts: devAllowedHosts } },
+  vite: {
+    plugins: [tailwindcss()],
+    server: { watch: pollingWatch, allowedHosts: devAllowedHosts },
+    // Dev server only: pre-bundle the dependencies of the first /app page. Without this list, Vite finds them at the
+    // first visit and reloads the page (the e2e login waited for a page that was reloading).
+    optimizeDeps: { include: ['@lucide/vue', '@vueuse/core', 'class-variance-authority', 'cn', 'reka-ui', 'vue-sonner', 'zod'] },
+  },
   watchers: { chokidar: pollingWatch ?? {} },
   nitro: { watchOptions: pollingWatch ?? {} },
 
