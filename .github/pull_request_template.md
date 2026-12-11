@@ -24,6 +24,7 @@ Veredicto:
 - [ ] `pnpm typecheck`
 - [ ] `pnpm test`
 - [ ] `make smoke` (si el cambio toca autenticación, permisos o el stack)
+- [ ] `make e2e-changed` en el equipo (el CI no ejecuta las pruebas de navegador; el comando no ejecuta pruebas si ningún área cambia)
 - [ ] Revisión de seguridad de `AGENTS.md` 5.10 (si aplica). Resultado:
 
 ## Dependencias nuevas

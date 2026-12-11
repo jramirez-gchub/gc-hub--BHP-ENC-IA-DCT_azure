@@ -131,7 +131,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Levantar solo el simulador, para trabajar en él | `make sim` |
 | Prueba de fallas, recuadros y origen del dato (extremo a extremo) | `make sim-e2e` (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15`; unos 7 min) |
-| Pruebas de navegador (Playwright) de todas las pantallas (necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`) | `make e2e` (`AREAS=p2,p5` para algunas áreas; `make e2e-changed` para las áreas cambiadas). Ver `e2e/README.md` |
+| Pruebas de navegador (Playwright) de todas las pantallas (necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`) | `make e2e` (`AREAS=p2,p5` para algunas áreas; `make e2e-changed` para las áreas cambiadas). El CI las ejecuta solo a pedido. Ver `e2e/README.md` |
 | Escanear las imágenes de contenedor como el CI (Grype; no necesita el stack; unos 3 min) | `make scan-images` |
 | Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
@@ -139,6 +139,14 @@ Ejecuta los comandos desde la raíz del repositorio.
 
 Antes de terminar una tarea, ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`. Si la tarea toca autenticación o permisos, ejecuta también `./scripts/smoke-test.sh`.
 Si la tarea toca el esquema o la persistencia, ejecuta también `make test-db`.
+
+Pruebas de navegador antes del commit:
+
+1. Ejecuta `make e2e-changed`. El comando elige las áreas del cambio con `e2e/impact-map.json`.
+2. Si ningún área cambia, el comando no ejecuta pruebas y no necesita el stack.
+3. Si el comando elige áreas, necesita el stack en marcha: `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`.
+
+El CI no ejecuta las pruebas de navegador en un pull request (ADR 0031). La ejecución en el equipo es el único control.
 
 - `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
 - El smoke test necesita `bash`, `curl` y `python3`.
@@ -373,6 +381,7 @@ Una tarea está terminada si se cumplen todas estas condiciones:
 - [ ] El código cumple las secciones 5 a 8.
 - [ ] `pnpm lint`, `pnpm typecheck` y `pnpm test` pasan sin errores.
 - [ ] Los tests nuevos cubren los casos de la sección 9.
+- [ ] `make e2e-changed` pasa en el equipo, o no elige ningún área (sección 3).
 - [ ] No hay secretos, `console.log` de depuración ni código comentado.
 - [ ] Las migraciones nuevas están en el cambio.
 - [ ] La documentación y los ADR están actualizados.

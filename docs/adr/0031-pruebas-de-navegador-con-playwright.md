@@ -58,3 +58,37 @@ El rate limit de la API es de 300 peticiones por minuto y por IP (`server/middle
 
 - Caché de capas de Docker en el CI, para bajar el tiempo de `make up`.
 - Pruebas de video y WebRTC en el navegador (riesgo R-10 de `docs/simulador/01_bap.md`). Hoy las pruebas revisan el estado de los botones y la respuesta de la API.
+
+## Actualización (11-dic-2026): el CI ejecuta las pruebas solo a pedido
+
+El usuario pidió (11-dic-2026) desactivar las pruebas de navegador en el CI. Motivo: consumen muchos minutos de Actions, demoran cada fusión y no son confiables en el runner de 2 CPU.
+
+Medidas del 11-dic-2026, con la suite completa:
+
+- `e2e #8` (pull request #35): 20 min 52 s, correcta.
+- `e2e #10` (pull request #36): 33 min 44 s, correcta.
+- `e2e #11` (`main`, el mismo código): 36 min 16 s, con 8 pruebas fallidas y 15 correctas solo en el reintento, de 145.
+- Las 23 fallas son esperas agotadas de 10 s en la primera carga de una página. La causa no está identificada.
+- En un equipo con el stack limitado a 2 CPU, 4 ejecuciones completas pasaron en 10 a 12 min, con 0 a 2 pruebas correctas solo en el reintento.
+
+Cambios a la decisión:
+
+1. Reemplaza el punto 5: el job `e2e` del workflow corre solo con `workflow_dispatch`. `alcance: cambios` ejecuta las áreas que cambian contra `main` (diff desde `git merge-base origin/main HEAD`, igual que `make e2e-changed`) y `alcance: completo` ejecuta todas. En `main`, las 2 opciones ejecutan todas.
+2. Un pull request y un push a `main` ejecutan solo el job `changes`: lint, tipos y checks del paquete `e2e/`, sin el stack. El punto 9 sigue vigente.
+3. Regla nueva (`AGENTS.md` secciones 3 y 10): el autor ejecuta `make e2e-changed` en su equipo antes del commit. `e2e/impact-map.json` decide las áreas; si ningún área cambia, el comando no ejecuta pruebas. El resumen de la ejecución va en la evidencia del pull request.
+
+Consecuencias:
+
+- ADVERTENCIA: ninguna prueba de navegador corre sola. Una regresión de interfaz puede llegar a `main` si el autor no ejecuta las pruebas. El control es la casilla de la plantilla del pull request y la revisión de una persona.
+- Las pruebas de navegador de roles y de alcance por punto tampoco corren solas. Los tests de Vitest de cada handler (401, 403 y 404) siguen en el workflow `ci`.
+- ADVERTENCIA: el CI ya no levanta el stack. Ningún job prueba el login OIDC contra el IdP, la sesión ni la CSP en un navegador. Los tests de Vitest no ejecutan `server/routes/auth/login.get.ts` ni `callback.get.ts`, y `make smoke` no corre en el CI.
+- Una regresión en el callback OIDC, en el mapeo de roles o en la CSP puede llegar a `main` con el CI en verde. `AGENTS.md` sección 3 exige `make smoke` si el cambio toca autenticación o permisos.
+- Un pull request consume menos de 1 min de este workflow, en lugar de 21 a 36 min.
+- Las 2 primeras consecuencias de la decisión original ya no aplican.
+
+Condición para volver a ejecutarlas en cada pull request: la causa de las fallas en el runner está identificada y corregida, o las pruebas corren contra el build de producción y no contra `nuxt dev`.
+
+Controles compensatorios posibles, sin decidir:
+
+- Un test de Vitest del callback OIDC con un IdP simulado.
+- Una ejecución programada de la suite completa sobre `main`.

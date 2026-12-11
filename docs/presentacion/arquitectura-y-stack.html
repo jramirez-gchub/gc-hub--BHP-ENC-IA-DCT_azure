@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-12-10. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-11. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -609,7 +609,7 @@ fixtures/seed/         Semilla congelada de los tests
 infra/                 Compose, IdP, SQL Server y simulador
 docs/                  ADR, plan y requerimientos
 scripts/               .env, smoke y pruebas de extremo a extremo
-.github/workflows/     6 workflows de CI</pre>
+.github/workflows/     7 workflows de CI</pre>
     <div class="grid">
       <div class="card accent"><h3>Un layer = un dominio de negocio</h3><p class="small">Cada dominio vive en <code>layers/&lt;dominio&gt;</code> con sus páginas, su API y sus esquemas. Un layer no importa código de otro layer. ESLint lo comprueba.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-01">ARQ-01</span> <span class="ref rule" data-ref="AGENTS web §2">AGENTS web §2</span></p></div>
       <div class="card"><h3>Reglas de estructura</h3><ul class="small">
@@ -724,6 +724,7 @@ scripts/               .env, smoke y pruebas de extremo a extremo
       <tr><td>Smoke</td><td><code>make smoke</code></td><td>El stack completo en marcha: login OIDC, cookies, cabeceras, permisos, revocación de sesión y rate limit.</td><td>Si el cambio toca auth, permisos o el stack</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span></td></tr>
       <tr><td>Base de datos</td><td><code>make test-db</code></td><td>SQL Server real (base <code>gchub_test</code>): migraciones, permisos de <code>gchub_app</code>, auditoría de solo inserción y recuperación.</td><td>Si el cambio toca el esquema o la persistencia</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §5.4">AGENTS §5.4</span> <span class="ref adr" data-ref="ADR 0025">ADR 0025</span></td></tr>
       <tr><td>Extremo a extremo</td><td><code>make db-e2e</code> · <code>make sim-e2e</code></td><td>El estado sobrevive a un reinicio de <code>web</code>. Fallas del simulador, recuadros contra la verdad-terreno y origen del dato.</td><td>Si el cambio toca la persistencia, la ingesta o el simulador</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span> <span class="ref rule" data-ref="AGENTS §11">AGENTS §11</span></td></tr>
+      <tr><td>Navegador</td><td><code>make e2e-changed</code> · <code>make e2e</code></td><td>Las pantallas P1 a P9 en Chromium (Playwright): login, filtros, roles, alcance por punto y casos de uso.</td><td>Antes del commit: <code>make e2e-changed</code> elige las áreas del cambio. El CI las ejecuta solo a pedido</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span> <span class="ref rule" data-ref="AGENTS §10">AGENTS §10</span></td></tr>
     </tbody>
   </table></div>
   <div class="grid g2">
@@ -795,7 +796,7 @@ scripts/               .env, smoke y pruebas de extremo a extremo
       <li>Excepción de vulnerabilidad: último recurso, con motivo y 90 días como máximo. Ninguna para un aviso alto o crítico sin orden explícita.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="SEG-07">SEG-07</span> <span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref adr" data-ref="ADR 0006">ADR 0006</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></p></div>
   </div>
-  <h3>CI en GitHub Actions: 6 workflows</h3>
+  <h3>CI en GitHub Actions: 7 workflows</h3>
   <div class="tabla"><table>
     <thead><tr><th>Workflow</th><th>Job</th><th>Qué hace</th><th>Cuándo corre</th><th>Origen</th></tr></thead>
     <tbody>
@@ -808,6 +809,8 @@ scripts/               .env, smoke y pruebas de extremo a extremo
       <tr><td rowspan="2">dependencies</td><td>osv-scanner</td><td>Compara el lockfile con la base de vulnerabilidades OSV. Las excepciones revisadas están en <code>osv-scanner.toml</code>.</td><td rowspan="2">Pull request, <code>main</code> y cada día</td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
       <tr><td style="font-weight: 400; white-space: normal">pnpm-audit</td><td>Falla con una vulnerabilidad alta o crítica. Sin excepciones.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
       <tr><td>containers</td><td>build-scan</td><td>Construye las imágenes de producción (<code>web</code> y <code>web-migrate</code>), las escanea y genera el SBOM.</td><td>Si cambia la app o el lockfile, y <code>main</code></td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span></td></tr>
+      <tr><td rowspan="2">e2e</td><td>changes</td><td>Lint, tipos y checks del paquete <code>e2e/</code>. Muestra las áreas cambiadas. No levanta el stack.</td><td>Pull request y <code>main</code></td><td class="src-cell"><span class="ref adr" data-ref="ADR 0031">ADR 0031</span></td></tr>
+      <tr><td style="font-weight: 400; white-space: normal">e2e</td><td>Levanta el stack y ejecuta las pruebas de navegador (Playwright).</td><td>Solo a pedido</td><td class="src-cell"><span class="ref adr" data-ref="ADR 0031">ADR 0031</span></td></tr>
       <tr><td>workflows-lint</td><td>zizmor · actionlint</td><td>Revisa la seguridad y la sintaxis de los propios workflows.</td><td>Si cambia <code>.github/</code></td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §6">AGENTS §6</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
     </tbody>
   </table></div>
@@ -2428,6 +2431,10 @@ const REFS = {
 "ADR 0026": [
 "Decisión del proyecto · docs/adr",
 "Los jobs del CI se eligen según el tipo de cambio."
+],
+"ADR 0031": [
+"Decisión del proyecto · docs/adr · Aceptada",
+"Pruebas de navegador con Playwright. Desde el 2026-12-11 el CI las ejecuta solo a pedido; el autor las ejecuta en su equipo antes del commit."
 ],
 "AGENTS §5.4": [
 "Regla · AGENTS.md sección 5.4",

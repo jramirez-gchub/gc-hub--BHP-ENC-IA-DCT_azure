@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>La presentación lista debilidades de un sistema de BHP. No la compartas fuera del equipo del proyecto. No es asesoría legal.</p>
 </div>
-<p class="small">Fecha: 2026-12-11. Estado de la rama <code>fix/deps-tar-y-e2e-vite</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
+<p class="small">Fecha: 2026-12-11. Estado de la rama <code>chore/e2e-solo-a-pedido</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -295,7 +295,7 @@ abbr.sigla { text-decoration: none; }
 <ul class="small">
 <li><a href="#s-dominios">Estado por dominio</a> y <a href="#s-trazabilidad">requisitos SEG y PRI</a>.</li>
 <li><a href="#s-falta">Las 5 brechas grandes</a>, <a href="#s-mejorar">qué mejorar</a> y <a href="#s-normativa">normativa de Chile</a>.</li>
-<li><a href="#s-prioridades">10 prioridades</a>, <a href="#s-ruta">hoja de ruta</a> y <a href="#s-incertidumbres">datos sin verificar</a>.</li>
+<li><a href="#s-prioridades">11 prioridades</a>, <a href="#s-ruta">hoja de ruta</a> y <a href="#s-incertidumbres">datos sin verificar</a>.</li>
 </ul>
 </div>
 </div>
@@ -380,7 +380,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card"><h3>Autorización</h3><ul class="small">
 <li>3 roles y 12 permisos en 1 matriz: <code>shared/auth/permissions.ts</code>.</li>
 <li>Una tabla de 59 casos genera los tests 401, 403, 404 y 400. Un handler sin fila hace fallar <code>pnpm test</code>.</li>
-<li>Pruebas de navegador del alcance por punto: 404 fuera del alcance y 403 en escrituras globales.</li>
+<li>Pruebas de navegador del alcance por punto: 404 fuera del alcance y 403 en escrituras globales. Desde el 2026-12-11 corren en el equipo o a pedido, no en cada pull request.</li>
 </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0014">ADR 0014</span> <span class="ref adr" data-ref="ADR 0031">ADR 0031</span></p></div>
 <div class="card"><h3>Salidas y cabeceras</h3><ul class="small">
 <li>Errores genéricos con ID de correlación. El servidor ignora el <code>X-Request-Id</code> del cliente.</li>
@@ -431,7 +431,7 @@ abbr.sigla { text-decoration: none; }
 <thead><tr><th>Dominio</th><th>Estado</th><th>Brecha principal</th></tr></thead>
 <tbody>
 <tr><td class="nw">Aplicación y BFF</td><td><span class="etiqueta ok">Bien</span></td><td>Sin verificación de MFA (<code>acr</code>, <code>amr</code>) ni back-channel logout.</td></tr>
-<tr><td class="nw">Cadena de suministro y CI</td><td><span class="etiqueta ok">Bien</span></td><td>Sin CODEOWNERS. <code>harden-runner</code> en modo <code>audit</code>.</td></tr>
+<tr><td class="nw">Cadena de suministro y CI</td><td><span class="etiqueta ok">Bien</span></td><td>Sin CODEOWNERS. <code>harden-runner</code> en modo <code>audit</code>. Desde el 2026-12-11 el CI no levanta el stack: no prueba el login OIDC, la sesión ni la CSP en un navegador.</td></tr>
 <tr><td class="nw">Borde, MQTT y video</td><td><span class="etiqueta warn">Parcial</span></td><td>La ingesta de producción no tiene diseño. 1 token compartido para las subidas de todos los puntos.</td></tr>
 <tr><td class="nw">Privacidad, legal e IA</td><td><span class="etiqueta warn">Parcial</span></td><td>Sin DPIA, contrato de encargado ni método de anonimización.</td></tr>
 <tr><td class="nw">Datos e infraestructura</td><td><span class="etiqueta crit">Falta</span></td><td>Sin IaC de producción en Azure: Entra ID para SQL, private endpoint y TLS de Valkey. El ambiente DEV en AKS ya usa Key Vault con Workload Identity (<span class="ref adr" data-ref="ADR 0032">ADR 0032</span>).</td></tr>
@@ -524,9 +524,9 @@ abbr.sigla { text-decoration: none; }
 </section>
 
 <!-- 12 -->
-<section class="slide" id="s-prioridades" data-titulo="10 prioridades">
+<section class="slide" id="s-prioridades" data-titulo="11 prioridades">
 <p class="kicker">Prioridades</p>
-<h2>Las 10 prioridades, por riesgo</h2>
+<h2>Las 11 prioridades, por riesgo</h2>
 <div class="tabla"><table>
 <thead><tr><th>#</th><th>Acción</th><th>Plazo</th></tr></thead>
 <tbody>
@@ -540,7 +540,9 @@ abbr.sigla { text-decoration: none; }
 <tr><td>8</td><td>Purga de 60 días. Respaldos con RPO de 24 h y RTO de 48 h.</td><td class="nw">Antes de producción</td></tr>
 <tr><td>9</td><td>Plan de respuesta a incidentes con aviso a BHP en horas.</td><td class="nw">Antes de producción</td></tr>
 <tr><td>10</td><td>CODEOWNERS (también sobre archivos de agentes), <code>harden-runner</code> en modo <code>block</code> y ruleset de <code>main</code> verificado.</td><td class="nw">Este mes</td></tr>
+<tr><td>11</td><td>Volver a probar en el CI el login OIDC, la sesión y la CSP en un navegador. Las pruebas de navegador corren solo a pedido desde el 2026-12-11 (<span class="ref adr" data-ref="ADR 0031">ADR 0031</span>). Opciones: un test de Vitest del callback OIDC o una ejecución programada en <code>main</code>.</td><td class="nw">Antes de producción</td></tr>
 </tbody></table></div>
+<p class="small muted">La prioridad 11 es posterior al informe, que tiene 10: nace el 2026-12-11.</p>
 <p class="small muted">Corrección al informe: el informe dice que la excepción GHSA-f3x9 sobra con Nuxt 4.6.4. No es así: la rama 3.x no tiene versión corregida y OSV la sigue detectando (<code>AGENTS.md</code> §7, regla 5).</p>
 <p class="fuente">Fuente: informe §1; <code>osv-scanner.toml</code>.</p>
 </section>
@@ -752,7 +754,7 @@ const REFS = {
 ],
 "ADR 0031": [
 "Decisión del proyecto · docs/adr · Aceptada",
-"Pruebas de navegador con Playwright, selección por cambios en el CI y límite de la API configurable solo en desarrollo."
+"Pruebas de navegador con Playwright y límite de la API configurable solo en desarrollo. Desde el 2026-12-11 el CI las ejecuta solo a pedido; el autor las ejecuta en su equipo antes del commit."
 ],
 "AGENTS §5": [
 "Regla del proyecto · AGENTS.md sección 5",

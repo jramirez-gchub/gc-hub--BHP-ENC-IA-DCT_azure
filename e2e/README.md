@@ -14,13 +14,35 @@ Pruebas de las pantallas de la Torre de Control HSS contra el stack de desarroll
 | `make e2e-changed` | Solo las áreas de los archivos cambiados contra `origin/main` |
 | `./scripts/e2e.sh p2 -- --reporter=line` | Igual que `AREAS=p2`, con opciones extra de `playwright test` |
 
+## Cuándo ejecutarlas
+
+El CI no ejecuta estas pruebas en un pull request ni en un push a `main` (ADR 0031, actualización del 11-dic-2026).
+
+- Ejecuta `make e2e-changed` antes del commit. El comando elige las áreas con `impact-map.json`.
+- Si ningún área cambia, el comando no ejecuta pruebas y no necesita el stack.
+- El mapa decide, no el tipo de archivo: un cambio en el middleware, en la matriz de permisos o en `infra/` selecciona todas las áreas.
+- Copia el resumen de la ejecución en la evidencia del pull request.
+- A pedido en GitHub: Actions > e2e > Run workflow. `alcance = cambios` ejecuta las áreas que cambian contra `main` y `alcance = completo` ejecuta todas. En `main`, las 2 opciones ejecutan todas.
+- El job `changes` del workflow `e2e` corre en cada pull request, sin el stack: valida este paquete (lint, tipos y checks) y muestra las áreas cambiadas.
+
+Motivo, con medidas del 2026-12-11 en el runner de GitHub (2 CPU, suite completa):
+
+| Ejecución | Duración del workflow | Resultado |
+| --- | --- | --- |
+| `e2e #8` (pull request #35) | 20 min 52 s | Correcta |
+| `e2e #10` (pull request #36) | 33 min 44 s | Correcta |
+| `e2e #11` (`main`, el mismo código que `e2e #10`) | 36 min 16 s | 8 fallidas y 15 correctas solo en el reintento, de 145 |
+
+Las 23 fallas de `e2e #11` son esperas agotadas de 10 s en la primera carga de una página, en P1 a P7. La causa no está identificada.
+
+ADVERTENCIA: el CI ya no levanta el stack. Ningún job prueba el login OIDC, la sesión ni la CSP en un navegador. `make smoke` tampoco corre en el CI.
+
 - Duración medida en un equipo de 20 CPU (4 workers, stack en marcha): suite completa (144 pruebas) unos 2 min; `AREAS=p2` (29 pruebas) unos 25 s. `make up` tarda de 1 a 3 min.
-- En el CI (`CI=true`) la suite usa 1 worker, reintenta 1 vez cada prueba fallida y se detiene a las 15 pruebas fallidas. Motivo: el runner de GitHub de un repositorio privado tiene 2 CPU para el stack y los navegadores.
+- Con `CI=true` (ejecución a pedido en GitHub) la suite usa 1 worker, reintenta 1 vez cada prueba fallida y se detiene a las 15 pruebas fallidas. Motivo: el runner de GitHub de un repositorio privado tiene 2 CPU para el stack y los navegadores.
 - Duración medida con el stack y el navegador limitados a 2 CPU (2026-12-11): 1 worker, unos 11 min y 4 s por prueba; 2 workers, unos 10 min y 8 s por prueba; 4 workers, 25 pruebas fallidas. El límite de cada `expect` es 10 s.
-- Duración medida en GitHub (pull request #35, 2026-12-11, suite completa): 20 min 52 s el workflow entero, con el build de las imágenes incluido.
 - El inicio de sesión previo a las pruebas (`global-setup.ts`) espera hasta 90 s la primera página: el servidor de desarrollo la compila en la primera visita.
-- Falla intermitente conocida (medida el 2026-12-11 con 2 CPU): en cerca de 1 de cada 200 pruebas, el servidor de desarrollo (`nuxt dev`) no responde 1 petición `/api` del navegador. La prueba falla por tiempo de espera (`waitForResponse` o `expect`) y pasa en el reintento del CI. Cualquier prueba puede fallar así: no cambies la prueba. La causa no está identificada; el servidor responde bien las peticiones directas (1487 de 1487).
-- `E2E_WORKERS=<n>` cambia el número de workers en el equipo y en el CI.
+- Falla intermitente conocida (medida el 2026-12-11 con 2 CPU): en cerca de 1 de cada 200 pruebas, el servidor de desarrollo (`nuxt dev`) no responde 1 petición `/api` del navegador. La prueba falla por tiempo de espera (`waitForResponse` o `expect`) y pasa en un reintento. Cualquier prueba puede fallar así: no cambies la prueba. La causa no está identificada; el servidor responde bien las peticiones directas (1487 de 1487). Esa frecuencia es la del equipo: en el runner de GitHub fallaron 23 de 145 pruebas (ver "Cuándo ejecutarlas").
+- `E2E_WORKERS=<n>` cambia el número de workers en el equipo y en GitHub.
 - Las pruebas corren en la imagen oficial de Playwright. El equipo necesita Docker y git, no Node.
 - El reporte HTML queda en `e2e/playwright-report/`. Las trazas de las fallas quedan en `e2e/test-results/`.
 - PRECAUCIÓN: las pruebas escriben en la base de desarrollo: decisiones, notas, incidentes, reportes a pedido, versiones de zonas de P-04, tipos de evento en borrador y entradas de auditoría. Esos datos quedan hasta `make reset`.
