@@ -54,7 +54,7 @@ Este estilo aplica las reglas de ASD-STE100 (Simplified Technical English) al es
 
 Si no ejecutaste una verificación, dilo. Si una prueba falló, muestra el error. No escribas "debería funcionar".
 
-Escribe la verificación con el bloque de evidencia de la sección 11.
+En la respuesta, escribe la verificación en texto corto: el comando y su resultado real. El bloque de evidencia de la sección 11.3 va solo en la descripción del pull request.
 
 ### 1.4 Glosario
 
@@ -424,7 +424,7 @@ La evidencia más fuerte es un test automático. Un razonamiento sin ejecución 
 
 ### 11.3 Formato
 
-Agrega este bloque en "Verificación", en la respuesta al usuario y en la descripción del pull request:
+Agrega este bloque en "Verificación", en la descripción del pull request. La respuesta al usuario no usa el bloque (sección 1.3):
 
 ```text
 Afirmación: <qué debe ser verdadero>

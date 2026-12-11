@@ -60,6 +60,10 @@ ADVERTENCIA: usa solo datos simulados (`fixtures/seed` y el mundo simulado). No 
 
 ## Formato del informe
 
+En la respuesta al usuario, escribe cada verificación en texto corto: el comando y su resultado real. No uses el bloque.
+
+En la descripción del pull request, usa este bloque:
+
 ```text
 Afirmación: <qué debe ser verdadero>
 Prueba:     <comando o test que ejecutaste>
