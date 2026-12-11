@@ -1,0 +1,61 @@
+# The real edge agent `hss-edge` (ADR 0033) as the test point P-11, next to the simulated world. Development only.
+# It is part of the `make` Compose project (see Makefile) with the profile `edge`: `make up` and `make dev` never start it.
+# `make edge` builds and starts it on a running stack. `make down` and `make reset` stop and remove it like every service.
+# Path to the cloud: the same as the simulated edge. On the `site` network the `link` container answers to the name
+# `mqtt` and forwards to the broker, so the broker certificate (DNS:mqtt) matches and the link faults apply to P-11 too.
+# Identity: the `pki` service gives P-11 its certificate (PKI_POINTS in infra/compose.sim.yaml). Only the P-11 folder of
+# the sim-pki volume is mounted, read-only. The broker ACL limits the CN P-11 to the topics of P-11.
+# Source `fake`: 1 panoramic camera, no video. The `camera-lab` source is stage 3 of ADR 0033.
+
+services:
+  hss-edge:
+    image: gchub-edge:dev
+    build:
+      context: ../apps/edge
+      target: runtime
+      args:
+        # The development PKI gives every edge key (mode 0600) to uid 1000 (PKI_APP_UID): the agent runs with that uid.
+        EDGE_UID: '1000'
+    profiles: [edge]
+    environment:
+      HSS_EDGE_POINT_ID: P-11
+      HSS_EDGE_SOURCE: fake
+      HSS_EDGE_MQTT_URL: mqtts://mqtt:8883
+      HSS_EDGE_TLS_DIR: /pki/edge
+      HSS_EDGE_INVENTORY_FILE: /etc/hss-edge/inventory.P-11.json
+      HSS_EDGE_DATA_DIR: /var/lib/hss-edge
+      # Same period as the cloud heartbeat (`make up HEARTBEAT=15`). Telemetry goes every 10 s in any case.
+      HSS_EDGE_HEARTBEAT_SEC: ${SIM_EDGE_HEARTBEAT_SEC:-30}
+    networks: [site]
+    volumes:
+      # Certificate, key and CA of P-11 only. The CA key, the cloud key and the other points stay out of reach.
+      - type: volume
+        source: sim-pki
+        target: /pki/edge
+        read_only: true
+        volume:
+          subpath: edge/P-11
+      # Outbox: survives a restart and a kill of the container, so `seq` continues. `make reset` removes it.
+      - edge-data:/var/lib/hss-edge
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+      link:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Measured idle use is small (one Python process). Generous limits, not tested under load.
+    mem_limit: 256m
+    pids_limit: 64
+    # SIGTERM: the agent publishes `state` offline and drains the outbox (5 s at most) before it exits.
+    stop_grace_period: 15s
+    restart: unless-stopped
+    # No healthcheck: the agent has no endpoint or status file. `make edge` waits for the log line `mqtt connected`.
+
+# Declared in infra/compose.sim.yaml. Declared here too, so this file validates with any order of the files.
+volumes:
+  sim-pki:
+  edge-data:

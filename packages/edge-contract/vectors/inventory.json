@@ -1,0 +1,2290 @@
+[
+  {
+    "name": "inventory of P-11",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "inventory with a PTZ camera and a plan",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150,
+            "ptz": {
+              "panRange": {
+                "min": -180,
+                "max": 180
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 40
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ],
+        "plan": {
+          "extent": {
+            "minX": -50,
+            "minY": -50,
+            "maxX": 50,
+            "maxY": 50
+          },
+          "features": [
+            {
+              "kind": "road",
+              "label": "Camino",
+              "shape": "polyline",
+              "points": [
+                [
+                  -50,
+                  0
+                ],
+                [
+                  50,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "inventory not activated",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "not_activated",
+        "activatedAt": null,
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": []
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "camera of another point",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-12-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "duplicate cameraId",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "no panoramic camera",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150,
+            "ptz": {
+              "panRange": {
+                "min": -180,
+                "max": 180
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 40
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": []
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "cameraId does not end with code",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-2",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "code prefix does not match role",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "panoramic",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150,
+            "ptz": {
+              "panRange": {
+                "min": -180,
+                "max": 180
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 40
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ],
+        "plan": {
+          "extent": {
+            "minX": -50,
+            "minY": -50,
+            "maxX": 50,
+            "maxY": 50
+          },
+          "features": [
+            {
+              "kind": "road",
+              "label": "Camino",
+              "shape": "polyline",
+              "points": [
+                [
+                  -50,
+                  0
+                ],
+                [
+                  50,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "ptz block on a panoramic camera",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60,
+            "ptz": {
+              "panRange": {
+                "min": -180,
+                "max": 180
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 40
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "ptz camera without ptz block",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ],
+        "plan": {
+          "extent": {
+            "minX": -50,
+            "minY": -50,
+            "maxX": 50,
+            "maxY": 50
+          },
+          "features": [
+            {
+              "kind": "road",
+              "label": "Camino",
+              "shape": "polyline",
+              "points": [
+                [
+                  -50,
+                  0
+                ],
+                [
+                  50,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "ptz pan range min greater than max",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150,
+            "ptz": {
+              "panRange": {
+                "min": 10,
+                "max": -10
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 40
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ],
+        "plan": {
+          "extent": {
+            "minX": -50,
+            "minY": -50,
+            "maxX": 50,
+            "maxY": 50
+          },
+          "features": [
+            {
+              "kind": "road",
+              "label": "Camino",
+              "shape": "polyline",
+              "points": [
+                [
+                  -50,
+                  0
+                ],
+                [
+                  50,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "ptz zoom above 40",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150,
+            "ptz": {
+              "panRange": {
+                "min": -180,
+                "max": 180
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 41
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ],
+        "plan": {
+          "extent": {
+            "minX": -50,
+            "minY": -50,
+            "maxX": 50,
+            "maxY": 50
+          },
+          "features": [
+            {
+              "kind": "road",
+              "label": "Camino",
+              "shape": "polyline",
+              "points": [
+                [
+                  -50,
+                  0
+                ],
+                [
+                  50,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "zone of another point",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P12-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "duplicate zoneId",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          },
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "zone camera not in cameras",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-2"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "zone polygon with 2 vertices",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                1
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "activatedAt null on an operating point",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": null,
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "activatedAt set on a point not activated",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "not_activated",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": []
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "plan polygon with 2 points",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150,
+            "ptz": {
+              "panRange": {
+                "min": -180,
+                "max": 180
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 40
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ],
+        "plan": {
+          "extent": {
+            "minX": -50,
+            "minY": -50,
+            "maxX": 50,
+            "maxY": 50
+          },
+          "features": [
+            {
+              "kind": "berm",
+              "shape": "polygon",
+              "points": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "plan extent is empty",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          },
+          {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {
+              "x": 2,
+              "y": 0,
+              "heightM": 8
+            },
+            "panDeg": 0,
+            "tiltDeg": -20,
+            "hfovDeg": 60,
+            "rangeM": 150,
+            "ptz": {
+              "panRange": {
+                "min": -180,
+                "max": 180
+              },
+              "tiltRange": {
+                "min": -90,
+                "max": 20
+              },
+              "zoomRange": {
+                "min": 1,
+                "max": 40
+              },
+              "presets": [
+                {
+                  "id": 1,
+                  "name": "Acceso"
+                }
+              ],
+              "homePreset": 1
+            }
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ],
+        "plan": {
+          "extent": {
+            "minX": -50,
+            "minY": -50,
+            "maxX": -50,
+            "maxY": 50
+          },
+          "features": [
+            {
+              "kind": "road",
+              "label": "Camino",
+              "shape": "polyline",
+              "points": [
+                [
+                  -50,
+                  0
+                ],
+                [
+                  50,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "name of blanks",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "   ",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "camera label of blanks",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "\t  ",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "zone name of blanks",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": " ",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "unknown field in a camera",
+    "topic": "gchub/v2/P-11/inventory",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.inventory.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "name": "Punto de prueba P-11",
+        "front": "Banco de pruebas",
+        "activation": "operating",
+        "activatedAt": "2026-12-11T09:00:00-03:00",
+        "location": {
+          "lat": -30.0095,
+          "lon": -99.992
+        },
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "code": "PAN-1",
+            "role": "panoramic",
+            "label": "Panorámica 1",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "heightM": 6
+            },
+            "panDeg": 0,
+            "tiltDeg": -10,
+            "hfovDeg": 90,
+            "rangeM": 60,
+            "serial": "x"
+          }
+        ],
+        "zonesVersion": 1,
+        "zones": [
+          {
+            "zoneId": "Z-P11-MON",
+            "kind": "monitoring",
+            "name": "Cuadro completo",
+            "polygon": [
+              [
+                -30,
+                5
+              ],
+              [
+                30,
+                5
+              ],
+              [
+                30,
+                60
+              ],
+              [
+                -30,
+                60
+              ]
+            ],
+            "cameraIds": [
+              "P-11-PAN-1"
+            ],
+            "activeEventTypeIds": [
+              "no_helmet",
+              "no_vest"
+            ]
+          }
+        ]
+      }
+    },
+    "valid": false
+  }
+]

@@ -1,7 +1,7 @@
 # Local development. `make dev` prepares what is missing and starts the app together with the simulated world.
 # Requirements: Docker with Compose 2.23 or later, and GNU Make. Node is not required on the host.
 # The app has one data source: the simulated world (ADR 0020). No target starts the app without it.
-.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e e2e e2e-changed sim-env db-migrate test-db clean-images scan-images
+.PHONY: help dev up down logs ps reset sim smoke db-e2e sim-e2e e2e e2e-changed sim-env db-migrate test-db clean-images scan-images edge edge-test
 
 # Optional: length in seconds of a PPE observation period of the simulated worlds (60 or more; the default is 300).
 # Example: `make up OBSERVATION_PERIOD=60`. The origin test of `make sim-e2e` needs 60.
@@ -25,7 +25,9 @@ export SIM_RATE_LIMIT_API := 3000
 endif
 
 # One Compose project: Valkey, SQL Server and IdP, the simulated world, and the app with the cloud media relay.
-COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.sim.yaml -f infra/compose.dev.yaml
+# infra/compose.edge.yaml adds the real edge `hss-edge` (P-11) with the profile `edge`: only `make edge` starts it.
+# `make down` and `make reset` pass `--profile edge`: without it, `down` keeps the hss-edge container.
+COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.sim.yaml -f infra/compose.dev.yaml -f infra/compose.edge.yaml
 # The simulated world alone, for work on the simulator.
 SIM_COMPOSE := docker compose --env-file .env -f infra/compose.sim.yaml
 # Removes the untagged development images of this project (label set in the Dockerfiles). Prints the reclaimed space.
@@ -51,7 +53,9 @@ help:
 	@echo "make sim-e2e  Prueba de fallas, recuadros y origen del dato de extremo a extremo (necesita make up OBSERVATION_PERIOD=60 HEARTBEAT=15; unos 7 min)"
 	@echo "make e2e      Pruebas de navegador (Playwright) de todas las pantallas (necesita make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15). AREAS=p2,p5 ejecuta solo esas áreas"
 	@echo "make e2e-changed  Pruebas de navegador solo de las áreas que cambian contra origin/main (e2e/impact-map.json)"
-	@echo "make scan-images  Construye las imágenes runtime y migrate y las escanea con Grype, igual que el CI (unos 3 min; no necesita el stack)"
+	@echo "make scan-images  Construye las imágenes runtime, migrate y edge y las escanea con Grype, igual que el CI (unos 4 min; no necesita el stack)"
+	@echo "make edge     Construye y levanta el borde real hss-edge como punto P-11 (necesita make up). Espera la conexión MQTT"
+	@echo "make edge-test  Verificaciones de apps/edge en contenedores: uv lock, ruff, mypy y pytest en Python 3.10 y 3.12, y vectores del contrato"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
 	@echo "Variable E2E=1  Sube el límite de /api a 3000 peticiones por minuto para las pruebas de navegador (ADR 0031). Ejemplo: make up E2E=1"
 	@echo "Variable HEARTBEAT=<s>  Latido de la ingesta en vivo (5 a 3600; por defecto 30). 2 latidos sin mensajes dejan el punto offline"
@@ -80,11 +84,11 @@ up: .env sim-env
 	@$(PRUNE_DEV_IMAGES)
 
 down:
-	$(COMPOSE) down
+	$(COMPOSE) --profile edge down
 	@$(PRUNE_DEV_IMAGES)
 
 reset:
-	$(COMPOSE) down --volumes
+	$(COMPOSE) --profile edge down --volumes
 	@$(PRUNE_DEV_IMAGES)
 
 # Removes the untagged development images of this project only: the label is set in apps/web/Dockerfile (stage `dev`)
@@ -129,6 +133,25 @@ e2e: .env
 
 e2e-changed: .env
 	./scripts/e2e.sh --changed
+
+# The real edge `hss-edge` as point P-11 (ADR 0033), on a running stack (`make up` or `make dev`). Builds gchub-edge:dev,
+# starts only `hss-edge` (--no-deps: the stack is already up) and waits up to 60 s for the log line `mqtt connected`.
+EDGE_WAIT ?= 60
+edge: .env
+	@$(COMPOSE) ps --status running --services | grep -qx mqtt || { echo "El stack no está en marcha: ejecuta make up primero"; exit 1; }
+	$(COMPOSE) --profile edge build hss-edge
+	$(COMPOSE) --profile edge up --detach --no-deps hss-edge
+	@for i in $$(seq 1 $(EDGE_WAIT)); do \
+		if $(COMPOSE) --profile edge logs --no-log-prefix hss-edge 2>/dev/null | grep -q '"mqtt connected"'; then echo "hss-edge (P-11) conectado al broker"; exit 0; fi; \
+		sleep 1; \
+	done; \
+	echo "hss-edge no se conectó en $(EDGE_WAIT) s. Revisa: $(COMPOSE) --profile edge logs hss-edge"; exit 1
+	@$(PRUNE_DEV_IMAGES)
+
+# Checks of apps/edge in containers (no Python or Node on the host), the same as the job `edge` of the ci workflow.
+# PYTHON=3.10 or PYTHON=3.12 runs one version only.
+edge-test:
+	./scripts/edge-test.sh $(PYTHON)
 
 # Same image scan as .github/workflows/containers.yml: Grype, advisories with a fix only, fails on high or critical.
 # Builds the images without a tag and removes them at the end. Does not need the stack.

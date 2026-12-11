@@ -43,7 +43,11 @@ El borde del simulador no se puede reusar: `edge/agent.ts` depende del mundo sim
 4. El doble de `visionkit` vive en `apps/edge/dev/visionkit_standin/`. Solo se instala en la imagen de desarrollo de `camera-lab`. Nunca entra en una imagen de producción.
 5. ADVERTENCIA: el doble no anonimiza. Exige la variable `VISIONKIT_STANDIN_SIMULATED_ONLY=1` y estampa un aviso en cada cuadro. Sin la variable no hay video (falla cerrada). Úsalo solo con datos simulados.
 6. El punto de prueba es `P-11`. Su cámara es la cámara virtual `p01-pan1` del simulador, por RTSP.
-7. Las dependencias de Python usan un lockfile con hashes. `AGENTS.md` sección 7 recibe las reglas de Python en el mismo pull request que agrega `apps/edge`. Herramienta propuesta: `uv`, por confirmar en su documentación.
+7. Las dependencias de Python usan un lockfile con hashes. `AGENTS.md` sección 7 recibe las reglas de Python en el mismo pull request que agrega `apps/edge`. Herramienta: uv 0.13.12, verificada el 2026-12-11 (`apps/edge/README.md`):
+   - `apps/edge/uv.lock` guarda la versión exacta y el hash SHA-256 de cada archivo.
+   - `uv sync --locked` falla si el lockfile no coincide con `pyproject.toml`. El CI y la imagen lo usan.
+   - uv construye el paquete con su backend propio (`uv_build`). El build no descarga un backend fuera del lockfile.
+   - `exclude-newer = "7 days"` copia la cuarentena de `minimumReleaseAge`. `uv.lock` guarda el período, no una fecha.
 8. El repositorio agrega 2 etiquetas de imagen: `gchub-edge:dev` y `gchub-camera-lab:dev`.
 9. `visionkit` real nunca entra a este repositorio ni a su CI.
 
@@ -112,6 +116,7 @@ Esta parte no entra en las etapas actuales. Es el mismo marco del módulo `escen
 
 - El repositorio recibe su primer código de producto en Python. Necesita un job de CI propio, reglas de dependencias y escaneo de la imagen.
 - El contrato pasa a tener 2 implementaciones. Las pruebas de conformidad comparan TypeScript y Python con los mismos vectores.
+- El esquema del contrato no une `data.pointId` con el punto del tema. La ingesta de la nube sí lo hace: rechaza el mensaje como suplantación (`point_mismatch`, `apps/web/layers/tower/server/edge/ingest.ts`).
 - El doble valida la conexión entre las partes. No valida la exactitud de la detección ni la anonimización.
 - Mientras exista el valor fijo de confianza, un filtro por confianza en la aplicación no tiene sentido para `P-11`.
 - `hss-edge` usa el identificador de seguimiento de `camera-lab` solo en memoria, para unir el recuadro con el evento. Ningún mensaje lo lleva: el contrato rechaza `trackId`.
@@ -136,4 +141,7 @@ Riesgos declarados:
 - Definir la licencia de `camera-lab` y su rama base.
 - Proponer a `camera-lab` estos cambios: evento con recuadro, confianza, id de zona y fin del evento; salida RTSP anonimizada para el video en vivo.
 - El punto real tiene 2 panorámicas y 2 a 3 PTZ (ADR 0024). `camera-lab` asume 1 panorámica y, como máximo, 1 PTZ.
+- La nube trata a `P-11` como un punto del simulador: muestra "tope 10" con 11 puntos y marca su origen como `simulated_edge`. Falta decidir el tope y la etiqueta de origen para un borde real.
+- La nube envía el comando `snapshot` a `P-11` cada 30 s. `hss-edge` no responde comandos hasta la etapa 4: cada comando vence (`edge_command_timeout` en el log de `web`).
+- La aplicación muestra el mismo motivo, "conexión perdida", para una detención ordenada de `hss-edge` y para una caída. El contrato no tiene un motivo de detención ordenada (`apps/web/layers/tower/server/edge/map.ts`).
 - La ingesta en vivo está apagada con `NODE_ENV=production`. El PoV con el carro real necesita su propio ADR (ADR 0030).

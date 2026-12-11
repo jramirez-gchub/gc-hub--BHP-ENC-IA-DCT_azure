@@ -1,0 +1,156 @@
+[
+  {
+    "name": "camera down with video_loss",
+    "topic": "gchub/v2/P-11/evt/health",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.health.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "component": "camera",
+        "cameraId": "P-11-PAN-1",
+        "status": "down",
+        "reason": "video_loss",
+        "observedAt": "2026-12-11T10:00:00.000Z"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "edge ok",
+    "topic": "gchub/v2/P-11/evt/health",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.health.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "component": "edge",
+        "cameraId": null,
+        "status": "ok",
+        "reason": null,
+        "observedAt": "2026-12-11T10:00:00.000Z"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "camera ok without reason",
+    "topic": "gchub/v2/P-11/evt/health",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.health.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "component": "camera",
+        "cameraId": "P-11-PAN-1",
+        "status": "ok",
+        "reason": null,
+        "observedAt": "2026-12-11T10:00:00.000Z"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "camera component without cameraId",
+    "topic": "gchub/v2/P-11/evt/health",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.health.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "component": "camera",
+        "cameraId": null,
+        "status": "down",
+        "reason": "video_loss",
+        "observedAt": "2026-12-11T10:00:00.000Z"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "edge component with cameraId",
+    "topic": "gchub/v2/P-11/evt/health",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.health.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "component": "edge",
+        "cameraId": "P-11-PAN-1",
+        "status": "ok",
+        "reason": null,
+        "observedAt": "2026-12-11T10:00:00.000Z"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "status down without reason",
+    "topic": "gchub/v2/P-11/evt/health",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.health.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "component": "camera",
+        "cameraId": "P-11-PAN-1",
+        "status": "down",
+        "reason": null,
+        "observedAt": "2026-12-11T10:00:00.000Z"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "unknown reason",
+    "topic": "gchub/v2/P-11/evt/health",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.health.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "component": "camera",
+        "cameraId": "P-11-PAN-1",
+        "status": "down",
+        "reason": "license_expired",
+        "observedAt": "2026-12-11T10:00:00.000Z"
+      }
+    },
+    "valid": false
+  }
+]

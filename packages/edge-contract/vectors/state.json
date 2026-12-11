@@ -1,0 +1,866 @@
+[
+  {
+    "name": "state online",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "will message with seq 0",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 0,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": false,
+        "reason": "connection_lost"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "state with offset times",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T07:00:00-03:00",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T07:00:01.5-03:00",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "unknown field in data",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0,
+        "extra": 1
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "unknown field in envelope",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      },
+      "subject": "x"
+    },
+    "valid": false
+  },
+  {
+    "name": "missing sentat",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "bootId is not a UUID",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "not-a-uuid",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "event id is not a UUID",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "abc",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "event id with version digit 0",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "3f2b8c1e-5a7d-0e9b-8c3a-1d2e3f4a5b6c",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "seq below 0",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": -1,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "seq is not an integer",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 1.5,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "seq above 2^53 - 1",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 9007199254740992,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "specversion 0.3",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "0.3",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "datacontenttype text/plain",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "text/plain",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "type of another message",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.telemetry.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "source of another point",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-12",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "source cloud on an edge topic",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/cloud",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "source with a bad point id",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-1",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "time without offset",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "time on 30 February",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-02-30T10:00:00Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "topic of contract v1",
+    "topic": "gchub/v1/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "topic with a wildcard",
+    "topic": "gchub/v2/+/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "camera id with a non-ASCII digit",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-1١-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "camera id with a trailing newline",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "hss-edge/0.1.0",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1\n",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "softwareVersion longer than 40",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "softwareVersion of 40 emoji (lengths count code points)",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "softwareVersion of 41 emoji",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "softwareVersion": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "rulesVersion": "r-0",
+        "zonesVersion": 1,
+        "bootId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "uptimeSec": 12,
+        "cameras": [
+          {
+            "cameraId": "P-11-PAN-1",
+            "online": true
+          }
+        ],
+        "queuedEvents": 0
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "will with seq 3 is valid too",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 3,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": false,
+        "reason": "connection_lost"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "will with online true",
+    "topic": "gchub/v2/P-11/state",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.state.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "online": true,
+        "reason": "connection_lost"
+      }
+    },
+    "valid": false
+  }
+]

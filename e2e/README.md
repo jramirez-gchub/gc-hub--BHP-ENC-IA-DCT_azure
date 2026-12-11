@@ -14,6 +14,8 @@ Pruebas de las pantallas de la Torre de Control HSS contra el stack de desarroll
 | `make e2e-changed` | Solo las áreas de los archivos cambiados contra `origin/main` |
 | `./scripts/e2e.sh p2 -- --reporter=line` | Igual que `AREAS=p2`, con opciones extra de `playwright test` |
 
+PRECAUCIÓN: las pruebas esperan solo los 10 puntos del mundo simulado. `make edge` crea el punto `P-11` en la base de desarrollo, y 6 pruebas de P3, P4 y P9 fallan por el conteo. Si usaste `make edge`, ejecuta `make reset` antes de las pruebas.
+
 ## Cuándo ejecutarlas
 
 El CI no ejecuta estas pruebas en un pull request ni en un push a `main` (ADR 0031, actualización del 11-dic-2026).

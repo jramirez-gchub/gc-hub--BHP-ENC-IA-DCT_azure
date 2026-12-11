@@ -27,6 +27,20 @@
       "minimumReleaseAge": "7 days"
     },
     {
+      "description": "Python dependencies of the real edge (apps/edge/pyproject.toml and uv.lock). No automerge: each change needs uv audit and a human review (apps/edge/README.md).",
+      "matchManagers": ["pep621"],
+      "groupName": "python edge",
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The uv image (apps/edge/Dockerfile) and the uv_build range (apps/edge/pyproject.toml) move in one pull request: a uv outside the uv_build range downloads a build backend that uv.lock does not cover.",
+      "matchPackageNames": ["ghcr.io/astral-sh/uv", "uv_build", "uv-build"],
+      "groupName": "uv",
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
       "description": "Framework majors need a human review and an ADR.",
       "matchPackageNames": ["nuxt", "vue", "nuxt-auth-utils", "openid-client", "nuxt-security", "ioredis", "zod", "kysely", "tedious", "tarn"],
       "matchUpdateTypes": ["major"],

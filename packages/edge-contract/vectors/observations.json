@@ -1,0 +1,328 @@
+[
+  {
+    "name": "observations of 15 min",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "period of 60 min across offsets",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T13:00:00Z",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "period of 1 min with fractions",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T12:00:00.250Z",
+        "periodEnd": "2026-12-11T12:01:00.250Z",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "period of 59.999 s",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T12:00:00.001Z",
+        "periodEnd": "2026-12-11T12:01:00Z",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "period of 61 min",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T10:01:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "period end before start",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T08:50:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "zone of another point",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P12-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "compliant greater than observations",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 13,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "noHelmet + noVest greater than observations x 2",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 12,
+        "noVest": 13,
+        "dataGap": false
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "noHelmet + noVest equal to observations x 2",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 0,
+        "noHelmet": 12,
+        "noVest": 12,
+        "dataGap": false
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "personId in observations",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false,
+        "personId": "p-1"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "trackId in observations",
+    "topic": "gchub/v2/P-11/obs",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.observations.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 12,
+        "compliant": 9,
+        "noHelmet": 2,
+        "noVest": 3,
+        "dataGap": false,
+        "trackId": 4
+      }
+    },
+    "valid": false
+  }
+]

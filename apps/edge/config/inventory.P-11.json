@@ -1,0 +1,35 @@
+{
+  "pointId": "P-11",
+  "name": "Punto de prueba P-11",
+  "front": "Banco de pruebas del borde real",
+  "activation": "operating",
+  "activatedAt": "2026-12-11T09:00:00-03:00",
+  "location": { "lat": -30.0095, "lon": -99.992 },
+  "softwareVersion": "hss-edge/0.1.0",
+  "modelVersion": "visionkit-standin-0.1.0",
+  "rulesVersion": "r-0",
+  "cameras": [
+    {
+      "cameraId": "P-11-PAN-1",
+      "code": "PAN-1",
+      "role": "panoramic",
+      "label": "Panorámica 1",
+      "position": { "x": 0, "y": 0, "heightM": 6 },
+      "panDeg": 0,
+      "tiltDeg": -10,
+      "hfovDeg": 90,
+      "rangeM": 60
+    }
+  ],
+  "zonesVersion": 1,
+  "zones": [
+    {
+      "zoneId": "Z-P11-MON",
+      "kind": "monitoring",
+      "name": "Cuadro completo de la panorámica",
+      "polygon": [[-30, 5], [30, 5], [30, 60], [-30, 60]],
+      "cameraIds": ["P-11-PAN-1"],
+      "activeEventTypeIds": ["no_helmet", "no_vest", "restricted_zone_entry"]
+    }
+  ]
+}

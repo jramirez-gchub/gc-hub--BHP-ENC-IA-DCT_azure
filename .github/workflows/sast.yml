@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Semgrep (OWASP Top 10, secrets, TypeScript, Dockerfile)
+      - name: Semgrep (OWASP Top 10, secrets, TypeScript, Python, Dockerfile)
         run: >-
           semgrep scan --error --metrics=off
           --config p/owasp-top-ten --config p/secrets
-          --config p/typescript --config p/dockerfile
+          --config p/typescript --config p/python --config p/dockerfile
           --exclude apps/web/app/components/ui
