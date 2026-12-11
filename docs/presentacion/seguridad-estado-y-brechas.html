@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>La presentación lista debilidades de un sistema de BHP. No la compartas fuera del equipo del proyecto. No es asesoría legal.</p>
 </div>
-<p class="small">Fecha: 2026-12-10. Estado de la rama <code>infra-azure</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
+<p class="small">Fecha: 2026-12-11. Estado de la rama <code>fix/deps-tar-y-e2e-vite</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -312,7 +312,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card brecha"><h3><span class="etiqueta crit">Falta</span> Producción</h3><p class="small">Producción no existe como código: sin IaC, sin identidad del borde real y sin operación de seguridad. El despliegue está en estado Propuesta.</p><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0030">ADR 0030</span></p></div>
 <div class="card brecha"><h3><span class="etiqueta crit">Falta</span> Documentos</h3><p class="small">Faltan la DPIA, el contrato de encargado, los estándares H0 y el método de anonimización.</p><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="SEG-08">SEG-08</span> <span class="ref req" data-ref="PRI-06">PRI-06</span> <span class="ref req" data-ref="PRI-02">PRI-02</span></p></div>
 </div>
-<div class="card warn small"><p><b>2 plazos inmediatos:</b> 4 excepciones de <code>osv-scanner.toml</code> vencen el 2026-12-12 y el 2026-12-16. La entrega H0 de estándares vence antes del 2026-12-31.</p></div>
+<div class="card warn small"><p><b>2 plazos:</b> la entrega H0 de estándares vence antes del 2026-12-31. Las 4 excepciones de Nuxt de <code>osv-scanner.toml</code> se renovaron el 2026-12-11 y vencen el 2027-01-10.</p></div>
 </section>
 
 <!-- 3 -->
@@ -530,7 +530,7 @@ abbr.sigla { text-decoration: none; }
 <div class="tabla"><table>
 <thead><tr><th>#</th><th>Acción</th><th>Plazo</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Resolver las 4 excepciones OSV que vencen. Las 3 de Nuxt cubren avisos ya corregidos en Nuxt 4.6.4, pero OSV las detecta por la rama 3.x: renovarlas con un motivo nuevo, no eliminarlas.</td><td class="nw">2026-12-12 y 2026-12-16</td></tr>
+<tr><td>1</td><td>Revisar otra vez las 4 excepciones OSV de Nuxt. Se renovaron el 2026-12-11: cubren avisos ya corregidos en Nuxt 4.6.4, pero OSV las detecta por la rama 3.x. El mismo cambio quitó 4 excepciones: 3 de <code>glob</code>, por una actualización, y 1 de un aviso retirado. Quedan 6.</td><td class="nw">Antes del 2027-01-10</td></tr>
 <tr><td>2</td><td>Entregar los estándares H0 y el método de anonimización.</td><td class="nw">Antes del 2026-12-31</td></tr>
 <tr><td>3</td><td>Identidad del borde por punto: PKI, revocación y registro de dispositivos.</td><td class="nw">Antes de producción</td></tr>
 <tr><td>4</td><td>DPIA, contrato de encargado y residencia de datos.</td><td class="nw">Antes de producción</td></tr>
@@ -551,7 +551,7 @@ abbr.sigla { text-decoration: none; }
 <h2>3 horizontes</h2>
 <div class="grid g3">
 <div class="card accent"><h3>Inmediato · antes del 2026-12-16</h3><ul class="small">
-<li>Excepciones OSV.</li>
+<li>Excepciones OSV: renovadas el 2026-12-11.</li>
 <li>CODEOWNERS y ruleset de <code>main</code>.</li>
 <li>Bloquear la lectura de <code>.env</code> en el harness de los agentes.</li>
 <li>Valkey a la última 9.1.x.</li>
@@ -603,10 +603,10 @@ abbr.sigla { text-decoration: none; }
 <!-- 15 -->
 <section class="slide" id="s-cierre" data-titulo="Próximos pasos">
 <p class="kicker">Próximos pasos</p>
-<h2>Cerrar las excepciones OSV y entregar los estándares H0 este mes. Después, construir producción con la seguridad en el código.</h2>
+<h2>Entregar los estándares H0 este mes. Después, construir producción con la seguridad en el código.</h2>
 <div class="grid g2">
 <div class="card"><h3>Lo que hace GC-HUB</h3><ol class="small">
-<li>Renovar las excepciones OSV con un motivo nuevo.</li>
+<li>Revisar las 4 excepciones OSV de Nuxt antes del 2027-01-10.</li>
 <li>Agregar CODEOWNERS y verificar el ruleset de <code>main</code>.</li>
 <li>Escribir los estándares H0 y la propuesta de anonimización.</li>
 <li>Escribir el ADR de ingesta de producción y la IaC de Azure.</li>
