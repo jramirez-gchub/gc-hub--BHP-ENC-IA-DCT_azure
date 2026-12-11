@@ -14,7 +14,10 @@ Pruebas de las pantallas de la Torre de Control HSS contra el stack de desarroll
 | `make e2e-changed` | Solo las áreas de los archivos cambiados contra `origin/main` |
 | `./scripts/e2e.sh p2 -- --reporter=line` | Igual que `AREAS=p2`, con opciones extra de `playwright test` |
 
-- Duración medida (4 workers, stack en marcha): suite completa (144 pruebas) unos 2 min; `AREAS=p2` (29 pruebas) unos 25 s. `make up` tarda unos 3 min.
+- Duración medida en un equipo de 20 CPU (4 workers, stack en marcha): suite completa (144 pruebas) unos 2 min; `AREAS=p2` (29 pruebas) unos 25 s. `make up` tarda de 1 a 3 min.
+- En el CI (`CI=true`) la suite usa 1 worker, reintenta 1 vez cada prueba fallida y se detiene a las 15 pruebas fallidas. Motivo: el runner de GitHub de un repositorio privado tiene 2 CPU para el stack y los navegadores.
+- Duración medida con el stack y el navegador limitados a 2 CPU (2026-12-11): 1 worker, unos 11 min y 4 s por prueba; 2 workers, unos 10 min y 8 s por prueba; 4 workers, 25 pruebas fallidas. El límite de cada `expect` es 10 s.
+- `E2E_WORKERS=<n>` cambia el número de workers en el equipo y en el CI.
 - Las pruebas corren en la imagen oficial de Playwright. El equipo necesita Docker y git, no Node.
 - El reporte HTML queda en `e2e/playwright-report/`. Las trazas de las fallas quedan en `e2e/test-results/`.
 - PRECAUCIÓN: las pruebas escriben en la base de desarrollo: decisiones, notas, incidentes, reportes a pedido, versiones de zonas de P-04, tipos de evento en borrador y entradas de auditoría. Esos datos quedan hasta `make reset`.

@@ -55,6 +55,7 @@ help:
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
 	@echo "Variable E2E=1  Sube el límite de /api a 3000 peticiones por minuto para las pruebas de navegador (ADR 0031). Ejemplo: make up E2E=1"
 	@echo "Variable HEARTBEAT=<s>  Latido de la ingesta en vivo (5 a 3600; por defecto 30). 2 latidos sin mensajes dejan el punto offline"
+	@echo "Variable WAIT_TIMEOUT=<s>  Espera máxima de make up hasta que los servicios están sanos, después del build (por defecto 900)"
 
 # Random development secrets. Runs only if .env does not exist.
 .env:
@@ -71,8 +72,11 @@ sim-env:
 dev: .env sim-env clean-images
 	$(COMPOSE) up --build --watch
 
+# WAIT_TIMEOUT: seconds that `up` waits for every service to be healthy, after the build. A service that does not get
+# healthy fails the command; without the limit it waits until someone stops it (a CI job: until the job timeout).
+WAIT_TIMEOUT ?= 900
 up: .env sim-env
-	$(COMPOSE) up --build --detach --wait
+	$(COMPOSE) up --build --detach --wait --wait-timeout $(WAIT_TIMEOUT)
 	@$(PRUNE_DEV_IMAGES)
 
 down:

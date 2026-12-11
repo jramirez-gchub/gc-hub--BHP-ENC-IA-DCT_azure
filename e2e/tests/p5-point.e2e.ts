@@ -76,7 +76,9 @@ test.describe('P5 Punto', { tag: '@p5' }, () => {
     for (const text of await page.getByTestId('finding-row').allTextContents()) expect(text).toContain('P-03')
 
     await openPoint(page, 'P-03')
-    const recent = page.getByRole('link', { name: /^\d.*(Pendiente|Confirmado|Descartado|Escalado)/ }).first()
+    // The labels of REVIEW_LABELS (shared/tower.ts). With the masculine forms, only a pending finding matched: the test
+    // failed when every recent finding of the point had a decision.
+    const recent = page.getByRole('link', { name: /^\d.*(Pendiente|Confirmada|Descartada|Escalada a HSS)$/ }).first()
     await expect(recent).toBeVisible()
     await recent.click()
     await expect(page).toHaveURL(/\/app\/tower\/alerts\/[0-9a-f-]{36}$/)
