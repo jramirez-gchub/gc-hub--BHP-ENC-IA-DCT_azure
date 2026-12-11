@@ -1,8 +1,9 @@
 name: e2e
 
 # Browser tests (Playwright) of the Torre de Control HSS against the development stack (ADR 0031).
-# Pull requests and pushes to main run only the areas of the changed files (e2e/impact-map.json). The full suite runs
-# only on demand: Actions > e2e > Run workflow > alcance = completo (or `make e2e` on a workstation).
+# The browser tests run only on demand (ADR 0031, update of 2026-12-11): Actions > e2e > Run workflow. `alcance` chooses
+# the areas that change against main (e2e/impact-map.json) or the full suite. On a workstation: `make e2e-changed` or `make e2e`.
+# Pull requests and pushes to main run only the job `changes`: the checks of the e2e package, without the stack.
 
 on:
   pull_request:
@@ -19,7 +20,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The event is part of the group: a push to main does not cancel a run on demand of main.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,7 +40,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          # On demand: the whole history, to compare the branch with main. Otherwise the commit and its parent.
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -56,8 +59,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SCOPE: ${{ inputs.alcance }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$SCOPE" = "completo" ]; then
-            node e2e/scripts/select-areas.ts --all | tee -a "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            # On demand: the branch against its branch point of main, like `make e2e-changed`. Every area with
+            # `completo`, on main itself or without a branch point.
+            base=$(git merge-base origin/main HEAD || true)
+            if [ "$SCOPE" = "completo" ] || [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then
+              node e2e/scripts/select-areas.ts --all | tee -a "$GITHUB_OUTPUT"
+            else
+              node e2e/scripts/select-areas.ts --diff "$base" HEAD | tee -a "$GITHUB_OUTPUT"
+            fi
           elif git rev-parse --quiet --verify 'HEAD^1' > /dev/null; then
             # Pull request: HEAD is the merge commit and HEAD^1 the base. Push: HEAD^1 is main before the change.
             node e2e/scripts/select-areas.ts --diff 'HEAD^1' HEAD | tee -a "$GITHUB_OUTPUT"
@@ -68,7 +78,8 @@ jobs:
   e2e:
     name: e2e (${{ needs.changes.outputs.areas }})
     needs: changes
-    if: needs.changes.outputs.areas != 'none'
+    # On demand only: on the 2 CPUs of the runner the suite takes 21 to 36 min and fails without a known cause.
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.areas != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
