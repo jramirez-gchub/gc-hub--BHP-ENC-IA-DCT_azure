@@ -10,6 +10,7 @@ Archivos de reglas adicionales:
 - Decisiones registradas: `docs/adr/`. Los ADR tienen el estado vigente del stack.
 - Plan, contrato de API y reglas de privacidad de la Torre de Control HSS: `docs/dashboards/tower/`. Lee su `README.md` primero.
 - Requerimientos de la Torre de Control HSS: `docs/requerimientos/ola1/`.
+- Borde real (`hss-edge`) y su integración con `camera-lab`: `docs/borde/`. Lee su `README.md` primero.
 - Propuesta inicial de arquitectura (enlace privado): <https://claude.ai/artifact/FpJJjnRbAqKbBckXokJRDi>
 - Presentaciones de arquitectura y de seguridad: `docs/presentacion/`. Deben estar siempre al día (sección 4, regla 10).
 
