@@ -18,7 +18,8 @@ router.get('/api/conflict', defineEventHandler(() => {
   throw createError({ statusCode: 409, statusMessage: 'Camera busy', data: { reason: 'La cámara está ocupada. Intenta de nuevo.' } })
 }))
 router.get('/api/bug', defineEventHandler(() => {
-  throw new Error('ENOENT: /repo/apps/web/layers/tower/server/utils/secret.ts SELECT * FROM users')
+  // The fake path is not the path of the repository: the frames of the stack contain that one (/repo in Docker).
+  throw new Error('ENOENT: /srv/secret-app/layers/tower/server/utils/secret.ts SELECT * FROM users')
 }))
 router.get('/api/strict', defineEventHandler(async (event) => {
   await getValidatedQuery(event, z.strictObject({ page: z.coerce.number().int().max(10) }).parse)
@@ -136,7 +137,7 @@ describe('JSON error bodies', () => {
     await get('/api/bug')
     const line = JSON.parse(String(errors.mock.calls.at(-1)?.[0])) as { stack: string }
     expect(line.stack).not.toContain('SELECT')
-    expect(line.stack).not.toContain('/repo/apps')
+    expect(line.stack).not.toContain('/srv/secret-app')
   })
 
   it('logs only the frames of the stack when the message has several lines', async () => {

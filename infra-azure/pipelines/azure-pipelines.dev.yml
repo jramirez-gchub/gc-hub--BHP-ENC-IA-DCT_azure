@@ -1,0 +1,255 @@
+# Azure DevOps pipeline: DEV environment with the simulated world on AKS (ADR 0032). Development only.
+# Runs on every push to `main` and on every pull request to `main` that changes the app, the simulator, the contract
+# or the infrastructure.
+# Stages:
+#   Validate  every run, pull requests included. No service connection and no variable group: render tests, render of
+#             the manifests with example values and YAML check. Pull request code never reaches Azure.
+#   Build   only on `main`. docker build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator` on the
+#           agent, Grype scan of the local image, then docker push with a short-lived token (az acr login, role AcrPush).
+#           The tag is the commit; the deployment uses the digest.
+#   Deploy  only on `main`. Environment `gchub-infra-aks` (history and optional approvals). Renders the manifests with the digests and
+#           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
+# Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
+#   ACR_NAME, AKS_RESOURCE_GROUP, AKS_NAME, KEYVAULT_NAME, TENANT_ID, WORKLOAD_CLIENT_ID
+#   APP_HOST, IDP_HOST, TLS_CERT_URI, ALLOWED_CIDRS
+# No variable of the group is a secret. The secrets of the environment stay in Key Vault.
+# Azure DevOps tasks cannot be pinned by SHA: they are pinned by major version (ADR 0032).
+
+trigger:
+  batch: true
+  branches:
+    include: [main]
+  paths:
+    include:
+      - apps/web
+      - apps/simulator
+      - packages
+      - fixtures/seed
+      - infra
+      - infra-azure
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+
+# Pull requests run only the Validate stage (the Build and Deploy conditions need refs/heads/main).
+pr:
+  autoCancel: true
+  branches:
+    include: [main]
+  paths:
+    include:
+      - apps/web
+      - apps/simulator
+      - packages
+      - fixtures/seed
+      - infra
+      - infra-azure
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+
+parameters:
+  # Agent pool of every job. Default: Microsoft-hosted agent (ubuntu-24.04). For a self-hosted pool, run the pipeline
+  # with `name: <pool>` (infra-azure/README.md). Each job takes the whole pool from this parameter of type object:
+  # template expressions are not allowed in the top-level pool.
+  # Kustomize overlay of the deployment: dev-small for 1 node of 4 vCPU, dev for the full CPU requests (ADR 0032).
+  - name: overlay
+    type: string
+    default: dev-small
+    values: [dev-small, dev]
+  - name: agentPool
+    type: object
+    default:
+      vmImage: ubuntu-24.04
+
+variables:
+  - name: IMAGE_TAG
+    value: $(Build.SourceVersion)
+  # ARM service connection (Workload identity federation): AcrPush (Build) and AKS (Deploy). Azure DevOps resolves a
+  # service connection when it compiles the pipeline, before a variable group exists: the name stays in this file and
+  # the steps take it with a template expression.
+  - name: AZURE_SERVICE_CONNECTION
+    value: azure-connection
+  # Same image and digest as scripts/scan-images.sh.
+  - name: GRYPE_IMAGE
+    value: anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+
+stages:
+  # No service connection, no variable group and no secret: safe for pull requests, forks included.
+  - stage: Validate
+    displayName: Validate manifests
+    jobs:
+      - job: render
+        displayName: Render tests and manifests
+        pool: ${{ parameters.agentPool }}
+        timeoutInMinutes: 15
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            persistCredentials: false
+
+          - bash: |
+              set -euo pipefail
+              python3 -I -m unittest discover -s infra-azure/scripts -p 'test_*.py'
+              # Both overlays: kubectl kustomize parses every document; render.py fails on any placeholder left.
+              for overlay in dev-small dev; do
+                out="$(Agent.TempDirectory)/rendered-$overlay.yaml"
+                OVERLAY=$overlay infra-azure/scripts/deploy.sh --render-only "$out"
+                echo "$overlay: rendered $(grep -c '^kind:' "$out") Kubernetes resources"
+                # web runs `nuxt dev` behind the Ingress: Nuxt DevTools must stay off (ADR 0032, apps/web/nuxt.config.ts).
+                grep -A1 -x ' *- name: NUXT_DEVTOOLS' "$out" | grep -qx ' *value: "false"' \
+                  || { echo "$overlay: web must set NUXT_DEVTOOLS=false" >&2; exit 1; }
+              done
+            displayName: Test render.py and render the manifests
+            # Example values only (same as test_render.py, fake ids). The real values stay in the variable group.
+            env:
+              WEB_IMAGE: example.azurecr.io/gchub/web@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              SIMULATOR_IMAGE: example.azurecr.io/gchub/simulator@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              APP_HOST: gchub-dev.example.com
+              IDP_HOST: idp.gchub-dev.example.com
+              TLS_CERT_URI: https://kv-example.vault.azure.net/certificates/gchub-dev-tls
+              KEYVAULT_NAME: kv-example
+              TENANT_ID: 00000000-0000-0000-0000-000000000000
+              WORKLOAD_CLIENT_ID: 00000000-0000-0000-0000-000000000000
+              RELAY_PUBLIC_IP: 20.30.40.50
+              ALLOWED_CIDRS: 203.0.113.0/24
+              CLUSTER_CIDRS: 20.1.2.3/32,10.224.0.0/16
+
+  - stage: Build
+    displayName: Build images
+    dependsOn: Validate
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: gchub-aks-dev
+    jobs:
+      - job: images
+        displayName: Build and scan web and simulator
+        pool: ${{ parameters.agentPool }}
+        timeoutInMinutes: 60
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            persistCredentials: false
+
+          # Build, scan, then push: an image with a critical advisory never reaches the registry.
+          # Development images: the scan fails on a critical advisory with a fix. The report is in the log.
+          # Grype reads the image from a local archive: it needs no registry credential.
+          # ARM service connection (Workload identity federation, role AcrPush on the ACR): no static credential.
+          - task: AzureCLI@2
+            name: acr
+            displayName: Build, scan (Grype) and push web and simulator
+            inputs:
+              azureSubscription: ${{ variables.AZURE_SERVICE_CONNECTION }}
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                  set -euo pipefail
+                  # Same rule as render.py: the push goes only to an ACR login server.
+                  [[ "$ACR_NAME" =~ ^[a-z0-9]{5,50}$ ]] || { echo "invalid variable: ACR_NAME" >&2; exit 1; }
+                  login_server="${ACR_NAME}.azurecr.io"
+                  # Short-lived ACR token of the ARM service connection (role AcrPush): no registry password.
+                  az acr login --name "$ACR_NAME"
+                  scan_dir="$(Agent.TempDirectory)/scan"
+                  mkdir -p "$scan_dir"
+                  digest_pattern='^sha256:[a-f0-9]{64}$'
+                  # No command substitution around publish: set -e stays active, so a failed scan stops the step
+                  # before docker push. The result goes to the global variable PUBLISHED.
+                  publish() {
+                    local repository=$1 dockerfile=$2 target=${3:-}
+                    local ref="$login_server/$repository:$IMAGE_TAG"
+                    local args=(--file "$dockerfile" --tag "$ref" --platform linux/amd64)
+                    [[ -n "$target" ]] && args+=(--target "$target")
+                    DOCKER_BUILDKIT=1 docker build "${args[@]}" .
+                    docker save --output "$scan_dir/image.tar" "$ref"
+                    echo "scan $ref"
+                    # The template expression takes the pinned image of this file: a variable group cannot replace it.
+                    docker run --rm --volume "$scan_dir:/scan:ro" "${{ variables.GRYPE_IMAGE }}" docker-archive:/scan/image.tar \
+                      --only-fixed --fail-on critical --output table --quiet
+                    rm -f "$scan_dir/image.tar"
+                    docker push "$ref" | tee "$scan_dir/push.log"
+                    # The digest of this push, not a cached one: the last line of docker push.
+                    local digest
+                    digest=$(sed -n 's/^.*digest: \(sha256:[a-f0-9]\{64\}\) size: [0-9]*$/\1/p' "$scan_dir/push.log" | tail -n 1)
+                    [[ "$digest" =~ $digest_pattern ]] || { echo "no digest for $ref" >&2; exit 1; }
+                    PUBLISHED="$login_server/$repository@$digest"
+                  }
+                  publish gchub/web apps/web/Dockerfile dev
+                  web=$PUBLISHED
+                  publish gchub/simulator apps/simulator/Dockerfile
+                  simulator=$PUBLISHED
+                  echo "web image: $web"
+                  echo "simulator image: $simulator"
+                  echo "##vso[task.setvariable variable=WEB_IMAGE;isOutput=true]$web"
+                  echo "##vso[task.setvariable variable=SIMULATOR_IMAGE;isOutput=true]$simulator"
+
+          - bash: docker logout "${ACR_NAME}.azurecr.io" || true
+            displayName: Log out of the ACR
+            condition: always()
+
+  - stage: Deploy
+    displayName: Deploy to AKS (gchub-dev)
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: gchub-aks-dev
+      - name: WEB_IMAGE
+        value: $[ stageDependencies.Build.images.outputs['acr.WEB_IMAGE'] ]
+      - name: SIMULATOR_IMAGE
+        value: $[ stageDependencies.Build.images.outputs['acr.SIMULATOR_IMAGE'] ]
+    jobs:
+      - deployment: aks
+        displayName: Deploy the DEV environment
+        pool: ${{ parameters.agentPool }}
+        environment: gchub-infra-aks
+        timeoutInMinutes: 90
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 1
+                  persistCredentials: false
+
+                # The Microsoft-hosted agent has no kubelogin. Fixed version and SHA-256 of the release zip: the step
+                # fails if the download differs. An agent that already has kubelogin skips the download.
+                - bash: |
+                    set -euo pipefail
+                    if command -v kubelogin > /dev/null; then kubelogin --version; exit 0; fi
+                    dir="$(Agent.TempDirectory)/kubelogin"
+                    mkdir -p "$dir"
+                    curl --fail --silent --show-error --location --proto '=https' --output "$dir/kubelogin.zip" \
+                      "https://github.com/Azure/kubelogin/releases/download/$KUBELOGIN_VERSION/kubelogin-linux-amd64.zip"
+                    echo "$KUBELOGIN_SHA256  $dir/kubelogin.zip" | sha256sum --check --strict
+                    unzip -q -j "$dir/kubelogin.zip" bin/linux_amd64/kubelogin -d "$dir"
+                    rm -f "$dir/kubelogin.zip"
+                    "$dir/kubelogin" --version
+                    echo "##vso[task.prependpath]$dir"
+                  displayName: Install kubelogin
+                  env:
+                    KUBELOGIN_VERSION: v0.2.22
+                    KUBELOGIN_SHA256: 716cbcb1880bca8f0e976b8917d06fcfe04de2c1e737eaaabbb26e2782330119
+
+                - task: AzureCLI@2
+                  displayName: Render and deploy
+                  inputs:
+                    azureSubscription: ${{ variables.AZURE_SERVICE_CONNECTION }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      for tool in kubectl kubelogin jq python3; do
+                        command -v "$tool" > /dev/null || { echo "the agent needs $tool (infra-azure/README.md)" >&2; exit 1; }
+                      done
+                      # Only the 2 named values are taken. render.py checks both before they reach a manifest.
+                      context=$(infra-azure/scripts/cluster-context.sh)
+                      CLUSTER_CIDRS=$(sed -n 's/^CLUSTER_CIDRS=//p' <<<"$context")
+                      RELAY_PUBLIC_IP=$(sed -n 's/^RELAY_PUBLIC_IP=//p' <<<"$context")
+                      export CLUSTER_CIDRS RELAY_PUBLIC_IP
+                      export KUBECONFIG="$(Agent.TempDirectory)/kubeconfig"
+                      az aks get-credentials --resource-group "$AKS_RESOURCE_GROUP" --name "$AKS_NAME" --file "$KUBECONFIG" --overwrite-existing
+                      kubelogin convert-kubeconfig -l azurecli
+                      infra-azure/scripts/deploy.sh
+                  env:
+                    OVERLAY: ${{ parameters.overlay }}
+                    WEB_IMAGE: $(WEB_IMAGE)
+                    SIMULATOR_IMAGE: $(SIMULATOR_IMAGE)

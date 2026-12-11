@@ -96,7 +96,9 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
 
   const broker = join(stage, 'broker')
   copyCa(broker)
-  issue(broker, 'mqtt', 'serverAuth', 'DNS:mqtt,DNS:localhost,IP:127.0.0.1', 'server.key', 'server.crt')
+  // `mqtt`: the name the edges use (through the link). `cloud-mqtt`: the cloud-side name of the broker in AKS, where the
+  // app connects without the link (infra-azure, ADR 0032).
+  issue(broker, 'mqtt', 'serverAuth', 'DNS:mqtt,DNS:cloud-mqtt,DNS:localhost,IP:127.0.0.1', 'server.key', 'server.crt')
 
   const cloud = join(stage, 'cloud')
   copyCa(cloud)
