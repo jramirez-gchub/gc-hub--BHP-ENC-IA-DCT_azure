@@ -57,10 +57,13 @@ watch([selectedId, () => data.value?.fullAccess], async ([id, full]) => {
   detailError.value = false
   if (!id || !full) return
   try {
-    detail.value = await $api<ReportDetail>(`/api/tower/reports/${id}`)
+    const loaded = await $api<ReportDetail>(`/api/tower/reports/${id}`)
+    // A late answer of the report selected before must not replace the detail of the report selected now: the
+    // download buttons use this detail.
+    if (selectedId.value === id) detail.value = loaded
   }
   catch {
-    detailError.value = true
+    if (selectedId.value === id) detailError.value = true
   }
 }, { immediate: true })
 const selected = computed(() => data.value?.items.find(r => r.id === selectedId.value) ?? null)

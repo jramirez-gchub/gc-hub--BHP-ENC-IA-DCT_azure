@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { chromium, request, type FullConfig } from '@playwright/test'
+import { chromium, expect, request, type FullConfig } from '@playwright/test'
 import { loginAs } from './fixtures/login.ts'
 import { PERSONA_NAMES, PERSONAS, storageOf } from './fixtures/personas.ts'
 
@@ -28,6 +28,13 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
       await context.storageState({ path: file })
       await context.close()
     }
+    // Warm-up: the development server compiles a page at its first visit. With saved sessions no login runs above, and
+    // the first tests of every worker would meet a cold server at the same time (10 s of `expect` are not enough).
+    const context = await browser.newContext({ baseURL, storageState: storageOf('admin') })
+    const page = await context.newPage()
+    await page.goto('/app/tower')
+    await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 90_000 })
+    await context.close()
   }
   finally {
     await browser.close()

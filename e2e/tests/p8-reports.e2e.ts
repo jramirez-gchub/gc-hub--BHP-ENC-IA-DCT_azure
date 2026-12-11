@@ -33,12 +33,19 @@ test.describe('P8 Reportes', { tag: '@p8' }, () => {
     await expect(rows(page).first()).toContainText('Reporte diario')
 
     for (const [tab, text] of [['weekly', 'Semanal'], ['monthly', 'Mensual'], ['hss_events', 'Eventos HSS'], ['availability', 'Disponibilidad']] as const) {
+      // The list of the tab comes from the API. Without this wait, the rows of the tab of before are still on the page
+      // and a check of "some row" passes or fails by speed. HSS events and availability have reports on demand only:
+      // a new world has none.
+      const listed = page.waitForResponse(res => new URL(res.url()).pathname === '/api/tower/reports' && new URL(res.url()).searchParams.get('type') === tab && res.ok())
       await page.getByTestId(`tab-${tab}`).click()
+      const { items } = await (await listed).json() as { items: { id: string }[] }
       await expect(page).toHaveURL(new RegExp(`type=${tab}`))
       await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-current', 'page')
       await expect(page.getByRole('heading', { name: 'Reportes generados' })).toBeVisible()
       await expect(page.getByTestId(`tab-${tab}`)).toContainText(text)
-      await expect(rows(page).first()).toBeVisible()
+      await expect(rows(page)).toHaveCount(items.length)
+      if (items.length) await expect(page.getByTestId(`report-${items[0]!.id}`)).toBeVisible()
+      else await expect(page.getByText('Sin reportes para este filtro.')).toBeVisible()
     }
 
     await page.getByTestId('tab-timelapse').click()
@@ -82,6 +89,35 @@ test.describe('P8 Reportes', { tag: '@p8' }, () => {
       expect((await readFile(await file.path())).length).toBeGreaterThan(100)
       await expect(page.getByText(`Descarga lista: ${id}.${format}. La descarga queda en la auditoría.`)).toBeVisible()
     }
+  })
+
+  test('la vista previa mantiene el reporte elegido si la respuesta del reporte anterior llega después', { annotation: req('VIS-09') }, async ({ page }) => {
+    // Hold the detail of the report selected by default until the detail of the chosen report is on the page.
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    let heldUrl = ''
+    await page.route(/\/api\/tower\/reports\/RPT-[^/?]+$/, async (route) => {
+      if (!heldUrl) {
+        heldUrl = route.request().url()
+        await held
+      }
+      await route.continue()
+    })
+    await openReports(page)
+    const secondId = (await rows(page).filter({ hasText: /A tiempo/ }).nth(1).getAttribute('data-testid'))!
+    const second = page.getByTestId(secondId)
+    await second.getByRole('button', { name: /^Ver / }).click()
+    const label = (await second.getByRole('button', { name: /^Ver / }).getAttribute('aria-label'))!.replace(/^Ver /, '')
+    await expect(preview(page)).toContainText(label)
+
+    expect(heldUrl).not.toContain(secondId.replace('report-', ''))
+    const late = page.waitForResponse(res => res.url() === heldUrl)
+    release()
+    await late
+    // 2 frames: the page had time to draw the late answer, if it used it.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
+    await expect(preview(page)).toContainText(label)
+    await expect(preview(page).getByTestId('download-pdf')).toBeVisible()
   })
 
   test('el formulario de programación valida la hora y los destinatarios', { annotation: req('VIS-09', 'VIS-15') }, async ({ page }) => {
