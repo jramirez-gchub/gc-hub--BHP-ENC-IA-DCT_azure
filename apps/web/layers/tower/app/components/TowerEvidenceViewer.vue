@@ -14,6 +14,7 @@ import { evidenceProblem } from '../../shared/tower-evidence'
  * The file may still be on the edge (ADR 0020): the viewer asks GET .../evidence/:kind/status, shows "Evidencia en
  * camino…" while the edge sends it (202), and asks again after `retryAfterSeconds`. 404, 410, 409, 429 and 503 have
  * their own texts (`evidenceProblem`). The boxes come with the file.
+ * "Ampliar" opens the image in a dialog with zoom and pan (`TowerEvidenceZoom`).
  * Zones are not drawn on the image: they are polygons of the plan in meters, and no message gives their position in
  * the frame of a camera.
  */
@@ -189,10 +190,7 @@ function step(direction: 1 | -1) {
       <DialogContent class="sm:max-w-5xl">
         <DialogTitle>{{ props.finding.code }} · {{ props.finding.typeLabel }}</DialogTitle>
         <DialogDescription>Imagen anonimizada en el borde. Tu vista queda en la auditoría.</DialogDescription>
-        <div class="relative overflow-hidden rounded-md">
-          <img :src="imageUrl" :alt="`Evidencia anonimizada de ${props.finding.code}`" class="w-full">
-          <TowerEvidenceBoxes v-if="showBoxes" :boxes="boxes" />
-        </div>
+        <TowerEvidenceZoom :url="imageUrl" :alt="`Evidencia anonimizada de ${props.finding.code}`" :boxes="boxes" :show-boxes="showBoxes" />
       </DialogContent>
     </Dialog>
   </div>

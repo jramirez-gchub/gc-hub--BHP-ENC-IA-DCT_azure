@@ -33,6 +33,50 @@ test.describe('P2 Alertas: evidencia', { tag: '@p2' }, () => {
     await expect(dialog).toBeHidden()
   })
 
+  test('la imagen ampliada tiene zoom: botones, hallazgo, teclas y restablecer', { annotation: req('PUB-04', 'PRI-01') }, async ({ page }) => {
+    const finding = await findingWithEvidence(page)
+    await page.goto(`/app/tower/alerts/${finding.id}`)
+    await expect(page.getByTestId('evidence-image')).toBeVisible()
+    await page.getByRole('button', { name: 'Ampliar' }).click()
+    const dialog = page.getByRole('dialog')
+    const level = dialog.getByTestId('evidence-zoom-level')
+    const viewport = dialog.getByTestId('evidence-zoom')
+    const image = dialog.getByRole('img', { name: `Evidencia anonimizada de ${finding.code}` })
+    await expect(level).toHaveText('100 %')
+    await expect(dialog.getByRole('button', { name: 'Alejar' })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: 'Restablecer' })).toBeDisabled()
+
+    await dialog.getByRole('button', { name: 'Acercar', exact: true }).click()
+    await expect(level).toHaveText('150 %')
+    // The image is 1.5 times its frame. Both are measured now: the dialog opens with an animation that changes its size.
+    await expect.poll(async () => (await image.boundingBox())!.width / (await viewport.boundingBox())!.width).toBeCloseTo(1.5, 2)
+    await dialog.getByRole('button', { name: 'Alejar' }).click()
+    await expect(level).toHaveText('100 %')
+
+    // The box of the finding goes to the centre of the frame, enlarged.
+    await dialog.getByRole('button', { name: 'Acercar al hallazgo' }).click()
+    await expect(level).not.toHaveText('100 %')
+    const frame = (await viewport.boundingBox())!
+    const box = (await dialog.getByTestId('evidence-zoom-target').boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(frame.x - 1)
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
+    expect(box.y).toBeGreaterThanOrEqual(frame.y - 1)
+    expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height + 1)
+
+    // Keys on the frame: 0 restores, + enlarges. The wheel enlarges too.
+    await viewport.focus()
+    await page.keyboard.press('0')
+    await expect(level).toHaveText('100 %')
+    await page.keyboard.press('+')
+    await expect(level).toHaveText('150 %')
+    await viewport.hover()
+    await page.mouse.wheel(0, -200)
+    await expect(level).not.toHaveText('150 %')
+    await dialog.getByRole('button', { name: 'Restablecer' }).click()
+    await expect(level).toHaveText('100 %')
+    await expect(image).toBeVisible()
+  })
+
   test('el botón Clip cambia al clip con avance por cuadro y vuelve a la imagen', { annotation: req('PUB-04') }, async ({ page }) => {
     const finding = await findingWithEvidence(page)
     await page.goto(`/app/tower/alerts/${finding.id}`)
