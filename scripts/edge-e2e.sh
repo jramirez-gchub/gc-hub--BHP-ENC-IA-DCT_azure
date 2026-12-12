@@ -7,11 +7,26 @@
 #
 # Usage: scripts/edge-e2e.sh [env-file]   (default .env; `make edge-e2e` passes .env)
 #   The env file goes to docker compose only (interpolation of the compose files). This script never reads it and
-#   prints no secret. APP (default http://localhost:3100) changes the address of the app.
+#   prints no secret. APP (default http://localhost:3100) changes the address of the app, SIM (default
+#   http://127.0.0.1:8700) the address of the simulator console. The console needs no token with the default
+#   SIM_CONTROL_AUTH=off; with SIM_CONTROL_AUTH=token, pass SIM_CONTROL_TOKEN in the environment (never printed).
+#   EDGE_E2E_EVIDENCE_DIR=<folder>: copies the first checked thumbnail there (evidence of a pull request).
+#
+# Situations: after group 1 the script asks the simulator console for 4 breaches in front of p01-pan1 (world of P-01):
+# person 12 without helmet, person 13 without vest, person 9 walking into the exclusion zone `excavadora`, person 11
+# using a phone and walking into the no-phone zone `cruce-via`. At the end (also on Ctrl-C) it gives the helmet and
+# the vest back, puts the phone away and sends persons 9 and 11 out of the zones. The world of P-01 (the simulated
+# edge P-01) sees them too: they become findings of P-01 as well.
 #
 # Groups:
-#   a. a scripted event of the stand-in becomes a finding of P-11 in the app API, with its thumbnail. The SHA-256 of the
-#      image that the app serves equals the SHA-256 of the `evt/evidence` message and of the photo of the bench.
+#   a. an event of the bench (people, PPE and phone of the simulated world, through the stand-in) becomes a finding of
+#      P-11 in the app API, with its thumbnail. The SHA-256 of the image that the app serves equals the SHA-256 of the
+#      `evt/evidence` message and of the photo of the bench.
+#   v. concordance, right after a (the truth of a tick lasts 5 min): for up to 3 new findings with thumbnail, the frame
+#      code of the thumbnail names a tick; the box of the finding (`evt/finding`) matches a person of the truth of that
+#      tick (IoU >= 0.3 or the centre of the box inside the truth box), that person has the breach of the finding type,
+#      and the head of every person of the truth is a flat patch in the thumbnail (apps/edge/dev/visionkit_standin/
+#      truth_check.py, run in the camera-lab container, where numpy, OpenCV and the truth token are).
 #   b. the `obs` messages of P-11 reach the cloud and the EPP compliance of P-11 (P6, IND-09) counts them.
 #   c. privacy: no MQTT message of P-11 carries `trackId`, `track_id` or `personId`, and the log of hss-edge neither.
 #   d. fail closed: the bench without VISIONKIT_STANDIN_SIMULATED_ONLY=1 gives no video; hss-edge sends no finding and
@@ -25,6 +40,7 @@ set -euo pipefail
 umask 077
 
 APP=${APP:-http://localhost:3100}
+SIM=${SIM:-http://127.0.0.1:8700}
 ENV_FILE=${1:-.env}
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
@@ -43,8 +59,10 @@ start_bench() {
   CAMERA_LAB_SIMULATED_ONLY=$1 CAMERA_LAB_OVERLAYS=${2:-0} "${LAB[@]}" up --detach --no-deps --force-recreate camera-lab \
     >/dev/null 2>&1
 }
+STAGED=0
 cleanup() {
   docker stop --time 2 "$OBSERVER" >/dev/null 2>&1 || true
+  if [[ "$STAGED" == 1 ]]; then unstage || true; fi
   if [[ "$GUARD_CHANGED" == 1 ]]; then start_bench 1 || true; fi
   rm -rf "$WORK"
 }
@@ -98,6 +116,21 @@ c_camera() { [[ "$(camera_online)" == "$1" ]]; }
 observations() {
   app GET '/api/tower/analytics/compliance?period=today&pointIds=P-11' >/dev/null
   json "next(x['value'] for x in d['kpis'] if x['id'] == 'IND-09')" < "$WORK/app.json"
+}
+
+# ------------------------------------------------------------------ simulator console (situations in the world of P-01)
+: > "$WORK/sim.hdr"
+if [[ -n "${SIM_CONTROL_TOKEN:-}" ]]; then printf 'Authorization: Bearer %s\n' "$SIM_CONTROL_TOKEN" > "$WORK/sim.hdr"; fi
+sim_post() { # path json -> HTTP status. The token, if any, goes in a header file, never in a process argument.
+  curl -s -o /dev/null -w '%{http_code}' -X POST -H "@$WORK/sim.hdr" -H 'Content-Type: application/json' \
+    --data "$2" "$SIM$1?point=P-01"
+}
+unstage() {
+  sim_post /api/persons/12/flag '{"flag":"helmet","value":true}' >/dev/null
+  sim_post /api/persons/13/flag '{"flag":"vest","value":true}' >/dev/null
+  sim_post /api/persons/9/goto '{"x":38,"y":22}' >/dev/null
+  sim_post /api/persons/11/flag '{"flag":"phone","value":false}' >/dev/null
+  sim_post /api/persons/11/goto '{"x":-16,"y":32}' >/dev/null
 }
 
 # ------------------------------------------------------------------ edge side
@@ -172,7 +205,9 @@ check "hss-edge corre con la fuente camera-lab" camera-lab "$("${LAB[@]}" exec -
 check "hss-edge usa períodos de observación de 60 s (make up OBSERVATION_PERIOD=60, luego make edge)" 60 "$("${LAB[@]}" exec -T hss-edge printenv HSS_EDGE_OBSERVATION_PERIOD_SEC 2>/dev/null || true)"
 check "El contenedor camera-lab está en marcha" running "$(docker inspect --format '{{.State.Status}}' "$("${LAB[@]}" ps -q camera-lab 2>/dev/null)" 2>/dev/null || true)"
 check "El banco tiene la variable del doble en 1" 1 "$("${LAB[@]}" exec -T camera-lab printenv VISIONKIT_STANDIN_SIMULATED_ONLY 2>/dev/null || true)"
-check "El banco no expone la credencial RTSP en su entorno" 0 "$("${LAB[@]}" exec -T camera-lab sh -c 'tr "\0" "\n" < /proc/1/environ | grep -c "^CAMERA_LAB_RTSP_" || true' 2>/dev/null)"
+check "El banco no expone la credencial RTSP ni el token de la verdad en su entorno" 0 "$("${LAB[@]}" exec -T camera-lab sh -c 'tr "\0" "\n" < /proc/1/environ | grep -c -E "^CAMERA_LAB_(RTSP_|TRUTH_)" || true' 2>/dev/null)"
+check "El token de la verdad está en un archivo privado del tmpfs (modo 600)" 600 "$("${LAB[@]}" exec -T camera-lab stat -c %a /run/camera-lab/truth-token 2>/dev/null || true)"
+check "El banco lee el flujo codificado de la cámara virtual" rtsp://mediamtx:8554/lab-p01-pan1 "$("${LAB[@]}" exec -T camera-lab printenv CAMERA_LAB_CAMERA_URL 2>/dev/null || true)"
 "${LAB[@]}" run --rm -T --no-deps --name "$OBSERVER" -e OBSERVE_SECONDS=900 edge-observer \
   > "$WORK/mqtt.ndjson" 2> "$WORK/mqtt.err" &
 c_observer() { grep -q '"connected"' "$WORK/mqtt.err"; }
@@ -189,12 +224,24 @@ check "El banco informa la anonimización activa (doble de prueba)" activa "$(be
 c_drawings() { [[ "$(bench /api/status | json "d.get('overlays')")" == "$1" ]]; }
 check "El banco informa los dibujos apagados (overlays false; la foto no lleva números de seguimiento) (≤ 30 s)" 0 \
   "$(until_ok 30 c_drawings False; echo $?)"
-check "El banco tiene la zona Z-P11-MON" Z-P11-MON "$(bench /api/epp/zonas | json "','.join(z['name'] for z in d)")"
+# Zones of the simulator in the image: exclusion -> Z-P11-EXC (people only), no_phone -> Z-P11-CEL (phone only), and the
+# full frame Z-P11-MON with every flag off (no event; the monitoring zone of the inventory).
+check "El banco tiene las zonas del simulador con sus marcas (nombre:people,phone)" \
+  "Z-P11-CEL:False,True Z-P11-EXC:True,False Z-P11-MON:False,False" \
+  "$(bench /api/epp/zonas | json "' '.join(sorted(set(z['name'] + ':' + str(z['people']) + ',' + str(z['phone']) for z in d)))")"
 check "El banco usa el doble para personas, casco, chaleco y celular" "visionkit visionkit visionkit visionkit" \
   "$(bench /api/epp/fuentes | json "' '.join(d['seleccion']['panorama'][k] for k in ('personas', 'casco', 'chaleco', 'celular'))" 2>/dev/null || echo error)"
 check "La app ve la cámara P-11-PAN-1 en línea (≤ 120 s)" 0 "$(until_ok 120 c_camera True; echo $?)"
 
-echo "a. Hallazgo del doble -> hallazgo de P-11 en la app, con miniatura y el mismo SHA-256"
+echo "2. Situaciones frente a p01-pan1: la consola del simulador pone 4 faltas en el mundo de P-01"
+STAGED=1
+check "Persona 12 sin casco (200)" 200 "$(sim_post /api/persons/12/flag '{"flag":"helmet","value":false}')"
+check "Persona 13 sin chaleco (200)" 200 "$(sim_post /api/persons/13/flag '{"flag":"vest","value":false}')"
+check "Persona 9 camina a la zona de exclusión excavadora (200)" 200 "$(sim_post /api/persons/9/enter-zone '{"zoneId":"excavadora"}')"
+check "Persona 11 usa el celular (200)" 200 "$(sim_post /api/persons/11/flag '{"flag":"phone","value":true}')"
+check "Persona 11 camina a la zona sin celular cruce-via (200)" 200 "$(sim_post /api/persons/11/enter-zone '{"zoneId":"cruce-via"}')"
+
+echo "a. Evento del banco -> hallazgo de P-11 en la app, con miniatura y el mismo SHA-256"
 c_new_finding() { [[ "$(new_p11_ids "$WORK/before.txt" | grep -c .)" -ge 1 ]]; }
 check "Llega al menos 1 hallazgo nuevo de P-11 (≤ 150 s)" 0 "$(until_ok 150 c_new_finding; echo $?)"
 new_p11_ids "$WORK/before.txt" > "$WORK/new.txt" || true
@@ -230,6 +277,64 @@ if [[ -n "$fid" ]]; then
     "$(mqtt "[m['payload']['data']['evidence']['thumbnail']['sha256'] for m in msgs if m['topic'].endswith('/evt/finding') and m['payload']['data']['findingId'] == arg][0]" "$fid")" "$app_sha"
   check "  SHA-256 de la imagen de la app = SHA-256 de la foto del banco" "$app_sha" "$(bench_photo_sha "$fid")"
   check "  el hallazgo declara anonimización en el borde" "True edge" "$(mqtt "[str(m['payload']['data']['anonymized']) + ' ' + m['payload']['data']['anonymizedAt'] for m in msgs if m['topic'].endswith('/evt/finding') and m['payload']['data']['findingId'] == arg][0]" "$fid")"
+fi
+
+echo "v. Concordancia: el hallazgo y su miniatura coinciden con la verdad del mundo simulado"
+# concord <finding id> <thumbnail file>: runs truth_check.py in the camera-lab container and checks its verdicts. The
+# box, the frame and the type come from the evt/finding message of the observer.
+concord() {
+  local id=$1 image=$2 type box frame out
+  type=$(mqtt "[m['payload']['data']['eventTypeId'] for m in msgs if m['topic'].endswith('/evt/finding') and m['payload']['data']['findingId'] == arg][0]" "$id")
+  box=$(mqtt "','.join(str(v) for v in ([m['payload']['data']['boxes'] for m in msgs if m['topic'].endswith('/evt/finding') and m['payload']['data']['findingId'] == arg][0] or [{'bbox': []}])[0]['bbox'])" "$id")
+  frame=$(mqtt "[str(m['payload']['data']['frame']['width']) + ',' + str(m['payload']['data']['frame']['height']) for m in msgs if m['topic'].endswith('/evt/finding') and m['payload']['data']['findingId'] == arg][0]" "$id")
+  note "hallazgo $id: tipo $type, recuadro [$box] en un cuadro de $frame"
+  check "  el hallazgo trae el recuadro de la persona" True "$([[ -n "$box" ]] && echo True || echo False)"
+  [[ -n "$box" ]] || return 0
+  out=$("${LAB[@]}" exec -T camera-lab python /opt/gchub-dev/truth_check.py "$type" "$box" "$frame" < "$image" 2>/dev/null || true)
+  note "verdad: $out"
+  [[ -n "$out" ]] || out='{}'
+  check "  la miniatura lleva el código de cuadro y existe la verdad de ese tick" True "$(json "'tick' in d" <<<"$out")"
+  check "  el recuadro coincide con una persona de la verdad (IoU >= 0.3 o centro dentro)" True "$(json "d.get('match', {}).get('matched')" <<<"$out")"
+  check "  esa persona tiene la falta del tipo $type" True "$(json "d.get('match', {}).get('breach')" <<<"$out")"
+  check "  la cabeza de cada persona de la verdad es un parche plano en la miniatura" True "$(json "d.get('allHeadsFlat') is True and len(d.get('heads', [])) > 0" <<<"$out")"
+}
+if [[ -n "$fid" ]]; then
+  cp "$WORK/image.jpg" "$WORK/concord-1.jpg"
+  echo "$fid" > "$WORK/concord.txt"
+  # One more finding for each other type that the situations of group 2 cause. Persons 9 and 8 walk to their zones
+  # first: the script waits for the 4 types. typed_ids prints "<type> <finding id>" of the new findings of the current
+  # bench that have a photo.
+  typed_ids() {
+    new_p11_ids "$WORK/before.txt" > "$WORK/new.txt" || true
+    bench_finding_ids > "$WORK/bench.txt" || return 1
+    mqtt "'\n'.join(sorted({m['payload']['data']['eventTypeId'] + ' ' + m['payload']['data']['findingId'] for m in msgs if m['topic'].endswith('/evt/finding') and m['payload']['data']['findingId'] in arg.split() and m['payload']['data']['evidence']['thumbnail'] is not None}))" \
+      "$(comm -12 "$WORK/new.txt" "$WORK/bench.txt" | tr '\n' ' ')"
+  }
+  c_four_types() { [[ "$(typed_ids | cut -d' ' -f1 | sort -u | grep -c .)" -ge 4 ]]; }
+  check "Llega un hallazgo con miniatura de cada tipo: casco, chaleco, zona y celular (≤ 180 s)" 0 "$(until_ok 180 c_four_types; echo $?)"
+  typed_ids > "$WORK/typed.txt" || true
+  note "tipos con miniatura: $(cut -d' ' -f1 "$WORK/typed.txt" | sort | uniq -c | tr -s ' \n' ' ')"
+  first_type=$(mqtt "[m['payload']['data']['eventTypeId'] for m in msgs if m['topic'].endswith('/evt/finding') and m['payload']['data']['findingId'] == arg][0]" "$fid")
+  n=1
+  c_image() { [[ "$(curl -s -o "$WORK/concord-$((n + 1)).jpg" -w '%{http_code}' -b "$JAR" "$APP/api/tower/findings/$other/evidence/image")" == 200 ]]; }
+  while read -r type other; do
+    [[ -z "$other" || "$other" == "$fid" || "$type" == "$first_type" ]] && continue
+    until_ok 60 c_image || continue
+    n=$((n + 1))
+    echo "$other" >> "$WORK/concord.txt"
+  done < <(awk '!seen[$1]++' "$WORK/typed.txt")
+  k=0
+  while read -r id; do
+    k=$((k + 1))
+    concord "$id" "$WORK/concord-$k.jpg"
+  done < "$WORK/concord.txt"
+  # Evidence for the pull request (EDGE_E2E_EVIDENCE_DIR): the first thumbnail, named after its finding.
+  if [[ -n "${EDGE_E2E_EVIDENCE_DIR:-}" && -d "$EDGE_E2E_EVIDENCE_DIR" ]]; then
+    cp "$WORK/concord-1.jpg" "$EDGE_E2E_EVIDENCE_DIR/miniatura-P-11-verdad-$fid.jpg"
+    note "miniatura copiada a $EDGE_E2E_EVIDENCE_DIR/miniatura-P-11-verdad-$fid.jpg"
+  fi
+else
+  check "Hay un hallazgo nuevo con miniatura para comparar con la verdad" True False
 fi
 
 echo "b. Observaciones EPP de P-11 llegan a la nube"

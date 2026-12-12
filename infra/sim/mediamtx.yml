@@ -69,3 +69,20 @@ paths:
     runOnDemandRestart: yes
     runOnDemandStartTimeout: 10s
     runOnDemandCloseAfter: 10s
+  # Coded stream of a camera for the test double of the real edge: lab-p01-pan1 is p01-pan1 with a frame code in
+  # the OSD strip (apps/simulator/src/video/frame-code.ts). The simulator answers 404 when SIM_TRUTH_TOKEN is not set.
+  # G1 is the first group of the path regular expression (MediaMTX sets G1, G2, ... for runOnDemand).
+  '~^lab-(p[0-9]{2}-[a-z0-9]+)$':
+    runOnDemand: >-
+      sh -c 'exec ffmpeg -nostdin -hide_banner -loglevel warning
+      -seekable 0 -headers "Authorization: Bearer $SIM_RAW_TOKEN"
+      -f rawvideo -pixel_format rgba -video_size 1280x720 -framerate 15
+      -i "http://simulator:8710/raw/$G1?code=1"
+      -vf format=yuv420p
+      -c:v libx264 -preset ultrafast -tune zerolatency -profile:v baseline -bf 0 -g 15 -keyint_min 15
+      -x264-params scenecut=0
+      -b:v 1100k -maxrate 1200k -bufsize 1200k -pix_fmt yuv420p
+      -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:8554/$MTX_PATH"'
+    runOnDemandRestart: yes
+    runOnDemandStartTimeout: 10s
+    runOnDemandCloseAfter: 10s

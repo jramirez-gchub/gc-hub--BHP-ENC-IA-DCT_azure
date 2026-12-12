@@ -82,6 +82,7 @@ En la respuesta, escribe la verificación en texto corto: el comando y su result
 | Contrato borde–nube | Mensajes entre el borde y la nube. Está en `packages/edge-contract` (borrador v0). |
 | `hss-edge` | Borde real, en Python (`apps/edge`, ADR 0033). Habla con la nube por el contrato borde–nube. En desarrollo es el punto de prueba `P-11`. |
 | `camera-lab` | Banco local de cámaras en Python, en otro repositorio. Es la base oficial del borde real. No entra en este repositorio (ADR 0033). |
+| Doble de `visionkit` | Reemplazo de prueba del SDK privado `visionkit` en `camera-lab` (`apps/edge/dev/visionkit_standin`). No ejecuta modelos: lee el código de cuadro del flujo `lab-<cámara>` y toma del simulador las personas, el EPP, el celular y la cabeza de ese cuadro. Oculta las cabezas. Sin código o sin verdad, entrega un cuadro negro. Solo desarrollo (ADR 0033). |
 
 ---
 
@@ -144,6 +145,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Levantar `hss-edge` con la fuente `camera-lab`: el banco de `camera-lab` con el doble de `visionkit`, sobre la cámara virtual `p01-pan1` (solo video simulado; `docs/borde/05_integracion-camera-lab-con-doble.md`) | `make edge CAMERA_LAB_DIR=<ruta de un clon de camera-lab>` |
 | Prueba de extremo a extremo de cámara virtual, `camera-lab`, `hss-edge` y nube (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` y `make edge CAMERA_LAB_DIR=<ruta>`; unos 3 min; solo en el equipo) | `make edge-e2e` |
 | Lockfile, lint, type check y tests del borde real en Python 3.10 y 3.12, y vectores del contrato (en contenedores; no necesita Python ni Node) | `make edge-test` (`PYTHON=3.10` para 1 versión) |
+| Todos los tests del doble de `visionkit`, también los que usan numpy y OpenCV, en la imagen `gchub-camera-lab:dev` (la crea `make edge CAMERA_LAB_DIR=<ruta>`) | `./scripts/standin-test.sh` |
 | Agregar un componente de shadcn | `pnpm --filter web ui:add <componente>` |
 
 Antes de terminar una tarea, ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`. Si la tarea toca autenticación o permisos, ejecuta también `./scripts/smoke-test.sh`.
@@ -165,7 +167,8 @@ El CI no ejecuta las pruebas de navegador en un pull request (ADR 0031). La ejec
 - PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`.
 - PRECAUCIÓN: un cambio en `apps/web/package.json` o en `pnpm-lock.yaml` reconstruye el contenedor `web` de `make dev`.
 - PRECAUCIÓN: `make edge` crea el punto de prueba `P-11` en la base de desarrollo. El punto queda, sin enlace, hasta `make reset`. Las pruebas de navegador esperan solo los 10 puntos del mundo simulado: ejecuta `make reset` antes de `make e2e`.
-- ADVERTENCIA: el doble de `visionkit` no anonimiza. Usa `make edge CAMERA_LAB_DIR=<ruta>` solo con la cámara virtual del simulador. `camera-lab` es código externo: no entra al repositorio y corre solo en su contenedor.
+- ADVERTENCIA: el doble de `visionkit` no es un anonimizador. Oculta solo las cabezas que informa el simulador. Usa `make edge CAMERA_LAB_DIR=<ruta>` solo con la cámara virtual del simulador. `camera-lab` es código externo: no entra al repositorio y corre solo en su contenedor.
+- `make edge CAMERA_LAB_DIR=<ruta>` necesita el simulador con `SIM_TRUTH_TOKEN`. El comando agrega la variable a `.env` y crea otra vez el simulador y MediaMTX si les falta la configuración. Si crea otra vez el simulador, el mundo simulado empieza de nuevo.
 - PRECAUCIÓN: cada inicio del contenedor `camera-lab` (`make edge CAMERA_LAB_DIR=<ruta>`, `make edge-e2e`) crea hallazgos nuevos de `P-11` en la base de desarrollo. Quedan hasta `make reset`.
 
 ---

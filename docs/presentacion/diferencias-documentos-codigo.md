@@ -18,6 +18,15 @@ PRECAUCIÓN: la tabla describe el código al 2026-11-16. Comprueba cada fila con
 | 10 | La subida de snapshot reintenta también el error de red, con 4 intentos (400 ms × intento). La subida de evidencia reintenta 404, 408, 425, 429, 5xx y red (8 intentos) y trata 409 como hecho. | ADR 0019: «404, 408, 429 y 5xx». | `apps/simulator/src/edge/snapshots.ts`, `src/edge/uploader.ts` |
 | 11 | El `finding` abierto trae `evidence: { thumbnail: null, clip: null }`. El cerrado trae solo los hashes ya calculados. Los hashes finales van en el manifiesto. | ADR 0018 §8 paso 1: el hallazgo viaja primero con los descriptores de miniatura y clip. | `apps/simulator/src/edge/agent.ts` |
 
+## Borde real `hss-edge` (2026-12-12)
+
+Filas comprobadas con el código de `main` (`ecbc3be`). El ADR 0033 declara las 2 como pendientes.
+
+| # | Lo que hace el código | Lo que dice el documento | Fuente |
+| --- | --- | --- | --- |
+| 12 | El visor de evidencia muestra el texto fijo «anonimizada en el borde» en toda imagen. Con el doble de `visionkit`, la imagen de un hallazgo de `P-11` tiene las cabezas ocultas con datos del simulador (un parche plano), pero el doble no es un anonimizador real: no mira la imagen. Con una cámara real entrega cuadros negros. | `docs/dashboards/tower/01_principios.md` PR-2: «La evidencia llega anonimizada desde el borde». | `apps/web/layers/tower/app/components/TowerEvidenceViewer.vue`, `apps/edge/dev/visionkit_standin/` |
+| 13 | La trazabilidad de un hallazgo en vivo dice `source: 'borde simulado'`, también si viene de `hss-edge` (`P-11`). | ADR 0033: `hss-edge` es el borde real. | `apps/web/layers/tower/server/edge/live.ts` |
+
 ## Datos no verificados en la presentación
 
 - Cifrado concreto de TLS 1.3 negociado (lo fija la biblioteca de TLS de Node).

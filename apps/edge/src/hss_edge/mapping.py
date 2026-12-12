@@ -70,12 +70,14 @@ class BenchEvent:
 @dataclass(frozen=True)
 class Person:
     """One person of `/api/observations`. `bbox` is normalized `(x, y, w, h)`; helmet and vest are `yes`, `no` or
-    `None` (unknown)."""
+    `None` (unknown). `timestamp` is the bench time of the frame that gave the box (the clock of the event `t`), or
+    `None` when the bench gives none."""
 
     bbox: tuple[float, float, float, float]
     helmet: str | None
     vest: str | None
     track_id: int | None = field(repr=False)
+    timestamp: float | None = None
 
 
 def _int_or_none(value: object) -> int | None:
@@ -135,6 +137,13 @@ def _bbox(value: object) -> tuple[float, float, float, float]:
     return x, y, w, h
 
 
+def _time_or_none(value: object) -> float | None:
+    """A bench time in the accepted range. Any other value is unknown: the person is still usable."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return float(value) if MIN_EPOCH_S <= value <= MAX_EPOCH_S else None
+
+
 def _ppe(value: object) -> str | None:
     # Any other value (null, "unknown", a typo) is unknown: neither compliance nor a breach.
     return value if isinstance(value, str) and value in PPE_STATES else None
@@ -154,7 +163,7 @@ def parse_people(raw: object) -> list[Person]:
         try:
             people.append(
                 Person(_bbox(item.get("bbox")), _ppe(item.get("helmet")), _ppe(item.get("vest")),
-                       _int_or_none(item.get("track_id")))
+                       _int_or_none(item.get("track_id")), _time_or_none(item.get("timestamp")))
             )  # fmt: skip
         except BenchDataError:
             continue

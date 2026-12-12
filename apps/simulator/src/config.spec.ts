@@ -24,6 +24,14 @@ describe('loadConfig', () => {
     }
   })
 
+  it('keeps the truth routes off without SIM_TRUTH_TOKEN and rejects a short token or the raw token', () => {
+    expect(loadConfig(base).raw.truthToken).toBeNull()
+    expect(loadConfig({ ...base, SIM_TRUTH_TOKEN: '' }).raw.truthToken).toBeNull()
+    expect(loadConfig({ ...base, SIM_TRUTH_TOKEN: 't'.repeat(32) }).raw.truthToken).toBe('t'.repeat(32))
+    expect(() => loadConfig({ ...base, SIM_TRUTH_TOKEN: 'short-secret-value' })).toThrow(ConfigError)
+    expect(() => loadConfig({ ...base, SIM_TRUTH_TOKEN: TOKEN })).toThrow(/SIM_TRUTH_TOKEN/)
+  })
+
   it('rejects invalid numbers', () => {
     expect(() => loadConfig({ ...base, SIM_CONTROL_PORT: '70000' })).toThrow(ConfigError)
     expect(() => loadConfig({ ...base, SIM_WIDTH: '10' })).toThrow(ConfigError)

@@ -57,8 +57,8 @@ El banco fija la confianza en 1.0 para cada persona (`adapters.py:122`) y declar
 ## 3.4 El doble de prueba
 
 - Implementa solo la tabla 3.2. No ejecuta ningún modelo.
-- Las personas salen de un guion: posición, casco, chaleco y celular por segundo.
-- ADVERTENCIA: el anonimizador del doble no anonimiza. Estampa el aviso "DOBLE DE PRUEBA - SIN ANONIMIZAR - SOLO DATOS SIMULADOS" en cada cuadro.
+- Las personas salen del mundo simulado: el doble lee el código de cuadro del flujo `lab-p01-pan1` y pide al simulador la verdad de ese cuadro (recuadro, cabeza, casco, chaleco y celular de cada persona).
+- ADVERTENCIA: el anonimizador del doble no es un anonimizador. Cubre con un parche plano las cabezas que informa el simulador y estampa el aviso "DOBLE DE PRUEBA - SOLO VIDEO SIMULADO" al pie de cada cuadro. Sin código de cuadro o sin verdad, entrega un cuadro negro.
 - Exige `VISIONKIT_STANDIN_SIMULATED_ONLY=1`. Sin la variable, el banco queda sin fuente y sin video.
 - No valida ninguna llave: `verify_key` siempre falla. La página de salud del banco muestra que no hay llave.
 - El doble no es `visionkit` y no copia su código. Entra al repositorio en la etapa 3, en `apps/edge/dev/visionkit_standin/`.
