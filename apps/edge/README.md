@@ -236,6 +236,7 @@ docker build --target runtime -t gchub-edge:dev apps/edge
 - uv construye el paquete con su backend propio (`uv_build`, construcción directa), con `--offline`. Si el paso necesita una descarga, falla.
 - `tests/test_packaging.py` comprueba que la versión de la imagen de uv está dentro del rango `uv_build` de `pyproject.toml`.
 - La etapa `runtime` tiene Python y el entorno virtual. No tiene `pip`, `ensurepip` ni `uv`.
+- La etapa `runtime` actualiza 15 paquetes de Debian (glibc, util-linux, PAM y zlib) con `apt-get install --only-upgrade`. Motivo: la imagen base fijada tiene avisos altos con corrección y el escaneo de la imagen falla. Es temporal: quita cada paquete de la lista cuando el digest de la imagen base lo traiga corregido.
 - El proceso corre con el usuario `edge` (uid 10001). `ENTRYPOINT ["python", "-m", "hss_edge"]`.
 - El stack de desarrollo construye la imagen con `EDGE_UID=1000`. Motivo: la PKI de desarrollo entrega cada llave del borde al uid 1000, con modo 0600.
 - El inventario de ejemplo queda en `/etc/hss-edge/inventory.P-11.json`.
