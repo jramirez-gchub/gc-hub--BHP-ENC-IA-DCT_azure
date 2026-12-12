@@ -330,10 +330,15 @@ describe('inventory and observations (contract v0.2)', () => {
     await deliver(ingestion, broker, 'obs', edgeEvent('obs', { ...recent, observations: 8, compliant: 8 }))
     expect(ds.replacedPeriods).toBe(1)
     // A period of the history (seed) of P-01, sent again by the live edge: refused, the seed value stays.
-    const seedHour = ds.buckets.find(b => b.pointId === 'P-01' && b.zoneId === 'Z-P01-ACC' && [...b.parts.values()].some(p => p.source === 'seed'))!
-    const start = Date.parse(seedHour.hourStart)
+    // The test merges its own seed period, 2 days old. The periods of the frozen seed have a fixed date: they leave
+    // the window of the ingest (62 days) as time passes, and the answer is then `out_of_window`, not `stale`.
+    const start = Math.floor((Date.now() - 2 * 86_400_000) / 3_600_000) * 3_600_000
+    const seedPeriod = { ...observationsData({ startMs: start, observations: 40, compliant: 40 }), periodEnd: iso(start + 3_600_000) }
+    expect(ds.mergeObservations(seedPeriod as never, { source: 'seed' })).toBe('merged')
+    const seedHour = ds.buckets.find(b => b.pointId === 'P-01' && b.zoneId === 'Z-P01-ACC' && b.hourStart === iso(start))!
     const seedValue = seedHour.observations
-    await deliver(ingestion, broker, 'obs', edgeEvent('obs', { ...observationsData({ startMs: start, observations: seedValue + 50, compliant: 0 }), periodEnd: iso(start + 3_600_000) }))
+    expect(seedValue).toBe(40)
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', { ...seedPeriod, observations: seedValue + 50, compliant: 0, noHelmet: seedValue + 50 }))
     expect(seedHour.observations).toBe(seedValue)
     expect(ingestStats().rejected.observations_stale).toBe(1)
     // A live period of 3 h ago: the first copy is new (an edge sends its queue after an outage), a second one is stale.
