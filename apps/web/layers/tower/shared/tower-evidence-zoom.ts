@@ -13,8 +13,8 @@ export const ZOOM_MAX = 8
 export const ZOOM_STEP = 1.5
 /** Share of the viewport that the larger side of a box takes after `focusOn`. */
 export const FOCUS_SHARE = 0.25
-/** Scale of a double click on an image that is not enlarged. */
-export const DOUBLE_CLICK_SCALE = 3
+/** Factor of one click on the image. */
+export const CLICK_FACTOR = 2
 
 export const ZOOM_RESET: Readonly<ZoomState> = Object.freeze({ scale: 1, x: 0, y: 0 })
 

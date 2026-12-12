@@ -33,7 +33,7 @@ test.describe('P2 Alertas: evidencia', { tag: '@p2' }, () => {
     await expect(dialog).toBeHidden()
   })
 
-  test('la imagen ampliada tiene zoom: botones, hallazgo, teclas y restablecer', { annotation: req('PUB-04', 'PRI-01') }, async ({ page }) => {
+  test('la imagen ampliada tiene zoom: botones, clic, arrastre, hallazgo, teclas y restablecer', { annotation: req('PUB-04', 'PRI-01') }, async ({ page }) => {
     const finding = await findingWithEvidence(page)
     await page.goto(`/app/tower/alerts/${finding.id}`)
     await expect(page.getByTestId('evidence-image')).toBeVisible()
@@ -51,6 +51,20 @@ test.describe('P2 Alertas: evidencia', { tag: '@p2' }, () => {
     // The image is 1.5 times its frame. Both are measured now: the dialog opens with an animation that changes its size.
     await expect.poll(async () => (await image.boundingBox())!.width / (await viewport.boundingBox())!.width).toBeCloseTo(1.5, 2)
     await dialog.getByRole('button', { name: 'Alejar' }).click()
+    await expect(level).toHaveText('100 %')
+
+    // One click on the image enlarges at once. With Shift it reduces. A drag moves the image and does not zoom.
+    const size = (await viewport.boundingBox())!
+    await viewport.click({ position: { x: size.width * 0.75, y: size.height * 0.5 } })
+    await expect(level).toHaveText('200 %')
+    const before = (await image.boundingBox())!
+    await page.mouse.move(size.x + size.width * 0.5, size.y + size.height * 0.5)
+    await page.mouse.down()
+    await page.mouse.move(size.x + size.width * 0.4, size.y + size.height * 0.45, { steps: 5 })
+    await page.mouse.up()
+    await expect(level).toHaveText('200 %')
+    expect((await image.boundingBox())!.x).toBeLessThan(before.x - 20)
+    await viewport.click({ position: { x: size.width * 0.5, y: size.height * 0.5 }, modifiers: ['Shift'] })
     await expect(level).toHaveText('100 %')
 
     // The box of the finding goes to the centre of the frame, enlarged.

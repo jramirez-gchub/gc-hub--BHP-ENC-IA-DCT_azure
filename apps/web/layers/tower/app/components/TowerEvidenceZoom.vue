@@ -3,10 +3,10 @@ import { Crosshair, RotateCcw, ZoomIn, ZoomOut } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import type { FindingDetail } from '../../shared/tower'
 import type { ZoomState } from '../../shared/tower-evidence-zoom'
-import { DOUBLE_CLICK_SCALE, focusOn, panBy, ZOOM_MAX, ZOOM_MIN, ZOOM_RESET, ZOOM_STEP, zoomAt, zoomPercent } from '../../shared/tower-evidence-zoom'
+import { CLICK_FACTOR, focusOn, panBy, ZOOM_MAX, ZOOM_MIN, ZOOM_RESET, ZOOM_STEP, zoomAt, zoomPercent } from '../../shared/tower-evidence-zoom'
 
 /**
- * Enlarged evidence image with zoom and pan (P2-3). Buttons, mouse wheel, drag, double click and keys.
+ * Enlarged evidence image with zoom and pan (P2-3). Buttons, click, mouse wheel, drag and keys.
  * The zoom enlarges the anonymized image that the edge sent: it has no control to remove the anonymization (PR-2).
  * The boxes are fractions of the image: they follow the zoom and keep the size of their border and of their label.
  */
@@ -24,11 +24,15 @@ const ratio = ref(16 / 9)
 /** The whole frame fits in the window: its height is 70 % of the window at most, and its width follows. */
 const frameStyle = computed(() => ({ aspectRatio: String(ratio.value), width: `min(100%, calc(70dvh * ${ratio.value}))` }))
 const dragging = ref(false)
-let last: { id: number, x: number, y: number } | null = null
+/** The press of the main button that is down: its last position, its first position and if it is a drag. */
+let press: { id: number, x: number, y: number, startX: number, startY: number, moved: boolean } | null = null
+/** A press that moves more than this is a drag, not a click. */
+const DRAG_START_PX = 4
 
 /** The box of the finding: the first person box, else the first box. */
 const target = computed(() => props.boxes.find(b => b.kind === 'person') ?? props.boxes[0] ?? null)
 const enlarged = computed(() => zoom.value.scale > ZOOM_MIN)
+const atMax = computed(() => zoom.value.scale >= ZOOM_MAX)
 const level = computed(() => zoomPercent(zoom.value))
 const imageStyle = computed(() => ({
   left: `${zoom.value.x * 100}%`,
@@ -66,27 +70,37 @@ function onWheel(event: WheelEvent) {
   zoom.value = zoomAt(zoom.value, zoom.value.scale * factor, ...pointOf(event))
 }
 
+// One press of the main button is a click or a drag. It is a drag after the pointer moves more than DRAG_START_PX.
+// A click zooms at once, on the release: it does not wait for a second click.
 function onPointerDown(event: PointerEvent) {
-  if (event.button !== 0 || !enlarged.value) return
-  last = { id: event.pointerId, x: event.clientX, y: event.clientY }
-  dragging.value = true
+  if (event.button !== 0) return
+  press = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false }
   viewport.value?.setPointerCapture(event.pointerId)
 }
 function onPointerMove(event: PointerEvent) {
-  if (!last || last.id !== event.pointerId) return
+  if (!press || press.id !== event.pointerId) return
+  if (!press.moved) {
+    if (Math.hypot(event.clientX - press.startX, event.clientY - press.startY) <= DRAG_START_PX) return
+    press.moved = true
+    dragging.value = enlarged.value
+  }
   const rect = viewport.value?.getBoundingClientRect()
   if (!rect || rect.width <= 0 || rect.height <= 0) return
-  zoom.value = panBy(zoom.value, (event.clientX - last.x) / rect.width, (event.clientY - last.y) / rect.height)
-  last = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  zoom.value = panBy(zoom.value, (event.clientX - press.x) / rect.width, (event.clientY - press.y) / rect.height)
+  press.x = event.clientX
+  press.y = event.clientY
 }
-function onPointerEnd(event: PointerEvent) {
-  if (!last || last.id !== event.pointerId) return
-  last = null
+function onPointerUp(event: PointerEvent) {
+  if (!press || press.id !== event.pointerId) return
+  const click = !press.moved
+  press = null
   dragging.value = false
+  if (click) zoom.value = zoomAt(zoom.value, zoom.value.scale * (event.shiftKey ? 1 / CLICK_FACTOR : CLICK_FACTOR), ...pointOf(event))
 }
-
-function onDoubleClick(event: MouseEvent) {
-  zoom.value = enlarged.value ? { ...ZOOM_RESET } : zoomAt(zoom.value, DOUBLE_CLICK_SCALE, ...pointOf(event))
+function onPointerCancel(event: PointerEvent) {
+  if (!press || press.id !== event.pointerId) return
+  press = null
+  dragging.value = false
 }
 
 const PAN_KEYS: Record<string, [number, number]> = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }
@@ -108,19 +122,18 @@ function onKeydown(event: KeyboardEvent) {
     <div
       ref="viewport"
       class="relative mx-auto touch-none overflow-hidden rounded-md bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
-      :class="enlarged ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'"
+      :class="dragging ? 'cursor-grabbing' : atMax ? 'cursor-grab' : 'cursor-zoom-in'"
       :style="frameStyle"
       tabindex="0"
       role="group"
-      aria-label="Imagen con zoom. Teclas: más y menos cambian el zoom, cero lo restablece, las flechas mueven la imagen."
+      aria-label="Imagen con zoom. Un clic acerca. Teclas: más y menos cambian el zoom, cero lo restablece, las flechas mueven la imagen."
       data-testid="evidence-zoom"
       :data-scale="zoom.scale.toFixed(2)"
       @wheel.prevent="onWheel"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
-      @pointerup="onPointerEnd"
-      @pointercancel="onPointerEnd"
-      @dblclick="onDoubleClick"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerCancel"
       @keydown="onKeydown"
     >
       <div class="absolute" :style="imageStyle">
@@ -136,7 +149,7 @@ function onKeydown(event: KeyboardEvent) {
         <ZoomOut class="size-4" />
       </Button>
       <span class="w-14 text-center text-sm tabular-nums" role="status" aria-label="Nivel de zoom" data-testid="evidence-zoom-level">{{ level }}</span>
-      <Button size="icon-sm" variant="outline" aria-label="Acercar" :disabled="zoom.scale >= ZOOM_MAX" @click="zoomBy(ZOOM_STEP)">
+      <Button size="icon-sm" variant="outline" aria-label="Acercar" :disabled="atMax" @click="zoomBy(ZOOM_STEP)">
         <ZoomIn class="size-4" />
       </Button>
       <Button size="sm" variant="outline" :disabled="!enlarged" @click="reset">
@@ -145,7 +158,7 @@ function onKeydown(event: KeyboardEvent) {
       <Button v-if="target" size="sm" variant="outline" @click="focusTarget">
         <Crosshair class="size-4" /> Acercar al hallazgo
       </Button>
-      <span class="ml-auto text-xs text-muted-foreground">Rueda del mouse o doble clic: zoom. Arrastra la imagen para moverla.</span>
+      <span class="ml-auto text-xs text-muted-foreground">Clic: acerca (con Mayús, aleja). Rueda: acerca o aleja. Arrastra para mover.</span>
     </div>
   </div>
 </template>
