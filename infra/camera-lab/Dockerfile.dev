@@ -34,6 +34,13 @@ LABEL cl.gchub.dev-image="camera-lab"
 
 # ---- Runtime: Python and the virtual environment only. No pip. ----
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
+# The same temporary upgrade of system packages as apps/edge/Dockerfile (same base image): the fixed glibc, util-linux,
+# PAM and zlib of the Debian security repository. Remove it together with the one of apps/edge/Dockerfile.
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends --only-upgrade \
+    libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
+    libpam0g libpam-modules libpam-modules-bin libpam-runtime zlib1g \
+  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 RUN python -m pip uninstall --yes --no-input pip \
   && rm -rf /usr/local/lib/python3.12/ensurepip /root/.cache \
   && useradd --system --uid 10002 --user-group --no-create-home --shell /usr/sbin/nologin camlab
