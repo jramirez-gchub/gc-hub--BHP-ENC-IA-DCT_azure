@@ -54,6 +54,8 @@ describe('renderEvidence (fake ffmpeg)', () => {
     expect(CLIP_FRAMES).toBe(90)
     expect(run?.args.slice(0, -1)).toEqual(clipArgs(1280, 720, '').slice(0, -1))
     for (const flag of ['baseline', 'yuv420p', '+faststart', '15']) expect(run?.args).toContain(flag)
+    const threads = run?.args.indexOf('-threads') ?? -1
+    expect(run?.args.slice(threads, threads + 2)).toEqual(['-threads', '2'])
     expect(clip.durationMs).toBe(6000)
     expect(clip.path.endsWith('.mp4')).toBe(true)
     const thumbnail = await renderEvidence(recipe, 'thumbnail', d)
