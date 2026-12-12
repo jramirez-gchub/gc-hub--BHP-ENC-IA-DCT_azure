@@ -284,6 +284,7 @@
         "apps/web/layers/tower/app/components/TowerDecisionBar.vue",
         "apps/web/layers/tower/app/components/TowerEvidenceViewer.vue",
         "apps/web/layers/tower/app/components/TowerEvidenceBoxes.vue",
+        "apps/web/layers/tower/app/components/TowerEvidenceZoom.vue",
         "apps/web/layers/tower/app/components/TowerTrace.vue",
         "apps/web/layers/tower/app/composables/useEvidenceExport.ts",
         "apps/web/layers/tower/app/utils/tower-evidence-export.ts"
