@@ -1,6 +1,9 @@
 # Camera simulator stack (development only). Use `make sim`.
 # Secrets come from .env (`make sim` adds the missing SIM_* variables). Every port is published on 127.0.0.1 only.
-# The raw video port (8710) is internal: only the mediamtx container reaches it.
+# Port 8710 of the simulator is internal (network `site`, never published). Raw video (/raw/*, token SIM_RAW_TOKEN): only
+# the mediamtx container uses it. Truth of the coded streams (/truth/*, token SIM_TRUTH_TOKEN): only the camera-lab
+# container of `make edge CAMERA_LAB_DIR=<path>` uses it (infra/compose.camera-lab.yaml). Any container of `site`
+# reaches the port: each route needs its own token.
 # Simulated edge: `pki` fills the sim-pki volume once (private CA, certificates, command signing keys),
 # `mqtt` is the Mosquitto broker with mutual TLS on 127.0.0.1:8883, and the simulator opens the connection to it.
 # ONVIF: each camera is an ONVIF device on port 8720 of the simulator (internal network only, HTTP Digest).
@@ -177,6 +180,9 @@ services:
       SIM_RAW_HOST: 0.0.0.0
       SIM_RAW_PORT: '8710'
       SIM_RAW_TOKEN: ${SIM_RAW_TOKEN:?run make sim-env to create the SIM_* variables}
+      # Ground truth of the coded streams lab-<camera> (/truth/* on port 8710) for the test double of the real edge.
+      # Empty (an old .env): the feature is off and those routes answer 404.
+      SIM_TRUTH_TOKEN: ${SIM_TRUTH_TOKEN:-}
       SIM_VIDEO: 'on'
       # ONVIF devices of the cameras. No WS-Discovery on a bridge network: the edge uses a static registry
       # (SIM_EDGE_CAMERAS, default derived from the scenario). GetStreamUri points to the media server.

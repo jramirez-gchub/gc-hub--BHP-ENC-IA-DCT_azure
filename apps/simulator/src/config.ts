@@ -53,6 +53,11 @@ const envSchema = z.object({
   SIM_RAW_HOST: z.string().min(1).max(100).default('127.0.0.1'),
   SIM_RAW_PORT: port.default(8710),
   SIM_RAW_TOKEN: secret,
+  /**
+   * Ground truth of the coded streams for the test double of the real edge (`/raw/<camera>?code=1`, `/truth/*`).
+   * Not set: the feature is off and those routes answer 404. It must differ from `SIM_RAW_TOKEN`.
+   */
+  SIM_TRUTH_TOKEN: optional(secret),
   /** `on`: serve frames to the encoder. `off`: no video (unit tests, hosts without the media server). */
   SIM_VIDEO: z.enum(['on', 'off']).default('on'),
   /** `on`: detector, ledger and evidence. */
@@ -111,6 +116,9 @@ const envSchema = z.object({
   const needsCredentials = env.SIM_ONVIF === 'on' || (env.SIM_EDGE === 'on' && env.SIM_EDGE_CAMERA_MODE === 'onvif')
   if (needsCredentials && env.SIM_ONVIF_USER === undefined) ctx.addIssue({ code: 'custom', message: 'required', path: ['SIM_ONVIF_USER'] })
   if (needsCredentials && env.SIM_ONVIF_PASS === undefined) ctx.addIssue({ code: 'custom', message: 'required', path: ['SIM_ONVIF_PASS'] })
+  if (env.SIM_TRUTH_TOKEN !== undefined && env.SIM_TRUTH_TOKEN === env.SIM_RAW_TOKEN) {
+    ctx.addIssue({ code: 'custom', message: 'must differ from SIM_RAW_TOKEN', path: ['SIM_TRUTH_TOKEN'] })
+  }
   if (env.SIM_LINK_URL !== undefined && env.SIM_LINK_TOKEN === undefined) {
     ctx.addIssue({ code: 'custom', message: 'required with SIM_LINK_URL', path: ['SIM_LINK_TOKEN'] })
   }
@@ -133,7 +141,8 @@ export interface SimConfig {
   height: number
   dataDir: string
   control: { host: string, port: number, token: string, auth: 'token' | 'off' }
-  raw: { host: string, port: number, token: string }
+  /** `truthToken`: `null` or absent turns the truth routes off (hand-made test configs may leave it out). */
+  raw: { host: string, port: number, token: string, truthToken?: string | null }
   video: boolean
   detector: boolean
   ffmpegPath: string
@@ -213,7 +222,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     height: e.SIM_HEIGHT,
     dataDir: e.SIM_DATA_DIR,
     control: { host: e.SIM_CONTROL_HOST, port: e.SIM_CONTROL_PORT, token: e.SIM_CONTROL_TOKEN, auth: e.SIM_CONTROL_AUTH },
-    raw: { host: e.SIM_RAW_HOST, port: e.SIM_RAW_PORT, token: e.SIM_RAW_TOKEN },
+    raw: { host: e.SIM_RAW_HOST, port: e.SIM_RAW_PORT, token: e.SIM_RAW_TOKEN, truthToken: e.SIM_TRUTH_TOKEN ?? null },
     video: e.SIM_VIDEO === 'on',
     detector: e.SIM_DETECTOR === 'on',
     ffmpegPath: e.SIM_FFMPEG_PATH,

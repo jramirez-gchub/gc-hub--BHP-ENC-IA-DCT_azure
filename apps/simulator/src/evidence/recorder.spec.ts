@@ -61,6 +61,8 @@ describe('evidence with a fake encoder', () => {
     if (!clip || !thumb) throw new Error('missing encoder')
     expect(clip.command).toBe('ffmpeg')
     expect(clip.args).toEqual(expect.arrayContaining(['baseline', '-bf', '0', 'yuv420p', '+faststart', '640x360']))
+    // A bounded number of encoder threads: memory does not grow with the CPU cores of the host.
+    expect(clip.args.slice(clip.args.indexOf('-threads'), clip.args.indexOf('-threads') + 2)).toEqual(['-threads', '2'])
     expect(clip.written).toHaveLength(90)
     expect(clip.written.every(f => f.length === 640 * 360 * 4)).toBe(true)
     expect(thumb.written).toHaveLength(1)

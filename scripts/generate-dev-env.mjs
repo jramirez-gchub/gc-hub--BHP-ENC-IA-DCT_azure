@@ -45,6 +45,9 @@ const simVariables = () => ({
   SIM_RELAY_HOOK_SECRET: secret(32),
   // Bearer token of the Toxiproxy API of the link container (Fase 7). Only the simulator uses it.
   SIM_LINK_TOKEN: secret(),
+  // Bearer token of the ground-truth routes of the simulator (/truth/*) for the test double of the real edge.
+  // Only the camera-lab test container uses it. Without it, the routes and the coded streams are off.
+  SIM_TRUTH_TOKEN: secret(),
 })
 
 if (addMissing && existsSync(target)) {

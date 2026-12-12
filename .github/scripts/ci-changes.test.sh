@@ -45,6 +45,7 @@ check 'development image of camera-lab (no job builds it)' false,false,false,fal
 check 'compose file of camera-lab (make reset reads it)' false,true,true,false infra/compose.camera-lab.yaml
 check 'end-to-end test of camera-lab (local only)' false,false,false,false scripts/edge-e2e.sh
 check 'image build of camera-lab (local only)' false,false,false,false scripts/camera-lab-image.sh
+check 'image tests of the visionkit stand-in (local only)' false,false,false,false scripts/standin-test.sh
 check 'locked packages of the camera-lab image (no job builds it)' false,false,false,false infra/camera-lab/requirements.txt infra/camera-lab/requirements.in
 check 'simulator and real edge' false,false,true,true apps/simulator/src/main.ts apps/edge/pyproject.toml
 check 'Makefile' false,true,false,true Makefile

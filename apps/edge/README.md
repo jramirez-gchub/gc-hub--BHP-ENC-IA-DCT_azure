@@ -149,20 +149,28 @@ Content-Length: <bytes>                          X-Content-SHA256: <hex>    X-Po
 
 ## Doble de `visionkit`
 
-ADVERTENCIA: el doble no anonimiza. Úsalo solo con video simulado, sin personas reales.
+ADVERTENCIA: el doble no es un anonimizador. Oculta solo las cabezas que informa el simulador. Úsalo solo con el video del mundo simulado, sin personas reales.
 
 `dev/visionkit_standin/visionkit/` es un doble de prueba del SDK privado `visionkit` (ADR 0033). No es `visionkit`.
 
-- Implementa solo las llamadas que hace `camera-lab` (commit `623d02c`). No ejecuta modelos: las personas salen de un guion (`_script.py` o `VISIONKIT_STANDIN_SCRIPT`).
+- Implementa solo las llamadas que hace `camera-lab` (commit `623d02c`). No ejecuta modelos y no mira la imagen.
+- Toma los datos del mundo simulado (`_truth.py`). El flujo codificado `lab-p01-pan1` lleva un código de cuadro: el tick del mundo en que el simulador dibujó el cuadro. El doble lee el código y pide la verdad de ese tick al simulador (`GET /truth/p01-pan1?tick=<n>`, puerto 8710).
+- La verdad trae cada persona visible: recuadro, recuadro de la cabeza, casco, chaleco y celular. El detector de EPP y el de celular devuelven esas personas, con el recuadro en píxeles del cuadro recibido.
+- El anonimizador cubre la cabeza de cada persona con un parche plano de su color medio: el recuadro de la cabeza y el margen `padding` (25 %), ampliado a la cuadrícula de 8 px de los bloques de luminancia del JPEG. Así la luminancia de la cabeza sigue plana en la foto del evento. Después estampa el aviso "DOBLE DE PRUEBA - SOLO VIDEO SIMULADO" en una franja negra al pie del cuadro. El aviso no tapa el código de cuadro.
+- Falla cerrada: si el código no se lee, o si el simulador no tiene la verdad de ese tick, el anonimizador devuelve un cuadro negro y los detectores no devuelven personas. Una cámara real no tiene código: ninguna imagen suya sale del doble.
 - Exige `VISIONKIT_STANDIN_SIMULATED_ONLY=1`. Sin la variable, ninguna clase funciona y la licencia queda negada (falla cerrada).
-- El anonimizador estampa en cada cuadro el aviso "DOBLE DE PRUEBA - SIN ANONIMIZAR - SOLO DATOS SIMULADOS".
+- Configuración, leída 1 vez y validada: `VISIONKIT_STANDIN_TRUTH_URL` (`http://<host>:<puerto>`, sin credenciales ni ruta), `VISIONKIT_STANDIN_CAMERA` (`p01-pan1`) y `VISIONKIT_STANDIN_TRUTH_TOKEN_FILE` (por defecto `/run/camera-lab/truth-token`). El archivo del token es del usuario del proceso, con modo 0600 o 0400, sin enlace simbólico. Una configuración inválida detiene cada clase. El token no va a un argumento, a un log ni a un mensaje de error.
+- Cliente HTTP: biblioteca estándar, 1 conexión persistente por hilo, plazo de 0,3 s, respuesta de 256 KiB como máximo, cada campo revisado con límites. Caché de 64 ticks. Tras una falla de red, el cliente espera 1 s antes de otra petición.
 - No entra en ninguna imagen. El contenedor de desarrollo de `camera-lab` monta `dev/visionkit_standin/visionkit` en modo lectura y lo pone en `PYTHONPATH` (`infra/compose.camera-lab.yaml`). No entra en el paquete `hss-edge` ni en su imagen: está fuera de `src/` y `.dockerignore` no la incluye. `tests/test_packaging.py` lo comprueba.
+- `dev/visionkit_standin/truth_check.py` compara una miniatura de `P-11` con la verdad del simulador. Solo lo usa `make edge-e2e` (grupo v), dentro del contenedor `camera-lab`.
 - ruff revisa la carpeta. mypy no la revisa: importa numpy y OpenCV, que `uv.lock` no tiene.
 
-Tests del doble (`dev/visionkit_standin/tests/test_standin.py`, 23 tests):
+Tests del doble (`dev/visionkit_standin/tests/test_standin.py`, 87 tests):
 
-- 14 tests de lógica pura (guarda, licencia, guion, modelos) corren en `make edge-test`, sin numpy ni OpenCV.
-- 9 tests de las clases con imagen necesitan numpy y OpenCV. Sin esas librerías, pytest los omite. Corren en la imagen `gchub-camera-lab:dev`, con pytest en una carpeta temporal (`docs/borde/05_integracion-camera-lab-con-doble.md`).
+- Los tests de lógica pura (guarda, licencia, bits del código contra `frame_code_vectors.json`, configuración, archivo del token y cliente contra un simulador falso en `127.0.0.1`) corren en `make edge-test`, sin numpy ni OpenCV.
+- Los tests con imagen (lectura del código en 3 tamaños, tras JPEG con calidad 80 y tras un desenfoque; cuadro negro sin código o sin verdad; recuadros en píxeles; cabeza plana; aviso fuera del código) necesitan numpy y OpenCV. En `make edge-test` se omiten.
+- `scripts/standin-test.sh` ejecuta los 87 tests en la imagen `gchub-camera-lab:dev` (la construye `make edge CAMERA_LAB_DIR=<ruta>`). El script instala pytest desde `uv.lock` (grupo de desarrollo, con hashes) en una carpeta temporal y lo monta en modo lectura. El contenedor corre sin red, sin root y con la raíz de solo lectura.
+- `frame_code_vectors.json` es la copia normativa del código de cuadro. Un test de Vitest del simulador lo lee (`apps/simulator/src/video/frame-code.spec.ts`). No lo cambies sin cambiar el simulador.
 
 ## Cómo ejecutar los tests
 
@@ -211,15 +219,16 @@ Los tests leen archivos de `packages/edge-contract`. Ejecútalos desde el reposi
 
 ### Con la fuente `camera-lab` (etapa 3)
 
-ADVERTENCIA: el doble de `visionkit` no anonimiza. Usa esta forma solo con la cámara virtual del simulador.
+ADVERTENCIA: el doble de `visionkit` no es un anonimizador. Usa esta forma solo con la cámara virtual del simulador.
 
 `make edge CAMERA_LAB_DIR=<ruta de un clon de camera-lab>` agrega `infra/compose.camera-lab.yaml`:
 
 1. Construye `gchub-edge:dev` y `gchub-camera-lab:dev` con `scripts/camera-lab-image.sh` (`infra/camera-lab/Dockerfile.dev`, desde el clon). El script resuelve la ruta a una carpeta absoluta y rechaza otro valor. Make rechaza un valor con `$`.
 2. Inicia `edge-upload`, el punto TLS de desarrollo de la subida.
 3. Inicia `hss-edge` con `HSS_EDGE_SOURCE=camera-lab`, `HSS_EDGE_UPLOAD_URL=https://web:8443` y la CA de `edge-upload`.
-4. Inicia `camera-lab` dentro del espacio de red de `hss-edge`, sobre la cámara virtual `p01-pan1`. El entrypoint apaga los dibujos del banco.
-5. Espera la línea `camera-lab camera online` (180 s como máximo) y la línea `mqtt connected`.
+4. Actualiza el simulador y MediaMTX si el stack corre sin la verdad de los flujos codificados (`SIM_TRUTH_TOKEN`).
+5. Inicia `camera-lab` dentro del espacio de red de `hss-edge`, sobre el flujo codificado `lab-p01-pan1`. El entrypoint pide las zonas al simulador, escribe el token de la verdad en un archivo privado y apaga los dibujos del banco.
+6. Espera la línea `camera-lab camera online` (180 s como máximo) y la línea `mqtt connected`.
 
 - `make edge-e2e` prueba la cadena completa (unos 3 min).
 - `make edge` sin `CAMERA_LAB_DIR` vuelve a la fuente `fake` y borra los contenedores `camera-lab` y `edge-upload`.

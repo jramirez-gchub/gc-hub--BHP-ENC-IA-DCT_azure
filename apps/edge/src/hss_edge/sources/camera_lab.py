@@ -34,6 +34,11 @@ Rules:
   and without evidence manifest, and a log code says why.
   Limit: the bench is sampled every `poll_sec`. A change that is undone between 2 samples (drawings on and off again)
   is not seen: camera-lab offers no counter of changes (ADR 0033, accepted risk).
+- Box of a finding: the bench event has no box, only a tracking number. The source keeps the last `BOX_SAMPLES` boxes
+  of each track with their bench time (`/api/observations` `timestamp`, the clock of the event `t`) and sends the box
+  of the event time: between the boxes read before and after it, in proportion to the time, else the nearest one.
+  The box then matches the photo, which the bench takes at the event time. Limit: a person who changes speed or
+  direction between 2 reads gets an approximate box.
 - Deduplication and restart: `findingId` is a UUID v5 of the event id. The ids of the events already handed to the
   agent are saved in `<data>/camera-lab/seen.json`. An id is saved at the next `poll()`, after the agent queued the
   event in its outbox: a crash in between sends the event again with the same `findingId` (the cloud answers
@@ -49,7 +54,7 @@ import re
 import socket
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -85,8 +90,11 @@ MAX_SEEN_FILE_BYTES = 64 * 1024
 MAX_FRAME_SIDE = 16384
 BOX_MEMORY_SEC = 30.0
 REQUEST_TIMEOUT_SEC = 3.0
-# Boxes kept in memory (track number -> box), at most: 2 full lists of people.
+# Tracks with boxes kept in memory, at most: 2 full lists of people.
 MAX_BOXES = 2 * MAX_PEOPLE
+# Boxes kept per track, newest last. With the default read period they cover the seconds around an event.
+BOX_SAMPLES = 8
+Box = tuple[float, float, float, float]
 # `cameras()` reports the camera offline when the bench thread has not finished a read for this long.
 STALE_CYCLES = 3
 MIN_STALE_SEC = 30.0
@@ -283,8 +291,9 @@ class CameraLabSource:
         self._anonymized_since: dict[str, float] = {}
         # Bench role -> time since the drawings are seen off without a break. Only the panorama can be present.
         self._clean_since: dict[str, float] = {}
-        # Track number -> (normalized box, time seen). In memory only; never sent and never logged.
-        self._boxes: dict[int, tuple[tuple[float, float, float, float], float]] = {}
+        # Track number -> (boxes with their bench time, oldest first; time seen). In memory only; never sent and
+        # never logged.
+        self._boxes: dict[int, tuple[deque[tuple[float, Box]], float]] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.dropped = 0
@@ -423,9 +432,17 @@ class CameraLabSource:
         # Monotonic time: a step back of the wall clock never keeps old boxes alive.
         seen_at = self._monotonic()
         for person in people:
-            if person.track_id is not None:
-                self._boxes.pop(person.track_id, None)
-                self._boxes[person.track_id] = (person.bbox, seen_at)
+            if person.track_id is None:
+                continue
+            # Pop and insert again: the dict keeps the tracks in the order they were last seen.
+            samples = self._boxes.pop(person.track_id, (deque(maxlen=BOX_SAMPLES), 0.0))[0]
+            # The bench time of the box (the clock of an event `t`). A bench without it: the time of this read.
+            taken = now if person.timestamp is None else person.timestamp
+            if not samples or taken > samples[-1][0]:
+                samples.append((taken, person.bbox))
+            elif taken == samples[-1][0]:
+                samples[-1] = (taken, person.bbox)
+            self._boxes[person.track_id] = (samples, seen_at)
         for track, (_, seen) in list(self._boxes.items()):
             if seen_at - seen > BOX_MEMORY_SEC:
                 del self._boxes[track]
@@ -473,9 +490,7 @@ class CameraLabSource:
 
     def _handle_event(self, event: BenchEvent, frame: tuple[int, int], proof_start: float) -> None:
         fid = finding_id(self._point.point_id, event.event_id)
-        box = None
-        if event.track_id is not None and event.track_id in self._boxes:
-            box = self._boxes[event.track_id][0]
+        box = None if event.track_id is None else self._box_at(event.track_id, event.t)
         thumbnail: dict[str, Any] | None = None
         withheld = None if self._uploader is None else self._photo_withheld(event, proof_start)
         if withheld is not None:
@@ -504,6 +519,25 @@ class CameraLabSource:
             if thumbnail is not None:
                 manifest = build_manifest(finding, thumbnail["sha256"], thumbnail["bytes"])
                 self._queue.append((SourceEvent("evidence", manifest, iso_now()), None))
+
+    def _box_at(self, track_id: int, t: float) -> Box | None:
+        """The box of a track at the bench time `t` (the time of an event and of its photo): between the boxes read
+        before and after `t`, in proportion to the time; else the box nearest in time. `None` for an unknown track."""
+        entry = self._boxes.get(track_id)
+        if entry is None or not entry[0]:
+            return None
+        before: tuple[float, Box] | None = None
+        for taken, box in entry[0]:
+            if taken <= t:
+                before = (taken, box)
+                continue
+            if before is None:
+                return box
+            share = (t - before[0]) / (taken - before[0])
+            # Each value moves in a straight line: the result stays inside the frame because both boxes are inside.
+            (x0, y0, w0, h0), (x1, y1, w1, h1) = before[1], box
+            return (x0 + (x1 - x0) * share, y0 + (y1 - y0) * share, w0 + (w1 - w0) * share, h0 + (h1 - h0) * share)
+        return None if before is None else before[1]
 
     def _photo_withheld(self, event: BenchEvent, proof_start: float) -> str | None:
         """Why the photo of the event may not leave the edge (a log code), or `None` when both proofs hold: both states

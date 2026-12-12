@@ -17,7 +17,7 @@ Fuente: `GET /api/epp/eventos`, más `GET /api/observations` para el recuadro y 
 | `severity` | No existe en el evento | Provisional: tabla fija. En producción viene de `cfg/rules` |
 | `pointId` | No existe | Configuración de `hss-edge` (`P-11` en desarrollo) |
 | `cameraId` | `camera` es el rol local (`panorama`, `ptz`) | `hss-edge` traduce el rol: `P-11-PAN-1`, `P-11-PTZ-1` |
-| `zoneId` | `zone` es el nombre de la zona, o `null` | Implementación: `hss-edge` no escribe en el banco. Una zona del banco corresponde a una zona del `inventory` si su nombre es igual al `zoneId` o al nombre de esa zona. En desarrollo, el contenedor de `camera-lab` crea la zona `Z-P11-MON` al iniciar |
+| `zoneId` | `zone` es el nombre de la zona, o `null` | Implementación: `hss-edge` no escribe en el banco. Una zona del banco corresponde a una zona del `inventory` si su nombre es igual al `zoneId` o al nombre de esa zona. En desarrollo, el contenedor de `camera-lab` crea al iniciar las zonas `Z-P11-EXC` y `Z-P11-CEL` (zonas del simulador proyectadas a la imagen) y `Z-P11-MON` (cuadro completo, sin marcas) |
 | `capturedAt` | `t` (segundos de reloj) | Sin brecha |
 | `confidence` | No existe. La fuente `visionkit` informa 1.0 siempre y el banco lo anula | Provisional: 0.5. Decisión abierta en el ADR 0033 |
 | `condition` | No existe | Provisional: `normal` |
@@ -27,7 +27,7 @@ Fuente: `GET /api/epp/eventos`, más `GET /api/observations` para el recuadro y 
 | `evidence.thumbnail` | `GET /api/epp/eventos/{id}.jpg`: SHA-256 y tamaño | La foto trae los dibujos del banco (recuadros, estado de EPP y número de seguimiento) si nadie los apagó. `hss-edge` sube la foto solo si `/api/status` informa `overlays` en `false` desde antes del evento (ADR 0033) |
 | `evidence.clip` | No existe | `null` |
 | `status`, `closedAt` | El evento no tiene fin | Provisional: 1 solo mensaje, `closed`, con `closedAt` igual a `capturedAt` |
-| `modelVersion` | No existe | Versión de la fuente. Con el doble: `visionkit-standin-0.1.0` |
+| `modelVersion` | No existe | Versión de la fuente. Con el doble: `visionkit-standin-0.2.0` |
 
 El número de seguimiento (`track_id`) se usa solo en la memoria de `hss-edge`. El contrato rechaza `trackId` y `personId`.
 

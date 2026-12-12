@@ -6,30 +6,49 @@
   "activatedAt": "2026-12-11T09:00:00-03:00",
   "location": { "lat": -30.0095, "lon": -99.992 },
   "softwareVersion": "hss-edge/0.1.0",
-  "modelVersion": "visionkit-standin-0.1.0",
+  "modelVersion": "visionkit-standin-0.2.0",
   "rulesVersion": "r-0",
   "cameras": [
     {
       "cameraId": "P-11-PAN-1",
       "code": "PAN-1",
       "role": "panoramic",
-      "label": "Panorámica 1",
-      "position": { "x": 0, "y": 0, "heightM": 6 },
+      "label": "Panorámica 180° 1",
+      "position": { "x": 0, "y": 0, "heightM": 9 },
       "panDeg": 0,
       "tiltDeg": -10,
-      "hfovDeg": 90,
-      "rangeM": 60
+      "hfovDeg": 180,
+      "rangeM": 120
     }
   ],
-  "zonesVersion": 1,
+  "zonesVersion": 2,
   "zones": [
     {
       "zoneId": "Z-P11-MON",
       "kind": "monitoring",
       "name": "Cuadro completo de la panorámica",
-      "polygon": [[-30, 5], [30, 5], [30, 60], [-30, 60]],
+      "polygon": [[-120, 0], [120, 0], [120, 120], [-120, 120]],
       "cameraIds": ["P-11-PAN-1"],
-      "activeEventTypeIds": ["no_helmet", "no_vest", "restricted_zone_entry"]
+      "activeEventTypeIds": ["no_helmet", "no_vest"]
+    },
+    {
+      "zoneId": "Z-P11-EXC",
+      "kind": "exclusion",
+      "name": "Z-Exclusión excavadora",
+      "polygon": [
+        [44, 126], [50.9, 124.6], [56.7, 120.7], [60.6, 114.9], [62, 108], [60.6, 101.1], [56.7, 95.3], [50.9, 91.4],
+        [44, 90], [37.1, 91.4], [31.3, 95.3], [27.4, 101.1], [26, 108], [27.4, 114.9], [31.3, 120.7], [37.1, 124.6]
+      ],
+      "cameraIds": ["P-11-PAN-1"],
+      "activeEventTypeIds": ["restricted_zone_entry"]
+    },
+    {
+      "zoneId": "Z-P11-CEL",
+      "kind": "restricted",
+      "name": "Z-Cruce vía de acarreo",
+      "polygon": [[-20, 44], [-4, 44], [-4, 80], [-20, 80]],
+      "cameraIds": ["P-11-PAN-1"],
+      "activeEventTypeIds": ["phone_in_prohibited_zone"]
     }
   ]
 }

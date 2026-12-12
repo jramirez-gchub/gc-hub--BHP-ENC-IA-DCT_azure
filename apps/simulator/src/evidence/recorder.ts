@@ -16,6 +16,12 @@ export const CLIP_FPS = 15
 export const CLIP_SECONDS = 6
 export const MAX_CONCURRENT_CLIPS = 2
 const MAX_CONCURRENT_THUMBNAILS = 2
+/**
+ * Threads of the H.264 encoder of a clip. Without it libx264 starts 1.5 threads per CPU core and keeps frames for each
+ * of them: on a host with 20 cores one clip of 1280x720 takes 325 MB, with 2 threads 153 MB, in the same time
+ * (measured, 90 frames). 2 clips and the snapshots of one period then went over the memory limit of the container.
+ */
+export const CLIP_ENCODER_THREADS = ['-threads', '2'] as const
 const MAX_QUEUED_THUMBNAILS = 8
 const MAX_PENDING_FRAMES = 15
 /** Wall-clock limit of a recording from its first frame. A paused simulation stops the frames. */
@@ -192,7 +198,7 @@ export function createEvidenceRecorder(options: EvidenceOptions): EvidenceRecord
     const args = [
       ...input, '-framerate', String(CLIP_FPS), '-i', 'pipe:0', '-an',
       '-c:v', 'libx264', '-profile:v', 'baseline', '-bf', '0', '-pix_fmt', 'yuv420p', '-preset', 'veryfast',
-      '-g', String(CLIP_FPS), '-r', String(CLIP_FPS), '-movflags', '+faststart', '-f', 'mp4', '-y', tmpPath(job.id, 'clip'),
+      ...CLIP_ENCODER_THREADS, '-g', String(CLIP_FPS), '-r', String(CLIP_FPS), '-movflags', '+faststart', '-f', 'mp4', '-y', tmpPath(job.id, 'clip'),
     ]
     const proc = spawn(ffmpegPath, args)
     job.proc = proc

@@ -147,7 +147,10 @@ e2e-changed: .env
 # With CAMERA_LAB_DIR=<path to a clone of camera-lab>: builds gchub-camera-lab:dev from that folder with
 # scripts/camera-lab-image.sh (camera-lab never enters this repository), starts edge-upload, hss-edge with the source
 # `camera-lab` and the bench, and also waits up to EDGE_LAB_WAIT s for the log line `camera-lab camera online` (video
-# live and anonymization reported active).
+# live and anonymization reported active). The bench reads the coded stream lab-p01-pan1 and the truth routes of the
+# simulator (SIM_TRUTH_TOKEN): `sim-env` adds the token to an old .env, `up --no-build --no-deps simulator` recreates the simulator
+# only if its image or its configuration changed (a stack started before the token), and MediaMTX starts again if its
+# running configuration (API on 127.0.0.1:9997 inside its container) has no lab- path.
 EDGE_WAIT ?= 60
 EDGE_LAB_WAIT ?= 180
 CAMERA_LAB_DIR ?=
@@ -162,7 +165,7 @@ export CAMERA_LAB_DIR
 # gives its own: the observation period of the simulator and the heartbeat of the app. Empty: the defaults (300 s, 30 s).
 edge: export SIM_OBSERVATION_PERIOD_SEC ?= $(shell $(COMPOSE) exec -T simulator printenv SIM_OBSERVATION_PERIOD_SEC 2>/dev/null)
 edge: export SIM_EDGE_HEARTBEAT_SEC ?= $(shell $(COMPOSE) exec -T web printenv NUXT_TOWER_EDGE_HEARTBEAT_SECONDS 2>/dev/null)
-edge: .env
+edge: .env sim-env
 	@$(COMPOSE) ps --status running --services | grep -qx mqtt || { echo "El stack no está en marcha: ejecuta make up primero"; exit 1; }
 ifeq ($(strip $(value CAMERA_LAB_DIR)),)
 	$(COMPOSE) --profile edge build hss-edge
@@ -170,6 +173,9 @@ ifeq ($(strip $(value CAMERA_LAB_DIR)),)
 	$(COMPOSE) --profile edge up --detach --no-deps hss-edge
 else
 	./scripts/camera-lab-image.sh "$$CAMERA_LAB_DIR"
+	$(COMPOSE) up --no-build --detach --no-deps --wait --wait-timeout 300 simulator
+	@$(COMPOSE) exec -T simulator sh -c 'test -n "$$SIM_TRUTH_TOKEN"' || { echo "El simulador corre sin SIM_TRUTH_TOKEN: ejecuta make up y otra vez make edge CAMERA_LAB_DIR=<ruta>"; exit 1; }
+	@$(COMPOSE) exec -T mediamtx wget -q -O - http://127.0.0.1:9997/v3/config/paths/list | grep -q '"name":"~^lab-' || $(COMPOSE) up --detach --no-deps --wait --wait-timeout 120 --force-recreate mediamtx
 	$(COMPOSE) --profile edge build hss-edge
 	$(LAB_COMPOSE) rm --stop --force camera-lab
 	$(LAB_COMPOSE) up --detach --no-deps --wait --wait-timeout 60 edge-upload

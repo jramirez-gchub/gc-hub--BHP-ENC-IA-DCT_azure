@@ -8,16 +8,19 @@
 #   camera-lab   the bench, inside the network namespace of hss-edge
 # `make down` and `make reset` add this file too: they remove these containers and (reset) the volume edge-upload-tls.
 #
-#   camera-lab ──RTSP──▶ mediamtx (site)               the virtual camera p01-pan1 of the simulated world
+#   camera-lab ──RTSP──▶ mediamtx (site)               lab-p01-pan1: the virtual camera p01-pan1 with a frame code
+#   camera-lab ──HTTP──▶ simulator:8710 (site)          the truth of each coded frame (truth token), for the stand-in
 #   hss-edge ──GET 127.0.0.1:8765──▶ camera-lab        same network namespace: the bench listens on loopback only
 #   hss-edge ──MQTT mTLS──▶ link ──▶ broker            as in infra/compose.edge.yaml
 #   hss-edge ──HTTPS──▶ edge-upload ──TCP──▶ link (web:3100 on `site`) ──▶ app      the link faults apply to P-11 too
 #
 # camera-lab is untrusted external code (not in this repository): non-root, read-only root, no capability, no host
-# folder except the 2 read-only files below, and no secret except the read credential of the simulated cameras. Its
-# Python dependencies are locked with hashes (infra/camera-lab/requirements.txt). It shares the network namespace of
-# hss-edge, never its files: the MQTT key and the upload token stay out of its reach. It can reach the `site` network
-# (also the simulator console, without token by default) and the internet: an accepted risk of development (ADR 0033).
+# folder except the read-only files below, and no secret except the read credential of the simulated cameras and the
+# truth token of the simulator. Its Python dependencies are locked with hashes (infra/camera-lab/requirements.txt). It
+# shares the network namespace of hss-edge, never its files: the MQTT key and the upload token stay out of its reach.
+# It can reach the `site` network (also the simulator console, without token by default, and port 8710 of the
+# simulator, whose raw video needs another token, SIM_RAW_TOKEN, that this container never gets) and the internet: an
+# accepted risk of development (ADR 0033).
 
 services:
   edge-upload:
@@ -61,6 +64,8 @@ services:
       HSS_EDGE_SOURCE: camera-lab
       HSS_EDGE_ALLOW_FAKE_SOURCE: ''
       HSS_EDGE_CAMERA_LAB_URL: http://127.0.0.1:8765
+      # Bench reads every 1 s: the box of a finding is interpolated between the reads around the event.
+      HSS_EDGE_CAMERA_LAB_POLL_SEC: '1'
       # Same period as the simulated worlds (`make up OBSERVATION_PERIOD=60` for the tests).
       HSS_EDGE_OBSERVATION_PERIOD_SEC: ${SIM_OBSERVATION_PERIOD_SEC:-300}
       HSS_EDGE_UPLOAD_URL: https://web:8443
@@ -91,9 +96,10 @@ services:
     # belongs to hss-edge, so a restart of this container never cuts the MQTT link of P-11.
     network_mode: service:hss-edge
     environment:
-      # The virtual panoramic camera of P-01 in the simulated world. Simulated video only: the stand-in does not
-      # anonymize (apps/edge/dev/visionkit_standin).
-      CAMERA_LAB_CAMERA_URL: rtsp://mediamtx:8554/p01-pan1
+      # The coded stream of the virtual panoramic camera p01-pan1 of P-01: the same video with a frame code in its OSD
+      # strip (apps/simulator/src/video/frame-code.ts). Simulated video only: the stand-in is not an anonymizer, it
+      # hides the heads that the simulator reports (apps/edge/dev/visionkit_standin).
+      CAMERA_LAB_CAMERA_URL: rtsp://mediamtx:8554/lab-p01-pan1
       # Read credential of the camera streams. The entrypoint writes it into a private file of the tmpfs /run/camera-lab
       # and removes both variables from the environment of the bench. Never in a process argument or a log.
       CAMERA_LAB_RTSP_USER: ${SIM_RTSP_READ_USER:-viewer}
@@ -105,6 +111,15 @@ services:
       # carry none. hss-edge uploads a photo only with the drawings off. scripts/edge-e2e.sh starts the container once
       # with 1 (drawings on) to prove that hss-edge then withholds every photo.
       CAMERA_LAB_OVERLAYS: ${CAMERA_LAB_OVERLAYS:-0}
+      # Truth of the simulated world for the stand-in: persons, PPE, phone and head of each coded frame, and the
+      # ground zones of the camera in the image. The entrypoint writes the token into /run/camera-lab/truth-token
+      # (mode 0600) and removes CAMERA_LAB_TRUTH_TOKEN from the environment of the bench. Never in a process argument
+      # or a log. The raw video token (SIM_RAW_TOKEN) is another secret: this container never gets it.
+      VISIONKIT_STANDIN_TRUTH_URL: http://simulator:8710
+      VISIONKIT_STANDIN_CAMERA: p01-pan1
+      # Empty default: `make down` and `make reset` read this file with an old .env too. Empty, the entrypoint stops
+      # with the action to take (make up, then make edge).
+      CAMERA_LAB_TRUTH_TOKEN: ${SIM_TRUTH_TOKEN:-}
       PYTHONPATH: /standin
       # numpy and OpenCV threads: the stand-in runs no model, 2 are enough.
       OMP_NUM_THREADS: '2'
@@ -112,13 +127,15 @@ services:
     volumes:
       - ../apps/edge/dev/visionkit_standin/visionkit:/standin/visionkit:ro
       - ./camera-lab/entrypoint.py:/opt/gchub/entrypoint.py:ro
+      # The concordance check of scripts/edge-e2e.sh (thumbnail against the truth). Only that script runs it.
+      - ../apps/edge/dev/visionkit_standin/truth_check.py:/opt/gchub-dev/truth_check.py:ro
     depends_on:
       hss-edge:
         condition: service_started
     read_only: true
     tmpfs:
       - /tmp:size=64m
-      # kit.json and the credential file. Lost at every stop.
+      # kit.json, the credential file and the truth token. Lost at every stop.
       - /run/camera-lab:uid=10002,gid=10002,mode=0700,size=1m
       # Data folder of the bench: zone, sources, events and their photos. Lost at every stop: a new container makes
       # new events (new ids). hss-edge remembers the ids it sent in the volume edge-data.

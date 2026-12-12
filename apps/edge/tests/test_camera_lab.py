@@ -14,7 +14,7 @@ import pytest
 from hss_edge.agent import Agent
 from hss_edge.contract import data_check, event_issues
 from hss_edge.log import Logger
-from hss_edge.mapping import finding_id
+from hss_edge.mapping import finding_id, pixel_box
 from hss_edge.sources.base import SourceEvent
 from hss_edge.sources.camera_lab import MAX_JSON_BYTES, BenchClient, BenchError, CameraLabSource
 from hss_edge.uploader import Uploader
@@ -619,6 +619,65 @@ def test_the_boxes_in_memory_have_a_bound_and_use_the_monotonic_clock(setup: Set
     bench.set_json("/api/observations", {"people": []})
     setup.source.step()
     assert setup.source._boxes == {}
+
+
+def _box_of_event(setup: Setup, bench: FakeBench, samples: list[tuple[float, list[float], float | None]],
+                  event_t: float) -> list[Any]:  # fmt: skip
+    """Boxes of the finding of one event of track 2, after the reads in `samples`: (read time, bbox, bench time)."""
+    person = fixture("observations")["people"][1]
+    event = {**fixture("eventos")[1], "t": event_t}
+    events: list[SourceEvent] = []
+    for index, (at, bbox, taken) in enumerate(samples):
+        bench.set_json("/api/observations", {"people": [{**person, "bbox": bbox, "timestamp": taken}]})
+        if index == len(samples) - 1:
+            bench.set_json(EVENTS_PATH, [event])
+        events = setup.step(at)
+    findings = [e.data for e in events if e.kind == "finding"]
+    assert len(findings) == 1
+    _assert_valid(events)
+    boxes: list[Any] = findings[0]["boxes"]
+    return boxes
+
+
+def test_the_box_of_a_finding_is_the_box_at_the_event_time(setup: Setup, bench: FakeBench) -> None:
+    # The person walks to the right: x 0.10 at t0, 0.30 at t0 + 2. The event is at t0 + 0.5: x 0.15, not 0.30.
+    t0 = BEFORE_EVENTS
+    samples = [(t0 + 0.1, [0.10, 0.5, 0.1, 0.2], t0), (t0 + 2.1, [0.30, 0.5, 0.1, 0.2], t0 + 2.0)]
+    assert _box_of_event(setup, bench, samples, t0 + 0.5) == [pixel_box((0.15, 0.5, 0.1, 0.2), (1280, 720))]
+
+
+def test_the_box_of_an_event_after_the_last_sample_is_the_last_one(setup: Setup, bench: FakeBench) -> None:
+    t0 = BEFORE_EVENTS
+    samples = [(t0 + 0.1, [0.10, 0.5, 0.1, 0.2], t0), (t0 + 2.1, [0.30, 0.5, 0.1, 0.2], t0 + 2.0)]
+    assert _box_of_event(setup, bench, samples, t0 + 2.05) == [pixel_box((0.30, 0.5, 0.1, 0.2), (1280, 720))]
+
+
+def test_the_box_of_an_event_before_the_first_sample_is_the_first_one(setup: Setup, bench: FakeBench) -> None:
+    t0 = BEFORE_EVENTS
+    samples = [(t0 + 1.1, [0.10, 0.5, 0.1, 0.2], t0 + 1.0), (t0 + 2.1, [0.30, 0.5, 0.1, 0.2], t0 + 2.0)]
+    assert _box_of_event(setup, bench, samples, t0 + 0.5) == [pixel_box((0.10, 0.5, 0.1, 0.2), (1280, 720))]
+
+
+def test_a_bench_without_box_times_uses_the_read_times(setup: Setup, bench: FakeBench) -> None:
+    t0 = BEFORE_EVENTS
+    samples = [(t0, [0.10, 0.5, 0.1, 0.2], None), (t0 + 2, [0.30, 0.5, 0.1, 0.2], None)]
+    assert _box_of_event(setup, bench, samples, t0 + 1) == [pixel_box((0.20, 0.5, 0.1, 0.2), (1280, 720))]
+
+
+def test_the_boxes_of_a_track_have_a_bound_and_ignore_an_older_box(setup: Setup, bench: FakeBench) -> None:
+    from hss_edge.sources.camera_lab import BOX_SAMPLES
+
+    person = fixture("observations")["people"][1]
+    t0 = BEFORE_EVENTS
+    for index in range(BOX_SAMPLES + 4):
+        bench.set_json("/api/observations", {"people": [{**person, "timestamp": t0 + index}]})
+        setup.step(t0 + index)
+    # A box older than the newest one (a bench clock that steps back) is not kept.
+    bench.set_json("/api/observations", {"people": [{**person, "timestamp": t0}]})
+    setup.step(t0 + 20)
+    samples = setup.source._boxes[person["track_id"]][0]
+    assert len(samples) == BOX_SAMPLES
+    assert [taken for taken, _ in samples] == [t0 + 4 + index for index in range(BOX_SAMPLES)]
 
 
 # ---------------------------------------------------------------- total deadline of the bench client

@@ -9,8 +9,11 @@ import { createRenderTarget } from '../render/target.ts'
 import type { World } from '../world/world.ts'
 import type { Simulation } from './simulation.ts'
 
-/** The frame buffer is reused on the next tick: copy the bytes that you keep. */
-export type FrameListener = (frame: RenderTarget, world: World) => void
+/**
+ * The frame buffer is reused on the next tick: copy the bytes that you keep. `renderedTick` is the world tick at
+ * which the frame was drawn: in the `freeze` and `slow` modes a repeated frame keeps the tick of its render.
+ */
+export type FrameListener = (frame: RenderTarget, world: World, renderedTick: number) => void
 
 /**
  * Fault modes of a camera feed (Fase 7). `down`: no frames at all and the raw server refuses the camera, so the
@@ -30,6 +33,8 @@ export class CameraFeeds {
   readonly height: number
   readonly #listeners = new Map<string, Set<FrameListener>>()
   readonly #targets = new Map<string, RenderTarget>()
+  readonly #renderTicks = new Map<string, number>()
+  readonly #simulation: Simulation
   readonly #onError: (error: unknown) => void
   readonly #offTick: () => void
   readonly #modes = new Map<string, FeedMode>()
@@ -40,6 +45,7 @@ export class CameraFeeds {
     this.width = options.width
     this.height = options.height
     this.#onError = options.onError ?? (error => console.error(error))
+    this.#simulation = simulation
     this.#offTick = simulation.onTick(world => this.#render(world))
   }
 
@@ -58,8 +64,19 @@ export class CameraFeeds {
       if (current.size === 0) {
         this.#listeners.delete(cameraId)
         this.#targets.delete(cameraId)
+        this.#renderTicks.delete(cameraId)
       }
     }
+  }
+
+  /** The current world of the simulation (a reset replaces it). */
+  get world(): World {
+    return this.#simulation.world
+  }
+
+  /** Called after every reset of the simulation. Returns the function that removes the listener. */
+  onReset(listener: () => void): () => void {
+    return this.#simulation.onReset(() => listener())
   }
 
   /** Sets a fault mode. `normal` clears it. Deterministic: it acts on the next tick. */
@@ -93,6 +110,7 @@ export class CameraFeeds {
     this.#offTick()
     this.#listeners.clear()
     this.#targets.clear()
+    this.#renderTicks.clear()
   }
 
   #render(world: World): void {
@@ -114,10 +132,14 @@ export class CameraFeeds {
         this.#counters.set(cameraId, count + 1)
         repeat = count % mode.divisor !== 0
       }
-      if (!repeat) renderCamera(world, cameraId, target, { osd: true })
+      if (!repeat) {
+        renderCamera(world, cameraId, target, { osd: true })
+        this.#renderTicks.set(cameraId, world.tick)
+      }
+      const renderedTick = this.#renderTicks.get(cameraId) ?? world.tick
       for (const listener of [...listeners]) {
         try {
-          listener(target, world)
+          listener(target, world, renderedTick)
         }
         catch (error) {
           this.#onError(error)

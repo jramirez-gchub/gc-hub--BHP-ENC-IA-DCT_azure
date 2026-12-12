@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "source": "apps/simulator/src/video/frame-code.ts",
+  "layout": "sync 1010, 16 bits of tick mod 65536, 8 bits CRC-8 over the 2 tick bytes (high byte first); most significant bit first",
+  "cells": 28,
+  "sync": "1010",
+  "crc": { "polynomial": 7, "init": 0 },
+  "white": [255, 255, 255],
+  "black": [0, 0, 0],
+  "quietCells": 1,
+  "cellDivisor": 160,
+  "cellMin": 4,
+  "rounding": "floor(value + 0.5)",
+  "cellFormula": "cell = max(cellMin, floor(width / cellDivisor + 0.5))",
+  "x0Fraction": 0.6,
+  "y0Fraction": 0.0125,
+  "originFormula": "x0 = floor(width * x0Fraction + 0.5), y0 = floor(height * y0Fraction + 0.5); top-left pixel of the first data cell",
+  "reference": { "width": 1280, "height": 720, "cell": 8, "x0": 768, "y0": 9, "rect": [760, 1, 240, 24] },
+  "cases": [
+    { "tick": 0, "bits": "1010000000000000000000000000" },
+    { "tick": 1, "bits": "1010000000000000000100000111" },
+    { "tick": 65535, "bits": "1010111111111111111100100100" },
+    { "tick": 65536, "bits": "1010000000000000000000000000" },
+    { "tick": 4500, "bits": "1010000100011001010010100111" },
+    { "tick": 40321, "bits": "1010100111011000000110000110" },
+    { "tick": 1234567, "bits": "1010110101101000011101011000" }
+  ]
+}

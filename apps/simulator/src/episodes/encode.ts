@@ -1,4 +1,5 @@
 /** ffmpeg encoders of the episodes: one JPEG frame, or an H.264 clip fed frame by frame. Same settings as the recorder. */
+import { CLIP_ENCODER_THREADS } from '../evidence/recorder.ts'
 import { spawnProcess } from '../evidence/spawner.ts'
 import type { EncoderProcess, Spawner } from '../evidence/spawner.ts'
 import { TICK_HZ } from '../world/types.ts'
@@ -20,7 +21,7 @@ export function clipArgs(width: number, height: number, outPath: string): string
   return [
     ...rawInput(width, height), '-framerate', String(TICK_HZ), '-i', 'pipe:0', '-an',
     '-c:v', 'libx264', '-profile:v', 'baseline', '-bf', '0', '-pix_fmt', 'yuv420p', '-preset', 'veryfast',
-    '-g', String(TICK_HZ), '-r', String(TICK_HZ), '-movflags', '+faststart', '-f', 'mp4', '-y', outPath,
+    ...CLIP_ENCODER_THREADS, '-g', String(TICK_HZ), '-r', String(TICK_HZ), '-movflags', '+faststart', '-f', 'mp4', '-y', outPath,
   ]
 }
 

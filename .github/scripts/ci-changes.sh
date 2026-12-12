@@ -31,9 +31,9 @@ select_jobs() {
       infra/camera-lab/*) ;;
       infra/*) web_db=true; packages=true ;;
       scripts/edge-test.sh) edge=true ;;
-      # The end-to-end test of camera-lab and hss-edge and the build of its image run only on a developer machine
-      # (`make edge-e2e`, `make edge CAMERA_LAB_DIR=...`).
-      scripts/edge-e2e.sh | scripts/camera-lab-image.sh) ;;
+      # The end-to-end test of camera-lab and hss-edge, the build of its image and the image tests of the visionkit
+      # stand-in run only on a developer machine (`make edge-e2e`, `make edge CAMERA_LAB_DIR=...`, scripts/standin-test.sh).
+      scripts/edge-e2e.sh | scripts/camera-lab-image.sh | scripts/standin-test.sh) ;;
       # The job `edge` runs `make edge-test`.
       Makefile) web_db=true; edge=true ;;
       scripts/*) web_db=true ;;

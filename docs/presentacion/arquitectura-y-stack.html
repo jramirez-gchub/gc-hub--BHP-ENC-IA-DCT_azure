@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-12-11. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-12. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -385,7 +385,7 @@ abbr.sigla { text-decoration: none; }
       <li>Aplicación <code>web</code>: interfaz, BFF, API, ingesta, comandos firmados y autorización del relé.</li>
       <li>Migraciones <code>web-migrate</code> y esquema de la base de datos.</li>
       <li>Contrato borde–nube <code>@gchub/edge-contract</code> v2.</li>
-      <li>Módulo GC-HUB del borde: comunicación, comandos y actualización (ADR 0028). <span class="etiqueta nv">Propuesta: <code>hss-edge</code> en Python, en <code>apps/edge</code> (ADR 0033). Hoy tiene el canal con la nube y la fuente <code>camera-lab</code> (etapa 3, probada en desarrollo con el doble de <code>visionkit</code>); punto de prueba <code>P-11</code></span></li>
+      <li>Módulo GC-HUB del borde: comunicación, comandos y actualización (ADR 0028). <span class="etiqueta nv">Propuesta (ADR 0033)</span> <code>hss-edge</code> en Python, en <code>apps/edge</code>. Está en <code>main</code> desde el 2026-12-11: tiene el canal con la nube y la fuente <code>camera-lab</code> (etapa 3, probada en desarrollo con el doble de <code>visionkit</code>). Punto de prueba: <code>P-11</code>.</li>
       <li>Simulador: herramienta de desarrollo. No se despliega.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ALC-11">ALC-11</span> <span class="ref req" data-ref="ARQ-14">ARQ-14</span></p></div>
     <div class="card"><h3>Out-house: se declara y BHP lo aprueba</h3><ul class="small">
@@ -430,6 +430,8 @@ abbr.sigla { text-decoration: none; }
         <li>El enlace, el outbox, la guarda de repetición, la configuración y el subidor solo dependen del simulador por el tipo de logger. El agente y los comandos sí dependen del mundo simulado.</li>
         <li>Propuesta (ADR 0033): el borde real <code>hss-edge</code> es un paquete Python propio en <code>apps/edge</code>. No sale del simulador. Usa <code>camera-lab</code>, otro repositorio, para las cámaras y la detección.</li>
         <li>Etapa 3 hecha en desarrollo: cámara virtual <code>p01-pan1</code> → <code>camera-lab</code> con el doble de <code>visionkit</code> → <code>hss-edge</code> → MQTT y HTTPS → aplicación. Piezas solo de desarrollo: la imagen <code>gchub-camera-lab:dev</code> (desde un clon local, nunca en el repositorio), el punto TLS <code>edge-upload</code> y el observador MQTT de la prueba.</li>
+<li>El doble de <code>visionkit</code> (<code>apps/edge/dev/visionkit_standin</code>) tiene solo las llamadas que <code>camera-lab</code> usa. No ejecuta modelos: lee el código de cuadro del flujo <code>lab-p01-pan1</code> y toma del simulador las personas, el casco, el chaleco, el celular y la cabeza de ese cuadro. Oculta cada cabeza con un parche plano. Sin código o sin verdad, entrega un cuadro negro. No es un anonimizador. Exige <code>VISIONKIT_STANDIN_SIMULATED_ONLY=1</code> y estampa un aviso al pie de cada cuadro. No entra en ninguna imagen ni en el CI.</li>
+<li><code>hss-edge</code> no importa <code>camera-lab</code> ni <code>visionkit</code>: lee la API local del banco. Una foto sale del borde solo si el banco informa la anonimización activa y sus dibujos apagados.</li>
         <li>Por confirmar: la licencia de <code>camera-lab</code> y la propiedad y la licencia de <code>visionkit</code>, el paquete de modelos que <code>camera-lab</code> necesita.</li>
         <li>El contrato es abierto (MQTT 5, CloudEvents, JSON Schema): BHP puede usar otro borde. Eso responde a ARQ-16.</li>
       </ul></div>
@@ -788,7 +790,7 @@ scripts/               .env, smoke y pruebas de extremo a extremo
   <p class="origin flow-origin"><b>Origen del flujo</b> <span class="ref req" data-ref="ARQ-14">ARQ-14</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span> <span class="ref std" data-ref="Conventional Commits">Conventional Commits</span></p>
     <div class="grid g2">
     <div class="card"><h3>Ramas y commits</h3><ul class="small">
-      <li>Rama <code>&lt;tipo&gt;/&lt;descripción-en-kebab-case&gt;</code>. Tipos de Conventional Commits; scope opcional <code>tower</code>, <code>auth</code>, <code>infra</code>, <code>ci</code>, <code>docs</code> o <code>sim</code>.</li>
+      <li>Rama <code>&lt;tipo&gt;/&lt;descripción-en-kebab-case&gt;</code>. Tipos de Conventional Commits; scope opcional <code>tower</code>, <code>auth</code>, <code>infra</code>, <code>ci</code>, <code>docs</code>, <code>sim</code> o <code>edge</code>.</li>
       <li>El pull request dice qué cambia, por qué y la verificación con resultados reales.</li>
       <li>Sin force push: para actualizar una rama, merge de <code>main</code>. Un agente no hace push sin una orden, y no aprueba ni fusiona.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref rule" data-ref="AGENTS §4.1">AGENTS §4.1</span> <span class="ref std" data-ref="Conventional Commits">Conventional Commits</span></p></div>
@@ -812,7 +814,7 @@ scripts/               .env, smoke y pruebas de extremo a extremo
       <tr><td>secrets</td><td>trufflehog</td><td>Busca secretos en todo el historial de git.</td><td>Pull request y <code>main</code></td><td class="src-cell"><span class="ref req" data-ref="ARQ-13">ARQ-13</span> <span class="ref rule" data-ref="AGENTS §5.5">AGENTS §5.5</span></td></tr>
       <tr><td rowspan="2">dependencies</td><td>osv-scanner</td><td>Compara los lockfiles (<code>pnpm-lock.yaml</code> y <code>apps/edge/uv.lock</code>) con la base de vulnerabilidades OSV. Las excepciones revisadas están en <code>osv-scanner.toml</code>.</td><td rowspan="2">Pull request, <code>main</code> y cada día</td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
       <tr><td style="font-weight: 400; white-space: normal">pnpm-audit</td><td>Falla con una vulnerabilidad alta o crítica. Sin excepciones.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
-      <tr><td>containers</td><td>build-scan</td><td>Construye las imágenes de producción (<code>web</code>, <code>web-migrate</code> y <code>edge</code>), las escanea y genera el SBOM.</td><td>Si cambia la app o el lockfile, y <code>main</code></td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span></td></tr>
+      <tr><td>containers</td><td>build-scan</td><td>Construye las imágenes de producción (<code>web</code>, <code>web-migrate</code> y <code>edge</code>), las escanea y genera el SBOM. La imagen <code>edge</code> actualiza 15 paquetes de Debian de su imagen base, de forma temporal: la imagen base fijada tiene avisos altos con corrección.</td><td>Si cambia la app o el lockfile, y <code>main</code></td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span></td></tr>
       <tr><td rowspan="2">e2e</td><td>changes</td><td>Lint, tipos y checks del paquete <code>e2e/</code>. Muestra las áreas cambiadas. No levanta el stack.</td><td>Pull request y <code>main</code></td><td class="src-cell"><span class="ref adr" data-ref="ADR 0031">ADR 0031</span></td></tr>
       <tr><td style="font-weight: 400; white-space: normal">e2e</td><td>Levanta el stack y ejecuta las pruebas de navegador (Playwright).</td><td>Solo a pedido</td><td class="src-cell"><span class="ref adr" data-ref="ADR 0031">ADR 0031</span></td></tr>
       <tr><td>workflows-lint</td><td>zizmor · actionlint</td><td>Revisa la seguridad y la sintaxis de los propios workflows.</td><td>Si cambia <code>.github/</code></td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §6">AGENTS §6</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
@@ -1453,7 +1455,7 @@ make dev
 </ul></div>
 <div class="card small"><h3>Lo que cambia con un borde real</h3><ul>
 <li>Un borde que cumple el contrato <code>@gchub/edge-contract</code> (diapositiva «Límites del núcleo GC-HUB»).</li>
-<li>Propuesta: <code>hss-edge</code> sobre <code>camera-lab</code>. En desarrollo, un doble de <code>visionkit</code> reemplaza a los modelos: valida la conexión, no la detección ni la anonimización. La cadena completa ya funciona con la cámara virtual del simulador (etapa 3, <code>make edge-e2e</code>). <span class="ref adr" data-ref="ADR 0033">ADR 0033</span></li>
+<li>Propuesta: <code>hss-edge</code> sobre <code>camera-lab</code>. En desarrollo, un doble de <code>visionkit</code> reemplaza a los modelos con datos del simulador: valida la conexión y que las etiquetas coinciden con la imagen simulada, no un modelo ni un anonimizador real. La cadena completa ya funciona con la cámara virtual del simulador (etapa 3, <code>make edge-e2e</code>). <span class="ref adr" data-ref="ADR 0033">ADR 0033</span></li>
 <li>La actualización A/B validada en el equipo real, con un corte de energía durante la actualización (ADR 0028, FAT del 21 al 23-dic).</li>
 <li>Las brechas de la diapositiva «Seguridad» cerradas: PKI real, TLS en todos los saltos, un token de subida por borde y firma de <code>cfg/*</code>.</li>
 <li>El IdP corporativo y la base de datos de producción (Azure SQL Database, ADR 0025). En desarrollo, SQL Server guarda cada cambio y el almacén es el modelo de lectura.</li>

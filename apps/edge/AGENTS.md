@@ -70,6 +70,16 @@ Antes de terminar un cambio, ejecuta en Python 3.10 y en Python 3.12:
 3. `uv run --locked mypy` (modo estricto sobre `src`)
 4. `uv run --locked pytest`
 
-pytest ejecuta también los tests de lógica pura del doble de `visionkit`. Los tests del doble que necesitan numpy y OpenCV se omiten: corren en la imagen de desarrollo de `camera-lab`. No agregues numpy ni OpenCV a `uv.lock`.
+pytest ejecuta también los tests de lógica pura del doble de `visionkit`. Los tests del doble que necesitan numpy y OpenCV se omiten: corren en la imagen de desarrollo de `camera-lab` (`scripts/standin-test.sh`). No agregues numpy ni OpenCV a `uv.lock`.
+
+## 7. Reglas del doble de `visionkit`
+
+1. El doble toma los datos solo del simulador: el código de cuadro del video y la ruta `/truth` (`dev/visionkit_standin/visionkit/_truth.py`). No ejecuta modelos.
+2. Falla cerrada: sin código legible o sin la verdad del tick, el anonimizador devuelve un cuadro negro y los detectores no devuelven personas. No quites esa regla.
+3. El token de la verdad viene solo de un archivo privado (modo 0600 o 0400). Nunca de un argumento ni de una variable con el valor. No lo escribas en un log, un error ni un `repr`.
+4. La URL del simulador es solo `http://<host>:<puerto>`. No aceptes credenciales, ruta ni query.
+5. Revisa cada campo de la respuesta del simulador, con límites de tamaño y de valores. Una respuesta inválida cuenta como sin verdad.
+6. El aviso del doble va al pie del cuadro. No tapes el código de cuadro: la prueba de concordancia lo lee en la foto del evento.
+7. `tests/frame_code_vectors.json` es la copia normativa del código de cuadro. Cámbiala solo junto con `apps/simulator/src/video/frame-code.ts` y su test de paridad.
 
 Si el cambio toca el contrato, ejecuta también `pnpm --filter @gchub/edge-contract test` y `validate-events.ts` sobre los eventos de los tests (`README.md`, sección "Conformidad con el contrato").

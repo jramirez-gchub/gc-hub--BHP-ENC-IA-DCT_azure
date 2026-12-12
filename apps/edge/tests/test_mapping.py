@@ -46,7 +46,7 @@ def test_every_captured_event_gives_a_valid_finding(point: PointMap) -> None:
                                                      "restricted_zone_entry"}  # fmt: skip
     assert all(f["confidence"] == CONFIDENCE == 0.5 for f in findings)
     assert all(f["status"] == "closed" and f["closedAt"] == f["capturedAt"] for f in findings)
-    assert all(f["modelVersion"] == "visionkit-standin-0.1.0" for f in findings)
+    assert all(f["modelVersion"] == "visionkit-standin-0.2.0" for f in findings)
     assert all(f["cameraId"] == "P-11-PAN-1" and f["condition"] == "normal" for f in findings)
 
 
