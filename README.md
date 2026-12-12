@@ -22,10 +22,10 @@ ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador`, `docs/p
 ```text
 apps/web/            Nuxt 4: Torre de Control HSS, BFF OIDC y API de datos (SQL Server y almacén en memoria)
 apps/simulator/      Mundo simulado: 10 puntos, cámaras, borde, historial de 1 mes, consola. Solo desarrollo
-apps/edge/           Borde real hss-edge en Python (ADR 0033): canal MQTT 5 con la nube. Punto de prueba P-11
+apps/edge/           Borde real hss-edge en Python (ADR 0033): canal MQTT 5 con la nube y fuente camera-lab. Punto de prueba P-11
 packages/edge-contract/ Contrato de mensajes entre el borde y la nube (v0.2, ADR 0018 y 0020)
 e2e/                 Pruebas de navegador (Playwright) de las pantallas P1 a P9 (ADR 0031). Ver e2e/README.md
-infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé), compose.edge.yaml (borde real, solo con make edge)
+infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé), compose.edge.yaml (borde real, solo con make edge), compose.camera-lab.yaml y camera-lab/ (banco de camera-lab con el doble de visionkit, solo con make edge CAMERA_LAB_DIR=<ruta>)
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
 docs/requerimientos/ Requerimientos de la Torre de Control HSS y matriz de trazabilidad
@@ -90,7 +90,9 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 | `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 7 min). Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` |
 | `make e2e` | Pruebas de navegador de todas las pantallas (Playwright, ADR 0031). Necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`. `AREAS=p2,p5` ejecuta solo esas áreas; `make e2e-changed`, solo las áreas cambiadas |
 | `make scan-images` | Construye las imágenes `runtime`, `migrate` y `edge` y las escanea con Grype, igual que el job `containers` del CI (unos 4 min). No necesita el stack |
-| `make edge` | Construye y levanta el borde real `hss-edge` como punto `P-11` (ADR 0033). Necesita `make up` o `make dev` |
+| `make edge` | Construye y levanta el borde real `hss-edge` como punto `P-11` (ADR 0033), con la fuente `fake`. Necesita `make up` o `make dev` |
+| `make edge CAMERA_LAB_DIR=<ruta>` | Lo mismo con la fuente `camera-lab`: construye `gchub-camera-lab:dev` desde un clon local de `camera-lab` y levanta el banco con el doble de `visionkit`, sobre la cámara virtual `p01-pan1`. Solo video simulado ([docs/borde/05_integracion-camera-lab-con-doble.md](docs/borde/05_integracion-camera-lab-con-doble.md)) |
+| `make edge-e2e` | Prueba de extremo a extremo de cámara virtual, `camera-lab`, `hss-edge` y nube: hallazgo con miniatura, observaciones, privacidad, falla cerrada del doble y falla cerrada con los dibujos del banco encendidos. Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` y `make edge CAMERA_LAB_DIR=<ruta>`. Unos 3 min. Solo en el equipo |
 | `make edge-test` | Verificaciones de `apps/edge` en contenedores: `uv lock --check`, `ruff`, `mypy` y `pytest` en Python 3.10 y 3.12, y vectores del contrato. No necesita Python ni Node en el equipo |
 
 `make up OBSERVATION_PERIOD=60` fija en 60 s el período de observación EPP del simulador (por defecto 300 s). Usa la variable `OBSERVATION_PERIOD` con cualquier comando que levante el stack.

@@ -140,7 +140,9 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Escanear las imágenes de contenedor como el CI (Grype; no necesita el stack; unos 3 min) | `make scan-images` |
 | Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
-| Levantar el borde real `hss-edge` como punto `P-11` (stack en marcha con `make up` o `make dev`) | `make edge` |
+| Levantar el borde real `hss-edge` como punto `P-11` (stack en marcha con `make up` o `make dev`) | `make edge` (fuente `fake`) |
+| Levantar `hss-edge` con la fuente `camera-lab`: el banco de `camera-lab` con el doble de `visionkit`, sobre la cámara virtual `p01-pan1` (solo video simulado; `docs/borde/05_integracion-camera-lab-con-doble.md`) | `make edge CAMERA_LAB_DIR=<ruta de un clon de camera-lab>` |
+| Prueba de extremo a extremo de cámara virtual, `camera-lab`, `hss-edge` y nube (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` y `make edge CAMERA_LAB_DIR=<ruta>`; unos 3 min; solo en el equipo) | `make edge-e2e` |
 | Lockfile, lint, type check y tests del borde real en Python 3.10 y 3.12, y vectores del contrato (en contenedores; no necesita Python ni Node) | `make edge-test` (`PYTHON=3.10` para 1 versión) |
 | Agregar un componente de shadcn | `pnpm --filter web ui:add <componente>` |
 
@@ -158,11 +160,13 @@ El CI no ejecuta las pruebas de navegador en un pull request (ADR 0031). La ejec
 - `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
 - El smoke test necesita `bash`, `curl` y `python3`.
 - PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
-- Usa solo las etiquetas de imagen del repositorio (`gchub/web:dev`, `gchub-simulator:dev`, `gchub-edge:dev`). No crees etiquetas ni proyectos de Compose propios para una prueba.
+- Usa solo las etiquetas de imagen del repositorio (`gchub/web:dev`, `gchub-simulator:dev`, `gchub-edge:dev`, `gchub-camera-lab:dev`). No crees etiquetas ni proyectos de Compose propios para una prueba.
 - Si una prueba necesita otro proyecto de Compose, termina con `docker compose -p <proyecto> down --volumes --rmi local`.
 - PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`.
 - PRECAUCIÓN: un cambio en `apps/web/package.json` o en `pnpm-lock.yaml` reconstruye el contenedor `web` de `make dev`.
 - PRECAUCIÓN: `make edge` crea el punto de prueba `P-11` en la base de desarrollo. El punto queda, sin enlace, hasta `make reset`. Las pruebas de navegador esperan solo los 10 puntos del mundo simulado: ejecuta `make reset` antes de `make e2e`.
+- ADVERTENCIA: el doble de `visionkit` no anonimiza. Usa `make edge CAMERA_LAB_DIR=<ruta>` solo con la cámara virtual del simulador. `camera-lab` es código externo: no entra al repositorio y corre solo en su contenedor.
+- PRECAUCIÓN: cada inicio del contenedor `camera-lab` (`make edge CAMERA_LAB_DIR=<ruta>`, `make edge-e2e`) crea hallazgos nuevos de `P-11` en la base de desarrollo. Quedan hasta `make reset`.
 
 ---
 

@@ -40,6 +40,12 @@ check 'real edge lockfile' false,false,false,true apps/edge/uv.lock
 check 'Markdown inside the real edge' false,false,false,true apps/edge/README.md
 check 'conformance vectors' true,true,true,true packages/edge-contract/vectors/state.json
 check 'checks of the real edge' false,false,false,true scripts/edge-test.sh
+check 'development tools of the real edge (stand-in, TLS endpoint)' false,false,false,true apps/edge/dev/upload_tls_proxy.py
+check 'development image of camera-lab (no job builds it)' false,false,false,false infra/camera-lab/Dockerfile.dev infra/camera-lab/entrypoint.py
+check 'compose file of camera-lab (make reset reads it)' false,true,true,false infra/compose.camera-lab.yaml
+check 'end-to-end test of camera-lab (local only)' false,false,false,false scripts/edge-e2e.sh
+check 'image build of camera-lab (local only)' false,false,false,false scripts/camera-lab-image.sh
+check 'locked packages of the camera-lab image (no job builds it)' false,false,false,false infra/camera-lab/requirements.txt infra/camera-lab/requirements.in
 check 'simulator and real edge' false,false,true,true apps/simulator/src/main.ts apps/edge/pyproject.toml
 check 'Makefile' false,true,false,true Makefile
 check 'scripts' false,true,false,false scripts/generate-dev-env.mjs

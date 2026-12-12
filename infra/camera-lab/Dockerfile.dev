@@ -1,0 +1,45 @@
+# Development image of the camera-lab bench (ADR 0033, stage 3). Image tag: gchub-camera-lab:dev. Development only.
+# camera-lab is an external private repository: it never enters this repository, its CI or its published images.
+# Build context: a temporary folder that scripts/camera-lab-image.sh fills from a local clone of camera-lab
+# (`make edge CAMERA_LAB_DIR=<path>`): the core and 4 modules of the clone, and infra/camera-lab/requirements.txt.
+# The classic builder is enough: no BuildKit feature is used.
+# The image has no visionkit: the compose file mounts the stand-in (apps/edge/dev/visionkit_standin) read-only, and the
+# entrypoint (infra/camera-lab/entrypoint.py) read-only too. Neither is baked into the image.
+#
+# Third-party packages: infra/camera-lab/requirements.txt, exact versions with the SHA-256 of every file, wheels only,
+# older than the 7-day quarantine of AGENTS.md section 7 when generated (its header says how to regenerate it).
+# camera-lab has no lockfile of its own: this file is the lockfile of the development image. The container holds no
+# secret other than the read credential of the simulated cameras.
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS build
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 PIP_NO_INPUT=1 PYTHONDONTWRITEBYTECODE=1
+RUN python -m venv /opt/camera-lab
+# The closure of the bench with the modules anonimizacion and epp_zonas (camera-lab 623d02c). --no-deps: pip installs
+# this list and nothing else. --require-hashes: a file whose SHA-256 is not in the list is refused. OpenCV: the headless
+# wheel (the image has no display). onvif-zeep is not needed: the bench reads RTSP and has no PTZ here.
+# setuptools and wheel are in the list too: build only, uninstalled below.
+COPY requirements.txt /tmp/requirements.txt
+RUN /opt/camera-lab/bin/pip install --require-hashes --only-binary=:all: --no-deps -r /tmp/requirements.txt
+COPY core /src/core
+COPY modules/anonimizacion /src/modules/anonimizacion
+COPY modules/epp_zonas /src/modules/epp_zonas
+COPY modules/fuente_camara /src/modules/fuente_camara
+COPY modules/fuente_visionkit /src/modules/fuente_visionkit
+# --no-deps: `visionkit` (private, not on PyPI) is the stand-in on PYTHONPATH, and OpenCV is the headless wheel.
+# --no-build-isolation: the build uses the pinned setuptools above, never a download.
+RUN /opt/camera-lab/bin/pip install --no-deps --no-build-isolation \
+      /src/core /src/modules/anonimizacion /src/modules/epp_zonas /src/modules/fuente_camara \
+      /src/modules/fuente_visionkit \
+  && /opt/camera-lab/bin/pip uninstall --yes setuptools wheel pip
+LABEL cl.gchub.dev-image="camera-lab"
+
+# ---- Runtime: Python and the virtual environment only. No pip. ----
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
+RUN python -m pip uninstall --yes --no-input pip \
+  && rm -rf /usr/local/lib/python3.12/ensurepip /root/.cache \
+  && useradd --system --uid 10002 --user-group --no-create-home --shell /usr/sbin/nologin camlab
+COPY --from=build --chown=root:root /opt/camera-lab /opt/camera-lab
+ENV PATH="/opt/camera-lab/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER camlab
+WORKDIR /tmp
+ENTRYPOINT ["python", "/opt/gchub/entrypoint.py"]
+LABEL cl.gchub.dev-image="camera-lab"

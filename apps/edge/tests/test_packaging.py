@@ -34,3 +34,18 @@ def test_the_image_build_never_leaves_the_lockfile() -> None:
     # Dependencies: wheels only, no source build. Package: built without network, with the bundled backend.
     assert "--no-build" in syncs[0]
     assert "--offline" in syncs[1]
+
+
+def test_the_visionkit_stand_in_never_enters_the_package_or_the_image() -> None:
+    # ADR 0033: the stand-in lives in dev/, outside src/ (the wheel holds src/hss_edge only).
+    assert (EDGE_DIR / "dev" / "visionkit_standin" / "visionkit" / "__init__.py").is_file()
+    assert [path for path in (EDGE_DIR / "src").rglob("*") if "visionkit" in path.name or "standin" in path.name] == []
+    # The image build context takes only the paths .dockerignore allows: never dev/.
+    lines = [line.strip() for line in (EDGE_DIR / ".dockerignore").read_text(encoding="utf-8").splitlines()]
+    assert lines[0] == "**"
+    allowed = [line for line in lines if line.startswith("!")]
+    assert allowed and not any("dev" in line for line in allowed)
+    # hss-edge never imports visionkit nor camera-lab: it talks to the bench over HTTP only.
+    for path in (EDGE_DIR / "src").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert re.search(r"^\s*(?:import|from)\s+(?:visionkit|camera_lab_)", text, re.MULTILINE) is None, path

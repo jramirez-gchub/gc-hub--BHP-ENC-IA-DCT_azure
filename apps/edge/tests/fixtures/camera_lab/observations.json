@@ -1,0 +1,82 @@
+{
+ "timestamp": 1797022301.5354078,
+ "rotated": false,
+ "people": [
+  {
+   "track_id": 1,
+   "bbox": [
+    0.6976,
+    0.55,
+    0.06,
+    0.3
+   ],
+   "helmet": "yes",
+   "vest": "yes",
+   "helmet_source": "visionkit",
+   "vest_source": "visionkit",
+   "phone": "no",
+   "phone_kind": null,
+   "phone_source": "visionkit",
+   "score": null,
+   "origin": null,
+   "timestamp": 1797022301.284136
+  },
+  {
+   "track_id": 2,
+   "bbox": [
+    0.1512,
+    0.6,
+    0.06,
+    0.3
+   ],
+   "helmet": "no",
+   "vest": "yes",
+   "helmet_source": "visionkit",
+   "vest_source": "visionkit",
+   "phone": "no",
+   "phone_kind": null,
+   "phone_source": "visionkit",
+   "score": null,
+   "origin": null,
+   "timestamp": 1797022301.284136
+  },
+  {
+   "track_id": 3,
+   "bbox": [
+    0.75,
+    0.58,
+    0.06,
+    0.3
+   ],
+   "helmet": "yes",
+   "vest": "no",
+   "helmet_source": "visionkit",
+   "vest_source": "visionkit",
+   "phone": "yes",
+   "phone_kind": "near_head",
+   "phone_source": "visionkit",
+   "score": null,
+   "origin": null,
+   "timestamp": 1797022301.284136
+  },
+  {
+   "track_id": 4,
+   "bbox": [
+    0.7482,
+    0.1,
+    0.04,
+    0.2
+   ],
+   "helmet": "no",
+   "vest": "no",
+   "helmet_source": "visionkit",
+   "vest_source": "visionkit",
+   "phone": "no",
+   "phone_kind": null,
+   "phone_source": "visionkit",
+   "score": null,
+   "origin": null,
+   "timestamp": 1797022301.284136
+  }
+ ]
+}

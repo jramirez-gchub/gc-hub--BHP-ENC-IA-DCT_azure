@@ -47,12 +47,20 @@ def main() -> int:
         return EXIT_CONFIG
     if config.source == "fake":
         log.warn("source `fake`: test double without cameras, it never sends a finding. Development only")
+    if config.source == "camera-lab" and config.upload is None:
+        log.warn("source `camera-lab` without HSS_EDGE_UPLOAD_URL: findings go without evidence")
+    try:
+        source = create_source(config, log)
+    except (OSError, ssl.SSLError) as error:
+        # A data folder of another user, or a CA file that does not load. Never the file content.
+        log.error("source cannot be created", error=type(error).__name__)
+        return EXIT_CONFIG
     agent = Agent(
         point_id=config.point_id,
         inventory=config.inventory,
         heartbeat_sec=config.heartbeat_sec,
         link=link,
-        source=create_source(config.source, config.point_id),
+        source=source,
         outbox=outbox,
         log=log,
         storage_dir=config.data_dir,

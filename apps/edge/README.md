@@ -2,14 +2,16 @@
 
 `hss-edge` es el borde real de la Torre de Control HSS (ADR 0033). Es un paquete Python en `apps/edge`.
 
-Hoy cubre la etapa 2 del ADR 0033: el canal con la nube.
+Hoy cubre la etapa 2 del ADR 0033 (el canal con la nube) y la fuente `camera-lab` de la etapa 3.
 
 - Habla MQTT 5 con TLS mutuo (TLS 1.3 como mínimo) con el broker de la nube.
-- Envía mensajes del contrato borde–nube (`packages/edge-contract`, versión 2, revisión 2.1): `state`, `inventory`, `evt/health` y `tel`.
+- Envía mensajes del contrato borde–nube (`packages/edge-contract`, versión 2, revisión 2.1): `state`, `inventory`, `evt/health`, `tel`, `evt/finding`, `evt/evidence` y `obs`.
+- Lee el banco de `camera-lab` por su API HTTP local y convierte sus eventos en hallazgos (sección "Fuente `camera-lab`").
+- Sube la miniatura de cada hallazgo a la nube por HTTPS, con el mismo protocolo que el borde simulado.
 - Guarda cada evento en un outbox en disco antes de enviarlo.
 - Valida cada evento contra el contrato antes de guardarlo. Un evento inválido nunca sale.
 
-No tiene la fuente `camera-lab` (etapa 3), los comandos ni la configuración que envía la nube (etapa 4).
+No tiene los comandos ni la configuración que envía la nube (etapa 4).
 
 ## Estructura
 
@@ -19,11 +21,19 @@ No tiene la fuente `camera-lab` (etapa 3), los comandos ni la configuración que
 | `src/hss_edge/link.py` | Conexión MQTT 5 con mTLS, sesión persistente, Will y reconexión de 1 s a 30 s |
 | `src/hss_edge/outbox.py` | Outbox en disco: un archivo por evento, `id` y `seq` asignados 1 sola vez |
 | `src/hss_edge/agent.py` | Agente: `state` e `inventory` al conectar, latido, telemetría, salud y parada limpia |
-| `src/hss_edge/sources/` | Interfaz `Source` y la fuente `fake` (1 cámara panorámica en línea) |
+| `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
+| `src/hss_edge/mapping.py` | Evento del banco → `finding` y `evidence`. Valida cada valor del banco |
+| `src/hss_edge/observer.py` | Conteo de `observations` por zona y período |
+| `src/hss_edge/uploader.py` | Subida de la miniatura: trabajos en disco, reintentos y HTTPS verificado |
+| `src/hss_edge/storage.py` | Archivos privados de la carpeta de datos: escritura atómica, lectura sin enlaces simbólicos |
 | `src/hss_edge/config.py` | Configuración desde variables de entorno |
 | `src/hss_edge/log.py` | Logs JSON, una línea por evento |
 | `config/inventory.P-11.json` | Inventario de ejemplo del punto de prueba `P-11` |
-| `tests/` | Tests de pytest. No necesitan broker |
+| `tests/` | Tests de pytest. No necesitan broker. `fake_bench.py` es un banco falso en 127.0.0.1 |
+| `tests/fixtures/camera_lab/` | Respuestas reales del banco, recortadas. Datos simulados: doble de `visionkit` y cámara virtual del simulador |
+| `dev/visionkit_standin/` | Doble de `visionkit` y sus tests. Solo para el contenedor de desarrollo de `camera-lab` (sección "Doble de `visionkit`") |
+| `dev/upload_tls_proxy.py` | Punto TLS de desarrollo delante de la aplicación, para la subida de evidencia (servicio `edge-upload`). Nunca producción |
+| `dev/mqtt_observe.py` | Observador MQTT de solo lectura de un punto, para `make edge-e2e` (servicio `edge-observer`) |
 
 ## Configuración
 
@@ -37,13 +47,122 @@ Toda la configuración viene de variables de entorno. Si una variable es inváli
 | `HSS_EDGE_DATA_DIR` | Sí | Carpeta con escritura. El outbox vive en `<carpeta>/outbox`. La imagen usa `/var/lib/hss-edge` |
 | `HSS_EDGE_INVENTORY_FILE` | Sí | Archivo JSON con el `inventory` del contrato para el punto. El proceso lo valida al iniciar |
 | `HSS_EDGE_HEARTBEAT_SEC` | No | Período del latido `state`, de 5 a 3600 s. Por defecto: 60 |
-| `HSS_EDGE_SOURCE` | Sí | Fuente de cámaras y eventos. Valor permitido hoy: `fake`. Es un doble de prueba: no envía hallazgos y el proceso lo avisa en el log al iniciar |
+| `HSS_EDGE_SOURCE` | Sí | Fuente de cámaras y eventos: `camera-lab` o `fake` |
+| `HSS_EDGE_ALLOW_FAKE_SOURCE` | Con `fake` | Debe valer `1` para usar `fake`. `fake` es un doble de prueba: no envía hallazgos. Solo desarrollo |
+| `HSS_EDGE_CAMERA_LAB_URL` | Con `camera-lab` | URL del banco: `http://127.0.0.1:<puerto>` o `http://localhost:<puerto>`. Solo la interfaz de loopback. Sin credenciales, ruta, query ni fragmento |
+| `HSS_EDGE_CAMERA_LAB_POLL_SEC` | No | Período de lectura del banco, de 1 a 10 s. Por defecto: 2. Es la ventana de las pruebas de la foto: un valor corto la achica |
+| `HSS_EDGE_OBSERVATION_PERIOD_SEC` | No | Período de `observations`, de 60 a 3600 s. Por defecto: 300 |
+| `HSS_EDGE_UPLOAD_URL` | No | URL base de la nube para subir la evidencia: `https://host[:puerto]`. Solo HTTPS. Sin credenciales, ruta, query ni fragmento. Sin esta variable, los hallazgos salen sin miniatura |
+| `HSS_EDGE_UPLOAD_TOKEN` | Con `HSS_EDGE_UPLOAD_URL` | Token Bearer de subida: de 32 a 512 caracteres ASCII visibles. Es un secreto: viene solo de una variable de entorno y nunca va a un log |
+| `HSS_EDGE_UPLOAD_CA_FILE` | No | Archivo PEM de la CA que firma el servidor de subida. Sin la variable, el proceso usa el almacén del sistema |
 
 Notas:
 
 - El `inventory` debe tener al menos 1 zona. Sin zona, la nube no crea hallazgos (ADR 0033, decisión abierta 3).
 - El agente publica el `inventory` con su propio `softwareVersion` (`hss-edge/0.1.0`). `modelVersion`, `rulesVersion` y `zonesVersion` del `state` vienen del archivo.
 - La telemetría envía `null` en cada valor sin fuente: batería, energía, temperatura, FPS y desfase de reloj. `link.type` es `other`.
+
+## Fuente `camera-lab`
+
+`src/hss_edge/sources/camera_lab.py` lee la API HTTP local del banco de `camera-lab`. El mapa campo a campo está en `docs/borde/02_mapa-camera-lab-a-contrato.md`.
+
+- `hss-edge` no importa `camera-lab` ni `visionkit`. Habla con el banco solo por HTTP (ADR 0033).
+- El banco no tiene autenticación y escucha solo en `127.0.0.1`. `hss-edge` debe compartir la red local del banco.
+- La fuente solo lee (`GET`). No cambia el banco: no necesita la cabecera `Origin` de las escrituras del banco.
+- Un hilo propio lee el banco cada `HSS_EDGE_CAMERA_LAB_POLL_SEC`. Un banco lento o caído no bloquea el agente.
+- Si el hilo no termina una lectura en 3 períodos (30 s como mínimo), `state` informa la cámara fuera de línea.
+
+Rutas que lee la fuente:
+
+| Ruta | Uso |
+| --- | --- |
+| `/api/status` | Estado del video (`live`), resolución del cuadro y dibujos del banco (`overlays`) |
+| `/api/anonimizacion` | Estado de la anonimización (`activa`), fuente (`visionkit`) y mosaico de la cámara (`camera_mosaic`) |
+| `/api/health` | Anonimización por cámara (`camaras.panorama.anonimizada` y `error_anonimizacion`) y estado de la licencia (solo al log, como código) |
+| `/api/observations` | Personas de ahora: recuadro y estado de casco y chaleco |
+| `/api/epp/eventos?limit=100` | Últimos eventos, el más nuevo primero |
+| `/api/epp/eventos/{id}.jpg` | Foto de un evento. El `id` debe cumplir `^[0-9a-f]{12}$` antes de entrar en la ruta |
+
+Reglas:
+
+1. Toda respuesta del banco es una entrada no confiable. Cada respuesta tiene un límite de bytes (256 KiB para JSON, 1 MiB para la foto), un plazo total de 3 s y una revisión de tipos. Ningún payload va a un log.
+   - El plazo total cubre la conexión, la línea de estado, las cabeceras y el cuerpo. Un temporizador cierra el socket al vencer el plazo: un banco que entrega las cabeceras byte a byte, o que repite `100 Continue`, no detiene el hilo.
+   - Una respuesta intermedia (1xx) como respuesta final es un error.
+2. Un evento produce 1 solo `finding`, `closed`, con `closedAt` igual a `capturedAt`. `confidence` es 0.5 fijo y `condition` es `normal` (ADR 0033, decisión abierta 1). `modelVersion` viene del `inventory` y declara la fuente.
+3. `findingId` es un UUID versión 5 del punto y del `id` del evento. Un reintento o un reinicio produce el mismo `findingId`.
+4. La fuente guarda los `id` ya entregados al agente en `<HSS_EDGE_DATA_DIR>/camera-lab/seen.json` (2000 como máximo). Guarda un `id` en la llamada siguiente a `poll()`, cuando el evento ya está en el outbox. Si el proceso cae antes, el evento sale otra vez con el mismo `findingId` y la nube responde `repeated`.
+5. La fuente no envía un evento de más de 1 h de antigüedad.
+6. El recuadro: la fuente une el evento con la persona de `/api/observations` que tiene el mismo número de seguimiento. El número vive solo en memoria, 30 s como máximo (reloj monotónico) y 400 números como máximo. Ningún mensaje ni log lo lleva. Si la persona ya no está, `boxes` va vacía.
+7. La zona del hallazgo: si el nombre de la zona del banco es un `zoneId` o un nombre de zona del `inventory`, la fuente envía ese `zoneId`. Si no, envía `null` y la nube elige la zona de la cámara.
+8. Un evento sin tipo del contrato (`vehiculo`) o de una cámara sin `cameraId` en el `inventory` no sale. La fuente lo cuenta.
+
+Cámara en línea: el banco informa video `live` y anonimización activa. La anonimización está activa si se cumplen las 2 condiciones:
+
+- `/api/anonimizacion` informa el estado `activa`, la fuente `visionkit` y `camera_mosaic` nulo. La fuente `camara` (el mosaico de la propia cámara) no cuenta: el banco la marca como no verificada.
+- `/api/health` informa `camaras.<rol>.anonimizada` verdadero y `error_anonimizacion` nulo. Un campo que falta no cuenta.
+
+En otro caso la cámara queda fuera de línea en `state` y la fuente envía `evt/health` con `down` y `video_loss`. Un banco que no responde es el mismo caso: el proceso sigue en marcha y lee otra vez en el período siguiente.
+
+ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una foto solo si vio estas 2 condiciones sin cortes desde antes de la hora del evento:
+
+1. La anonimización activa para la cámara del evento (reglas de arriba).
+2. Los dibujos del banco apagados: `/api/status` informa `overlays` en `false`. Con los dibujos encendidos, la foto lleva los recuadros y el número de seguimiento de cada persona (`#4 C- V-`). Un valor que falta o que no es booleano cuenta como encendido. Solo la panorámica informa `overlays`: otra cámara nunca recibe foto.
+
+- Orden de cada ciclo: primero la lista de eventos, después las 3 lecturas de estado. La foto de un evento listado es anterior a la lectura de la lista: el banco la toma al registrar el evento.
+- El inicio de una prueba se toma después de la última de las 3 lecturas. Un banco que no responde es un corte de las 2 condiciones.
+- Un evento con una hora posterior al inicio de las lecturas de estado del mismo ciclo no se confirma: sale sin foto. El hallazgo sale con su propio `capturedAt`. Si esa hora es futura, la nube la marca como desfase de reloj del borde y usa su hora de recepción (`apps/web/layers/tower/server/edge/map.ts`).
+- Límite: la fuente lee el banco cada `HSS_EDGE_CAMERA_LAB_POLL_SEC`. Un cambio que se deshace entre 2 lecturas (dibujos encendidos y apagados otra vez) no se ve. `camera-lab` no ofrece un contador de cambios (ADR 0033, riesgo aceptado).
+- En otro caso el hallazgo sale sin miniatura y sin manifiesto. El log dice el motivo con un código: `anonymization_not_confirmed`, `drawings_not_confirmed_off`, `event_after_the_proof` o `upload_queue_full`.
+- Al iniciar, los eventos anteriores a la primera lectura salen sin foto.
+- El banco de `camera-lab` enciende sus dibujos en cada inicio y no los guarda. En desarrollo, `infra/camera-lab/entrypoint.py` los apaga con `POST /api/overlays`. En un punto real, alguien debe apagarlos: `hss-edge` solo lee el banco.
+
+`observations` (`src/hss_edge/observer.py`):
+
+- Períodos alineados a múltiplos de `HSS_EDGE_OBSERVATION_PERIOD_SEC`. El primer período, incompleto, no sale.
+- Zonas: las zonas `monitoring` del `inventory` que incluyen la cámara y activan `no_helmet` o `no_vest`. Hoy cada zona cubre el cuadro completo: el borde no tiene la proyección de metros a imagen.
+- Una persona con los pies dentro de la zona al menos 1 vez en el período es 1 observación. Es `noHelmet` o `noVest` si una lectura vio el elemento faltante. Es `compliant` si ninguna lectura vio un faltante y al menos 1 lectura vio casco y chaleco.
+- Una persona solo con estados desconocidos cuenta como observación, sin cumplimiento ni incumplimiento. Una persona sin número de seguimiento no cuenta.
+- `dataGap` es `true` si una lectura no tuvo datos (banco caído, sin video o sin anonimización) o si las lecturas cubren menos de la mitad del período.
+- Límite de memoria: cada zona guarda 1000 números de seguimiento por período como máximo. Un número nuevo sobre el límite no cuenta, el período sale con `dataGap` en `true` y el log registra la cantidad descartada (`camera-lab observations capped`).
+
+## Subida de evidencia
+
+`src/hss_edge/uploader.py` copia el protocolo del borde simulado (`apps/simulator/src/edge/uploader.ts`):
+
+```text
+PUT {HSS_EDGE_UPLOAD_URL}/api/edge/v1/evidence/{findingId}/thumbnail
+Authorization: Bearer <HSS_EDGE_UPLOAD_TOKEN>    Content-Type: image/jpeg
+Content-Length: <bytes>                          X-Content-SHA256: <hex>    X-Point-Id: <punto>
+```
+
+1. La fuente descarga la foto, la guarda en `<HSS_EDGE_DATA_DIR>/uploads/files` (modo 0600) y calcula el SHA-256.
+2. El agente publica el `finding` con el descriptor de la miniatura y después el manifiesto `evt/evidence`.
+3. Un hilo propio sube el archivo. Antes de cada envío, revisa otra vez el tamaño y el SHA-256. Los bytes que salen son los del manifiesto.
+
+- 200, 201 y 409 significan guardado. 404, 408, 425, 429, 5xx y los errores de red se reintentan, con espera exponencial de 2 s a 60 s y 10 intentos como máximo (cerca de 5 min). Otro estado es final.
+- La nube responde 404 mientras no recibe el manifiesto por MQTT. Por eso el 404 se reintenta.
+- Los trabajos viven en `<HSS_EDGE_DATA_DIR>/uploads/jobs`. Sobreviven a un reinicio.
+- Límite de disco: 200 trabajos y 64 MiB de archivos como máximo. La carpeta comparte el disco con el outbox. Sobre el límite, la fuente no guarda la foto: el hallazgo sale sin miniatura y el log registra `evidence queue full: file refused` con un contador.
+- Al iniciar, el proceso borra cada archivo de `uploads/files` sin trabajo (una caída entre las 2 escrituras) y cada archivo `.tmp`.
+- TLS 1.2 como mínimo, con verificación de la cadena y del nombre del servidor. `http.client` no sigue redirecciones: el token nunca sale hacia otro host.
+- El token nunca va a un log ni a la representación de la configuración.
+
+## Doble de `visionkit`
+
+ADVERTENCIA: el doble no anonimiza. Úsalo solo con video simulado, sin personas reales.
+
+`dev/visionkit_standin/visionkit/` es un doble de prueba del SDK privado `visionkit` (ADR 0033). No es `visionkit`.
+
+- Implementa solo las llamadas que hace `camera-lab` (commit `623d02c`). No ejecuta modelos: las personas salen de un guion (`_script.py` o `VISIONKIT_STANDIN_SCRIPT`).
+- Exige `VISIONKIT_STANDIN_SIMULATED_ONLY=1`. Sin la variable, ninguna clase funciona y la licencia queda negada (falla cerrada).
+- El anonimizador estampa en cada cuadro el aviso "DOBLE DE PRUEBA - SIN ANONIMIZAR - SOLO DATOS SIMULADOS".
+- No entra en ninguna imagen. El contenedor de desarrollo de `camera-lab` monta `dev/visionkit_standin/visionkit` en modo lectura y lo pone en `PYTHONPATH` (`infra/compose.camera-lab.yaml`). No entra en el paquete `hss-edge` ni en su imagen: está fuera de `src/` y `.dockerignore` no la incluye. `tests/test_packaging.py` lo comprueba.
+- ruff revisa la carpeta. mypy no la revisa: importa numpy y OpenCV, que `uv.lock` no tiene.
+
+Tests del doble (`dev/visionkit_standin/tests/test_standin.py`, 23 tests):
+
+- 14 tests de lógica pura (guarda, licencia, guion, modelos) corren en `make edge-test`, sin numpy ni OpenCV.
+- 9 tests de las clases con imagen necesitan numpy y OpenCV. Sin esas librerías, pytest los omite. Corren en la imagen `gchub-camera-lab:dev`, con pytest en una carpeta temporal (`docs/borde/05_integracion-camera-lab-con-doble.md`).
 
 ## Cómo ejecutar los tests
 
@@ -88,6 +207,24 @@ Los tests leen archivos de `packages/edge-contract`. Ejecútalos desde el reposi
 - El outbox vive en el volumen `edge-data`. Sobrevive a un reinicio. `make reset` lo borra.
 - PRECAUCIÓN: la nube guarda el `inventory` de `P-11` en SQL Server. `P-11` sigue en la flota (offline) después de detener `hss-edge`, también tras `make down` y `make up`. Solo `make reset` lo borra. `make smoke` cuenta solo los puntos `P-01` a `P-10`. Las pruebas de navegador no: mientras `P-11` exista, 6 pruebas de P3, P4 y P9 fallan por el conteo (`e2e/README.md`).
 - PRECAUCIÓN: si el volumen de la PKI se creó sin `P-11`, el servicio `pki` crea toda la PKI otra vez (una CA nueva). Ejecuta `make down` y `make up` antes de `make edge`.
+- `make edge` toma el período de observación y el latido del stack en marcha (`make up OBSERVATION_PERIOD=60 HEARTBEAT=15`). Una variable de la llamada tiene prioridad.
+
+### Con la fuente `camera-lab` (etapa 3)
+
+ADVERTENCIA: el doble de `visionkit` no anonimiza. Usa esta forma solo con la cámara virtual del simulador.
+
+`make edge CAMERA_LAB_DIR=<ruta de un clon de camera-lab>` agrega `infra/compose.camera-lab.yaml`:
+
+1. Construye `gchub-edge:dev` y `gchub-camera-lab:dev` con `scripts/camera-lab-image.sh` (`infra/camera-lab/Dockerfile.dev`, desde el clon). El script resuelve la ruta a una carpeta absoluta y rechaza otro valor. Make rechaza un valor con `$`.
+2. Inicia `edge-upload`, el punto TLS de desarrollo de la subida.
+3. Inicia `hss-edge` con `HSS_EDGE_SOURCE=camera-lab`, `HSS_EDGE_UPLOAD_URL=https://web:8443` y la CA de `edge-upload`.
+4. Inicia `camera-lab` dentro del espacio de red de `hss-edge`, sobre la cámara virtual `p01-pan1`. El entrypoint apaga los dibujos del banco.
+5. Espera la línea `camera-lab camera online` (180 s como máximo) y la línea `mqtt connected`.
+
+- `make edge-e2e` prueba la cadena completa (unos 3 min).
+- `make edge` sin `CAMERA_LAB_DIR` vuelve a la fuente `fake` y borra los contenedores `camera-lab` y `edge-upload`.
+- `make reset` borra también el volumen `edge-upload-tls` (llave y CA de `edge-upload`).
+- Detalle, decisiones y límites: `docs/borde/05_integracion-camera-lab-con-doble.md`.
 
 ## Imagen
 

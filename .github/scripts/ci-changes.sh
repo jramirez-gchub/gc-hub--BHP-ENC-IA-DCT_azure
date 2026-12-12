@@ -26,8 +26,14 @@ select_jobs() {
       apps/edge/*) edge=true ;;
       # `make test-db` uses the compose files. A simulator test and an edge test read infra/sim/mosquitto.acl.
       infra/sim/mosquitto.acl) web_db=true; packages=true; edge=true ;;
+      # The development image and the entrypoint of camera-lab (ADR 0033): only `make edge CAMERA_LAB_DIR=...` uses them.
+      # The CI has no camera-lab and never builds this image. infra/compose.camera-lab.yaml stays below: `make reset` reads it.
+      infra/camera-lab/*) ;;
       infra/*) web_db=true; packages=true ;;
       scripts/edge-test.sh) edge=true ;;
+      # The end-to-end test of camera-lab and hss-edge and the build of its image run only on a developer machine
+      # (`make edge-e2e`, `make edge CAMERA_LAB_DIR=...`).
+      scripts/edge-e2e.sh | scripts/camera-lab-image.sh) ;;
       # The job `edge` runs `make edge-test`.
       Makefile) web_db=true; edge=true ;;
       scripts/*) web_db=true ;;

@@ -1,0 +1,15 @@
+# Direct needs of the camera-lab bench in the development image (infra/camera-lab/Dockerfile.dev, ADR 0033).
+# Input of infra/camera-lab/requirements.txt: see the header of that file to regenerate it. Development only.
+# Ranges: the pyproject.toml files of the camera-lab clone (core, anonimizacion, epp_zonas, fuente_camara,
+# fuente_visionkit at 623d02c), with the extra `bench` of core except onvif-zeep (no PTZ here).
+numpy>=1.24,<3
+# Headless variant: the image has no display. camera-lab declares opencv-contrib-python (same modules, with GUI).
+opencv-contrib-python-headless>=4.8,<6
+fastapi>=0.110
+uvicorn>=0.27
+httpx>=0.27
+websockets>=15,<17
+av>=15,<18
+# Build only: pip builds the 5 camera-lab packages with these (--no-build-isolation), then uninstalls them.
+setuptools>=68
+wheel

@@ -5,7 +5,9 @@
 # `mqtt` and forwards to the broker, so the broker certificate (DNS:mqtt) matches and the link faults apply to P-11 too.
 # Identity: the `pki` service gives P-11 its certificate (PKI_POINTS in infra/compose.sim.yaml). Only the P-11 folder of
 # the sim-pki volume is mounted, read-only. The broker ACL limits the CN P-11 to the topics of P-11.
-# Source `fake`: 1 panoramic camera, no video. The `camera-lab` source is stage 3 of ADR 0033.
+# Source `fake`: 1 panoramic camera, no video, never a finding. A test double: it needs HSS_EDGE_ALLOW_FAKE_SOURCE=1.
+# The source `camera-lab` (stage 3 of ADR 0033): `make edge CAMERA_LAB_DIR=<path>` adds infra/compose.camera-lab.yaml,
+# which changes this service and adds the bench and the TLS endpoint of the upload.
 
 services:
   hss-edge:
@@ -20,6 +22,7 @@ services:
     environment:
       HSS_EDGE_POINT_ID: P-11
       HSS_EDGE_SOURCE: fake
+      HSS_EDGE_ALLOW_FAKE_SOURCE: '1'
       HSS_EDGE_MQTT_URL: mqtts://mqtt:8883
       HSS_EDGE_TLS_DIR: /pki/edge
       HSS_EDGE_INVENTORY_FILE: /etc/hss-edge/inventory.P-11.json

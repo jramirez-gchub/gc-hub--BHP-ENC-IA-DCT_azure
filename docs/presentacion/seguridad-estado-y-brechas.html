@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>La presentación lista debilidades de un sistema de BHP. No la compartas fuera del equipo del proyecto. No es asesoría legal.</p>
 </div>
-<p class="small">Fecha: 2026-12-11. Estado de la rama <code>feat/hss-edge-canal</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
+<p class="small">Fecha: 2026-12-11. Estado de la rama <code>feat/hss-edge-camera-lab</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -419,6 +419,7 @@ abbr.sigla { text-decoration: none; }
 <li>Comandos firmados con Ed25519, con vencimiento y anti-repetición.</li>
 <li>Mensajes de 64 KiB como máximo y esquemas estrictos.</li>
 <li>Segunda implementación del contrato (<code>hss-edge</code>, Python). Los vectores de conformidad dan el mismo veredicto en TypeScript y en Python.</li>
+<li><code>hss-edge</code> con la fuente <code>camera-lab</code> (etapa 3): sube la foto solo con la anonimización informada activa y los dibujos del banco apagados, por HTTPS verificado. Ningún mensaje, log ni miniatura lleva el número de seguimiento: con los dibujos encendidos, la foto lo lleva en sus píxeles y no sale. <code>make edge-e2e</code> lo prueba, solo en el equipo.</li>
 <li>Detalle por capa: <a href="arquitectura-y-stack.html#s11">arquitectura-y-stack.html, «Seguridad»</a>.</li>
 </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0018">ADR 0018</span> <span class="ref adr" data-ref="ADR 0020">ADR 0020</span> <span class="ref adr" data-ref="ADR 0033">ADR 0033</span></p></div>
 </div>
@@ -434,7 +435,7 @@ abbr.sigla { text-decoration: none; }
 <tbody>
 <tr><td class="nw">Aplicación y BFF</td><td><span class="etiqueta ok">Bien</span></td><td>Sin verificación de MFA (<code>acr</code>, <code>amr</code>) ni back-channel logout.</td></tr>
 <tr><td class="nw">Cadena de suministro y CI</td><td><span class="etiqueta ok">Bien</span></td><td>Sin CODEOWNERS. <code>harden-runner</code> en modo <code>audit</code>. Desde el 2026-12-11 el CI no levanta el stack: no prueba el login OIDC, la sesión ni la CSP en un navegador.</td></tr>
-<tr><td class="nw">Borde, MQTT y video</td><td><span class="etiqueta warn">Parcial</span></td><td>La ingesta de producción no tiene diseño. 1 token compartido para las subidas de todos los puntos. La PKI del borde es solo de desarrollo: 1 CA para todos los puntos, sin revocación. El borde real <code>hss-edge</code> (<code>P-11</code>) usa esa PKI.</td></tr>
+<tr><td class="nw">Borde, MQTT y video</td><td><span class="etiqueta warn">Parcial</span></td><td>La ingesta de producción no tiene diseño. 1 token compartido para las subidas de todos los puntos. La PKI del borde es solo de desarrollo: 1 CA para todos los puntos, sin revocación. El borde real <code>hss-edge</code> (<code>P-11</code>) usa esa PKI. Riesgos aceptados solo de desarrollo (<span class="ref adr" data-ref="ADR 0033">ADR 0033</span>): el doble de <code>visionkit</code> informa la anonimización como activa sin anonimizar (solo su variable de guarda lo detiene), y el contenedor de <code>camera-lab</code>, código externo, alcanza la consola del simulador sin token y la salida a internet. La imagen de <code>camera-lab</code> instala sus dependencias de PyPI con versiones exactas y hashes (<code>infra/camera-lab/requirements.txt</code>, escaneado por OSV). La fuente <code>fake</code> sigue en la imagen de producción de <code>hss-edge</code>.</td></tr>
 <tr><td class="nw">Privacidad, legal e IA</td><td><span class="etiqueta warn">Parcial</span></td><td>Sin DPIA, contrato de encargado ni método de anonimización.</td></tr>
 <tr><td class="nw">Datos e infraestructura</td><td><span class="etiqueta crit">Falta</span></td><td>Sin IaC de producción en Azure: Entra ID para SQL, private endpoint y TLS de Valkey. El ambiente DEV en AKS ya usa Key Vault con Workload Identity (<span class="ref adr" data-ref="ADR 0032">ADR 0032</span>).</td></tr>
 <tr><td class="nw">Operación</td><td><span class="etiqueta crit">Falta</span></td><td>Sin plan de incidentes, SIEM, alertas, respaldos probados ni pentest.</td></tr>
@@ -672,6 +673,7 @@ const SIGLAS = {
 'OIDC': { expansion: 'OpenID Connect', significado: 'Protocolo de login de las personas: Authorization Code con PKCE.' },
 'PKCE': { expansion: 'Proof Key for Code Exchange', significado: 'Protección del código de autorización OIDC, con el método S256.' },
 'PKI': { expansion: 'Public Key Infrastructure', significado: 'CA, certificados y llaves del borde, del broker y de la nube.' },
+'PyPI': { expansion: 'Python Package Index', significado: 'Registro público de paquetes de Python. La imagen de desarrollo de camera-lab instala sus dependencias desde ahí, con versiones exactas y hashes (infra/camera-lab/requirements.txt).' },
 'SpA': { expansion: 'Sociedad por Acciones', significado: 'Tipo de sociedad de GC-HUB SpA.' },
 'SQL': { expansion: 'Structured Query Language', significado: 'Lenguaje de bases de datos. El motor de la Torre de Control HSS es SQL Server (ADR 0025).' },
 'TLS': { expansion: 'Transport Layer Security', significado: 'Cifrado del transporte. El broker exige la versión 1.3.' },

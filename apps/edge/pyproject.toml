@@ -39,7 +39,9 @@ exclude-newer = "7 days"
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-src = ["src", "tests"]
+# dev/visionkit_standin: the visionkit stand-in (development image of camera-lab only, never packaged). ruff lints it;
+# mypy does not check it, because it imports numpy and OpenCV, which uv.lock does not have.
+src = ["src", "tests", "dev/visionkit_standin"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF", "PL"]
@@ -47,10 +49,12 @@ ignore = ["PLR2004", "PLR0913"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["hss_edge"]
-known-local-folder = ["conftest"]
+known-local-folder = ["conftest", "fake_bench"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S108", "PLR0915", "PLC0415"]
+"dev/visionkit_standin/tests/**" = ["S101", "PLC0415", "PLR2004", "SLF001"]
+"dev/visionkit_standin/visionkit/**" = ["ARG001", "PLC0415"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -58,5 +62,6 @@ strict = true
 files = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# The stand-in tests that need numpy and OpenCV skip without them (see dev/visionkit_standin/tests).
+testpaths = ["tests", "dev/visionkit_standin/tests"]
 addopts = "-q"
