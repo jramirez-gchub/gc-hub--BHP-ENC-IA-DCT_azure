@@ -385,7 +385,7 @@ abbr.sigla { text-decoration: none; }
       <li>Aplicación <code>web</code>: interfaz, BFF, API, ingesta, comandos firmados y autorización del relé.</li>
       <li>Migraciones <code>web-migrate</code> y esquema de la base de datos.</li>
       <li>Contrato borde–nube <code>@gchub/edge-contract</code> v2.</li>
-      <li>Módulo GC-HUB del borde: comunicación, comandos y actualización (ADR 0028). <span class="etiqueta nv">Lenguaje por definir</span></li>
+      <li>Módulo GC-HUB del borde: comunicación, comandos y actualización (ADR 0028). <span class="etiqueta nv">Propuesta: <code>hss-edge</code> en Python, en <code>apps/edge</code> (ADR 0033)</span></li>
       <li>Simulador: herramienta de desarrollo. No se despliega.</li>
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ALC-11">ALC-11</span> <span class="ref req" data-ref="ARQ-14">ARQ-14</span></p></div>
     <div class="card"><h3>Out-house: se declara y BHP lo aprueba</h3><ul class="small">
@@ -428,7 +428,8 @@ abbr.sigla { text-decoration: none; }
       <div><b>Estado y decisiones pendientes</b><ul>
         <li>Hoy existe una implementación de referencia en <code>apps/simulator/src/edge</code>, en TypeScript. Es la que prueba el contrato.</li>
         <li>El enlace, el outbox, la guarda de repetición, la configuración y el subidor solo dependen del simulador por el tipo de logger. El agente y los comandos sí dependen del mundo simulado.</li>
-        <li>Decidir: lenguaje y empaquetado (el borde real <code>hss-edge</code> está en Python, ADR 0024), repositorio y licencia, y si el módulo sale del simulador a un paquete propio.</li>
+        <li>Propuesta (ADR 0033): el borde real <code>hss-edge</code> es un paquete Python propio en <code>apps/edge</code>. No sale del simulador. Usa <code>camera-lab</code>, otro repositorio, para las cámaras y la detección.</li>
+        <li>Por confirmar: la licencia de <code>camera-lab</code> y la propiedad y la licencia de <code>visionkit</code>, el paquete de modelos que <code>camera-lab</code> necesita.</li>
         <li>El contrato es abierto (MQTT 5, CloudEvents, JSON Schema): BHP puede usar otro borde. Eso responde a ARQ-16.</li>
       </ul></div>
     </div>
@@ -1449,6 +1450,7 @@ make dev
 </ul></div>
 <div class="card small"><h3>Lo que cambia con un borde real</h3><ul>
 <li>Un borde que cumple el contrato <code>@gchub/edge-contract</code> (diapositiva «Límites del núcleo GC-HUB»).</li>
+<li>Propuesta: <code>hss-edge</code> sobre <code>camera-lab</code>. En desarrollo, un doble de <code>visionkit</code> reemplaza a los modelos: valida la conexión, no la detección ni la anonimización. <span class="ref adr" data-ref="ADR 0033">ADR 0033</span></li>
 <li>La actualización A/B validada en el equipo real, con un corte de energía durante la actualización (ADR 0028, FAT del 21 al 23-dic).</li>
 <li>Las brechas de la diapositiva «Seguridad» cerradas: PKI real, TLS en todos los saltos, un token de subida por borde y firma de <code>cfg/*</code>.</li>
 <li>El IdP corporativo y la base de datos de producción (Azure SQL Database, ADR 0025). En desarrollo, SQL Server guarda cada cambio y el almacén es el modelo de lectura.</li>
@@ -1711,7 +1713,7 @@ lenguaje: '—', version: 'ID `^P-\\d{2}-(PAN|PTZ)-[1-8]$`. `PAN-n` tiene el rol
 conecta: 'Enlace por cámara del borde.', fuente: '`docs/adr/0024-camaras-por-rol.md`, `packages/edge-contract/src/inventory.ts` (`INVENTORY_LIMITS.cameras`), `apps/simulator/src/edge/onvif/registry.ts`' }),
 N('agente', 335, 92, 240, 56, ['Agente del borde', 'cliente MQTT 5'], {
 titulo: 'Agente del borde (EdgeAgent)', rol: 'Uno por punto operativo (P-01 a P-04). Publica estado, inventario, observaciones, hallazgos, manifiestos, salud y telemetría. Recibe comandos y configuración. Nadie entra al borde: el borde abre todas las conexiones.',
-lenguaje: 'Equipo del carro H0: Stereolabs ZED Box Orin NX 16 GB (NVIDIA Jetson, JetPack 6.2), en el gabinete TI. Simulador: TypeScript en Node 24, librería `mqtt ^5.16.1`. Borde real: `hss-edge` (Python), fuera de este repositorio.', version: 'Dentro del simulador. `softwareVersion` `sim-edge/0.1.0`.', red: '`site`',
+lenguaje: 'Equipo del carro H0: Stereolabs ZED Box Orin NX 16 GB (NVIDIA Jetson, JetPack 6.2), en el gabinete TI. Simulador: TypeScript en Node 24, librería `mqtt ^5.16.1`. Borde real: `hss-edge` (Python), en diseño en `apps/edge` (ADR 0033, Propuesta).', version: 'Dentro del simulador. `softwareVersion` `sim-edge/0.1.0`.', red: '`site`',
 puertos: 'Solo conexiones salientes.', conecta: 'Broker, Nuxt (subidas) y relé (RTSP), por el enlace del sitio. Cámaras, por el enlace por cámara (I1).',
 fuente: '`apps/simulator/src/edge/agent.ts`, `edge/index.ts`, `edge/link.ts`' }),
 N('outbox', 350, 166, 210, 44, ['Outbox en disco'], {
@@ -1737,7 +1739,7 @@ red: '—', puertos: '—', conecta: 'Servidores RTSP de las cámaras, agente de
 fuente: '`apps/simulator/src/detector/detector.ts`, `detector/rules.ts`, `detector/observer.ts`' }),
 N('camlink', 350, 522, 210, 52, ['Enlace por cámara', 'cliente ONVIF'], {
 titulo: 'Enlace por cámara (CameraLink)', rol: 'Uno por cámara del registro. Se conecta por ONVIF, lee los datos del equipo, el perfil y el URI del flujo, aprende la calibración PTZ y se suscribe a los eventos pull-point. Informa si la cámara responde y la salud de la imagen. Ejecuta los comandos PTZ.',
-lenguaje: 'Simulador: TypeScript, cliente SOAP propio. Borde real: `hss-edge` (Python), fuera de este repositorio.', version: 'Reconexión con espera exponencial. Renueva la suscripción de eventos.', red: 'Red de cámaras del punto.',
+lenguaje: 'Simulador: TypeScript, cliente SOAP propio. Borde real: `hss-edge` (Python), en diseño en `apps/edge` (ADR 0033, Propuesta).', version: 'Reconexión con espera exponencial. Renueva la suscripción de eventos.', red: 'Red de cámaras del punto.',
 puertos: 'Solo conexiones salientes a las cámaras.', conecta: 'Servicios ONVIF de las cámaras, agente del borde y registro de cámaras.',
 fuente: '`apps/simulator/src/edge/onvif/camera-link.ts`, `onvif/gateway.ts`, `onvif/client.ts`, `onvif/calibration.ts`' }),
 N('camcfg', 350, 600, 210, 52, ['Registro de cámaras', 'ID → URL ONVIF'], {
@@ -2067,6 +2069,10 @@ const REFS = {
 "ADR 0019": [
 "Decisión del proyecto · docs/adr · Propuesta",
 "Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados."
+],
+"ADR 0033": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Borde real: hss-edge en Python (apps/edge) sobre camera-lab. En desarrollo usa un doble de visionkit, solo con datos simulados."
 ],
 "ADR 0032": [
 "Decisión del proyecto · docs/adr · Aceptada para DEV",

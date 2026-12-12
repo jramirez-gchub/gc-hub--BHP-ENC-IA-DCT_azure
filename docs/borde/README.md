@@ -1,0 +1,36 @@
+# Borde real: `hss-edge` y `camera-lab`
+
+Esta carpeta documenta el borde real del punto de monitoreo y su integración con GC-HUB. La decisión está en el [ADR 0033](../adr/0033-borde-real-hss-edge-sobre-camera-lab.md).
+
+Estado al 2026-12-11: Propuesta. Nada de esta carpeta está probado con cámaras reales ni con `visionkit` real.
+
+## Las 3 piezas
+
+| Pieza | Qué es | Dónde vive |
+| --- | --- | --- |
+| `camera-lab` | Banco local en Python: conecta las cámaras, detecta personas y EPP, aplica zonas y guarda eventos con foto | Repositorio `gc-hub--camera-lab`, aparte |
+| `visionkit` | SDK de modelos que `camera-lab` usa para anonimizar y detectar | Repositorio privado, aparte. El equipo no lo tiene |
+| `hss-edge` | Proceso que habla con la nube por el contrato borde–nube | Este repositorio, `apps/edge` (desde la etapa 2) |
+
+En desarrollo, un doble de `visionkit` reemplaza al paquete real. El doble no ve la imagen: las personas salen de un guion.
+
+## Documentos
+
+1. [`01_camera-lab.md`](01_camera-lab.md): qué es `camera-lab` y qué hace.
+2. [`02_mapa-camera-lab-a-contrato.md`](02_mapa-camera-lab-a-contrato.md): cómo se convierte la salida de `camera-lab` en mensajes del contrato, y qué falta.
+3. [`03_visionkit-supuestos-y-preguntas.md`](03_visionkit-supuestos-y-preguntas.md): qué es `visionkit`, qué supone el equipo y qué preguntar.
+4. [`04_experimento-2026-12-11.md`](04_experimento-2026-12-11.md): la prueba que demostró que la integración avanza sin `visionkit`.
+
+## Reglas de esta carpeta
+
+- Si un documento y el código no coinciden, vale el código.
+- Un dato sin confirmar lleva la marca `SUPUESTO` o "Sin verificar".
+- ADVERTENCIA: usa el doble de `visionkit` solo con datos simulados. El doble no anonimiza.
+- No copies código ni texto largo de `camera-lab` ni de `visionkit` a este repositorio (ADR 0027).
+
+## Relación con otros documentos
+
+- Contrato borde–nube: `packages/edge-contract/README.md` y el [ADR 0018](../adr/0018-protocolo-borde-nube.md).
+- Simulador: [`docs/simulador/README.md`](../simulador/README.md).
+- Cámaras por rol: [ADR 0024](../adr/0024-camaras-por-rol.md). Equipo del punto: [ADR 0028](../adr/0028-actualizacion-del-borde.md).
+- Privacidad: `docs/requerimientos/ola1/05_privacidad_seguridad_ia.md` (PRI-01 a PRI-03, TBD-04).
