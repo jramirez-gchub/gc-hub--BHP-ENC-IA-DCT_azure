@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from hss_edge.config import ConfigError, load_config
+
+from conftest import EXAMPLE_INVENTORY
+
+
+@pytest.fixture
+def env(tmp_path: Path) -> dict[str, str]:
+    tls = tmp_path / "tls"
+    tls.mkdir()
+    for name in ("ca.crt", "client.crt", "client.key"):
+        (tls / name).write_text("placeholder", encoding="utf-8")
+    (tls / "client.key").chmod(0o600)
+    return {
+        "HSS_EDGE_POINT_ID": "P-11",
+        "HSS_EDGE_MQTT_URL": "mqtts://mqtt:8883",
+        "HSS_EDGE_TLS_DIR": str(tls),
+        "HSS_EDGE_DATA_DIR": str(tmp_path / "data"),
+        "HSS_EDGE_INVENTORY_FILE": str(EXAMPLE_INVENTORY),
+        "HSS_EDGE_SOURCE": "fake",
+        "HSS_EDGE_ALLOW_FAKE_SOURCE": "1",
+    }
+
+
+def test_valid_configuration(env: dict[str, str], tmp_path: Path) -> None:
+    config = load_config(env)
+    assert (config.point_id, config.mqtt_host, config.mqtt_port) == ("P-11", "mqtt", 8883)
+    assert config.heartbeat_sec == 60
+    assert config.source == "fake"
+    assert config.outbox_dir == tmp_path / "data" / "outbox"
+    assert config.inventory["zones"][0]["cameraIds"] == ["P-11-PAN-1"]
+    assert (tmp_path / "data").is_dir()
+
+
+def test_defaults_and_overrides(env: dict[str, str]) -> None:
+    config = load_config({**env, "HSS_EDGE_MQTT_URL": "mqtts://broker.example", "HSS_EDGE_HEARTBEAT_SEC": "15"})
+    assert (config.mqtt_host, config.mqtt_port, config.heartbeat_sec) == ("broker.example", 8883, 15)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "HSS_EDGE_POINT_ID",
+        "HSS_EDGE_MQTT_URL",
+        "HSS_EDGE_TLS_DIR",
+        "HSS_EDGE_DATA_DIR",
+        "HSS_EDGE_INVENTORY_FILE",
+        "HSS_EDGE_SOURCE",
+    ],
+)
+def test_each_required_variable(env: dict[str, str], name: str) -> None:
+    del env[name]
+    with pytest.raises(ConfigError, match=f"{name} is required"):
+        load_config(env)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "message"),
+    [
+        ("HSS_EDGE_POINT_ID", "P-1", "look like P-11"),
+        ("HSS_EDGE_POINT_ID", "P-\u0661\u0661", "look like P-11"),
+        ("HSS_EDGE_MQTT_URL", "mqtt://mqtt:1883", "mqtts://"),
+        ("HSS_EDGE_MQTT_URL", "mqtts://", "no host"),
+        ("HSS_EDGE_MQTT_URL", "mqtts://user:pw@mqtt:8883", "credentials"),
+        ("HSS_EDGE_MQTT_URL", "mqtts://mqtt:8883/path", "only mqtts://host:port"),
+        ("HSS_EDGE_MQTT_URL", "mqtts://mqtt:99999", "not a valid URL"),
+        ("HSS_EDGE_HEARTBEAT_SEC", "4", "5 to 3600"),
+        ("HSS_EDGE_HEARTBEAT_SEC", "3601", "5 to 3600"),
+        ("HSS_EDGE_HEARTBEAT_SEC", "1e3", "5 to 3600"),
+        ("HSS_EDGE_HEARTBEAT_SEC", "\u0661\u0665", "5 to 3600"),
+        ("HSS_EDGE_SOURCE", "camera_lab", "must be one of"),
+        ("HSS_EDGE_ALLOW_FAKE_SOURCE", "true", "HSS_EDGE_ALLOW_FAKE_SOURCE=1"),
+        ("HSS_EDGE_INVENTORY_FILE", "/does/not/exist.json", "not a regular file"),
+    ],
+)
+def test_invalid_values(env: dict[str, str], name: str, value: str, message: str) -> None:
+    env[name] = value
+    with pytest.raises(ConfigError, match=message):
+        load_config(env)
+
+
+def test_missing_tls_file(env: dict[str, str]) -> None:
+    (Path(env["HSS_EDGE_TLS_DIR"]) / "client.key").unlink()
+    with pytest.raises(ConfigError, match=r"HSS_EDGE_TLS_DIR lacks client\.key"):
+        load_config(env)
+
+
+@pytest.mark.parametrize("mode", [0o640, 0o604, 0o644])
+def test_private_key_open_to_other_users(env: dict[str, str], mode: int) -> None:
+    (Path(env["HSS_EDGE_TLS_DIR"]) / "client.key").chmod(mode)
+    with pytest.raises(ConfigError, match=r"client\.key .* owner only"):
+        load_config(env)
+
+
+def _inventory_file(tmp_path: Path, content: Any) -> str:
+    path = tmp_path / "inventory.json"
+    path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+    return str(path)
+
+
+def test_inventory_must_be_a_regular_file(env: dict[str, str], tmp_path: Path) -> None:
+    env["HSS_EDGE_INVENTORY_FILE"] = str(tmp_path)
+    with pytest.raises(ConfigError, match="not a regular file"):
+        load_config(env)
+
+
+def test_inventory_of_another_point(env: dict[str, str], tmp_path: Path) -> None:
+    env["HSS_EDGE_POINT_ID"] = "P-12"
+    with pytest.raises(ConfigError, match="another point"):
+        load_config(env)
+
+
+def test_inventory_not_json_too_large_or_invalid(env: dict[str, str], tmp_path: Path) -> None:
+    env["HSS_EDGE_INVENTORY_FILE"] = _inventory_file(tmp_path, "{nope")
+    with pytest.raises(ConfigError, match="not valid JSON"):
+        load_config(env)
+    env["HSS_EDGE_INVENTORY_FILE"] = _inventory_file(tmp_path, " " * (64 * 1024 + 1))
+    with pytest.raises(ConfigError, match="64 KiB"):
+        load_config(env)
+    inventory = json.loads(EXAMPLE_INVENTORY.read_text(encoding="utf-8"))
+    inventory["zones"][0]["cameraIds"] = ["P-11-PTZ-1"]
+    env["HSS_EDGE_INVENTORY_FILE"] = _inventory_file(tmp_path, inventory)
+    with pytest.raises(ConfigError, match="zone camera is not in cameras"):
+        load_config(env)
+
+
+def test_example_inventory_has_a_zone_for_its_panoramic_camera() -> None:
+    inventory = json.loads(EXAMPLE_INVENTORY.read_text(encoding="utf-8"))
+    assert inventory["activation"] == "operating"
+    assert [camera["cameraId"] for camera in inventory["cameras"]] == ["P-11-PAN-1"]
+    assert len(inventory["zones"]) >= 1
+    assert "P-11-PAN-1" in inventory["zones"][0]["cameraIds"]
+
+
+# Obviously fake token, created for the tests only.
+FAKE_TOKEN = "test-token-" + "z" * 32
+
+
+@pytest.fixture
+def lab_env(env: dict[str, str]) -> dict[str, str]:
+    del env["HSS_EDGE_ALLOW_FAKE_SOURCE"]
+    return {**env, "HSS_EDGE_SOURCE": "camera-lab", "HSS_EDGE_CAMERA_LAB_URL": "http://127.0.0.1:8765"}
+
+
+def test_fake_source_needs_the_development_switch(env: dict[str, str]) -> None:
+    del env["HSS_EDGE_ALLOW_FAKE_SOURCE"]
+    with pytest.raises(ConfigError, match="test double"):
+        load_config(env)
+
+
+def test_camera_lab_configuration(lab_env: dict[str, str]) -> None:
+    config = load_config(lab_env)
+    assert config.camera_lab is not None and config.upload is None
+    assert (config.camera_lab.port, config.camera_lab.poll_sec, config.camera_lab.observation_period_sec) == (
+        8765, 2, 300)  # fmt: skip
+    config = load_config({**lab_env, "HSS_EDGE_CAMERA_LAB_URL": "http://localhost:9000/",
+                          "HSS_EDGE_CAMERA_LAB_POLL_SEC": "5", "HSS_EDGE_OBSERVATION_PERIOD_SEC": "60"})  # fmt: skip
+    assert config.camera_lab == type(config.camera_lab)(9000, 5, 60)
+
+
+def test_camera_lab_url_is_required(lab_env: dict[str, str]) -> None:
+    del lab_env["HSS_EDGE_CAMERA_LAB_URL"]
+    with pytest.raises(ConfigError, match="HSS_EDGE_CAMERA_LAB_URL is required"):
+        load_config(lab_env)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("https://127.0.0.1:8765", "must use http://"),
+        ("http://10.0.0.5:8765", "127.0.0.1 or localhost"),
+        ("http://bench.example:8765", "127.0.0.1 or localhost"),
+        ("http://127.0.0.2:8765", "127.0.0.1 or localhost"),
+        ("http://[::1]:8765", "127.0.0.1 or localhost"),
+        ("http://127.0.0.1", "port"),
+        ("http://127.0.0.1:0", "port"),
+        ("http://user:pw@127.0.0.1:8765", "credentials"),
+        ("http://127.0.0.1@evil.example:8765", "credentials"),
+        ("http://127.0.0.1:8765/api", "only http://host:port"),
+        ("http://127.0.0.1:8765?x=1", "only http://host:port"),
+        ("http://127.0.0.1:8765#x", "only http://host:port"),
+        ("http://127.0.0.1:99999", "not a valid URL"),
+    ],
+)
+def test_camera_lab_url_is_loopback_only(lab_env: dict[str, str], value: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_config({**lab_env, "HSS_EDGE_CAMERA_LAB_URL": value})
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "message"),
+    [
+        ("HSS_EDGE_CAMERA_LAB_POLL_SEC", "0", "1 to 10"),
+        ("HSS_EDGE_CAMERA_LAB_POLL_SEC", "11", "1 to 10"),
+        ("HSS_EDGE_OBSERVATION_PERIOD_SEC", "59", "60 to 3600"),
+        ("HSS_EDGE_OBSERVATION_PERIOD_SEC", "3601", "60 to 3600"),
+    ],
+)
+def test_camera_lab_periods(lab_env: dict[str, str], name: str, value: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_config({**lab_env, name: value})
+
+
+def test_upload_configuration(lab_env: dict[str, str], tmp_path: Path) -> None:
+    ca = tmp_path / "upload-ca.crt"
+    ca.write_text("placeholder", encoding="utf-8")
+    config = load_config({**lab_env, "HSS_EDGE_UPLOAD_URL": "https://cloud.example",
+                          "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN, "HSS_EDGE_UPLOAD_CA_FILE": str(ca)})  # fmt: skip
+    assert config.upload is not None
+    assert (config.upload.host, config.upload.port, config.upload.ca_file) == ("cloud.example", 443, ca)
+    assert config.upload.token == FAKE_TOKEN
+    # The token never appears in the representation of the configuration.
+    assert FAKE_TOKEN not in repr(config)
+    config = load_config({**lab_env, "HSS_EDGE_UPLOAD_URL": "https://web:8443/", "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN})
+    assert config.upload is not None and (config.upload.port, config.upload.ca_file) == (8443, None)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"HSS_EDGE_UPLOAD_URL": "http://web:3100"}, "must use https://"),
+        ({"HSS_EDGE_UPLOAD_URL": "https://user:pw@web"}, "credentials"),
+        ({"HSS_EDGE_UPLOAD_URL": "https://web/api/edge"}, "only https://host:port"),
+        ({"HSS_EDGE_UPLOAD_URL": "https://web?x=1"}, "only https://host:port"),
+        ({"HSS_EDGE_UPLOAD_URL": "https://"}, "no host"),
+        ({"HSS_EDGE_UPLOAD_TOKEN": ""}, "HSS_EDGE_UPLOAD_TOKEN is required"),
+        ({"HSS_EDGE_UPLOAD_TOKEN": "short"}, "32 to 512"),
+        ({"HSS_EDGE_UPLOAD_TOKEN": "x" * 31 + " "}, "32 to 512"),
+        ({"HSS_EDGE_UPLOAD_TOKEN": "x" * 40 + "\r\nX-Evil: 1"}, "32 to 512"),
+        ({"HSS_EDGE_UPLOAD_CA_FILE": "/does/not/exist.crt"}, "not a regular file"),
+        ({"HSS_EDGE_UPLOAD_URL": "", "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN}, "needs HSS_EDGE_UPLOAD_URL"),
+    ],
+)
+def test_invalid_upload_configuration(lab_env: dict[str, str], changes: dict[str, str], message: str) -> None:
+    env = {**lab_env, "HSS_EDGE_UPLOAD_URL": "https://web", "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN, **changes}
+    with pytest.raises(ConfigError, match=message) as caught:
+        load_config(env)
+    assert FAKE_TOKEN not in str(caught.value)
+
+
+def test_create_source_builds_the_configured_source(lab_env: dict[str, str], env: dict[str, str]) -> None:
+    from hss_edge.log import Logger
+    from hss_edge.sources import CameraLabSource, FakeSource, create_source
+
+    log = Logger(io.StringIO())
+    assert isinstance(create_source(load_config({**env, "HSS_EDGE_ALLOW_FAKE_SOURCE": "1"}), log), FakeSource)
+    upload = {"HSS_EDGE_UPLOAD_URL": "https://web", "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN}
+    source = create_source(load_config({**lab_env, **upload}), log)
+    assert isinstance(source, CameraLabSource)

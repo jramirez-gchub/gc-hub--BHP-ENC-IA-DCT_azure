@@ -1,0 +1,25 @@
+{
+ "estado": "falla",
+ "hora": "2026-12-11T20:51:41+00:00",
+ "camaras": {
+  "panorama": {
+   "estado": "conectada",
+   "fps": 15.0,
+   "resolucion": [
+    1280,
+    720
+   ],
+   "anonimizada": true,
+   "error_anonimizacion": null
+  }
+ },
+ "licencia": {
+  "estado": "sin_llave",
+  "detalle": "No hay llave: visionkit corre en modo evaluación"
+ },
+ "gpu": null,
+ "modulos": [
+  "anonimizacion",
+  "epp_zonas"
+ ]
+}

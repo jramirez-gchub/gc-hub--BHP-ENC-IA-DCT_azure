@@ -7,6 +7,7 @@ Archivos de reglas adicionales:
 
 - `apps/web/AGENTS.md`: reglas de Nuxt (frontend, BFF y API de datos).
 - `apps/simulator/AGENTS.md`: reglas del simulador de cámaras y borde.
+- `apps/edge/AGENTS.md`: reglas del borde real `hss-edge` (Python).
 - Decisiones registradas: `docs/adr/`. Los ADR tienen el estado vigente del stack.
 - Plan, contrato de API y reglas de privacidad de la Torre de Control HSS: `docs/dashboards/tower/`. Lee su `README.md` primero.
 - Requerimientos de la Torre de Control HSS: `docs/requerimientos/ola1/`.
@@ -79,6 +80,8 @@ En la respuesta, escribe la verificación en texto corto: el comando y su result
 | Consola del simulador | Interfaz web del simulador (puerto 8700, con token). Controla el mundo y muestra hallazgos. |
 | Borde | Equipo del punto que consume las cámaras y habla con la nube. El simulador tiene un borde simulado. |
 | Contrato borde–nube | Mensajes entre el borde y la nube. Está en `packages/edge-contract` (borrador v0). |
+| `hss-edge` | Borde real, en Python (`apps/edge`, ADR 0033). Habla con la nube por el contrato borde–nube. En desarrollo es el punto de prueba `P-11`. |
+| `camera-lab` | Banco local de cámaras en Python, en otro repositorio. Es la base oficial del borde real. No entra en este repositorio (ADR 0033). |
 
 ---
 
@@ -94,6 +97,7 @@ GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS 
 | Contrato borde-nube | Mensajes entre el borde y la nube, v0.2 (ADR 0018, ADR 0020) | `packages/edge-contract` |
 | Semilla congelada de tests | Historial de fecha fija que usan los tests de la aplicación | `fixtures/seed` |
 | Simulador de cámaras y borde (solo desarrollo) | TypeScript, rasterizador propio, MediaMTX (ADR 0016, ADR 0017) | `apps/simulator`, `packages/edge-contract`, `infra/compose.sim.yaml` |
+| Borde real `hss-edge` | Python 3.10 o superior, uv 0.13.12, `paho-mqtt` (MQTT 5 con mTLS), `jsonschema` (ADR 0033). Imagen `gchub-edge:dev` | `apps/edge`, `infra/compose.edge.yaml` |
 | Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/tower/server/persistence` |
 | Sesiones | Valkey 9.1 | `infra/compose.yaml` |
 | Identidad | OIDC. En desarrollo: mock-oauth2-server | `infra/idp` |
@@ -136,6 +140,10 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Escanear las imágenes de contenedor como el CI (Grype; no necesita el stack; unos 3 min) | `make scan-images` |
 | Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
+| Levantar el borde real `hss-edge` como punto `P-11` (stack en marcha con `make up` o `make dev`) | `make edge` (fuente `fake`) |
+| Levantar `hss-edge` con la fuente `camera-lab`: el banco de `camera-lab` con el doble de `visionkit`, sobre la cámara virtual `p01-pan1` (solo video simulado; `docs/borde/05_integracion-camera-lab-con-doble.md`) | `make edge CAMERA_LAB_DIR=<ruta de un clon de camera-lab>` |
+| Prueba de extremo a extremo de cámara virtual, `camera-lab`, `hss-edge` y nube (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` y `make edge CAMERA_LAB_DIR=<ruta>`; unos 3 min; solo en el equipo) | `make edge-e2e` |
+| Lockfile, lint, type check y tests del borde real en Python 3.10 y 3.12, y vectores del contrato (en contenedores; no necesita Python ni Node) | `make edge-test` (`PYTHON=3.10` para 1 versión) |
 | Agregar un componente de shadcn | `pnpm --filter web ui:add <componente>` |
 
 Antes de terminar una tarea, ejecuta `pnpm lint`, `pnpm typecheck` y `pnpm test`. Si la tarea toca autenticación o permisos, ejecuta también `./scripts/smoke-test.sh`.
@@ -152,10 +160,13 @@ El CI no ejecuta las pruebas de navegador en un pull request (ADR 0031). La ejec
 - `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
 - El smoke test necesita `bash`, `curl` y `python3`.
 - PRECAUCIÓN: el último paso del smoke test activa el rate limit. El login queda bloqueado cerca de 1 min.
-- Usa solo las etiquetas de imagen del repositorio (`gchub/web:dev`, `gchub-simulator:dev`). No crees etiquetas ni proyectos de Compose propios para una prueba.
+- Usa solo las etiquetas de imagen del repositorio (`gchub/web:dev`, `gchub-simulator:dev`, `gchub-edge:dev`, `gchub-camera-lab:dev`). No crees etiquetas ni proyectos de Compose propios para una prueba.
 - Si una prueba necesita otro proyecto de Compose, termina con `docker compose -p <proyecto> down --volumes --rmi local`.
 - PRECAUCIÓN: `make db-e2e` escribe en la base de desarrollo. Cada ejecución crea 1 incidente, decide y preserva hallazgos, publica 1 versión de zonas y exporta evidencia. Esos datos quedan hasta `make reset`.
 - PRECAUCIÓN: un cambio en `apps/web/package.json` o en `pnpm-lock.yaml` reconstruye el contenedor `web` de `make dev`.
+- PRECAUCIÓN: `make edge` crea el punto de prueba `P-11` en la base de desarrollo. El punto queda, sin enlace, hasta `make reset`. Las pruebas de navegador esperan solo los 10 puntos del mundo simulado: ejecuta `make reset` antes de `make e2e`.
+- ADVERTENCIA: el doble de `visionkit` no anonimiza. Usa `make edge CAMERA_LAB_DIR=<ruta>` solo con la cámara virtual del simulador. `camera-lab` es código externo: no entra al repositorio y corre solo en su contenedor.
+- PRECAUCIÓN: cada inicio del contenedor `camera-lab` (`make edge CAMERA_LAB_DIR=<ruta>`, `make edge-e2e`) crea hallazgos nuevos de `P-11` en la base de desarrollo. Quedan hasta `make reset`.
 
 ---
 
@@ -181,7 +192,7 @@ El CI no ejecuta las pruebas de navegador en un pull request (ADR 0031). La ejec
 2. Crea una rama corta desde `main` actualizado. Nombre: `<tipo>/<descripción-en-kebab-case>`. Ejemplo: `feat/tower-p6-filtro-zona`.
 3. Los tipos de rama son los tipos de Conventional Commits de la regla 7.
 4. Escribe el título de cada commit y de cada pull request con Conventional Commits, en español y en imperativo. Máximo 72 caracteres.
-5. El scope es opcional. Valores: `tower`, `auth`, `infra`, `ci`, `docs`, `sim`. Ejemplo: `fix(tower): corrige el filtro de turno en P6`.
+5. El scope es opcional. Valores: `tower`, `auth`, `infra`, `ci`, `docs`, `sim`, `edge`. Ejemplo: `fix(tower): corrige el filtro de turno en P6`.
 6. Abre un pull request por cambio. Usa la plantilla `.github/pull_request_template.md`.
 7. Un pull request se fusiona con el CI en verde y con 1 aprobación de una persona distinta del autor.
 8. Un agente no aprueba y no fusiona un pull request. Una persona lo hace.
@@ -337,7 +348,17 @@ Reglas de configuración:
 - En CI usa `pnpm install --frozen-lockfile`.
 - En GitHub Actions, fija cada action por SHA completo con un comentario de versión.
 - Las imágenes Docker usan tag y digest fijos.
-- La etapa `runtime` de un Dockerfile no tiene gestores de paquetes (`npm`, `corepack`, `yarn`). Ejecuta solo la aplicación.
+- La etapa `runtime` de un Dockerfile no tiene gestores de paquetes (`npm`, `corepack`, `yarn`, `pip`, `uv`). Ejecuta solo la aplicación.
+
+Reglas de Python (`apps/edge`, ADR 0033):
+
+- Usa uv. Haz commit de `apps/edge/uv.lock`: guarda la versión exacta y el hash SHA-256 de cada archivo.
+- En CI y en las imágenes instala con `uv sync --locked`. Si el lockfile no coincide con `pyproject.toml`, el comando falla.
+- No cambies `exclude-newer` de `apps/edge/pyproject.toml` (cuarentena de 7 días, igual que `minimumReleaseAge`) sin un ADR.
+- La etapa `runtime` de `apps/edge/Dockerfile` no tiene `pip`, `ensurepip` ni `uv`.
+- Revisa la licencia de cada dependencia nueva y anótala en `apps/edge/README.md`. Una licencia copyleft o no abierta necesita un ADR (ADR 0027).
+- La imagen de uv (`apps/edge/Dockerfile`) y el rango `uv_build` de `apps/edge/pyproject.toml` cambian juntos. Si uv sale del rango, el build descarga un backend fuera del lockfile. `renovate.json` los agrupa.
+- Ejecuta `make edge-test` antes de terminar un cambio de `apps/edge`.
 
 Excepciones de vulnerabilidades (`osv-scanner.toml`):
 

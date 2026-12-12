@@ -2,7 +2,7 @@
 
 Esta carpeta documenta el borde real del punto de monitoreo y su integración con GC-HUB. La decisión está en el [ADR 0033](../adr/0033-borde-real-hss-edge-sobre-camera-lab.md).
 
-Estado al 2026-12-11: Propuesta. Nada de esta carpeta está probado con cámaras reales ni con `visionkit` real.
+Estado al 2026-12-11: Propuesta. La etapa 3 funciona en desarrollo con el doble de `visionkit` y la cámara virtual del simulador ([documento 5](05_integracion-camera-lab-con-doble.md)). Nada de esta carpeta está probado con cámaras reales ni con `visionkit` real.
 
 ## Las 3 piezas
 
@@ -10,7 +10,7 @@ Estado al 2026-12-11: Propuesta. Nada de esta carpeta está probado con cámaras
 | --- | --- | --- |
 | `camera-lab` | Banco local en Python: conecta las cámaras, detecta personas y EPP, aplica zonas y guarda eventos con foto | Repositorio `gc-hub--camera-lab`, aparte |
 | `visionkit` | SDK de modelos que `camera-lab` usa para anonimizar y detectar | Repositorio privado, aparte. El equipo no lo tiene |
-| `hss-edge` | Proceso que habla con la nube por el contrato borde–nube | Este repositorio, `apps/edge` (desde la etapa 2) |
+| `hss-edge` | Proceso que habla con la nube por el contrato borde–nube. Lee el banco de `camera-lab` (fuente `camera-lab`, etapa 3) | Este repositorio, `apps/edge` (desde la etapa 2) |
 
 En desarrollo, un doble de `visionkit` reemplaza al paquete real. El doble no ve la imagen: las personas salen de un guion.
 
@@ -20,6 +20,7 @@ En desarrollo, un doble de `visionkit` reemplaza al paquete real. El doble no ve
 2. [`02_mapa-camera-lab-a-contrato.md`](02_mapa-camera-lab-a-contrato.md): cómo se convierte la salida de `camera-lab` en mensajes del contrato, y qué falta.
 3. [`03_visionkit-supuestos-y-preguntas.md`](03_visionkit-supuestos-y-preguntas.md): qué es `visionkit`, qué supone el equipo y qué preguntar.
 4. [`04_experimento-2026-12-11.md`](04_experimento-2026-12-11.md): la prueba que demostró que la integración avanza sin `visionkit`.
+5. [`05_integracion-camera-lab-con-doble.md`](05_integracion-camera-lab-con-doble.md): cómo levantar la cadena completa en desarrollo (`make edge CAMERA_LAB_DIR=<ruta>`, `make edge-e2e`), qué demuestra y qué no.
 
 ## Reglas de esta carpeta
 

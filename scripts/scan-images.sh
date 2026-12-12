@@ -2,7 +2,8 @@
 # Local copy of the image scan of .github/workflows/containers.yml: builds the images that CI scans and runs Grype on
 # them with the same options (only advisories with a fix, fails on high or critical). Requires: docker only.
 #
-# Usage: scripts/scan-images.sh [runtime|migrate]...   (default: both targets of apps/web/Dockerfile)
+# Usage: scripts/scan-images.sh [runtime|migrate|edge]...   (default: all three)
+#   runtime and migrate are targets of apps/web/Dockerfile; edge is the target runtime of apps/edge/Dockerfile.
 #   1. Builds each target without a tag (AGENTS.md section 3: no image tags of our own for a test).
 #   2. Saves the image to a temporary archive and gives it to Grype read-only. Grype gets no Docker socket.
 #   3. Prints the table of advisories and removes the image and the archive.
@@ -16,12 +17,12 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 GRYPE_IMAGE=anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
 TARGETS=("$@")
-[ ${#TARGETS[@]} -gt 0 ] || TARGETS=(runtime migrate)
+[ ${#TARGETS[@]} -gt 0 ] || TARGETS=(runtime migrate edge)
 
 for target in "${TARGETS[@]}"; do
   case "$target" in
-    runtime|migrate) ;;
-    *) echo "Unknown target: $target (use runtime or migrate)" >&2; exit 2 ;;
+    runtime|migrate|edge) ;;
+    *) echo "Unknown target: $target (use runtime, migrate or edge)" >&2; exit 2 ;;
   esac
 done
 
@@ -37,7 +38,11 @@ status=0
 
 for target in "${TARGETS[@]}"; do
   echo "== $target: build"
-  if ! docker build --quiet --file "$ROOT/apps/web/Dockerfile" --target "$target" --iidfile "$TMP/$target.iid" "$ROOT" >/dev/null; then
+  case "$target" in
+    edge) build=(--file "$ROOT/apps/edge/Dockerfile" --target runtime "$ROOT/apps/edge") ;;
+    *) build=(--file "$ROOT/apps/web/Dockerfile" --target "$target" "$ROOT") ;;
+  esac
+  if ! docker build --quiet --iidfile "$TMP/$target.iid" "${build[@]}" >/dev/null; then
     echo "== $target: build failed"
     status=1
     continue

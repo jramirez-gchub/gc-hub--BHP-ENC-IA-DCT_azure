@@ -21,6 +21,10 @@
         "docs/**",
         ".claude/**",
         "infra-azure/**",
+        "apps/edge/**",
+        "infra/compose.edge.yaml",
+        "infra/compose.camera-lab.yaml",
+        "infra/camera-lab/**",
         "*.md",
         "fixtures/**",
         "scripts/**",
@@ -40,7 +44,7 @@
         ".github/pull_request_template.md"
       ],
       "areas": "none",
-      "why": "No browser test reads these files. Unit tests and docs only."
+      "why": "No browser test reads these files. Unit tests and docs only. The real edge (apps/edge, compose.edge.yaml) and the camera-lab bench (compose.camera-lab.yaml, infra/camera-lab) run only with make edge, never in the browser-test stack."
     },
     {
       "paths": [

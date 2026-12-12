@@ -123,8 +123,10 @@ check "PTZ: movimiento excesivo (400)" 400 "$(req analista POST /api/tower/camer
 check "PTZ: lector sin permiso (403)" 403 "$(req lector POST /api/tower/cameras/P-01-PTZ-1/ptz/lock)"
 check "PTZ: analista libera (200)" 200 "$(req analista DELETE /api/tower/cameras/P-01-PTZ-1/ptz/lock)"
 check "Vivo: cámara de un punto sin activar (404)" 404 "$(req analista POST /api/tower/cameras/P-05-PTZ-1/live-session)"
-check "Flota con 10 puntos" 10 "$(req lector GET /api/tower/points >/dev/null; json "len(d['items'])" < "$WORK/out.json")"
-check "Flota: 4 puntos activados y 6 sin activar" "4 6" "$(json "str(len([p for p in d['items'] if p['status'] != 'not_activated'])) + ' ' + str(len([p for p in d['items'] if p['status'] == 'not_activated']))" < "$WORK/out.json")"
+# The simulated site has the points P-01 to P-10. `make edge` adds the test point P-11 of the real edge (ADR 0033), and
+# the database keeps it until `make reset`: the counts of the site leave out every point after P-10.
+check "Flota con los 10 puntos del mundo simulado" 10 "$(req lector GET /api/tower/points >/dev/null; json "len([p for p in d['items'] if p['id'] <= 'P-10'])" < "$WORK/out.json")"
+check "Flota: 4 puntos activados y 6 sin activar" "4 6" "$(json "str(len([p for p in d['items'] if p['id'] <= 'P-10' and p['status'] != 'not_activated'])) + ' ' + str(len([p for p in d['items'] if p['id'] <= 'P-10' and p['status'] == 'not_activated']))" < "$WORK/out.json")"
 check "Flota: los puntos sin activar no traen datos de cámaras" 0 "$(json "len([p for p in d['items'] if p['status'] == 'not_activated' and p.get('cameras')])" < "$WORK/out.json")"
 check "Flota: los 6 KPI de la fila superior" 6 "$(json "len(d['kpis'])" < "$WORK/out.json")"
 check "Flota: las 5 cámaras de P-01 (2 panorámicas y 3 PTZ) y su plano" "200 5" "$(req lector GET /api/tower/points/P-01) $(json "len(d['cameras'])" < "$WORK/out.json")"
@@ -139,7 +141,7 @@ stream=$(json "d['streamUrl']" < "$WORK/out.json")
 check "Vivo: otra persona no usa la sesión (404)" 404 "$(req admin GET "$stream")"
 check "Vivo: analista cierra sesión (204)" 204 "$(req analista DELETE /api/tower/cameras/P-01-PTZ-1/live-session)"
 check "Exportar flota CSV (200)" 200 "$(req lector POST /api/tower/points/export)"
-check "CSV con 10 puntos y cabecera" 11 "$(grep -c '' "$WORK/out.json")"
+check "CSV con los 10 puntos del mundo simulado y cabecera" 11 "$(grep -c -v -E '^"?P-(1[1-9]|[2-9][0-9])' "$WORK/out.json")"
 check "P3: plano de P-01 con zonas" "200 True" "$(req lector GET '/api/tower/spatial?pointId=P-01&period=30d') $(json "len(d['zones']) > 0" < "$WORK/out.json")"
 check "P3: el plano mide cientos de metros, no miles" True "$(json "0 < d['plan']['extent']['xMax'] - d['plan']['extent']['xMin'] < 400 and 0 < d['plan']['extent']['yMax'] - d['plan']['extent']['yMin'] < 400" < "$WORK/out.json")"
 check "P3: eventos y zonas dentro del plano" True "$(json "all(d['plan']['extent']['xMin'] <= e['x'] <= d['plan']['extent']['xMax'] and d['plan']['extent']['yMin'] <= e['y'] <= d['plan']['extent']['yMax'] for e in d['events']) and len(d['events']) > 0" < "$WORK/out.json")"

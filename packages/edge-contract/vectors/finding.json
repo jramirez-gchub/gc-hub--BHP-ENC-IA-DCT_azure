@@ -1,0 +1,1012 @@
+[
+  {
+    "name": "closed finding of camera-lab",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "open finding without zone",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": null,
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "open",
+        "closedAt": null,
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "box touching the frame edge",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              1200,
+              640,
+              80,
+              80
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "box outside the frame",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              1200,
+              640,
+              81,
+              80
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "closedAt with status open",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "open",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "status closed without closedAt",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": null,
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "camera of another point",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-12-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "zone of another point",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P12-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "trackId in finding",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "trackId": 17
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "personId in finding",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0",
+        "personId": "x"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "trackId in a box",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ],
+            "trackId": 17
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "anonymized false",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": false,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "confidence above 1",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 1.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "confidence null",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": null,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "findingId is not a UUID",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "evt-1",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "unknown event type vehiculo",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "vehiculo",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "thumbnail over 1 MiB",
+    "topic": "gchub/v2/P-11/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 1048577
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "finding on the topic of another point",
+    "topic": "gchub/v2/P-12/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "data of P-11 on the topic and source of P-12",
+    "topic": "gchub/v2/P-12/evt/finding",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-12",
+      "type": "cl.gchub.edge.finding.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "eventTypeId": "no_helmet",
+        "severity": "critical",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "zoneId": "Z-P11-MON",
+        "capturedAt": "2026-12-11T10:00:00.000Z",
+        "confidence": 0.5,
+        "condition": "normal",
+        "frame": {
+          "width": 1280,
+          "height": 720
+        },
+        "boxes": [
+          {
+            "kind": "person",
+            "bbox": [
+              100,
+              200,
+              80,
+              160
+            ]
+          }
+        ],
+        "anonymized": true,
+        "anonymizedAt": "edge",
+        "evidence": {
+          "thumbnail": {
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000
+          },
+          "clip": null
+        },
+        "status": "closed",
+        "closedAt": "2026-12-11T10:00:00.000Z",
+        "modelVersion": "visionkit-standin-0.1.0"
+      }
+    },
+    "valid": true
+  }
+]

@@ -29,6 +29,8 @@ jobs:
           scan-args: |-
             --config=osv-scanner.toml
             --lockfile=pnpm-lock.yaml
+            --lockfile=apps/edge/uv.lock
+            --lockfile=requirements.txt:infra/camera-lab/requirements.txt
 
   pnpm-audit:
     runs-on: ubuntu-24.04

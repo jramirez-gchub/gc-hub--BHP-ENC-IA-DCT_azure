@@ -1,6 +1,6 @@
 # 0033. Borde real: `hss-edge` en Python sobre `camera-lab`, con un doble de `visionkit` en desarrollo
 
-- Estado: Propuesta. Los supuestos sobre `visionkit` esperan confirmación.
+- Estado: Propuesta. Los supuestos sobre `visionkit` esperan confirmación. Etapas 1 a 3 hechas en desarrollo, la etapa 3 con el doble de `visionkit` (2026-12-11).
 - Fecha: 2026-12-11
 - Relacionado: [0016](0016-simulador-en-el-monorepositorio.md) (simulador), [0018](0018-protocolo-borde-nube.md) (protocolo borde–nube), [0019](0019-video-en-vivo-por-webrtc-y-rele.md) (video en vivo), [0020](0020-fuente-unica-de-datos-y-almacen.md) (mundo simulado), [0024](0024-camaras-por-rol.md) (cámaras por rol), [0027](0027-valkey-y-licencias-del-nucleo.md) (licencias), [0028](0028-actualizacion-del-borde.md) (actualización del borde), [0030](0030-nombres-de-bases-de-datos-y-aks.md) (ingesta de producción)
 - Detalle: [`docs/borde/`](../borde/README.md)
@@ -40,10 +40,14 @@ El borde del simulador no se puede reusar: `edge/agent.ts` depende del mundo sim
 1. `hss-edge` es un paquete Python en `apps/edge`. Usa Python 3.10 o superior, por la ZED Box (JetPack 6).
 2. `hss-edge` no importa `camera-lab` ni `visionkit`. Habla con el banco de `camera-lab` por su API HTTP local (`127.0.0.1`). Es un proceso separado, sin dependencias de GPU.
 3. `camera-lab` no entra al repositorio: ni como submódulo de git ni como copia. El stack de desarrollo lo toma de una carpeta local (`CAMERA_LAB_DIR=<ruta>`).
-4. El doble de `visionkit` vive en `apps/edge/dev/visionkit_standin/`. Solo se instala en la imagen de desarrollo de `camera-lab`. Nunca entra en una imagen de producción.
+4. El doble de `visionkit` vive en `apps/edge/dev/visionkit_standin/`. El contenedor de desarrollo de `camera-lab` lo monta en modo lectura. No entra en ninguna imagen.
 5. ADVERTENCIA: el doble no anonimiza. Exige la variable `VISIONKIT_STANDIN_SIMULATED_ONLY=1` y estampa un aviso en cada cuadro. Sin la variable no hay video (falla cerrada). Úsalo solo con datos simulados.
 6. El punto de prueba es `P-11`. Su cámara es la cámara virtual `p01-pan1` del simulador, por RTSP.
-7. Las dependencias de Python usan un lockfile con hashes. `AGENTS.md` sección 7 recibe las reglas de Python en el mismo pull request que agrega `apps/edge`. Herramienta propuesta: `uv`, por confirmar en su documentación.
+7. Las dependencias de Python usan un lockfile con hashes. `AGENTS.md` sección 7 recibe las reglas de Python en el mismo pull request que agrega `apps/edge`. Herramienta: uv 0.13.12, verificada el 2026-12-11 (`apps/edge/README.md`):
+   - `apps/edge/uv.lock` guarda la versión exacta y el hash SHA-256 de cada archivo.
+   - `uv sync --locked` falla si el lockfile no coincide con `pyproject.toml`. El CI y la imagen lo usan.
+   - uv construye el paquete con su backend propio (`uv_build`). El build no descarga un backend fuera del lockfile.
+   - `exclude-newer = "7 days"` copia la cuarentena de `minimumReleaseAge`. `uv.lock` guarda el período, no una fecha.
 8. El repositorio agrega 2 etiquetas de imagen: `gchub-edge:dev` y `gchub-camera-lab:dev`.
 9. `visionkit` real nunca entra a este repositorio ni a su CI.
 
@@ -97,9 +101,26 @@ Esta parte no entra en las etapas actuales. Es el mismo marco del módulo `escen
 | --- | --- | --- |
 | 1 | Este ADR y `docs/borde/` | `docs/adr-0033-borde-real` |
 | 2 | `hss-edge` y su canal con la nube: MQTT 5 con mTLS, CloudEvents, outbox, `state`, `inventory`, `health`, `tel`. Pruebas de conformidad con el contrato | `feat/hss-edge-canal` |
-| 3 | Fuente `camera-lab` con el doble de `visionkit`: hallazgos, miniatura y `observations` de `P-11` | `feat/hss-edge-camera-lab` |
+| 3 | Fuente `camera-lab` con el doble de `visionkit`: hallazgos, miniatura y `observations` de `P-11`. Hecha en desarrollo (sección siguiente) | `feat/hss-edge-camera-lab` |
 | 4 | Nube → borde: `cfg/zones`, PTZ, snapshot y video en vivo | Después |
 | 5 | `visionkit` real, GPU, ZED Box, banco de oficina y terreno | Después |
+
+### Etapa 3 en desarrollo (2026-12-11)
+
+La cadena completa funciona en desarrollo, solo con video simulado: cámara virtual `p01-pan1` → `camera-lab` con el doble → `hss-edge` (fuente `camera-lab`) → MQTT y HTTPS → aplicación. `make edge-e2e` lo comprueba. Detalle: [`docs/borde/05_integracion-camera-lab-con-doble.md`](../borde/05_integracion-camera-lab-con-doble.md).
+
+Decisiones de la etapa:
+
+1. `make edge CAMERA_LAB_DIR=<ruta>` construye `gchub-camera-lab:dev` desde un clon local con `scripts/camera-lab-image.sh` (`infra/camera-lab/Dockerfile.dev`, constructor clásico de Docker). El script resuelve la ruta a una carpeta absoluta y rechaza otro valor. `make edge` sin la variable sigue con la fuente `fake`.
+2. `camera-lab` no tiene lockfile. El repositorio guarda uno para la imagen de desarrollo: `infra/camera-lab/requirements.txt`, con versión exacta y SHA-256 de cada archivo, generado con uv 0.13.12 desde `infra/camera-lab/requirements.in`. Cada versión tenía más de 7 días al generarlo (cuarentena de `AGENTS.md` sección 7). pip instala con `--require-hashes --only-binary=:all: --no-deps`. `setuptools` y `wheel` entran en la misma lista, en versiones sin avisos conocidos, y se desinstalan después de construir. El job OSV de `.github/workflows/dependencies.yml` escanea el archivo. El CI no construye ni escanea la imagen.
+3. El doble y el entrypoint no entran en la imagen: el contenedor los monta en modo lectura. `VISIONKIT_STANDIN_SIMULATED_ONLY=1` solo existe en `infra/compose.camera-lab.yaml`.
+4. `camera-lab` corre dentro del espacio de red de `hss-edge`: el banco escucha solo en `127.0.0.1`. Los 2 contenedores no comparten archivos.
+5. Punto TLS de desarrollo: `hss-edge` mantiene `https://` con verificación del certificado. El stack agrega `edge-upload`, un reenviador TLS de la librería estándar de Python (`apps/edge/dev/upload_tls_proxy.py`) con una CA propia. La llave de la CA se borra al crearla. `hss-edge` recibe solo el certificado de la CA, en modo lectura. La subida cruza el contenedor `link`, como la del borde simulado. No hay imagen nueva de terceros.
+6. La credencial RTSP va en un archivo del modo kit de `camera-lab`, en un tmpfs (modo 0600). No va en los argumentos del proceso ni en el entorno del banco.
+7. La zona `Z-P11-MON` y la selección de fuentes entran como valores iniciales del modo kit (`inicial` de `kit.json`). `hss-edge` no escribe en el banco.
+8. `HSS_EDGE_SOURCE=fake` exige `HSS_EDGE_ALLOW_FAKE_SOURCE=1`: el doble de fuente no se activa por error.
+9. `make edge-e2e` corre solo en el equipo. El CI no tiene `camera-lab`.
+10. Los dibujos del banco (recuadros, estado de EPP y número de seguimiento, por ejemplo `#4 C- V-`) van en el video y en la foto del evento. `camera-lab` los enciende en cada inicio y no tiene un valor de `kit.json` para ellos. El entrypoint de desarrollo los apaga con `POST /api/overlays` cuando el banco responde. `hss-edge` sube una foto solo si `/api/status` informa `overlays` en `false`, sin cortes, desde antes del evento: es la segunda condición de falla cerrada de la foto, junto a la anonimización. Con los dibujos apagados, la foto del banco es el cuadro anonimizado sin dibujos (`camera_lab_core/video.py`, `623d02c`).
 
 ## Alternativas descartadas
 
@@ -112,6 +133,7 @@ Esta parte no entra en las etapas actuales. Es el mismo marco del módulo `escen
 
 - El repositorio recibe su primer código de producto en Python. Necesita un job de CI propio, reglas de dependencias y escaneo de la imagen.
 - El contrato pasa a tener 2 implementaciones. Las pruebas de conformidad comparan TypeScript y Python con los mismos vectores.
+- El esquema del contrato no une `data.pointId` con el punto del tema. La ingesta de la nube sí lo hace: rechaza el mensaje como suplantación (`point_mismatch`, `apps/web/layers/tower/server/edge/ingest.ts`).
 - El doble valida la conexión entre las partes. No valida la exactitud de la detección ni la anonimización.
 - Mientras exista el valor fijo de confianza, un filtro por confianza en la aplicación no tiene sentido para `P-11`.
 - `hss-edge` usa el identificador de seguimiento de `camera-lab` solo en memoria, para unir el recuadro con el evento. Ningún mensaje lo lleva: el contrato rechaza `trackId`.
@@ -125,10 +147,28 @@ Riesgos declarados:
 - `camera-lab` no tiene archivo `LICENSE`.
 - `camera-lab` declara: "Nada está validado en terreno."
 - El borde usa 1 token HTTP compartido para subir evidencia (riesgo aceptado, ADR 0018; pendiente para producción en el ADR 0030).
-- `camera-lab` recibe la URL RTSP, con su credencial, en los argumentos del proceso (`--camera-url`). El ADR 0016 pide no usar ese patrón en un borde real. El modo kit de `camera-lab` guarda las credenciales en un archivo aparte.
+- `camera-lab` recibe la URL RTSP, con su credencial, en los argumentos del proceso (`--camera-url`). El ADR 0016 pide no usar ese patrón en un borde real. El stack de desarrollo usa el modo kit: la credencial va en un archivo aparte (etapa 3). El borde real debe usar el mismo modo.
 - El banco de `camera-lab` no tiene autenticación. Escucha solo en `127.0.0.1`. Cualquier proceso del equipo puede cambiar zonas o mover la PTZ.
+- Desarrollo: la construcción de la imagen ejecuta el backend de construcción (`setuptools`) sobre el código del clon, que no es de confianza. Las dependencias de terceros tienen hashes (decisión 2 de la etapa 3). Un aviso nuevo de una versión fija aparece en el job OSV semanal: alguien debe generar `requirements.txt` otra vez.
+- Desarrollo: el contenedor `camera-lab` comparte el espacio de red de `hss-edge` en la red `site`. Alcanza MediaMTX, `link`, `edge-upload`, la consola del simulador y la salida a internet de Docker. MediaMTX pide la credencial de lectura y `edge-upload` y `link` llevan a la aplicación, que pide token o sesión. La consola del simulador (`simulator:8700`) no pide token con el valor por defecto `SIM_CONTROL_AUTH=off` (`infra/compose.sim.yaml`): su revisión de la cabecera `Host` no detiene a un cliente que envía `Host: 127.0.0.1:8700`. Desde `camera-lab`, código externo puede mover el mundo simulado y sus fallas. Solo desarrollo y datos simulados. Propuesta: `SIM_CONTROL_AUTH=token` y una red sin salida a internet cuando se usa el perfil `camera-lab`.
+- Producción (etapa 5): la API del banco no tiene autenticación. Si el banco está caído, otro proceso del equipo puede escuchar en `127.0.0.1:<puerto>` y entregar eventos y fotos falsos a `hss-edge`, con la anonimización y los dibujos informados como correctos. El equipo real necesita un control propio: un usuario del sistema por proceso y una regla de firewall local, o una autenticación del banco.
+- La prueba de la foto (anonimización activa y dibujos apagados) es un muestreo: `hss-edge` lee el banco cada 1 a 10 s. Un cambio que se deshace entre 2 lecturas no se ve, y una foto de ese intervalo puede salir con dibujos o sin anonimización. Riesgo aceptado mientras `camera-lab` no ofrezca un contador de cambios de los dibujos y del filtro en `/api/status`, o el estado de los dibujos en cada evento. Es una propuesta para quien mantiene `camera-lab`.
+- Desarrollo: la imagen `gchub-camera-lab:dev` trae `ffmpeg` con avisos altos y críticos (Grype 0.122.1, 2026-12-11: 37 coincidencias). Las librerías vienen dentro de 2 paquetes de PyPI: `av` 17.1.0 (`ffmpeg` 8.1.1) y `opencv-contrib-python-headless` 5.1.0.95 (`ffmpeg` 9.0.2). No hay corrección disponible: `camera-lab` limita `av` a menos de 18, y 5.1.0.95 es la última versión de OpenCV. Riesgo aceptado solo en desarrollo: el banco decodifica solo el video de la cámara virtual, y el contenedor corre sin privilegios y con el sistema de archivos en modo lectura. El CI no construye ni escanea esta imagen. Un borde real necesita versiones corregidas antes de leer una cámara real.
+- La fuente `fake` sigue en el paquete y en la imagen de producción de `hss-edge`. Se activa con 2 variables de entorno (`HSS_EDGE_SOURCE=fake` y `HSS_EDGE_ALLOW_FAKE_SOURCE=1`). Propuesta: sacarla del paquete, o enviar una marca que la nube muestre.
 
 ## Pendiente
+
+Pendiente de la etapa 3 (2026-12-11):
+
+- El doble informa la anonimización como activa. Solo la variable de guarda lo detiene con una cámara real. Una segunda defensa necesita una marca del banco que diga qué anonimizador corre (por ejemplo, el nombre y la versión del paquete en `/api/health`). Es una propuesta para quien mantiene `camera-lab`.
+- Las observaciones usan el cuadro completo como zona. Falta la proyección de zonas en metros a la imagen (brecha 9 del documento 2).
+- La confianza del hallazgo sigue fija en 0.5 (decisión abierta 1).
+- Con el guion del doble, el banco creó eventos solo en el primer minuto de cada inicio. Un banco que corre mucho tiempo no crea hallazgos nuevos: `make edge-e2e` inicia el banco otra vez.
+- Si `hss-edge` se reinicia, `camera-lab` queda sin red hasta el próximo `make edge CAMERA_LAB_DIR=<ruta>`.
+- El observador de `make edge-e2e` usa la identidad `cloud` de la PKI de desarrollo, que también puede publicar comandos y configuración. Su contenedor puede leer las llaves de firma de comandos y de versiones. El script solo se suscribe. Propuesta: el servicio `pki` emite una identidad `observer` con solo lectura en la ACL.
+- Los dibujos del banco: el banco los enciende en cada inicio. En desarrollo, el entrypoint los apaga y los eventos de los primeros segundos de cada inicio salen sin foto. En un punto real, alguien debe apagarlos: `hss-edge` solo lee el banco. Propuesta para quien mantiene `camera-lab`: un valor de `kit.json` para los dibujos, o una foto del evento siempre sin dibujos.
+- Al cambiar los dibujos, el banco descarta el cuadro actual, pero un cuadro que se procesa en ese instante (unos 70 ms a 15 FPS) puede salir con los dibujos anteriores: `_process` no compara el valor de los dibujos (`camera_lab_core/video.py`). La prueba de `hss-edge` empieza en la primera lectura con los dibujos apagados, después de ese instante. Es una propuesta para quien mantiene `camera-lab`.
+- La trazabilidad de un hallazgo de `P-11` en la aplicación dice "source: borde simulado". Los eventos de casco y chaleco del banco no traen zona (`zone: null`): la nube usa la zona por defecto del punto. Falta la etiqueta de origen de un borde real (ya listado abajo) y la zona de esos eventos (brecha 4 del documento 2).
 
 - Confirmar los supuestos con quien mantiene `visionkit` (19 preguntas en `docs/borde/`).
 - Decidir la confianza y las observaciones sin zona (decisiones abiertas 1 y 2).
@@ -136,4 +176,7 @@ Riesgos declarados:
 - Definir la licencia de `camera-lab` y su rama base.
 - Proponer a `camera-lab` estos cambios: evento con recuadro, confianza, id de zona y fin del evento; salida RTSP anonimizada para el video en vivo.
 - El punto real tiene 2 panorámicas y 2 a 3 PTZ (ADR 0024). `camera-lab` asume 1 panorámica y, como máximo, 1 PTZ.
+- La nube trata a `P-11` como un punto del simulador: muestra "tope 10" con 11 puntos y marca su origen como `simulated_edge`. Falta decidir el tope y la etiqueta de origen para un borde real.
+- La nube envía el comando `snapshot` a `P-11` cada 30 s. `hss-edge` no responde comandos hasta la etapa 4: cada comando vence (`edge_command_timeout` en el log de `web`).
+- La aplicación muestra el mismo motivo, "conexión perdida", para una detención ordenada de `hss-edge` y para una caída. El contrato no tiene un motivo de detención ordenada (`apps/web/layers/tower/server/edge/map.ts`).
 - La ingesta en vivo está apagada con `NODE_ENV=production`. El PoV con el carro real necesita su propio ADR (ADR 0030).

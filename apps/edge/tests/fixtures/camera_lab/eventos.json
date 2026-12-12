@@ -1,0 +1,90 @@
+[
+ {
+  "id": "3186f0d3c534",
+  "kind": "celular",
+  "camera": "panorama",
+  "track_id": 3,
+  "zone": "Mitad inferior",
+  "t": 1797022280.6019802,
+  "wall_time": "2026-12-11T20:51:20+00:00",
+  "vehicle_id": null,
+  "distance": null
+ },
+ {
+  "id": "b42739b61d6f",
+  "kind": "casco",
+  "camera": "panorama",
+  "track_id": 2,
+  "zone": null,
+  "t": 1797022277.8013167,
+  "wall_time": "2026-12-11T20:51:17+00:00",
+  "vehicle_id": null,
+  "distance": null
+ },
+ {
+  "id": "cffc93366d5c",
+  "kind": "chaleco",
+  "camera": "panorama",
+  "track_id": 4,
+  "zone": null,
+  "t": 1797022273.6016905,
+  "wall_time": "2026-12-11T20:51:13+00:00",
+  "vehicle_id": null,
+  "distance": null
+ },
+ {
+  "id": "9eda5a365d03",
+  "kind": "casco",
+  "camera": "panorama",
+  "track_id": 4,
+  "zone": null,
+  "t": 1797022273.6016905,
+  "wall_time": "2026-12-11T20:51:13+00:00",
+  "vehicle_id": null,
+  "distance": null
+ },
+ {
+  "id": "80dd78b873dd",
+  "kind": "chaleco",
+  "camera": "panorama",
+  "track_id": 3,
+  "zone": null,
+  "t": 1797022273.6016905,
+  "wall_time": "2026-12-11T20:51:13+00:00",
+  "vehicle_id": null,
+  "distance": null
+ },
+ {
+  "id": "e03ab58c0aaf",
+  "kind": "zona",
+  "camera": "panorama",
+  "track_id": 3,
+  "zone": "Mitad inferior",
+  "t": 1797022272.6019363,
+  "wall_time": "2026-12-11T20:51:12+00:00",
+  "vehicle_id": null,
+  "distance": null
+ },
+ {
+  "id": "52e2852b9615",
+  "kind": "zona",
+  "camera": "panorama",
+  "track_id": 2,
+  "zone": "Mitad inferior",
+  "t": 1797022272.6019363,
+  "wall_time": "2026-12-11T20:51:12+00:00",
+  "vehicle_id": null,
+  "distance": null
+ },
+ {
+  "id": "64af36bdddc3",
+  "kind": "zona",
+  "camera": "panorama",
+  "track_id": 1,
+  "zone": "Mitad inferior",
+  "t": 1797022272.6019363,
+  "wall_time": "2026-12-11T20:51:12+00:00",
+  "vehicle_id": null,
+  "distance": null
+ }
+]

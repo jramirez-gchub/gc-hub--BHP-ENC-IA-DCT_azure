@@ -1,0 +1,110 @@
+[
+  {
+    "name": "evidence manifest of a thumbnail",
+    "topic": "gchub/v2/P-11/evt/evidence",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.evidence.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "files": [
+          {
+            "kind": "thumbnail",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000,
+            "capturedAt": "2026-12-11T10:00:00.000Z",
+            "capturedUntil": "2026-12-11T10:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "camera of another point",
+    "topic": "gchub/v2/P-11/evt/evidence",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.evidence.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "pointId": "P-11",
+        "cameraId": "P-12-PAN-1",
+        "files": [
+          {
+            "kind": "thumbnail",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bytes": 60000,
+            "capturedAt": "2026-12-11T10:00:00.000Z",
+            "capturedUntil": "2026-12-11T10:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "no files",
+    "topic": "gchub/v2/P-11/evt/evidence",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.evidence.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "files": []
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "sha256 in upper case",
+    "topic": "gchub/v2/P-11/evt/evidence",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.evidence.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "findingId": "3f2b8c1e-5a7d-4e9b-8c3a-1d2e3f4a5b6c",
+        "pointId": "P-11",
+        "cameraId": "P-11-PAN-1",
+        "files": [
+          {
+            "kind": "thumbnail",
+            "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "bytes": 60000,
+            "capturedAt": "2026-12-11T10:00:00.000Z",
+            "capturedUntil": "2026-12-11T10:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "valid": false
+  }
+]

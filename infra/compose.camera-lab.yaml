@@ -1,0 +1,175 @@
+# Stage 3 of ADR 0033 in development: the camera-lab bench with the visionkit stand-in, read by the real edge `hss-edge`
+# (P-11) with the source `camera-lab`. Development only, simulated video only. Profile `camera-lab` (and `edge-e2e` for
+# the observer of scripts/edge-e2e.sh): `make up` and `make dev` never start these services.
+# `make edge CAMERA_LAB_DIR=<path>` adds this file to the files of the `make` project (see Makefile), builds
+# gchub-camera-lab:dev from the clone in <path> (infra/camera-lab/Dockerfile.dev) and starts, in this order:
+#   edge-upload  TLS endpoint of development in front of the app (apps/edge/dev/upload_tls_proxy.py)
+#   hss-edge     this file changes the service of infra/compose.edge.yaml: source camera-lab and evidence upload
+#   camera-lab   the bench, inside the network namespace of hss-edge
+# `make down` and `make reset` add this file too: they remove these containers and (reset) the volume edge-upload-tls.
+#
+#   camera-lab ──RTSP──▶ mediamtx (site)               the virtual camera p01-pan1 of the simulated world
+#   hss-edge ──GET 127.0.0.1:8765──▶ camera-lab        same network namespace: the bench listens on loopback only
+#   hss-edge ──MQTT mTLS──▶ link ──▶ broker            as in infra/compose.edge.yaml
+#   hss-edge ──HTTPS──▶ edge-upload ──TCP──▶ link (web:3100 on `site`) ──▶ app      the link faults apply to P-11 too
+#
+# camera-lab is untrusted external code (not in this repository): non-root, read-only root, no capability, no host
+# folder except the 2 read-only files below, and no secret except the read credential of the simulated cameras. Its
+# Python dependencies are locked with hashes (infra/camera-lab/requirements.txt). It shares the network namespace of
+# hss-edge, never its files: the MQTT key and the upload token stay out of its reach. It can reach the `site` network
+# (also the simulator console, without token by default) and the internet: an accepted risk of development (ADR 0033).
+
+services:
+  edge-upload:
+    image: gchub-edge:dev
+    profiles: [camera-lab]
+    entrypoint: ['python', '/opt/gchub-dev/upload_tls_proxy.py']
+    environment:
+      UPLOAD_PROXY_LISTEN_PORT: '8443'
+      # `web` on the `site` network is the `link` container: the upload crosses the link like the simulated edge.
+      UPLOAD_PROXY_UPSTREAM_HOST: web
+      UPLOAD_PROXY_UPSTREAM_PORT: '3100'
+      UPLOAD_PROXY_TLS_DIR: /var/lib/hss-edge
+      # hss-edge calls https://web:8443 (extra_hosts below): the app dev server accepts the host name `web`.
+      UPLOAD_PROXY_CERT_NAME: web
+    networks:
+      site:
+        # Fixed: hss-edge maps the name `web` to this address. High in the fixed /24 of `site`, far from the dynamic ones.
+        ipv4_address: 10.231.77.250
+    volumes:
+      - ../apps/edge/dev/upload_tls_proxy.py:/opt/gchub-dev/upload_tls_proxy.py:ro
+      # The server key (key/) and the CA certificate (ca/). Mounted at the home of the `edge` user of the image, so a
+      # new volume belongs to that user (mode 0700). Only this container mounts key/.
+      - edge-upload-tls:/var/lib/hss-edge
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    pids_limit: 32
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import socket; socket.create_connection(('127.0.0.1', 8443), 3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 5s
+
+  hss-edge:
+    environment:
+      HSS_EDGE_SOURCE: camera-lab
+      HSS_EDGE_ALLOW_FAKE_SOURCE: ''
+      HSS_EDGE_CAMERA_LAB_URL: http://127.0.0.1:8765
+      # Same period as the simulated worlds (`make up OBSERVATION_PERIOD=60` for the tests).
+      HSS_EDGE_OBSERVATION_PERIOD_SEC: ${SIM_OBSERVATION_PERIOD_SEC:-300}
+      HSS_EDGE_UPLOAD_URL: https://web:8443
+      HSS_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
+      HSS_EDGE_UPLOAD_CA_FILE: /etc/hss-edge-upload/ca.crt
+    extra_hosts:
+      - 'web:10.231.77.250'
+    volumes:
+      # The CA certificate of edge-upload only. Never its key.
+      - type: volume
+        source: edge-upload-tls
+        target: /etc/hss-edge-upload
+        read_only: true
+        volume:
+          subpath: ca
+    depends_on:
+      edge-upload:
+        condition: service_healthy
+    # The bench of camera-lab may be absent for a while (start, a restart of its container): the source reports the
+    # camera offline and keeps polling. Same limits as infra/compose.edge.yaml.
+
+  camera-lab:
+    image: gchub-camera-lab:dev
+    # Built by `make edge CAMERA_LAB_DIR=<path>` with `docker build`, never pulled.
+    pull_policy: never
+    profiles: [camera-lab]
+    # The bench listens on 127.0.0.1:8765 only: hss-edge reads it in the same network namespace. The namespace
+    # belongs to hss-edge, so a restart of this container never cuts the MQTT link of P-11.
+    network_mode: service:hss-edge
+    environment:
+      # The virtual panoramic camera of P-01 in the simulated world. Simulated video only: the stand-in does not
+      # anonymize (apps/edge/dev/visionkit_standin).
+      CAMERA_LAB_CAMERA_URL: rtsp://mediamtx:8554/p01-pan1
+      # Read credential of the camera streams. The entrypoint writes it into a private file of the tmpfs /run/camera-lab
+      # and removes both variables from the environment of the bench. Never in a process argument or a log.
+      CAMERA_LAB_RTSP_USER: ${SIM_RTSP_READ_USER:-viewer}
+      CAMERA_LAB_RTSP_PASS: ${SIM_RTSP_READ_PASS:?run make sim-env to create the SIM_* variables}
+      # The stand-in works only with this variable at 1: the operator states that the video has no real people.
+      # Set here only. scripts/edge-e2e.sh starts the container once with 0 to prove that it fails closed.
+      VISIONKIT_STANDIN_SIMULATED_ONLY: ${CAMERA_LAB_SIMULATED_ONLY:-1}
+      # The entrypoint turns the drawings of the bench off (boxes, PPE states, tracking numbers): the event photos then
+      # carry none. hss-edge uploads a photo only with the drawings off. scripts/edge-e2e.sh starts the container once
+      # with 1 (drawings on) to prove that hss-edge then withholds every photo.
+      CAMERA_LAB_OVERLAYS: ${CAMERA_LAB_OVERLAYS:-0}
+      PYTHONPATH: /standin
+      # numpy and OpenCV threads: the stand-in runs no model, 2 are enough.
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    volumes:
+      - ../apps/edge/dev/visionkit_standin/visionkit:/standin/visionkit:ro
+      - ./camera-lab/entrypoint.py:/opt/gchub/entrypoint.py:ro
+    depends_on:
+      hss-edge:
+        condition: service_started
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      # kit.json and the credential file. Lost at every stop.
+      - /run/camera-lab:uid=10002,gid=10002,mode=0700,size=1m
+      # Data folder of the bench: zone, sources, events and their photos. Lost at every stop: a new container makes
+      # new events (new ids). hss-edge remembers the ids it sent in the volume edge-data.
+      - /var/lib/camera-lab:uid=10002,gid=10002,mode=0700,size=256m
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Measured on 2026-12-11 with the stand-in (no model): see docs/borde/05_integracion-camera-lab-con-doble.md.
+    mem_limit: 768m
+    cpus: 2.0
+    pids_limit: 256
+    stop_grace_period: 15s
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # Read-only MQTT observer of P-11 for scripts/edge-e2e.sh: `docker compose ... run --rm edge-observer`.
+  # Cloud identity (CN cloud), mounted read-only; it only subscribes (apps/edge/dev/mqtt_observe.py).
+  # Uses the full `cloud` identity of the development PKI: the folder also holds the command and release signing keys,
+  # and the broker ACL lets `cloud` publish commands and configuration. Only the script limits it to subscribing.
+  edge-observer:
+    image: gchub-edge:dev
+    profiles: [edge-e2e]
+    entrypoint: ['python', '/opt/gchub-dev/mqtt_observe.py']
+    environment:
+      OBSERVE_POINT: P-11
+      OBSERVE_BROKER_HOST: cloud-mqtt
+      OBSERVE_TLS_DIR: /pki/cloud
+    networks: [cloud]
+    volumes:
+      - ../apps/edge/dev/mqtt_observe.py:/opt/gchub-dev/mqtt_observe.py:ro
+      - type: volume
+        source: sim-pki
+        target: /pki/cloud
+        read_only: true
+        volume:
+          subpath: cloud
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    pids_limit: 32
+    restart: 'no'
+
+volumes:
+  # Server key and CA certificate of edge-upload. `make reset` removes it (a new CA at the next start).
+  edge-upload-tls:
+  # Declared in infra/compose.sim.yaml. Declared here too, so this file validates with any order of the files.
+  sim-pki:

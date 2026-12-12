@@ -2,7 +2,7 @@ name: containers
 
 on:
   pull_request:
-    paths: ['apps/web/**', 'packages/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.dockerignore', '.github/workflows/containers.yml']
+    paths: ['apps/web/**', 'apps/edge/**', 'packages/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.dockerignore', '.github/workflows/containers.yml']
   push:
     branches: [main]
   schedule:
@@ -30,6 +30,11 @@ jobs:
             context: .
             file: apps/web/Dockerfile
             target: migrate
+          # The real edge hss-edge (ADR 0033). It is not published: it has no deploy yet (stage 5 of ADR 0033).
+          - image: edge
+            context: apps/edge
+            file: apps/edge/Dockerfile
+            target: runtime
     steps:
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:

@@ -2,7 +2,7 @@
 
 Este documento define cómo `hss-edge` convierte la salida del banco de `camera-lab` en mensajes del contrato (`packages/edge-contract`, versión 2, revisión 2.1).
 
-Estado: el mapa de `finding` y de `observations` se probó el 2026-12-11 con un prototipo ([documento 4](04_experimento-2026-12-11.md)). El resto es diseño.
+Estado: `hss-edge` implementa el mapa de `finding`, `observations`, evidencia, estado y salud de cámara (fuente `camera-lab`, etapa 3). `make edge-e2e` lo prueba de extremo a extremo con el doble ([documento 5](05_integracion-camera-lab-con-doble.md)). La sección 2.7 es diseño. Las notas "Implementación" marcan dónde el código difiere de este mapa.
 
 Regla: cada valor que `camera-lab` no entrega tiene un valor provisional declarado. Un valor provisional no es una medida.
 
@@ -17,14 +17,14 @@ Fuente: `GET /api/epp/eventos`, más `GET /api/observations` para el recuadro y 
 | `severity` | No existe en el evento | Provisional: tabla fija. En producción viene de `cfg/rules` |
 | `pointId` | No existe | Configuración de `hss-edge` (`P-11` en desarrollo) |
 | `cameraId` | `camera` es el rol local (`panorama`, `ptz`) | `hss-edge` traduce el rol: `P-11-PAN-1`, `P-11-PTZ-1` |
-| `zoneId` | `zone` es el nombre de la zona, o `null` | `hss-edge` nombra cada zona al enviarla al banco y guarda la tabla nombre → id |
+| `zoneId` | `zone` es el nombre de la zona, o `null` | Implementación: `hss-edge` no escribe en el banco. Una zona del banco corresponde a una zona del `inventory` si su nombre es igual al `zoneId` o al nombre de esa zona. En desarrollo, el contenedor de `camera-lab` crea la zona `Z-P11-MON` al iniciar |
 | `capturedAt` | `t` (segundos de reloj) | Sin brecha |
 | `confidence` | No existe. La fuente `visionkit` informa 1.0 siempre y el banco lo anula | Provisional: 0.5. Decisión abierta en el ADR 0033 |
 | `condition` | No existe | Provisional: `normal` |
 | `frame` | `resolution` de `GET /api/status` | Sin brecha |
 | `boxes` | El evento no trae recuadro | `hss-edge` une el evento con la persona de `GET /api/observations` que tiene el mismo número de seguimiento. Si la persona ya no está, la lista va vacía |
 | `anonymized`, `anonymizedAt` | El banco publica solo cuadros que pasaron el filtro | Verdadero solo con el anonimizador real. Ver 2.6 |
-| `evidence.thumbnail` | `GET /api/epp/eventos/{id}.jpg`: SHA-256 y tamaño | La foto trae los dibujos del banco (recuadros y zonas) si el operador no los apagó |
+| `evidence.thumbnail` | `GET /api/epp/eventos/{id}.jpg`: SHA-256 y tamaño | La foto trae los dibujos del banco (recuadros, estado de EPP y número de seguimiento) si nadie los apagó. `hss-edge` sube la foto solo si `/api/status` informa `overlays` en `false` desde antes del evento (ADR 0033) |
 | `evidence.clip` | No existe | `null` |
 | `status`, `closedAt` | El evento no tiene fin | Provisional: 1 solo mensaje, `closed`, con `closedAt` igual a `capturedAt` |
 | `modelVersion` | No existe | Versión de la fuente. Con el doble: `visionkit-standin-0.1.0` |
@@ -51,6 +51,7 @@ La nube crea el hallazgo solo si el punto tiene una zona para la cámara. El `in
 
 - Fuente: `GET /api/observations`, leído a intervalos fijos.
 - Por cada zona y cada período, `hss-edge` cuenta: personas con los pies dentro de la zona, personas con casco y chaleco, sin casco y sin chaleco.
+- Implementación: las zonas observadas son las zonas `monitoring` del `inventory` que activan `no_helmet` o `no_vest`. Cada una cubre el cuadro completo: falta la proyección de metros a la imagen (brecha 9).
 - El punto de prueba es el centro del borde inferior del recuadro, igual que en `camera-lab`.
 - Brecha: el contrato exige `zoneId`. Una persona fuera de toda zona no entra en ningún conteo. Decisión abierta en el ADR 0033.
 - Brecha: un estado `unknown` de casco o chaleco no es cumplimiento ni incumplimiento. Falta definir cómo se cuenta.
@@ -62,7 +63,7 @@ La nube crea el hallazgo solo si el punto tiene una zona para la cámara. El `in
 2. `hss-edge` sube la foto: `PUT /api/edge/v1/evidence/{findingId}/thumbnail`, con `Authorization: Bearer`, `X-Content-SHA256` y `X-Point-Id`.
 3. Límite del contrato: 1 MiB por miniatura. Las fotos del experimento pesaron entre 45 kB y 90 kB.
 
-No hay clip. El comando `evidence.fetch` de tipo `clip` responde `not_found`.
+No hay clip. Diseño: el comando `evidence.fetch` de tipo `clip` responde `not_found`. Implementación: `hss-edge` no se suscribe a comandos hasta la etapa 4.
 
 ## 2.5 Estado, inventario y salud
 
@@ -70,8 +71,8 @@ No hay clip. El comando `evidence.fetch` de tipo `clip` responde `not_found`.
 | --- | --- |
 | `state` | `hss-edge`: versión propia, `bootId`, cámaras en línea (de `GET /api/status`) y tamaño de la cola |
 | `inventory` | Configuración de `hss-edge`: punto, cámaras con su posición y zonas. `camera-lab` no conoce el punto |
-| `evt/health` de cámara | `state` de `GET /api/status`: `live` es `ok`; `no_signal` o `disconnected` es `down` con `video_loss` |
-| `evt/health` del borde | `GET /api/health`: GPU, disco y llave de licencia. Una llave vencida deja al banco sin video |
+| `evt/health` de cámara | `state` de `GET /api/status`: `live` es `ok`; `no_signal` o `disconnected` es `down` con `video_loss`. Implementación: también `down` si la anonimización no está activa o si el banco no responde |
+| `evt/health` del borde | `GET /api/health`: GPU, disco y llave de licencia. Una llave vencida deja al banco sin video. Implementación: `hss-edge` solo registra el estado de la licencia en su log; no envía este mensaje |
 | `tel` | `hss-edge` (cola, reloj) y `GET /api/health` (temperatura en Jetson). Batería y energía: `null`, no hay fuente |
 
 ## 2.6 Anonimización
@@ -79,7 +80,8 @@ No hay clip. El comando `evidence.fetch` de tipo `clip` responde `not_found`.
 - El contrato fija `anonymized: true` y `anonymizedAt: 'edge'`. La nube no revisa la imagen.
 - Con `visionkit` real, el banco no publica un cuadro sin anonimizar (falla cerrada).
 - ADVERTENCIA: con el doble, ningún cuadro está anonimizado. El doble exige una variable de guarda y estampa un aviso. Úsalo solo con video simulado.
-- Pendiente: `hss-edge` debe negar el envío si el banco informa que la anonimización no está activa.
+- Implementación: `hss-edge` sube la foto solo si el banco informó la anonimización activa para la cámara, sin cortes, desde antes del evento. Si no, el hallazgo va sin imagen y la cámara queda offline.
+- Límite: el doble informa la anonimización como activa. Solo su variable de guarda lo detiene (ADR 0033, pendiente).
 - SUPUESTO: `visionkit` tapa solo rostros. TBD-04 (anonimización irreversible) sigue sin resolver.
 
 ## 2.7 Nube → borde (etapa 4, sin implementar)

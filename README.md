@@ -6,6 +6,7 @@ Sistema web interno: Torre de Control HSS. Aplicación Nuxt 4 (web, BFF OIDC y A
 - Decisiones de arquitectura: [docs/adr](docs/adr/README.md)
 - Plan de dashboards HSS de la Torre de Control HSS: [docs/dashboards/tower](docs/dashboards/tower/README.md)
 - Reglas de Nuxt y del layer `tower`: [apps/web/AGENTS.md](apps/web/AGENTS.md)
+- Borde real `hss-edge` (Python, ADR 0033): [apps/edge/README.md](apps/edge/README.md) y [apps/edge/AGENTS.md](apps/edge/AGENTS.md)
 - Requerimientos de la Torre de Control HSS: [docs/requerimientos/ola1](docs/requerimientos/ola1/README.md)
 - Simulador de borde y cámaras (búsqueda de arte previo, protocolo, plan y mundo 3D): [docs/simulador](docs/simulador/README.md)
 - Presentación de la arquitectura, del stack y de la conexión con el borde (protocolos, formatos, seguridad y 3 diagramas interactivos): [docs/presentacion/arquitectura-y-stack.html](docs/presentacion/arquitectura-y-stack.html). Abre el archivo en un navegador.
@@ -21,9 +22,10 @@ ADVERTENCIA: `docs/requerimientos`, `docs/dashboards`, `docs/simulador`, `docs/p
 ```text
 apps/web/            Nuxt 4: Torre de Control HSS, BFF OIDC y API de datos (SQL Server y almacén en memoria)
 apps/simulator/      Mundo simulado: 10 puntos, cámaras, borde, historial de 1 mes, consola. Solo desarrollo
+apps/edge/           Borde real hss-edge en Python (ADR 0033): canal MQTT 5 con la nube y fuente camera-lab. Punto de prueba P-11
 packages/edge-contract/ Contrato de mensajes entre el borde y la nube (v0.2, ADR 0018 y 0020)
 e2e/                 Pruebas de navegador (Playwright) de las pantallas P1 a P9 (ADR 0031). Ver e2e/README.md
-infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé)
+infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé), compose.edge.yaml (borde real, solo con make edge), compose.camera-lab.yaml y camera-lab/ (banco de camera-lab con el doble de visionkit, solo con make edge CAMERA_LAB_DIR=<ruta>)
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
 docs/requerimientos/ Requerimientos de la Torre de Control HSS y matriz de trazabilidad
@@ -87,7 +89,11 @@ No existe un modo de la aplicación sin el mundo simulado. Para detener todo, pr
 | `make db-e2e FAILURE_DRILL=1` | Lo anterior y una falla de la base: detiene `mssql` unos 60 s durante la ingesta (unos 8 min). Necesita `make up OBSERVATION_PERIOD=60` |
 | `make sim-e2e` | Prueba de fallas, recuadros y origen del dato (unos 7 min). Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` |
 | `make e2e` | Pruebas de navegador de todas las pantallas (Playwright, ADR 0031). Necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`. `AREAS=p2,p5` ejecuta solo esas áreas; `make e2e-changed`, solo las áreas cambiadas |
-| `make scan-images` | Construye las imágenes `runtime` y `migrate` y las escanea con Grype, igual que el job `containers` del CI (unos 3 min). No necesita el stack |
+| `make scan-images` | Construye las imágenes `runtime`, `migrate` y `edge` y las escanea con Grype, igual que el job `containers` del CI (unos 4 min). No necesita el stack |
+| `make edge` | Construye y levanta el borde real `hss-edge` como punto `P-11` (ADR 0033), con la fuente `fake`. Necesita `make up` o `make dev` |
+| `make edge CAMERA_LAB_DIR=<ruta>` | Lo mismo con la fuente `camera-lab`: construye `gchub-camera-lab:dev` desde un clon local de `camera-lab` y levanta el banco con el doble de `visionkit`, sobre la cámara virtual `p01-pan1`. Solo video simulado ([docs/borde/05_integracion-camera-lab-con-doble.md](docs/borde/05_integracion-camera-lab-con-doble.md)) |
+| `make edge-e2e` | Prueba de extremo a extremo de cámara virtual, `camera-lab`, `hss-edge` y nube: hallazgo con miniatura, observaciones, privacidad, falla cerrada del doble y falla cerrada con los dibujos del banco encendidos. Necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` y `make edge CAMERA_LAB_DIR=<ruta>`. Unos 3 min. Solo en el equipo |
+| `make edge-test` | Verificaciones de `apps/edge` en contenedores: `uv lock --check`, `ruff`, `mypy` y `pytest` en Python 3.10 y 3.12, y vectores del contrato. No necesita Python ni Node en el equipo |
 
 `make up OBSERVATION_PERIOD=60` fija en 60 s el período de observación EPP del simulador (por defecto 300 s). Usa la variable `OBSERVATION_PERIOD` con cualquier comando que levante el stack.
 
@@ -136,11 +142,12 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 | `make test-db` | Suite de integración (`*.db.spec.ts`) contra SQL Server 2025 real, en la base `gchub_test`. Ejecútala si un cambio toca el esquema o la persistencia |
 | `pnpm --filter simulator test` | Tests del simulador. Para `lint` y `typecheck`, cambia el comando |
 | `pnpm --filter @gchub/edge-contract test` | Tests del contrato borde–nube. Para `lint` y `typecheck`, cambia el comando |
+| `make edge-test` o `./scripts/edge-test.sh [3.10\|3.12]` | Borde real `hss-edge`: lockfile, lint, tipos y tests de Python, vectores de conformidad y validación de los eventos de los tests con el contrato TypeScript |
 | `make smoke` o `./scripts/smoke-test.sh` | Flujo completo con el mundo simulado: OIDC, permisos, CSRF, alcance por punto (IDOR), Torre de Control HSS, evidencia bajo demanda, revocación de sesión y rate limit |
 | `make db-e2e` o `./scripts/db-e2e.sh` | Persistencia: decisión, preservación, incidente, alcance, zonas y exportación sobreviven a un reinicio de `web`, y el registro de auditoría no tiene ruta de escritura. Con `FAILURE_DRILL=1` (`--failure-drill` en el script) detiene `mssql` durante la ingesta |
 | `make sim-e2e` o `./scripts/sim-e2e.sh .env` | Fallas del simulador (a a g), recuadros contra la verdad-terreno (h) y origen del dato entre puntos (i) |
 | `make e2e` o `./scripts/e2e.sh [p2,p5 \| --changed]` | Pantallas en un navegador (Chromium): login, filtros, roles y alcance, y los casos de uso de P1 a P9. Corre en la imagen de Playwright. Ver `e2e/README.md` |
-| `make scan-images` o `./scripts/scan-images.sh [runtime\|migrate]` | Escaneo de vulnerabilidades de las imágenes, con las mismas opciones del CI: solo avisos con corrección, falla con avisos altos o críticos. Ejecútalo antes de un push que cambia el `Dockerfile`, el lockfile o la imagen base |
+| `make scan-images` o `./scripts/scan-images.sh [runtime\|migrate\|edge]` | Escaneo de vulnerabilidades de las imágenes, con las mismas opciones del CI: solo avisos con corrección, falla con avisos altos o críticos. Ejecútalo antes de un push que cambia el `Dockerfile`, el lockfile o la imagen base |
 
 - `pnpm lint`, `pnpm typecheck` y `pnpm test` necesitan Node en el equipo y `pnpm install --frozen-lockfile`.
 - Sin Node en el equipo, ejecuta las mismas pruebas dentro del contenedor, con `make dev` en marcha: `docker exec gchub-web-1 pnpm test`. Cambia `test` por `lint` o `typecheck`.

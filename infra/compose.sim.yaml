@@ -45,7 +45,8 @@ services:
     environment:
       PKI_DIR: /pki
       # Every point of the site gets an edge certificate (CN = point id). A volume made for fewer points is made again.
-      PKI_POINTS: P-01,P-02,P-03,P-04,P-05,P-06,P-07,P-08,P-09,P-10
+      # P-11 is the test point of the real edge `hss-edge` (infra/compose.edge.yaml, ADR 0033). The simulator ignores it.
+      PKI_POINTS: P-01,P-02,P-03,P-04,P-05,P-06,P-07,P-08,P-09,P-10,P-11
       PKI_BROKER_UID: '1883'
       PKI_APP_UID: '1000'
       # Test identities of the identity faults (expired, other point, unknown CA). Development only.
@@ -199,7 +200,7 @@ services:
       - sim-data:/data
       - sim-seed:/seed
       - sim-releases:/releases
-      # The certificates and keys of the edges of the 10 points. The cloud key and the CA key stay out of reach.
+      # The certificates and keys of the edges of the 10 points (and of P-11, unused here). The cloud key and the CA key stay out of reach.
       - type: volume
         source: sim-pki
         target: /pki/edge
