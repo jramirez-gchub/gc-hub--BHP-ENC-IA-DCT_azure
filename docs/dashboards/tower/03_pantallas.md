@@ -29,6 +29,22 @@ La barra superior y la franja de privacidad aparecen en todas las pantallas. Los
 | 8 | **Usuario** | Muestra las iniciales y el rol. | - **Clic**: abre el menú con rol, idioma, ayuda y cerrar sesión. | `VIS-14` `SEG-02` `INT-03` |
 | 9 | **Franja de privacidad** | Recuerda las reglas de uso en cada pantalla. No se puede cerrar. | - Sin acción. El enlace "Su acceso queda registrado" abre la política de uso. | `PRI-05` `PRI-10` `IA-13` |
 
+### Íconos de los tipos de evento
+
+Cada tipo de evento tiene 1 ícono fijo, igual en todas las pantallas (`TowerEventTypeIcon.vue`). El ícono acompaña al texto del tipo y nunca lo reemplaza. Su color es neutro: los colores de estado son solo para la severidad y la revisión.
+
+| Tipo de evento | Ícono (Lucide) |
+| --- | --- |
+| Sin casco | `HardHat` (casco) |
+| Sin chaleco reflectante | `Shirt` (prenda) |
+| Ingreso a zona restringida | `Fence` (cerco) |
+| Persona a menos de 12 m de equipo móvil | `Truck` (camión) |
+| Uso de celular en zona prohibida | `PhoneOff` (teléfono tachado) |
+| Uso de celular | `Smartphone` (celular) |
+| Regla creada en P9 | `TriangleAlert` (ícono genérico) |
+
+El ícono aparece en: alertas críticas de P1, tabla, detalle y filtro Tipo de P2, eventos en el plano de P3, hallazgos recientes de P5, filtro Tipo de P6, y reglas y zonas de P9.
+
 ---
 
 ## P1 · Resumen operativo

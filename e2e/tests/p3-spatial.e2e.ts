@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, req, test } from '../fixtures/test.ts'
+import { expectEventTypeIcons } from './support/event-types.ts'
 
 // P3 · Vista espacial (docs/dashboards/tower/03_pantallas.md, P3). The data come from the live simulated world: the
 // tests check structure and behavior, not totals. They use 7 days: the current shift can start without events.
@@ -152,6 +153,11 @@ test.describe('P3 Vista espacial', { tag: '@p3' }, () => {
     await night
     await expect(page).toHaveURL(/shift=night/)
     await expect(group.getByRole('button', { name: 'Noche' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('cada evento de la lista muestra el ícono de su tipo', async ({ page }) => {
+    await openPlan(page)
+    await expectEventTypeIcons(eventRows(page))
   })
 
   test('elegir un evento en la lista o en el plano lo marca en los dos', { annotation: req('VIS-08') }, async ({ page }) => {

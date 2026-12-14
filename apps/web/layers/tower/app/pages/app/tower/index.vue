@@ -139,6 +139,7 @@ function openHour(bar: HourlyBar) {
                 :class="isNew(f) ? 'border-l-status-critical bg-status-critical/5' : 'border-l-transparent'"
               >
                 <span class="w-12 font-mono text-sm tabular-nums">{{ fmtTime(f.capturedAt) }}</span>
+                <TowerEventTypeIcon :type-id="f.typeId" variant="tile" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium">{{ f.typeLabel }}</span>
                   <span class="block truncate text-xs text-muted-foreground">{{ f.pointId }} · {{ f.zoneName }} · {{ f.code }}</span>

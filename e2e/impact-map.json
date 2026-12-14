@@ -185,6 +185,7 @@
         "apps/web/layers/tower/app/components/TowerLoadError.vue",
         "apps/web/layers/tower/app/components/TowerPrivacyStrip.vue",
         "apps/web/layers/tower/app/components/TowerStatusBadge.vue",
+        "apps/web/layers/tower/app/components/TowerEventTypeIcon.vue",
         "apps/web/layers/tower/app/components/TowerStaleBanner.vue"
       ],
       "areas": "all",
