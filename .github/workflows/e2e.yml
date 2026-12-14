@@ -1,8 +1,9 @@
 name: e2e
 
 # Browser tests (Playwright) of the Torre de Control HSS against the development stack (ADR 0031).
-# The browser tests run only on demand (ADR 0031, update of 2026-12-11): Actions > e2e > Run workflow. `alcance` chooses
+# The browser tests run on demand (ADR 0031, update of 2026-12-11): Actions > e2e > Run workflow. `alcance` chooses
 # the areas that change against main (e2e/impact-map.json) or the full suite. On a workstation: `make e2e-changed` or `make e2e`.
+# They also run once a week, the full suite on main (ADR 0031, update of 2026-12-14).
 # Pull requests and pushes to main run only the job `changes`: the checks of the e2e package, without the stack.
 
 on:
@@ -16,11 +17,15 @@ on:
         type: choice
         options: [cambios, completo]
         default: cambios
+  schedule:
+    # Weekly (Monday 07:37 UTC, 04:37 or 03:37 in Chile): the full suite on main. After sast (05:23), dependencies (06:17)
+    # and containers (06:43).
+    - cron: '37 7 * * 1'
 
 permissions: {}
 
 concurrency:
-  # The event is part of the group: a push to main does not cancel a run on demand of main.
+  # The event is part of the group: a push to main does not cancel a run on demand or the weekly run of main.
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
@@ -59,7 +64,10 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SCOPE: ${{ inputs.alcance }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            # Weekly: every area, on main.
+            node e2e/scripts/select-areas.ts --all | tee -a "$GITHUB_OUTPUT"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             # On demand: the branch against its branch point of main, like `make e2e-changed`. Every area with
             # `completo`, on main itself or without a branch point.
             base=$(git merge-base origin/main HEAD || true)
@@ -78,8 +86,8 @@ jobs:
   e2e:
     name: e2e (${{ needs.changes.outputs.areas }})
     needs: changes
-    # On demand only: on the 2 CPUs of the runner the suite takes 21 to 36 min and fails without a known cause.
-    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.areas != 'none'
+    # On demand and weekly only: on the 2 CPUs of the runner the suite takes 21 to 36 min and fails without a known cause.
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && needs.changes.outputs.areas != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

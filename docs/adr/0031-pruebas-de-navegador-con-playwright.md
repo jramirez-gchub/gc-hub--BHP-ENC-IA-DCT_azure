@@ -91,4 +91,33 @@ Condición para volver a ejecutarlas en cada pull request: la causa de las falla
 Controles compensatorios posibles, sin decidir:
 
 - Un test de Vitest del callback OIDC con un IdP simulado.
-- Una ejecución programada de la suite completa sobre `main`.
+- Una ejecución programada de la suite completa sobre `main`. Decidida el 14-dic-2026: ver la actualización siguiente.
+
+## Actualización (14-dic-2026): ejecución semanal en `main`
+
+El equipo acordó (reunión del 14-dic-2026) ejecutar las pruebas de navegador 1 vez por semana. Motivo: tener un control automático sin gastar minutos de Actions en cada pull request.
+
+Cambios a la decisión:
+
+1. El workflow `e2e` tiene un disparador `schedule`: lunes a las 07:37 UTC (04:37 en Chile con horario de verano, 03:37 con horario de invierno).
+2. La ejecución semanal corre la suite completa sobre `main`. Usa el mismo job `e2e` de la ejecución a pedido, con `CI=true`: 1 worker y 1 reintento por prueba.
+3. La ejecución a pedido (`workflow_dispatch`) no cambia.
+4. Un pull request y un push a `main` no cambian: ejecutan solo el job `changes`, sin el stack.
+5. La regla de `AGENTS.md` (secciones 3 y 10) no cambia: el autor ejecuta `make e2e-changed` en su equipo antes del commit.
+
+Consecuencias:
+
+- Cada semana, 1 job del CI levanta el stack y prueba en un navegador el login OIDC, la sesión, los roles y el alcance por punto.
+- ADVERTENCIA: ninguna prueba de navegador lee la cabecera CSP. El navegador aplica la CSP de desarrollo: la suite falla solo si la CSP bloquea una página. No detecta una CSP relajada, por ejemplo con `unsafe-inline`. Solo `make smoke` comprueba la cabecera, y no corre en el CI.
+- El control actúa después de la fusión. Una regresión puede estar en `main` hasta 7 días.
+- Costo: 21 a 36 min de runner por ejecución (medidas del 11-dic-2026), con un máximo de 45 min. Son unos 90 a 160 min al mes.
+- PRECAUCIÓN: la suite falla de forma intermitente en el runner de 2 CPU. El 12-dic-2026, 2 de 3 ejecuciones limpias en `main` fallaron, en pruebas distintas. La ejecución semanal puede fallar sin una regresión real.
+- Si la ejecución semanal falla, sigue los pasos de `e2e/README.md` ("Si la ejecución semanal falla").
+- PRECAUCIÓN: GitHub avisa la falla de un workflow programado solo a la última persona que cambió el `cron`. Las otras personas deben revisar Actions > e2e.
+- GitHub ejecuta un `schedule` solo con el archivo del workflow de `main`. En horas de carga alta, GitHub puede atrasar el inicio.
+
+Sigue sin decidir:
+
+- Un test de Vitest del callback OIDC con un IdP simulado.
+- Una prueba del contenido de la CSP en el CI.
+- La causa de las fallas intermitentes en el runner.

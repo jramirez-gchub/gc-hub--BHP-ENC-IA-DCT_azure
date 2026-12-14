@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-12-12. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-14. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -729,7 +729,7 @@ scripts/               .env, smoke y pruebas de extremo a extremo
       <tr><td>Base de datos</td><td><code>make test-db</code></td><td>SQL Server real (base <code>gchub_test</code>): migraciones, permisos de <code>gchub_app</code>, auditoría de solo inserción y recuperación.</td><td>Si el cambio toca el esquema o la persistencia</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §5.4">AGENTS §5.4</span> <span class="ref adr" data-ref="ADR 0025">ADR 0025</span></td></tr>
       <tr><td>Extremo a extremo</td><td><code>make db-e2e</code> · <code>make sim-e2e</code></td><td>El estado sobrevive a un reinicio de <code>web</code>. Fallas del simulador, recuadros contra la verdad-terreno y origen del dato.</td><td>Si el cambio toca la persistencia, la ingesta o el simulador</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span> <span class="ref rule" data-ref="AGENTS §11">AGENTS §11</span></td></tr>
       <tr><td>Borde real</td><td><code>make edge-test</code> · <code>make edge</code></td><td><code>hss-edge</code> en Python 3.10 y 3.12: lockfile, lint, tipos y tests. Los vectores de conformidad dan el mismo veredicto en TypeScript y en Python. <code>make edge</code> conecta el punto <code>P-11</code> al stack. <code>make edge CAMERA_LAB_DIR=&lt;ruta&gt;</code> agrega el banco de <code>camera-lab</code> con el doble de <code>visionkit</code>; <code>make edge-e2e</code> prueba la cadena completa, solo en el equipo.</td><td>Si el cambio toca <code>apps/edge</code> o el contrato borde–nube</td><td class="src-cell"><span class="ref adr" data-ref="ADR 0033">ADR 0033</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
-      <tr><td>Navegador</td><td><code>make e2e-changed</code> · <code>make e2e</code></td><td>Las pantallas P1 a P9 en Chromium (Playwright): login, filtros, roles, alcance por punto y casos de uso.</td><td>Antes del commit: <code>make e2e-changed</code> elige las áreas del cambio. El CI las ejecuta solo a pedido</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span> <span class="ref rule" data-ref="AGENTS §10">AGENTS §10</span></td></tr>
+      <tr><td>Navegador</td><td><code>make e2e-changed</code> · <code>make e2e</code></td><td>Las pantallas P1 a P9 en Chromium (Playwright): login, filtros, roles, alcance por punto y casos de uso.</td><td>Antes del commit: <code>make e2e-changed</code> elige las áreas del cambio. El CI las ejecuta a pedido y 1 vez por semana en <code>main</code></td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §3">AGENTS §3</span> <span class="ref rule" data-ref="AGENTS §10">AGENTS §10</span></td></tr>
     </tbody>
   </table></div>
   <div class="grid g2">
@@ -816,7 +816,7 @@ scripts/               .env, smoke y pruebas de extremo a extremo
       <tr><td style="font-weight: 400; white-space: normal">pnpm-audit</td><td>Falla con una vulnerabilidad alta o crítica. Sin excepciones.</td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
       <tr><td>containers</td><td>build-scan</td><td>Construye las imágenes de producción (<code>web</code>, <code>web-migrate</code> y <code>edge</code>), las escanea y genera el SBOM. La imagen <code>edge</code> actualiza 15 paquetes de Debian de su imagen base, de forma temporal: la imagen base fijada tiene avisos altos con corrección.</td><td>Si cambia la app o el lockfile, y <code>main</code></td><td class="src-cell"><span class="ref req" data-ref="ARQ-15">ARQ-15</span> <span class="ref adr" data-ref="ADR 0004">ADR 0004</span></td></tr>
       <tr><td rowspan="2">e2e</td><td>changes</td><td>Lint, tipos y checks del paquete <code>e2e/</code>. Muestra las áreas cambiadas. No levanta el stack.</td><td>Pull request y <code>main</code></td><td class="src-cell"><span class="ref adr" data-ref="ADR 0031">ADR 0031</span></td></tr>
-      <tr><td style="font-weight: 400; white-space: normal">e2e</td><td>Levanta el stack y ejecuta las pruebas de navegador (Playwright).</td><td>Solo a pedido</td><td class="src-cell"><span class="ref adr" data-ref="ADR 0031">ADR 0031</span></td></tr>
+      <tr><td style="font-weight: 400; white-space: normal">e2e</td><td>Levanta el stack y ejecuta las pruebas de navegador (Playwright).</td><td>A pedido y cada lunes en <code>main</code></td><td class="src-cell"><span class="ref adr" data-ref="ADR 0031">ADR 0031</span></td></tr>
       <tr><td>workflows-lint</td><td>zizmor · actionlint</td><td>Revisa la seguridad y la sintaxis de los propios workflows.</td><td>Si cambia <code>.github/</code></td><td class="src-cell"><span class="ref rule" data-ref="AGENTS §6">AGENTS §6</span> <span class="ref rule" data-ref="AGENTS §7">AGENTS §7</span></td></tr>
     </tbody>
   </table></div>
@@ -2445,7 +2445,7 @@ const REFS = {
 ],
 "ADR 0031": [
 "Decisión del proyecto · docs/adr · Aceptada",
-"Pruebas de navegador con Playwright. Desde el 2026-12-11 el CI las ejecuta solo a pedido; el autor las ejecuta en su equipo antes del commit."
+"Pruebas de navegador con Playwright. El CI las ejecuta a pedido y, desde el 2026-12-14, 1 vez por semana en main; el autor las ejecuta en su equipo antes del commit."
 ],
 "AGENTS §5.4": [
 "Regla · AGENTS.md sección 5.4",

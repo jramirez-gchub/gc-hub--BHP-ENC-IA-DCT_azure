@@ -25,6 +25,7 @@ El CI no ejecuta estas pruebas en un pull request ni en un push a `main` (ADR 00
 - El mapa decide, no el tipo de archivo: un cambio en el middleware, en la matriz de permisos o en `infra/` selecciona todas las áreas.
 - Copia el resumen de la ejecución en la evidencia del pull request.
 - A pedido en GitHub: Actions > e2e > Run workflow. `alcance = cambios` ejecuta las áreas que cambian contra `main` y `alcance = completo` ejecuta todas. En `main`, las 2 opciones ejecutan todas.
+- Cada semana en GitHub: el workflow `e2e` ejecuta la suite completa sobre `main`, los lunes a las 07:37 UTC (04:37 en Chile con horario de verano). Ver ADR 0031, actualización del 14-dic-2026.
 - El job `changes` del workflow `e2e` corre en cada pull request, sin el stack: valida este paquete (lint, tipos y checks) y muestra las áreas cambiadas.
 
 Motivo, con medidas del 2026-12-11 en el runner de GitHub (2 CPU, suite completa):
@@ -37,10 +38,22 @@ Motivo, con medidas del 2026-12-11 en el runner de GitHub (2 CPU, suite completa
 
 Las 23 fallas de `e2e #11` son esperas agotadas de 10 s en la primera carga de una página, en P1 a P7. La causa no está identificada.
 
-ADVERTENCIA: el CI ya no levanta el stack. Ningún job prueba el login OIDC, la sesión ni la CSP en un navegador. `make smoke` tampoco corre en el CI.
+ADVERTENCIA: el CI no levanta el stack en un pull request. Solo la ejecución semanal y la ejecución a pedido prueban el login OIDC y la sesión en un navegador. Ninguna prueba de navegador lee la cabecera CSP: solo `make smoke` la comprueba, y no corre en el CI.
+
+### Si la ejecución semanal falla
+
+PRECAUCIÓN: la suite falla de forma intermitente en el runner de GitHub. Una falla no siempre es una regresión.
+
+1. Abre Actions > e2e y la ejecución fallida.
+2. Descarga el artifact `playwright-report`. Queda 7 días.
+3. Usa "Re-run failed jobs" 1 sola vez.
+4. Si falla otra vez, ejecuta `make e2e` en tu equipo, sobre `main` actualizado.
+5. Si la prueba falla también en tu equipo, es una regresión: corrígela en un pull request.
+
+GitHub avisa la falla solo a la última persona que cambió el `cron` del workflow. Las otras personas deben revisar Actions > e2e.
 
 - Duración medida en un equipo de 20 CPU (4 workers, stack en marcha): suite completa (144 pruebas) unos 2 min; `AREAS=p2` (29 pruebas) unos 25 s. `make up` tarda de 1 a 3 min.
-- Con `CI=true` (ejecución a pedido en GitHub) la suite usa 1 worker, reintenta 1 vez cada prueba fallida y se detiene a las 15 pruebas fallidas. Motivo: el runner de GitHub de un repositorio privado tiene 2 CPU para el stack y los navegadores.
+- Con `CI=true` (ejecución a pedido o semanal en GitHub) la suite usa 1 worker, reintenta 1 vez cada prueba fallida y se detiene a las 15 pruebas fallidas. Motivo: el runner de GitHub de un repositorio privado tiene 2 CPU para el stack y los navegadores.
 - Duración medida con el stack y el navegador limitados a 2 CPU (2026-12-11): 1 worker, unos 11 min y 4 s por prueba; 2 workers, unos 10 min y 8 s por prueba; 4 workers, 25 pruebas fallidas. El límite de cada `expect` es 10 s.
 - El inicio de sesión previo a las pruebas (`global-setup.ts`) espera hasta 90 s la primera página: el servidor de desarrollo la compila en la primera visita.
 - Falla intermitente conocida (medida el 2026-12-11 con 2 CPU): en cerca de 1 de cada 200 pruebas, el servidor de desarrollo (`nuxt dev`) no responde 1 petición `/api` del navegador. La prueba falla por tiempo de espera (`waitForResponse` o `expect`) y pasa en un reintento. Cualquier prueba puede fallar así: no cambies la prueba. La causa no está identificada; el servidor responde bien las peticiones directas (1487 de 1487). Esa frecuencia es la del equipo: en el runner de GitHub fallaron 23 de 145 pruebas (ver "Cuándo ejecutarlas").

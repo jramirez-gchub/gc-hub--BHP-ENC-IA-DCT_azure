@@ -137,7 +137,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check o tests sin Node en el equipo (con `make dev` en marcha) | `docker exec gchub-web-1 pnpm <lint\|typecheck\|test>` |
 | Levantar solo el simulador, para trabajar en él | `make sim` |
 | Prueba de fallas, recuadros y origen del dato (extremo a extremo) | `make sim-e2e` (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15`; unos 7 min) |
-| Pruebas de navegador (Playwright) de todas las pantallas (necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`) | `make e2e` (`AREAS=p2,p5` para algunas áreas; `make e2e-changed` para las áreas cambiadas). El CI las ejecuta solo a pedido. Ver `e2e/README.md` |
+| Pruebas de navegador (Playwright) de todas las pantallas (necesita `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`) | `make e2e` (`AREAS=p2,p5` para algunas áreas; `make e2e-changed` para las áreas cambiadas). El CI las ejecuta a pedido y 1 vez por semana en `main`. Ver `e2e/README.md` |
 | Escanear las imágenes de contenedor como el CI (Grype; no necesita el stack; unos 3 min) | `make scan-images` |
 | Lint, type check o tests del simulador | `pnpm --filter simulator <lint\|typecheck\|test>` |
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
@@ -157,7 +157,7 @@ Pruebas de navegador antes del commit:
 2. Si ningún área cambia, el comando no ejecuta pruebas y no necesita el stack.
 3. Si el comando elige áreas, necesita el stack en marcha: `make up E2E=1 OBSERVATION_PERIOD=60 HEARTBEAT=15`.
 
-El CI no ejecuta las pruebas de navegador en un pull request (ADR 0031). La ejecución en el equipo es el único control.
+El CI no ejecuta las pruebas de navegador en un pull request (ADR 0031). La ejecución en el equipo es el único control antes de la fusión. El CI ejecuta la suite completa en `main` 1 vez por semana.
 
 - `make dev` no necesita Node en el equipo. Si `.env` no existe, lo crea.
 - El smoke test necesita `bash`, `curl` y `python3`.

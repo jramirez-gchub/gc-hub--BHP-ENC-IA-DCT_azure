@@ -37,7 +37,7 @@ select_jobs() {
       # The job `edge` runs `make edge-test`.
       Makefile) web_db=true; edge=true ;;
       scripts/*) web_db=true ;;
-      # No job reads these folders. The workflow e2e checks the e2e package; the browser tests run on demand (ADR 0031).
+      # No job reads these folders. The workflow e2e checks the e2e package; the browser tests run on demand and weekly (ADR 0031).
       docs/* | .claude/* | e2e/*) ;;
       # Every other path inside a folder: workflows, this script, unknown folders.
       */*) web=true; web_db=true; packages=true; edge=true ;;
