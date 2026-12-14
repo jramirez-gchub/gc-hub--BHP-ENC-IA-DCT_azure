@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, req, test } from '../fixtures/test.ts'
+import { EVENT_TYPE_LABELS, expectEventTypeIcons } from './support/event-types.ts'
 
 // P2 · Alertas, list side (docs/dashboards/tower/03_pantallas.md, P2-1 and P2-2). The filters live in the URL.
 // The tests use 30 days: "today" can start empty.
@@ -56,6 +57,20 @@ test.describe('P2 Alertas: lista', { tag: '@p2' }, () => {
     await expect(page).toHaveURL(/typeIds=no_helmet/)
     const { items } = await (await typed).json() as { items: { typeId: string }[] }
     expect(items.every(i => i.typeId === 'no_helmet')).toBe(true)
+  })
+
+  test('cada fila muestra el ícono de su tipo de evento, y el filtro Tipo tiene un ícono por opción', async ({ page }) => {
+    await expectEventTypeIcons(rows(page))
+    await page.getByRole('combobox', { name: 'Tipo' }).click()
+    for (const [typeId, label] of Object.entries(EVENT_TYPE_LABELS)) {
+      const option = page.getByRole('option', { name: label, exact: true })
+      await expect(option.getByTestId('event-type-icon')).toHaveAttribute('data-type', typeId)
+    }
+    await page.keyboard.press('Escape')
+    // The detail of a finding has the icon of its type in the title.
+    const type = await rows(page).first().getByTestId('event-type-icon').getAttribute('data-type')
+    await rows(page).first().click()
+    await expect(page.getByTestId('finding-detail-title').getByTestId('event-type-icon')).toHaveAttribute('data-type', type!)
   })
 
   test('Limpiar filtros vuelve al filtro por defecto', { annotation: req('PUB-05') }, async ({ page }) => {

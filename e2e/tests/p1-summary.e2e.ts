@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, req, test } from '../fixtures/test.ts'
+import { expectEventTypeIcons } from './support/event-types.ts'
 
 // P1 · Resumen operativo (docs/dashboards/tower/03_pantallas.md, P1). The data come from the live simulated world:
 // the tests check structure and navigation, not totals.
@@ -44,6 +45,12 @@ test.describe('P1 Resumen', { tag: '@p1' }, () => {
     await expect(page.getByText(/^P-01 · /).last()).toBeVisible()
     await point.click()
     await expect(page).toHaveURL(/\/app\/tower\/points\/P-01$/)
+  })
+
+  test('cada alerta crítica muestra el ícono de su tipo de evento', async ({ page }) => {
+    // 7 days: the current shift can start without critical findings.
+    await page.goto('/app/tower?period=7d')
+    await expectEventTypeIcons(feedItems(page))
   })
 
   test('una alerta del feed abre P2 con la alerta elegida y Ver todas abre P2 filtrado', { annotation: req('PUB-01', 'PUB-02', 'PUB-08') }, async ({ page }) => {

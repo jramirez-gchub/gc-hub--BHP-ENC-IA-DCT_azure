@@ -325,7 +325,10 @@ const deliveryLabel = computed(() => (server.value?.delivery === 'pending_delive
                   Reglas activas en la zona
                 </legend>
                 <label v-for="t in EVENT_TYPE_IDS" :key="t" class="flex items-center justify-between gap-3 text-sm">
-                  {{ EVENT_TYPE_LABELS[t] }}
+                  <span class="flex items-center gap-2">
+                    <TowerEventTypeIcon :type-id="t" />
+                    {{ EVENT_TYPE_LABELS[t] }}
+                  </span>
                   <Switch :model-value="selected.activeEventTypeIds.includes(t)" :data-testid="`rule-${t}`" @update:model-value="on => toggleRule(t, on)" />
                 </label>
               </fieldset>

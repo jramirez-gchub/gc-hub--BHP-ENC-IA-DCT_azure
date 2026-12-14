@@ -243,6 +243,7 @@ const highlightZones = computed(() => zoneIds.value?.split(',') ?? [])
                   @click="selectedId = e.id === selectedId ? null : e.id"
                 >
                   <span class="w-11 shrink-0 text-sm tabular-nums">{{ fmtTime(e.capturedAt) }}</span>
+                  <TowerEventTypeIcon :type-id="e.typeId" variant="tile" />
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-medium">{{ e.typeLabel }}</span>
                     <span class="block truncate text-xs text-muted-foreground">{{ e.zoneName }} · {{ e.code }}<template v-if="e.severity !== 'critical'"> · {{ SEVERITY_LABELS[e.severity] }}</template></span>
@@ -261,7 +262,8 @@ const highlightZones = computed(() => zoneIds.value?.split(',') ?? [])
 
         <Card v-if="selected" class="gap-2 shadow-none" data-testid="selected-event">
           <CardHeader class="flex flex-row items-center justify-between gap-2">
-            <CardTitle class="text-base">
+            <CardTitle class="flex items-center gap-2 text-base">
+              <TowerEventTypeIcon :type-id="selected.typeId" />
               {{ selected.code }} · {{ selected.typeLabel }}
             </CardTitle>
             <TowerStatusBadge :tone="selected.severity === 'critical' ? 'critical' : 'warning'" :label="SEVERITY_LABELS[selected.severity]" />

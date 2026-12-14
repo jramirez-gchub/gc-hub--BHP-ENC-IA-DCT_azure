@@ -106,7 +106,10 @@ async function exportCsv() {
               Todos
             </SelectItem>
             <SelectItem v-for="t in EVENT_TYPE_IDS" :key="t" :value="t">
-              {{ EVENT_TYPE_LABELS[t] }}
+              <span class="flex items-center gap-2">
+                <TowerEventTypeIcon :type-id="t" />
+                {{ EVENT_TYPE_LABELS[t] }}
+              </span>
             </SelectItem>
           </SelectContent>
         </Select>

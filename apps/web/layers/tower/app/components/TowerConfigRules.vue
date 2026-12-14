@@ -107,7 +107,10 @@ const pct = (n: number) => n.toLocaleString('es-CL', { minimumFractionDigits: 2,
         <TableBody>
           <TableRow v-for="r in data.items" :key="r.id" :data-testid="`rule-row-${r.id}`">
             <TableCell class="font-medium whitespace-normal">
-              {{ r.label }}
+              <span class="flex items-center gap-1.5">
+                <TowerEventTypeIcon :type-id="r.id" />
+                <span>{{ r.label }}</span>
+              </span>
               <span class="block text-xs font-normal text-muted-foreground">{{ r.requirementIds.join(' · ') }}</span>
             </TableCell>
             <TableCell><TowerStatusBadge :tone="r.severity === 'critical' ? 'critical' : 'muted'" :label="SEVERITY_LABELS[r.severity]" /></TableCell>

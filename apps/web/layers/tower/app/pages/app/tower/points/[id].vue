@@ -278,6 +278,7 @@ const incidentOpen = ref(false)
                 <li v-for="f in data.recentFindings" :key="f.id">
                   <NuxtLink :to="`/app/tower/alerts/${f.id}`" class="flex items-center gap-3 px-4 py-2 text-sm hover:bg-muted/50">
                     <span class="w-24 font-mono text-xs tabular-nums">{{ fmtDateTime(f.capturedAt) }}</span>
+                    <TowerEventTypeIcon :type-id="f.typeId" />
                     <span class="min-w-0 flex-1 truncate">{{ f.typeLabel }} · {{ f.zoneName }}</span>
                     <span class="text-xs text-muted-foreground tabular-nums">{{ fmtLatency(f.latencySeconds) }}</span>
                     <TowerStatusBadge :tone="f.reviewStatus === 'pending' ? 'warning' : f.reviewStatus === 'dismissed' ? 'muted' : 'ok'" :label="REVIEW_LABELS[f.reviewStatus]" />

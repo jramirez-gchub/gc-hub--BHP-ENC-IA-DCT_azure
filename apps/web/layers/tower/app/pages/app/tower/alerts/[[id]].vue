@@ -164,7 +164,10 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
             Todos
           </SelectItem>
           <SelectItem v-for="t in EVENT_TYPE_IDS" :key="t" :value="t">
-            {{ EVENT_TYPE_LABELS[t] }}
+            <span class="flex items-center gap-2">
+              <TowerEventTypeIcon :type-id="t" />
+              {{ EVENT_TYPE_LABELS[t] }}
+            </span>
           </SelectItem>
         </SelectContent>
       </Select>
@@ -265,7 +268,10 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
                   {{ fmtTime(f.capturedAt) }}
                 </TableCell>
                 <TableCell class="whitespace-normal">
-                  <span class="block">{{ f.typeLabel }}</span>
+                  <span class="flex items-center gap-1.5">
+                    <TowerEventTypeIcon :type-id="f.typeId" />
+                    <span>{{ f.typeLabel }}</span>
+                  </span>
                   <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <TowerStatusBadge :tone="f.severity === 'critical' ? 'critical' : 'warning'" :label="SEVERITY_LABELS[f.severity]" />
                     <span class="text-xs text-muted-foreground 2xl:hidden">
@@ -310,7 +316,8 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
           <Button v-if="selectedId" variant="ghost" size="icon-sm" class="xl:hidden" aria-label="Volver a la lista" @click="router.push({ path: '/app/tower/alerts', query: route.query })">
             <ArrowLeft class="size-4" />
           </Button>
-          <CardTitle class="text-base">
+          <CardTitle class="flex items-center gap-2 text-base" data-testid="finding-detail-title">
+            <TowerEventTypeIcon v-if="detail" :type-id="detail.typeId" />
             {{ detail ? `${detail.code} · ${detail.typeLabel}` : 'Detalle del hallazgo' }}
           </CardTitle>
           <TowerStatusBadge v-if="detail" class="ml-auto" :tone="reviewTone(detail.review.status)" :label="REVIEW_LABELS[detail.review.status]" />
