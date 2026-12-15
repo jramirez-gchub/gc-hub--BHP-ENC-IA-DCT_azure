@@ -56,6 +56,7 @@ BHP pidió además un mapa de calor del movimiento de personas. El dato de orige
 - La foto llega después del evento. Si la foto no llega, el hallazgo queda sin imagen.
 - Riesgo aceptado: un proceso local sin token puede ocupar conexiones más rápido de lo que la percepción muestra su token. El servidor reemplaza la conexión más antigua sin token, y una percepción con conexión persistente no pierde su lugar. El control completo es del sistema operativo: un socket Unix con permisos de archivo.
 - Riesgo aceptado: un informe de cámara que el esquema rechaza no corta la prueba de anonimización. La exposición máxima es 30 s, igual al plazo de vigencia de un informe.
+- Riesgo aceptado: `hss-edge` corta la prueba de anonimización si el reloj del equipo salta más de 2 s entre 2 peticiones. Varios saltos menores seguidos no la cortan.
 - Límite conocido: si la prueba de anonimización se corta después de la salida del hallazgo con el anuncio de la foto, la nube espera un archivo que no llega.
 - Riesgo aceptado de desarrollo: el puerto escucha en todas las interfaces del contenedor. Otros contenedores de la red `site` lo alcanzan; el token es el control.
 - Riesgo aceptado de desarrollo: el emisor de ejemplo tiene el token de la verdad del simulador, igual que el contenedor de `camera-lab` (ADR 0033).

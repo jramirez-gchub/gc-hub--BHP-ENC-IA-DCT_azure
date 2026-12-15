@@ -25,16 +25,21 @@ Rules:
 - Fail closed on the photo (`apps/edge/AGENTS.md` 4.14): a photo is read, stored and uploaded only if the reports
   of the camera of the event say `anonymization: active` without a break from before the capture time of the event
   until the photo arrives. A break is a report that does not say `active`, more than `CAMERA_STALE_SEC` without a
-  report, or a restart of `hss-edge`. The edge takes the proof when it accepts the event that announces the photo
-  (`EventRecord.proof`), and it never gives the proof to an event later: an `active` report that comes after the
-  event does not open the door. The check runs before the photo is read from the socket and again before it is
-  stored. A report that does not say `active` always counts, also inside a request that is refused.
+  report, a step of the wall clock, or a restart of `hss-edge`. Each run of `active` reports without a break is a
+  streak with its own number. The edge fixes the time of the capture when it first accepts the event
+  (`EventRecord.captured_mono`), and it takes the proof when it accepts the event that announces the photo
+  (`EventRecord.proof`, the number of the streak that covers the capture). The photo enters only while that same
+  streak goes on: an `active` report that comes after the event, or after a break, does not open the door. The
+  check runs before the photo is read from the socket and again before it is stored. A report that does not say
+  `active` always counts, also inside a request that is refused.
   The event itself is always accepted: the finding matters without its photo. When the proof is missing, the
   finding leaves with the descriptor `null`, so the cloud does not wait for a file that will never come, and the
   photo gets 409 `anonymization_not_active`. Limit: when the proof breaks after the finding left with its
   descriptor (a break or a restart between the event and its photo), the cloud keeps an announced file that never
   arrives. The capture time comes from the wall clock of the sender, on the same device. A capture time more than
-  `PROOF_FUTURE_SEC` after the clock of the edge gets no proof, so a clock step can only refuse a photo.
+  `PROOF_FUTURE_SEC` after the clock of the edge never gets a proof, also when its photo is announced later, at the
+  close. A step of the wall clock of more than `CLOCK_STEP_SEC` between 2 requests breaks every streak: after a
+  step the age of a capture is unknown. Not covered: several smaller steps in a row.
   The age of a report comes from its `observedAt`, not from its arrival: a report that waited in a retry queue of
   the sender does not count as fresh. Not covered: a report whose form is refused (422 of the schema) breaks no
   proof, and a sender that sends an old `active` report after a newer `inactive` one opens the door until that old
@@ -52,7 +57,8 @@ Rules:
   movement cells (`api/movement.py`). Over a limit the request gets 429, or the message is dropped with a count.
 - Limits on what reaches the outbox of the agent, which never drops a finding: new events of a camera
   (`MAX_NEW_EVENTS_PER_SEC`, burst `EVENT_BURST`; a `closed` update and a repeat are free), new events while the
-  outbox holds `MAX_OUTBOX_BACKLOG` findings or more (`backlog`, given by the caller) and state changes of a camera
+  outbox holds `MAX_OUTBOX_BACKLOG` findings or more (`backlog`, given by the caller), `closed` updates too from
+  `MAX_CLOSE_BACKLOG` findings, and state changes of a camera
   (one every `CAMERA_CHANGE_SEC`, burst `CAMERA_CHANGE_BURST`; each change is a `health` message and log lines).
 """
 
@@ -109,8 +115,13 @@ CAMERA_CHANGE_BURST = 10.0
 # New events are refused while the outbox of the agent holds this many findings. Under the bound of the outbox
 # (`outbox.DEFAULT_MAX_ITEMS`), which a finding passes without being dropped.
 MAX_OUTBOX_BACKLOG = 4000
+# `closed` updates of known events pass a little longer, so the sender can close what is open. They stop here: the
+# rest of the bound of the outbox stays free for the other classes (evidence manifests, health, observations).
+MAX_CLOSE_BACKLOG = 4500
 # A capture time this far after the clock of the edge gets no proof of anonymization.
 PROOF_FUTURE_SEC = 2.0
+# A change this large of the wall clock against the monotonic clock, between 2 requests, breaks every proof.
+CLOCK_STEP_SEC = 2.0
 BACKLOG_RETRY_SEC = 5
 MAX_RETRY_AFTER_SEC = 60
 # A period without frames closes this long after its end: no frame the API still accepts can belong to it.
@@ -132,10 +143,13 @@ class EventRecord:
     thumbnail: tuple[str, int] | None = None
     # The photo is in the upload queue (or was uploaded) and its manifest was queued.
     photo: bool = False
-    # Monotonic time of the capture, when the anonymization of the camera was active without a break since before it
-    # (taken once, when the event that announces the photo is accepted). `None`: the photo is never accepted. Memory
-    # only: after a restart every record has `None`.
-    proof: float | None = field(default=None, compare=False)
+    # Monotonic time of the capture, taken once, when the event is first accepted. `None` when the capture time was
+    # more than `PROOF_FUTURE_SEC` ahead of the clock of the edge, and after a restart. Memory only.
+    captured_mono: float | None = field(default=None, compare=False)
+    # Number of the streak of `active` reports that covers the capture (taken once, when the event that announces
+    # the photo is accepted). `None`: the photo is never accepted. Memory only: after a restart every record has
+    # `None`.
+    proof: int | None = field(default=None, compare=False)
 
 
 Snapshot = tuple[str, EventRecord]
@@ -149,6 +163,8 @@ class _Report:
     received: float
     # Monotonic time since the reports say `active` without a break. `None` when the last one does not.
     anonymized_since: float | None = None
+    # Number of that streak. Every streak of every camera has its own number, so a proof never fits a later streak.
+    streak: int = 0
 
 
 @dataclass
@@ -234,6 +250,9 @@ class ApiSource:
         self._events: OrderedDict[str, EventRecord] = OrderedDict()
         self._saved: OrderedDict[str, EventRecord] = OrderedDict()
         self._reports: dict[str, _Report] = {}
+        self._streaks = 0
+        # Wall clock minus monotonic clock at the last request that looked (`_check_clock`).
+        self._clock_offset: float | None = None
         # Camera -> last `health` status and reason handed to the agent.
         self._emitted: dict[str, tuple[str, str | None]] = {}
         self._feeds: dict[str, _Feed] = {}
@@ -380,6 +399,7 @@ class ApiSource:
         issues = [issue for found in checked for issue in found]
         with self._lock:
             self._check_running()
+            self._check_clock(now, mono)
             staged: dict[str, EventRecord] = {}
             out: list[tuple[SourceEvent, Snapshot | None]] = []
             results: list[dict[str, str]] = []
@@ -416,8 +436,10 @@ class ApiSource:
                 raise ApiError(422, issues[0].code, issues[:MAX_ISSUES])
             if len(self._queue) + len(out) > MAX_QUEUE:
                 raise ApiError(429, "queue_full", headers=RETRY)
-            if new and backlog + len(self._queue) + len(out) > MAX_OUTBOX_BACKLOG:
-                # The link is down or slow: no new finding until the outbox drains. Updates of known events pass.
+            pending = backlog + len(self._queue) + len(out)
+            if (new and pending > MAX_OUTBOX_BACKLOG) or (out and pending > MAX_CLOSE_BACKLOG):
+                # The link is down or slow: no new finding until the outbox drains. Updates of known events pass
+                # a little longer, then they wait too.
                 raise ApiError(429, "queue_full", headers={"Retry-After": str(BACKLOG_RETRY_SEC)})
             self._take({camera_id: (self._feeds[camera_id].events, count) for camera_id, count in new.items()}, mono)
             for event_id, record in staged.items():
@@ -464,9 +486,16 @@ class ApiSource:
             captured = epoch_of(event["capturedAt"])
             if captured is not None and captured < now - MAX_EVENT_AGE_SEC:
                 return "accepted", None, [Issue(f"{base}/capturedAt", "time_out_of_range")]
-            proof = None if thumbnail is None else self._proof(event["cameraId"], captured, now, mono)
+            at = self._captured_mono(captured, now, mono)
+            proof = None if thumbnail is None else self._proof(event["cameraId"], at, mono)
             record = EventRecord(
-                event["status"], event["eventType"], event["cameraId"], event["capturedAt"], thumbnail, proof=proof
+                event["status"],
+                event["eventType"],
+                event["cameraId"],
+                event["capturedAt"],
+                thumbnail,
+                captured_mono=at,
+                proof=proof,
             )
             return "accepted", record, []
         if known.status == "closed" or event["status"] == "open":
@@ -478,20 +507,38 @@ class ApiSource:
         if known.thumbnail is not None and thumbnail is not None and thumbnail != known.thumbnail:
             raise ApiError(409, "event_conflict", [Issue(f"{base}/thumbnail", "event_conflict")])
         if known.thumbnail is None and thumbnail is not None:
-            # The photo is announced now, for an event that started at the first capture time.
-            proof = self._proof(known.camera_id, epoch_of(known.captured_at), now, mono)
+            # The photo is announced now, for an event that started at the first capture time. That time was fixed
+            # when the event was first accepted: a capture time that was ahead of the clock then gets no proof now.
+            proof = self._proof(known.camera_id, known.captured_mono, mono)
             return "closed", replace(known, status="closed", thumbnail=thumbnail, proof=proof), []
         return "closed", replace(known, status="closed"), []
 
-    def _proof(self, camera_id: str, captured: float | None, now: float, mono: float) -> float | None:
-        """The monotonic time of a capture, if the anonymization of the camera is active without a break since
-        before it (lock held). `None` otherwise. A capture time a little after `now` counts as `now`; one further
-        ahead gets no proof (the wall clock stepped back, and the true age of the capture is unknown)."""
-        since = self._anonymized_since(camera_id, mono)
-        if since is None or captured is None or captured > now + PROOF_FUTURE_SEC:
+    @staticmethod
+    def _captured_mono(captured: float | None, now: float, mono: float) -> float | None:
+        """The monotonic time of a capture. A capture time a little after `now` counts as `now`; one further ahead
+        gives `None` (the true age of the capture is unknown)."""
+        if captured is None or captured > now + PROOF_FUTURE_SEC:
             return None
-        at = mono - max(0.0, now - captured)
-        return at if since <= at else None
+        return mono - max(0.0, now - captured)
+
+    def _proof(self, camera_id: str, captured_mono: float | None, mono: float) -> int | None:
+        """The number of the streak of `active` reports of the camera, if it goes on and started before the capture
+        (lock held). `None` otherwise."""
+        report = self._report(camera_id, mono)
+        if report is None or report.anonymized_since is None or captured_mono is None:
+            return None
+        return report.streak if report.anonymized_since <= captured_mono else None
+
+    def _check_clock(self, now: float, mono: float) -> None:
+        """Break every proof after a step of the wall clock (lock held): the age of a capture is unknown then, and
+        a step back makes an old capture look new."""
+        offset = now - mono
+        before, self._clock_offset = self._clock_offset, offset
+        if before is None or abs(offset - before) <= CLOCK_STEP_SEC:
+            return
+        for report in self._reports.values():
+            report.anonymized_since = None
+        self._log.warn("api clock step", stepSec=round(offset - before, 1))
 
     def check_thumbnail(self, event_id: str, size: int) -> dict[str, Any] | None:
         with self._lock:
@@ -541,10 +588,16 @@ class ApiSource:
             raise ApiError(503, "upload_not_configured")
         if size != record.thumbnail[1]:
             raise ApiError(422, "hash_mismatch", [Issue("/bytes", "hash_mismatch")])
-        # Fail closed: a new photo needs the anonymization active, without a break, since before its event.
+        # Fail closed: a new photo needs the anonymization active, without a break, since before its event. The
+        # streak that gave the proof must still go on: a newer streak never fits, whatever its start time says.
         if not record.photo:
-            since = self._anonymized_since(record.camera_id, self._monotonic())
-            if record.proof is None or since is None or since > record.proof:
+            report = self._report(record.camera_id, self._monotonic())
+            if (
+                record.proof is None
+                or report is None
+                or report.anonymized_since is None
+                or report.streak != record.proof
+            ):
                 raise ApiError(409, "anonymization_not_active")
         return record
 
@@ -594,6 +647,7 @@ class ApiSource:
         changes: list[tuple[str, str, str | None]] = []
         with self._lock:
             self._check_running()
+            self._check_clock(now, mono)
             # Fail closed, before any refusal: a report that does not say `active` breaks the proof of its camera
             # even if this request is refused.
             flipped = self._break_proofs(reports)
@@ -647,14 +701,22 @@ class ApiSource:
         anonymized = report["anonymization"] == "active"
         before = self._reports.get(camera_id)
         since: float | None = None
+        streak = 0
         if anonymized:
-            # The proof goes on only from a report that said `active` and is not too old. Otherwise it starts now.
-            fresh = before is not None and mono - before.received <= CAMERA_STALE_SEC
-            since = before.anonymized_since if before is not None and fresh else None
-            since = mono if since is None else since
+            # The streak goes on only from a report that said `active` and is not too old. Otherwise a new streak,
+            # with a new number, starts now.
+            if (
+                before is not None
+                and before.anonymized_since is not None
+                and mono - before.received <= CAMERA_STALE_SEC
+            ):
+                since, streak = before.anonymized_since, before.streak
+            else:
+                self._streaks += 1
+                since, streak = mono, self._streaks
         if before is None or before.anonymized != anonymized:
             self._log.info("api camera anonymization", cameraId=camera_id, active=anonymized)
-        self._reports[camera_id] = _Report(bool(report["online"]), anonymized, mono - age, since)
+        self._reports[camera_id] = _Report(bool(report["online"]), anonymized, mono - age, since, streak)
 
     @staticmethod
     def _take(needed: Mapping[str, tuple[_Bucket, float]], mono: float) -> None:
@@ -739,11 +801,6 @@ class ApiSource:
         if report is None:
             return "unknown"
         return "active" if report.anonymized else "inactive"
-
-    def _anonymized_since(self, camera_id: str, mono: float) -> float | None:
-        """Monotonic time since the reports of a camera say `active` without a break, or `None`."""
-        report = self._report(camera_id, mono)
-        return None if report is None else report.anonymized_since
 
     def _silent_cameras(self, now: str, mono: float) -> list[SourceEvent]:
         """`health` of the cameras whose sender went silent: `down` with `video_loss`, once."""

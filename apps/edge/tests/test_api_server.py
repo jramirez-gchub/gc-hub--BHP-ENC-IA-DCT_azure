@@ -8,6 +8,7 @@ import io
 import json
 import re
 import socket
+import socketserver
 import threading
 import time
 from collections.abc import Iterator, Mapping
@@ -843,6 +844,33 @@ def test_connections_over_the_limit_are_refused(stub: StubBackend, log: Logger, 
     lines = [json.loads(line) for line in log_stream.getvalue().splitlines() if '"code":"busy"' in line]
     # The refusals are counted, and logged at most once per period.
     assert len(lines) == 1 and (lines[0]["operation"], lines[0]["status"]) == ("connection", 503)
+
+
+def test_a_connection_whose_thread_does_not_start_gives_its_place_back(
+    stub: StubBackend, log: Logger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = socketserver.ThreadingMixIn.process_request
+    failures = [0]
+
+    def no_thread(self: Any, request: Any, client_address: Any) -> None:
+        if failures[0] < 4:
+            failures[0] += 1
+            raise RuntimeError("can't start new thread")
+        start(self, request, client_address)
+
+    monkeypatch.setattr(socketserver.ThreadingMixIn, "process_request", no_thread)
+    server = _server(stub, log, max_connections=2)
+    try:
+        for _ in range(4):
+            # The server closes the connection without a reply.
+            assert raw_call(server.port, b"GET /v1/status HTTP/1.1\r\nHost: x\r\n" + auth_line() + b"\r\n") == b""
+        assert failures[0] == 4
+        # More failures than places: every place came back.
+        idle = [_trusted_connection(server.port) for _ in range(2)]
+        for connection in idle:
+            connection.close()
+    finally:
+        server.stop()
 
 
 def test_a_sender_that_stops_in_the_middle_of_a_body_gets_a_timeout(stub: StubBackend, log: Logger) -> None:

@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import secrets
@@ -239,13 +240,15 @@ def parse_truth(document: Any) -> Frame | None:
             left, top = min(max(round(x * width), 0), width - 1), min(max(round(y * height), 0), height - 1)
             box = (left, top, max(1, min(round(w * width), width - left)), max(1, min(round(h * height), height - top)))
             ground = (round(float(item["ground"][0]), 2), round(float(item["ground"][1]), 2))
+            if not (math.isfinite(ground[0]) and math.isfinite(ground[1])):
+                return None
             people.append(
                 Person(
                     int(item["track"]), box, ground, item["helmet"] is True, item["vest"] is True, item["phone"] is True
                 )
             )
         return Frame(width, height, tuple(people))
-    except (KeyError, TypeError, ValueError, IndexError):
+    except (KeyError, TypeError, ValueError, IndexError, OverflowError):
         return None
 
 

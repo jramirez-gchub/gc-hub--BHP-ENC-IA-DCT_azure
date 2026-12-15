@@ -141,12 +141,12 @@ Borrador v1 (ADR 0034). La percepción envía sus datos a `hss-edge` por HTTP lo
 - La API no usa TLS: escucha solo en `127.0.0.1`. `0.0.0.0` exige `HSS_EDGE_API_ALLOW_NON_LOOPBACK=1` y el log lo advierte.
 - Límites: 16 KiB de cabeceras, 256 KiB por cuerpo JSON, 1 MiB por foto, 5 s por petición (2 s para la cabecera), 8 conexiones y colas con tope.
 - Límites por cámara: 10 muestras por segundo, 1 evento nuevo por segundo (ráfaga de 20) y 1 cambio de estado cada 5 s (ráfaga de 10). Sobre el límite: 429.
-- Con 4000 hallazgos o más pendientes en el outbox, el borde responde 429 a los eventos nuevos.
+- Con 4000 hallazgos o más pendientes en el outbox, el borde responde 429 a los eventos nuevos. Desde 4500, responde 429 también a los cierres.
 - Toda respuesta 401 cierra la conexión. Con las 8 conexiones ocupadas, una conexión nueva reemplaza a la más antigua que no mostró el token.
 - Un error lleva códigos y rutas. Nunca lleva el valor recibido.
 - `findingId` es un UUID versión 5 del punto y del `eventId` del emisor. El borde guarda los últimos 2000 eventos en `<HSS_EDGE_DATA_DIR>/api/events.json`: un reintento no crea otro hallazgo.
 - El hallazgo sale de inmediato, con el anuncio de la foto. La foto llega después (`PUT /v1/events/{eventId}/thumbnail`), entra en la subida de evidencia y el manifiesto sale. La nube responde 404 a la subida hasta recibir el manifiesto: el borde reintenta.
-- ADVERTENCIA: falla cerrada de la foto. El borde acepta una foto solo si la cámara informó `anonymization: active` sin cortes desde antes de la captura del evento hasta la llegada de la foto. Un informe `inactive`, 30 s sin informe (la edad se cuenta desde `observedAt`) o un reinicio cortan la prueba. Sin la prueba, el hallazgo sale con `evidence.thumbnail: null` y la foto recibe 409, de forma definitiva.
+- ADVERTENCIA: falla cerrada de la foto. El borde acepta una foto solo si la cámara informó `anonymization: active` sin cortes desde antes de la captura del evento hasta la llegada de la foto. Un informe `inactive`, 30 s sin informe (la edad se cuenta desde `observedAt`), un salto del reloj del equipo de más de 2 s o un reinicio cortan la prueba. Una racha nueva de informes `active` no sirve para un evento anterior. Sin la prueba, el hallazgo sale con `evidence.thumbnail: null` y la foto recibe 409, de forma definitiva.
 - `hss-edge` no comprueba la imagen. Confía en la declaración de la percepción.
 - Una cámara está en línea solo con un informe `online: true` de los últimos 30 s. Un emisor que calla produce `down` con `video_loss`.
 - El número de seguimiento (`track`) vive solo en memoria, dentro del período en curso. No sale en un mensaje, un log, un archivo ni una respuesta.

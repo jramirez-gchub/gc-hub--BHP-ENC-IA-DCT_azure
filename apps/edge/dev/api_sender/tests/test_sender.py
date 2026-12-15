@@ -168,6 +168,10 @@ def test_parse_truth_makes_pixel_boxes_inside_the_frame() -> None:
     assert frame.people[0].ground == (12.35, 45.6)
     assert parse_truth({"frame": {}}) is None
     assert parse_truth(truth({"track": 1})) is None
+    # A number that is not finite (Python reads `Infinity` and `1e999` from JSON) is a broken truth too.
+    assert parse_truth(truth(person(1, (1.0, 2.0)))) is not None
+    assert parse_truth(truth({**person(1, (1.0, 2.0)), "box": [float("inf"), 0.5, 0.05, 0.2]})) is None
+    assert parse_truth(truth(person(1, (float("inf"), 2.0)))) is None
 
 
 def test_zones_of_another_camera_are_left_out() -> None:

@@ -387,6 +387,62 @@ def test_reports_without_a_break_keep_the_proof_for_a_late_photo(setup: ApiSetup
     assert setup.photo()["result"] == "accepted"
 
 
+def test_a_capture_time_ahead_of_the_clock_gets_no_proof_at_the_close_either(setup: ApiSetup) -> None:
+    # The camera is not anonymized. The event comes without a photo, with a capture time ahead of the clock.
+    setup.cameras(setup.report(anonymization="inactive"))
+    captured = setup.iso(20)
+    setup.events(setup.event(capturedAt=captured))
+    setup.advance(5)
+    setup.cameras()  # the anonymization starts after the event arrived, but "before" its capture time
+    setup.advance(20)  # the capture time is in the past now, and the report is still fresh
+    closed = setup.event(capturedAt=captured, status="closed", closedAt=setup.iso(), thumbnail=thumbnail_of())
+    assert [result["result"] for result in setup.events(closed)] == ["closed"]
+    findings = [message for message in setup.poll() if message.kind == "finding"]
+    assert [finding.data["evidence"]["thumbnail"] for finding in findings] == [None, None]
+    with pytest.raises(ApiError, match="anonymization_not_active"):
+        setup.photo()
+
+
+def test_a_step_of_the_wall_clock_breaks_every_proof(setup: ApiSetup) -> None:
+    setup.advance(100)
+    captured = setup.iso()  # the capture: the camera has not reported its anonymization yet
+    setup.advance(10)
+    setup.cameras()
+    setup.poll()
+    # The wall clock goes back 20 s; 11 s later the event arrives, with its true capture time. Without the check the
+    # capture looks 1 s old, 10 s after the first `active` report.
+    setup.clock.now -= 20
+    setup.advance(11)
+    setup.events(setup.event(capturedAt=captured, thumbnail=thumbnail_of()))
+    (finding,) = [message for message in setup.poll() if message.kind == "finding"]
+    assert finding.data["evidence"]["thumbnail"] is None
+    with pytest.raises(ApiError, match="anonymization_not_active"):
+        setup.photo()
+    # A new streak starts with the next report, on the new clock.
+    setup.anonymized()
+    setup.events(setup.event("evt-2", thumbnail=thumbnail_of()))
+    assert setup.photo("evt-2")["result"] == "accepted"
+    # A step forward breaks the proof too: the event that had it loses its photo.
+    setup.events(setup.event("evt-3", thumbnail=thumbnail_of(b"other photo")))
+    setup.clock.now += 20
+    setup.cameras()
+    with pytest.raises(ApiError, match="anonymization_not_active"):
+        setup.photo("evt-3", b"other photo")
+
+
+def test_a_new_streak_never_fits_an_older_proof(setup: ApiSetup) -> None:
+    setup.anonymized()
+    setup.events(setup.event(thumbnail=thumbnail_of()))
+    setup.cameras(setup.report(anonymization="inactive"))
+    # An `active` report whose handler read the clocks before the event was accepted, and got the lock last: its
+    # streak starts "before" the capture, but it is a new streak.
+    setup.advance(-4)
+    setup.cameras()
+    setup.advance(4)
+    with pytest.raises(ApiError, match="anonymization_not_active"):
+        setup.photo()
+
+
 def test_the_proof_starts_before_the_capture_time_not_before_the_request(setup: ApiSetup) -> None:
     setup.advance(100)
     setup.cameras()
@@ -740,6 +796,19 @@ def test_new_events_wait_while_the_outbox_is_nearly_full(
     assert [r["result"] for r in setup.events(*[setup.event(f"evt-{index}") for index in range(3, 21)])] == [
         "accepted"
     ] * 18
+    # Further up the updates wait too: the rest of the outbox stays free for the other classes of message.
+    assert api_source.MAX_OUTBOX_BACKLOG < api_source.MAX_CLOSE_BACKLOG < DEFAULT_MAX_ITEMS
+    setup.poll()
+    setup.advance(5)
+    setup.events(setup.event("evt-open"))
+    setup.poll()
+    pending[0] = api_source.MAX_CLOSE_BACKLOG
+    with pytest.raises(ApiError) as caught:
+        setup.events(setup.event("evt-open", status="closed"))
+    assert (caught.value.status, caught.value.code, caught.value.headers) == (429, "queue_full", {"Retry-After": "5"})
+    assert setup.events(setup.event("evt-open"))[0]["result"] == "duplicate"  # a repeat adds nothing: it passes
+    pending[0] = api_source.MAX_CLOSE_BACKLOG - 1
+    assert setup.events(setup.event("evt-open", status="closed"))[0]["result"] == "closed"
     # Without the callable the source does not look at the outbox.
     assert ApiSetup(tmp_path / "other", inventory, log).events(setup.event("evt-x"))[0]["result"] == "accepted"
 

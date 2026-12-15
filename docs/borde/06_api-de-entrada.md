@@ -201,7 +201,7 @@ Respuesta 200: 1 resultado por evento, con el ID del hallazgo en la nube.
 - Si repites los ejemplos, cambia el `eventId`. El borde recuerda `evt-000123` y responde `duplicate`.
 - El mismo `eventId` con otro tipo u otra cámara responde 409 `event_conflict`.
 - Límite de eventos nuevos por cámara: 1 por segundo, con una ráfaga de 20. Sobre el límite: 429 `rate_limited` y el borde rechaza la petición completa. Los cierres y las repeticiones no cuentan.
-- Si el borde tiene 4000 hallazgos o más sin enviar a la nube, responde 429 `queue_full` a los eventos nuevos.
+- Si el borde tiene 4000 hallazgos o más sin enviar a la nube, responde 429 `queue_full` a los eventos nuevos. Desde 4500, responde 429 también a los cierres.
 - Foto: el borde anuncia la foto a la nube solo si la cámara tiene la anonimización activa sin cortes desde antes de `capturedAt`. En otro caso el hallazgo sale sin foto.
 
 ### `PUT /v1/events/{eventId}/thumbnail`
@@ -220,7 +220,7 @@ Orden obligatorio:
 2. Envía el evento con `thumbnail: { "sha256", "bytes" }` de la foto.
 3. Envía la foto. El borde compara el tamaño y el SHA-256 con el anuncio.
 
-Regla de la anonimización (falla cerrada): el borde acepta la foto solo si la cámara informó `active` sin cortes desde antes de `capturedAt` hasta la llegada de la foto. Un informe `inactive`, 30 s sin informe o un reinicio de `hss-edge` cortan esa prueba. Un evento con `capturedAt` más de 2 s adelante del reloj del borde tampoco tiene prueba. El 409 es definitivo para ese evento: un informe `active` posterior no lo cambia.
+Regla de la anonimización (falla cerrada): el borde acepta la foto solo si la cámara informó `active` sin cortes desde antes de `capturedAt` hasta la llegada de la foto. Un informe `inactive`, 30 s sin informe, un salto del reloj del equipo de más de 2 s o un reinicio de `hss-edge` cortan esa prueba. Un evento con `capturedAt` más de 2 s adelante del reloj del borde nunca tiene prueba, tampoco si anuncia la foto después, en el cierre. El 409 es definitivo para ese evento: un informe `active` posterior no lo cambia.
 
 | Respuesta | Motivo |
 | --- | --- |
@@ -380,7 +380,7 @@ Decisiones que el equipo debe tomar antes:
 | Plazo de una petición | 5 s (2 s para la cabecera) |
 | Eventos nuevos por cámara | 1 por segundo, ráfaga de 20 |
 | Cambios de estado por cámara | 1 cada 5 s, ráfaga de 10 |
-| Hallazgos pendientes de envío a la nube | 4000. Sobre ese valor, 429 a los eventos nuevos |
+| Hallazgos pendientes de envío a la nube | 4000: sobre ese valor, 429 a los eventos nuevos. 4500: sobre ese valor, 429 también a los cierres |
 | Eventos que el borde recuerda (idempotencia) | 2000 |
 
 ## 6.7 Preguntas abiertas para el equipo de percepción
