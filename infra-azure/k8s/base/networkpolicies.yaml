@@ -44,7 +44,8 @@ spec:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
 ---
-# Ingress controller -> web (3100) and idp (8090).
+# Ingress controller -> oauth2-proxy (4180) and idp (8090, only the server paths of the Ingress idp-backchannel).
+# The controller never reaches web: every request of a person goes through oauth2-proxy (ADR 0033).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -54,7 +55,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - { key: app.kubernetes.io/name, operator: In, values: [web, idp] }
+      - { key: app.kubernetes.io/name, operator: In, values: [oauth2-proxy, idp] }
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -62,7 +63,35 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: app-routing-system
       ports:
+        - { port: 4180, protocol: TCP }
+        - { port: 8090, protocol: TCP }
+---
+# oauth2-proxy -> its upstream: web (3100) for the application host, idp (8090) for the IdP host.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: from-oauth2-proxy
+  labels:
+    gchub.cl/phase: foundation
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [web, idp] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: oauth2-proxy
+              app.kubernetes.io/instance: web
+      ports:
         - { port: 3100, protocol: TCP }
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: oauth2-proxy
+              app.kubernetes.io/instance: idp
+      ports:
         - { port: 8090, protocol: TCP }
 ---
 # web <- link (edge uploads, through the link) and media-relay (auth hook).
@@ -208,7 +237,8 @@ spec:
       ports:
         - { port: 8554, protocol: TCP }
 ---
-# Media relay: RTSP <- link (edge publish), WHEP <- web, WebRTC UDP <- browsers (the load balancer limits the sources).
+# Media relay: RTSP <- link (edge publish), WHEP <- web, WebRTC UDP <- browsers on public addresses (ADR 0033: the
+# session starts only through WHEP in web, behind Entra ID; ICE and DTLS-SRTP protect the media).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -234,7 +264,9 @@ spec:
       ports:
         - { port: 8889, protocol: TCP }
     - from:
-        - __ALLOWED_CIDRS_IPBLOCKS__
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
       ports:
         - { port: 8190, protocol: UDP }
 ---
@@ -391,7 +423,7 @@ spec:
       ports:
         - { port: 8710, protocol: TCP }
 ---
-# Relay -> web (auth hook) and WebRTC media to the browsers of the allowed ranges (UDP, any port of the browser).
+# Relay -> web (auth hook) and WebRTC media to the browsers on public addresses (UDP, any port of the browser, ADR 0033).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -411,6 +443,40 @@ spec:
       ports:
         - { port: 3100, protocol: TCP }
     - to:
-        - __ALLOWED_CIDRS_IPBLOCKS__
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
       ports:
         - { protocol: UDP }
+---
+# oauth2-proxy -> its upstream (web or idp) and Microsoft Entra ID (login.microsoftonline.com, public 443).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-oauth2-proxy
+  labels:
+    gchub.cl/phase: foundation
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: oauth2-proxy
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: web
+      ports:
+        - { port: 3100, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: idp
+      ports:
+        - { port: 8090, protocol: TCP }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports:
+        - { port: 443, protocol: TCP }

@@ -35,6 +35,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0030](0030-nombres-de-bases-de-datos-y-aks.md) | Despliegue del PoV en Azure de BHP: nombres, base de datos, AKS y red | Propuesta |
 | [0031](0031-pruebas-de-navegador-con-playwright.md) | Pruebas de navegador con Playwright, selección por cambios y límite de la API en desarrollo | Aceptada |
 | [0032](0032-ambiente-dev-con-simulacion-en-aks.md) | Ambiente DEV con el mundo simulado en AKS, desplegado por Azure DevOps | Propuesta |
+| [0033](0033-acceso-a-aks-dev-con-oauth2-proxy-y-entra-id.md) | Acceso al ambiente DEV de AKS con oauth2-proxy y Microsoft Entra ID (reemplaza la lista de IP) | Propuesta |
 
 Nota: los ADR 0001 a 0028 usan el nombre anterior "Ola 1" (ADR 0029).
 

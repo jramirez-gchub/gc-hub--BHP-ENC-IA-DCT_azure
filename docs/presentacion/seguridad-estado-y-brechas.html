@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>La presentación lista debilidades de un sistema de BHP. No la compartas fuera del equipo del proyecto. No es asesoría legal.</p>
 </div>
-<p class="small">Fecha: 2026-12-09. Estado de la rama <code>fix/pipeline-docker-build</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
+<p class="small">Fecha: 2026-12-15. Estado de la rama <code>feat/oauth2-proxy-entra-aks-dev</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -465,7 +465,7 @@ abbr.sigla { text-decoration: none; }
 <p class="kicker">Qué falta</p>
 <h2>Las 5 brechas grandes</h2>
 <ol class="hechos">
-<li><b>Producción no existe como código.</b> Sin Terraform, Bicep ni Helm. Sin evidencia de cifrado en reposo, private endpoints, Entra ID ni Key Vault. <span class="ref adr" data-ref="ADR 0030">ADR 0030</span> <span class="ref req" data-ref="SEG-03">SEG-03</span> El ambiente de desarrollo con el mundo simulado sí está en código (<code>infra-azure/</code>). Abre una superficie nueva: la aplicación y el IdP de desarrollo por HTTPS y el video por UDP 8190, los 3 con lista de IP permitidas. Controles: NetworkPolicy con entrada y salida denegadas por defecto, secretos de Key Vault por carga, check de rama en el despliegue y escaneo de cada imagen antes del push. El push al ACR usa un token de corta duración (Workload identity federation y <code>AcrPush</code>), sin contraseña de registro. Estado: Parcial. <span class="ref adr" data-ref="ADR 0032">ADR 0032</span></li>
+<li><b>Producción no existe como código.</b> Sin Terraform, Bicep ni Helm. Sin evidencia de cifrado en reposo, private endpoints, Entra ID ni Key Vault. <span class="ref adr" data-ref="ADR 0030">ADR 0030</span> <span class="ref req" data-ref="SEG-03">SEG-03</span> El ambiente de desarrollo con el mundo simulado sí está en código (<code>infra-azure/</code>). Abre una superficie nueva: la aplicación y el IdP de desarrollo por HTTPS y el video por UDP 8190. Desde el 2026-12-15, <code>oauth2-proxy</code> exige un login de Entra ID (asignación obligatoria, sin client secret) delante de los 2 hosts y reemplaza la lista de IP de las personas; el video UDP queda abierto y empieza solo por WHEP en <code>web</code>. <span class="ref adr" data-ref="ADR 0033">ADR 0033</span> Controles: NetworkPolicy con entrada y salida denegadas por defecto, secretos de Key Vault por carga, check de rama en el despliegue y escaneo de cada imagen antes del push. El push al ACR usa un token de corta duración (Workload identity federation y <code>AcrPush</code>), sin contraseña de registro. Estado: Parcial. <span class="ref adr" data-ref="ADR 0032">ADR 0032</span></li>
 <li><b>Identidad del borde real.</b> 1 token sirve a todos los puntos y el punto se declara en <code>X-Point-Id</code>. Sin revocación de certificados ni registro de dispositivos. <span class="ref adr" data-ref="ADR 0020">ADR 0020</span></li>
 <li><b>Operación de seguridad.</b> Los logs de seguridad van solo a stdout. Sin alertas, plan de incidentes, modelo de amenazas web ni pentest. <span class="ref req" data-ref="SEG-04">SEG-04</span></li>
 <li><b>Documentos legales y de privacidad.</b> Sin DPIA, contrato de encargado, estándares H0 ni método de anonimización. <span class="ref req" data-ref="PRI-06">PRI-06</span> <span class="ref req" data-ref="SEG-08">SEG-08</span> <span class="ref req" data-ref="TBD-04">TBD-04</span></li>
@@ -489,6 +489,7 @@ abbr.sigla { text-decoration: none; }
 <tr><td class="nw">Sesión</td><td>Sin MFA verificado ni back-channel logout. El SID no rota en el refresh.</td><td>Pedir <code>acr_values</code>. Índice de sesiones por usuario y endpoint de logout.</td><td><span class="etiqueta crit">Alta</span></td></tr>
 <tr><td class="nw">Roles</td><td>El mismo <code>admin</code> asigna alcances y lee su propia auditoría.</td><td>Rol <code>auditor</code> de solo lectura. Doble aprobación para preservar evidencia.</td><td><span class="etiqueta warn">Media</span></td></tr>
 <tr><td class="nw">MediaMTX</td><td>Avisos críticos publicados en 2026.</td><td>Fijar la versión corregida y reducir la superficie expuesta.</td><td><span class="etiqueta warn">Media</span></td></tr>
+<tr><td class="nw">Ingress del ambiente de desarrollo en AKS</td><td>El NGINX del add-on App Routing no tiene soporte de Microsoft desde noviembre de 2026. Las rutas de servidor del IdP dependen de una lista de direcciones del clúster en NGINX.</td><td>Migrar a Gateway API (App Routing con Istio) en un ADR nuevo. oauth2-proxy ya es un proxy inverso y no depende de NGINX.</td><td><span class="etiqueta warn">Media</span></td></tr>
 <tr><td class="nw">Contenedores</td><td><code>mssql</code> corre como <code>user: '0:0'</code>.</td><td>Quitar <code>0:0</code>. En AKS: <code>securityContext</code>, NetworkPolicy y PodSecurity.</td><td><span class="etiqueta warn">Media</span></td></tr>
 </tbody></table></div>
 <p class="fuente">Fuente: informe §3.1, §3.2 y §3.4; <code>server/middleware/00.rate-limit.ts</code>, <code>tower-export-code.ts</code>, <code>infra/compose.yaml</code>.</p>
@@ -633,6 +634,7 @@ abbr.sigla { text-decoration: none; }
 'use strict';
 window.GCDATA = (function () {
 const SIGLAS = {
+'NGINX': { expansion: 'NGINX (nombre propio, se lee engine-x)', significado: 'Servidor web y proxy inverso. El add-on de App Routing de AKS lo usa como Ingress.' },
 'UDP': { expansion: 'User Datagram Protocol', significado: 'Protocolo de transporte sin conexión. WebRTC lo usa para el video en vivo.' },
 'AKS': { expansion: 'Azure Kubernetes Service', significado: 'Servicio de Kubernetes administrado de Azure. Destino propuesto de los contenedores del núcleo GC-HUB en la nube.' },
 'DDL': { expansion: 'Data Definition Language', significado: 'Sentencias SQL que crean o cambian tablas. Solo las migraciones las usan.' },
@@ -706,9 +708,13 @@ const SIGLAS = {
 };
 const NO_SIGLAS = ["A03", "A10", "ADR 0011", "ADR 0013", "ADR 0018", "ADVERTENCIA", "AGENTS", "AGENTS.md", "ALL", "ASD-STE100", "BE-Energy", "BHP-ENC-IA-DCT", "BHP-ENC-IA-DCT.git", "CHECK", "CODEOWNERS", "CONFIG", "CONNECT", "CU11-ubuntu-24.04", "DELETE", "DENY", "DH-IPC-PDW3849-A180-AS-PV", "DISCONNECT", "ESLint", "EXP-2026-000001", "Ed25519", "FFD8", "GC", "GC-HUB", "GC-Hub-cl", "GET", "GNU", "GX", "H-02900", "H0", "HUB", "IR1800", "KPI-11", "LICENSE", "MS-C5342", "MS-C5342-X25RPG1", "MS-C8477", "MS-C8477-HPG1", "NUXT_APP_SECRET", "NVIDIA", "NX", "OS1-Max", "OpenID", "P-01-PAN-1", "PAN", "PATCH", "PDW3849", "POST", "PRECAUCIÓN", "PTZ-1", "PUT", "README.md", "RESTORE", "S256", "SD8A840", "SIL", "SIM-D5", "SQL", "TSW200", "UNLICENSED", "UPDATE", "US", "X-Content-SHA256", "Z-P01-ACC", "ZED"];
 const REFS = {
+"ADR 0033": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Acceso al ambiente de desarrollo en AKS con oauth2-proxy y Microsoft Entra ID: login obligatorio delante de web y del IdP de desarrollo, asignación obligatoria, sin client secret. Reemplaza la lista de IP de las personas."
+],
 "ADR 0032": [
 "Decisión del proyecto · docs/adr · Propuesta",
-"Ambiente de desarrollo con el mundo simulado en AKS: 2 Ingress con TLS y lista de IP (aplicación e IdP, nombres cloudapp.azure.com, certificado autofirmado de Key Vault en el que web confía de forma explícita), secretos en Key Vault, NetworkPolicy y Pod Security baseline."
+"Ambiente de desarrollo con el mundo simulado en AKS: 2 Ingress con TLS (aplicación e IdP; la lista de IP de las personas se reemplazó por oauth2-proxy y Entra ID, ADR 0033, nombres cloudapp.azure.com, certificado autofirmado de Key Vault en el que web confía de forma explícita), secretos en Key Vault, NetworkPolicy y Pod Security baseline."
 ],
 "ADR 0002": [
 "Decisión del proyecto · docs/adr · Aceptada",

@@ -42,32 +42,20 @@ def matching(name: str, pattern: re.Pattern[str]) -> str:
     return value
 
 
-# Widest range accepted in ALLOWED_CIDRS (people): /16 in IPv4, /48 in IPv6. Several wide ranges cannot open the
-# environment to the internet by mistake.
-MIN_PREFIX = {4: 16, 6: 48}
-
-
-def cidrs(name: str, required: bool = True, people: bool = False) -> list[str]:
-    raw = os.environ.get(name, "").strip()
-    if not raw:
-        if required:
-            raise RenderError(f"missing variable: {name}")
-        return []
+def cidrs(name: str) -> list[str]:
+    raw = env(name)
     items = [item.strip() for item in raw.split(",") if item.strip()]
     if len(items) > MAX_CIDRS:
         raise RenderError(f"invalid variable: {name} (more than {MAX_CIDRS} ranges)")
     result: list[str] = []
     for item in items:
         try:
-            # strict for the ranges of people: 10.1.2.3/8 is a typing error, not 10.0.0.0/8.
-            network = ipaddress.ip_network(item, strict=people)
+            network = ipaddress.ip_network(item, strict=False)
         except ValueError as error:
             raise RenderError(f"invalid variable: {name}") from error
         # The whole internet is never an allowed range.
         if network.prefixlen == 0:
             raise RenderError(f"invalid variable: {name} (a /0 range is not allowed)")
-        if people and network.prefixlen < MIN_PREFIX[network.version]:
-            raise RenderError(f"invalid variable: {name} (wider than /{MIN_PREFIX[network.version]})")
         result.append(str(network))
     return result
 
@@ -84,8 +72,8 @@ def public_ip(name: str) -> str:
 
 
 def render(text: str) -> str:
-    allowed = cidrs("ALLOWED_CIDRS", people=True)
-    cluster = cidrs("CLUSTER_CIDRS", required=False)
+    # ADR 0033: Entra ID (oauth2-proxy) replaces the allowed IPs of the people. Only the addresses of the cluster stay,
+    # for the server paths of the IdP (Ingress idp-backchannel).
     values = {
         "WEB_IMAGE": matching("WEB_IMAGE", IMAGE),
         "SIMULATOR_IMAGE": matching("SIMULATOR_IMAGE", IMAGE),
@@ -95,27 +83,17 @@ def render(text: str) -> str:
         "KEYVAULT_NAME": matching("KEYVAULT_NAME", KEYVAULT),
         "TENANT_ID": matching("TENANT_ID", GUID),
         "WORKLOAD_CLIENT_ID": matching("WORKLOAD_CLIENT_ID", GUID),
+        # App registration of oauth2-proxy (Workload Identity, no client secret).
+        "ENTRA_CLIENT_ID": matching("ENTRA_CLIENT_ID", GUID),
         "RELAY_PUBLIC_IP": public_ip("RELAY_PUBLIC_IP"),
-        "INGRESS_ALLOWED_CIDRS": ",".join(dict.fromkeys(allowed + cluster)),
+        "CLUSTER_CIDRS": ",".join(dict.fromkeys(cidrs("CLUSTER_CIDRS"))),
     }
     if values["APP_HOST"] == values["IDP_HOST"]:
         raise RenderError("invalid variables: APP_HOST and IDP_HOST must differ")
+    if values["ENTRA_CLIENT_ID"] == values["WORKLOAD_CLIENT_ID"]:
+        raise RenderError("invalid variables: ENTRA_CLIENT_ID and WORKLOAD_CLIENT_ID must differ")
 
-    lines: list[str] = []
-    for line in text.splitlines():
-        # A YAML list item: one item per allowed range, same indentation (loadBalancerSourceRanges).
-        stripped = line.strip()
-        indent = line[: len(line) - len(line.lstrip())]
-        if stripped == "- __ALLOWED_CIDRS_LIST__":
-            lines.extend(f"{indent}- {cidr}" for cidr in allowed)
-            continue
-        # A NetworkPolicy peer list: one ipBlock per allowed range.
-        if stripped == "- __ALLOWED_CIDRS_IPBLOCKS__":
-            for cidr in allowed:
-                lines.extend([f"{indent}- ipBlock:", f"{indent}    cidr: {cidr}"])
-            continue
-        lines.append(line)
-    output = "\n".join(lines) + "\n"
+    output = text if text.endswith("\n") else text + "\n"
     for name, value in values.items():
         output = output.replace(f"__{name}__", value)
     left = sorted(set(PLACEHOLDER.findall(output)))

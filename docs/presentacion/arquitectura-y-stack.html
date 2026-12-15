@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-12-09. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-15. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -533,7 +533,7 @@ abbr.sigla { text-decoration: none; }
   <p class="lead">La carpeta <code>infra-azure/</code> despliega en AKS el mismo stack que <code>make dev</code>. Un pipeline de Azure DevOps lo despliega con cada cambio en <code>main</code>. En cada pull request solo valida los manifiestos, sin acceso a Azure. Es solo de desarrollo: no reemplaza el PoV de BHP.</p>
   <div class="grid g2">
     <div class="card"><h3>Qué despliega</h3><ul class="small">
-      <li>Espacio de nombres <code>gchub-dev</code>: <code>web</code> (target <code>dev</code>), <code>valkey</code>, <code>mssql</code> (SQL Server 2025 Developer), IdP de desarrollo, <code>mqtt</code>, <code>link</code>, simulador, <code>mediamtx</code> y <code>media-relay</code>.</li>
+      <li>Espacio de nombres <code>gchub-dev</code>: <code>oauth2-proxy</code> (2 réplicas, 1 por host), <code>web</code> (target <code>dev</code>), <code>valkey</code>, <code>mssql</code> (SQL Server 2025 Developer), IdP de desarrollo, <code>mqtt</code>, <code>link</code>, simulador, <code>mediamtx</code> y <code>media-relay</code>.</li>
       <li>Jobs de un solo uso en cada despliegue: <code>mssql-tls</code>, <code>pki</code>, <code>db-init</code> y <code>db-migrate</code>.</li>
       <li><code>web</code> usa <code>nuxt dev</code>: <code>tower-guard.ts</code> impide el modo <code>sim</code> en la imagen de producción.</li>
       <li>Sitio y nube separados por nombres de Service: <code>mqtt</code>, <code>web</code> y <code>media-relay</code> llevan al <code>link</code>; <code>cloud-*</code> lleva a los servicios reales.</li>
@@ -543,12 +543,14 @@ abbr.sigla { text-decoration: none; }
       <li>Build: <code>docker build</code> en el agente de <code>gchub/web</code> y <code>gchub/simulator</code>, escaneo Grype y después <code>docker push</code>. El despliegue usa el digest.</li>
       <li>Región <code>westus2</code>, 1 nodo de 4 vCPU. El overlay <code>dev-small</code> baja las reservas de CPU de 3800m a 1450m.</li>
       <li>Deploy: <code>render.py</code> valida cada valor; <code>deploy.sh</code> aplica por fases y espera cada Job.</li>
-      <li>Ingress NGINX de App Routing con TLS de Key Vault y lista de IP: 2 controladores, aplicación e IdP, cada uno con su IP y su nombre <code>*.westus2.cloudapp.azure.com</code>. Certificado TLS autofirmado de Key Vault (ambiente de pruebas).</li>
-      <li>Video en vivo: UDP 8190 por un balanceador con IP pública estática y la misma lista de IP.</li>
+      <li>Ingress NGINX de App Routing con TLS de Key Vault: 2 controladores, aplicación e IdP, cada uno con su IP y su nombre <code>*.westus2.cloudapp.azure.com</code>. Certificado TLS autofirmado de Key Vault (ambiente de pruebas).</li>
+      <li>Acceso: <code>oauth2-proxy</code> delante de <code>web</code> y del IdP exige un login de Entra ID. Sin client secret (Workload Identity). Solo entran las personas asignadas a la aplicación. Reemplaza la lista de IP.</li>
+      <li>Las rutas de servidor del IdP (discovery, token y claves) aceptan solo las direcciones del clúster.</li>
+      <li>Video en vivo: UDP 8190 por un balanceador con IP pública estática, abierto. La sesión empieza por WHEP en <code>web</code>.</li>
       <li>La consola del simulador se abre solo con <code>kubectl port-forward</code>.</li>
-    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0019">ADR 0019</span></p></div>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0033">ADR 0033</span> <span class="ref adr" data-ref="ADR 0019">ADR 0019</span></p></div>
   </div>
-  <p class="fuente">Fuente: <code>infra-azure/README.md</code>, <code>infra-azure/pipelines/azure-pipelines.dev.yml</code>, <code>docs/adr/0032-ambiente-dev-con-simulacion-en-aks.md</code>.</p>
+  <p class="fuente">Fuente: <code>infra-azure/README.md</code>, <code>infra-azure/pipelines/azure-pipelines.dev.yml</code>, <code>docs/adr/0032-ambiente-dev-con-simulacion-en-aks.md</code>, <code>docs/adr/0033-acceso-a-aks-dev-con-oauth2-proxy-y-entra-id.md</code>.</p>
 </section>
 
 <!-- 5 -->
@@ -2084,6 +2086,10 @@ ptz: { panRange: { min: -170, max: 170 }, tiltRange: { min: -70, max: 10 }, zoom
 '… (3 cámaras más)'], zonesVersion: 3, zones: '…' }
 };
 const REFS = {
+"ADR 0033": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Acceso al ambiente de desarrollo en AKS con oauth2-proxy y Microsoft Entra ID: login obligatorio delante de web y del IdP de desarrollo, sin client secret. Reemplaza la lista de IP de las personas."
+],
 "ADR 0032": [
 "Decisión del proyecto · docs/adr · Propuesta",
 "Ambiente de desarrollo con el mundo simulado en AKS, desplegado por un pipeline de Azure DevOps con cada cambio en main."

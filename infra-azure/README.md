@@ -4,6 +4,8 @@ Esta carpeta despliega en AKS el mismo stack que `make dev`: la aplicación en m
 
 ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuario de prueba y `web` corre con `nuxt dev`. No cargues datos reales. No uses este ambiente como producción.
 
+Control de acceso ([ADR 0033](../docs/adr/0033-acceso-a-aks-dev-con-oauth2-proxy-y-entra-id.md)): cada petición de una persona pasa primero por `oauth2-proxy`, que exige un login con Microsoft Entra ID. Solo entran las personas asignadas a la aplicación en Entra ID. No hay lista de IP de personas.
+
 ## Contenido
 
 | Ruta | Uso |
@@ -23,9 +25,10 @@ ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuari
 
 | Servicio | Tipo | Acceso |
 | --- | --- | --- |
-| `web` (Nuxt, target `dev`) | Deployment, 1 réplica, `Recreate` | Ingress `https://<APP_HOST>` |
-| `idp` (mock-oauth2-server) | Deployment | Ingress `https://<IDP_HOST>` |
-| `media-relay` (MediaMTX) | Deployment | UDP 8190 por balanceador con IP pública estática |
+| `oauth2-proxy-web`, `oauth2-proxy-idp` | Deployment, 1 réplica cada uno | Ingress `https://<APP_HOST>` y `https://<IDP_HOST>`, con login de Entra ID |
+| `web` (Nuxt, target `dev`) | Deployment, 1 réplica, `Recreate` | Solo a través de `oauth2-proxy-web` |
+| `idp` (mock-oauth2-server) | Deployment | A través de `oauth2-proxy-idp`. Las rutas de servidor (`/gchub/.well-known/openid-configuration`, `/gchub/token`, `/gchub/jwks`) solo desde las direcciones del clúster |
+| `media-relay` (MediaMTX) | Deployment | UDP 8190 por balanceador con IP pública estática, abierto a Internet (la sesión empieza por WHEP en `web`) |
 | `simulator` (consola, 10 puntos) | StatefulSet | Solo `kubectl port-forward` |
 | `valkey`, `mssql`, `mqtt`, `link`, `mediamtx` | StatefulSet o Deployment | Solo dentro del clúster |
 | `mssql-tls`, `pki`, `db-init`, `db-migrate` | Job de un solo uso | Cada despliegue los ejecuta otra vez |
@@ -38,13 +41,22 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
    - Emisor OIDC y Workload Identity (`az aks update --enable-oidc-issuer --enable-workload-identity`).
    - Driver Secrets Store CSI (`az aks enable-addons --addons azure-keyvault-secrets-provider`).
    - Add-on de App Routing con Key Vault (`az aks approuting enable` y `az aks approuting update --enable-kv --attach-kv <id del Key Vault>`).
-   - El Service del controlador de App Routing con `externalTrafficPolicy: Local` (en el recurso `NginxIngressController`). Sin eso, NGINX no ve la IP del cliente y la lista de IP no protege. `deploy.sh` se detiene si el valor no es `Local`.
+   - El Service del controlador de App Routing con `externalTrafficPolicy: Local` (en el recurso `NginxIngressController`). Sin eso, NGINX no ve la IP del cliente y la lista de direcciones del clúster del Ingress `idp-backchannel` no protege. `deploy.sh` se detiene si el valor no es `Local`.
    - Políticas de red (Azure, Calico o Cilium).
    - Driver CSI de Azure Files (activo por defecto). La subred de los nodos necesita el service endpoint `Microsoft.Storage` para NFS.
 2. Un ACR con el rol `AcrPull` para el AKS (`az aks update --attach-acr <ACR>`).
 3. Un Key Vault con Azure RBAC. `bootstrap-keyvault.sh` crea en él el certificado TLS autofirmado `gchub-dev-tls` para `APP_HOST` e `IDP_HOST`. La persona que ejecuta el script necesita "Key Vault Secrets Officer" y "Key Vault Certificates Officer".
 4. Los nombres de `APP_HOST` e `IDP_HOST`. El ambiente actual usa los nombres de Azure de 2 controladores NGINX, cada uno con su IP pública (`k8s/cluster/ingress-controllers.yaml`, aplicado por `bootstrap-keyvault.sh`). Con un dominio propio, crea 2 registros DNS hacia esas IP.
-5. En Azure DevOps:
+5. En Microsoft Entra ID (una persona con permiso para crear aplicaciones):
+   1. Crea un App registration `gchub-dev-access`, de un solo tenant ("Accounts in this organizational directory only").
+   2. En "Authentication", agrega la plataforma "Web" con 2 redirect URI: `https://<APP_HOST>/oauth2/callback` y `https://<IDP_HOST>/oauth2/callback`.
+   3. No crees un client secret. oauth2-proxy usa una credencial federada (Workload Identity). `bootstrap-keyvault.sh` la crea si le das `ENTRA_CLIENT_ID`.
+   4. En "Enterprise applications" > `gchub-dev-access` > "Properties", activa "Assignment required" = Yes.
+   5. En "Users and groups", asigna las personas o los grupos que pueden entrar al ambiente.
+   6. Anota el "Application (client) ID": es `ENTRA_CLIENT_ID`.
+
+   ADVERTENCIA: sin "Assignment required" = Yes, cualquier cuenta del tenant entra al ambiente.
+6. En Azure DevOps:
    - Una conexión de servicio ARM (Workload identity federation) con estos permisos. La usan los stages `Build` y `Deploy`:
      - `AcrPush` sobre el ACR (`az acr login` y `docker push`, con un token de corta duración).
      - `Azure Kubernetes Service Cluster User Role` sobre el AKS.
@@ -62,10 +74,13 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
 
    ```bash
    AKS_RESOURCE_GROUP=<grupo> AKS_NAME=<aks> KEYVAULT_NAME=<key vault> \
-     APP_HOST=<host de la aplicación> IDP_HOST=<host del IdP> infra-azure/scripts/bootstrap-keyvault.sh
+     APP_HOST=<host de la aplicación> IDP_HOST=<host del IdP> ENTRA_CLIENT_ID=<client ID del paso 5> \
+     infra-azure/scripts/bootstrap-keyvault.sh
    ```
 
-   El script no cambia un secreto que ya existe. Crea también el espacio de nombres `gchub-dev` y la clase de almacenamiento `gchub-dev-nfs` (`k8s/cluster/`): necesita permisos de administración del clúster. Al final muestra `TENANT_ID`, `WORKLOAD_CLIENT_ID` y `TLS_CERT_URI`.
+   El script no cambia un secreto que ya existe. Crea también el espacio de nombres `gchub-dev` y la clase de almacenamiento `gchub-dev-nfs` (`k8s/cluster/`): necesita permisos de administración del clúster. Con `ENTRA_CLIENT_ID` crea la credencial federada del App registration y le da "Key Vault Secrets User" solo sobre el secreto `oauth2-proxy-cookie-secret`: necesita ser propietario del App registration. Sin `ENTRA_CLIENT_ID` muestra el comando para ejecutarlo después. Al final muestra `TENANT_ID`, `WORKLOAD_CLIENT_ID` y `TLS_CERT_URI`.
+
+   PRECAUCIÓN: el App registration debe estar en el mismo tenant que `TENANT_ID`. oauth2-proxy acepta solo cuentas de ese tenant.
 2. Crea el grupo de variables `gchub-aks-dev` en Azure DevOps. Ninguna variable es secreta. El nombre de la conexión de servicio no va en el grupo: Azure DevOps lo necesita al compilar el pipeline, así que está en `AZURE_SERVICE_CONNECTION` del YAML (`azure-connection`):
 
    | Variable | Ejemplo |
@@ -76,10 +91,12 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
    | `KEYVAULT_NAME` | `kv-gchub-dev` |
    | `TENANT_ID` | salida del paso 1 |
    | `WORKLOAD_CLIENT_ID` | salida del paso 1 |
+   | `ENTRA_CLIENT_ID` | "Application (client) ID" del App registration `gchub-dev-access` (distinto de `WORKLOAD_CLIENT_ID`) |
    | `APP_HOST` | `gchub-dev.westus2.cloudapp.azure.com` |
    | `IDP_HOST` | `gchub-dev-idp.westus2.cloudapp.azure.com` |
    | `TLS_CERT_URI` | salida del paso 1 (`https://<key vault>.vault.azure.net/certificates/gchub-dev-tls`) |
-   | `ALLOWED_CIDRS` | `203.0.113.0/24,198.51.100.7/32` (máximo 40 rangos, cada uno `/16` o más estrecho en IPv4 y `/48` en IPv6) |
+
+   Si el grupo todavía tiene `ALLOWED_CIDRS`, bórrala: ya no se usa (ADR 0033).
 
 3. Crea el pipeline en Azure DevOps desde `infra-azure/pipelines/azure-pipelines.dev.yml`.
 4. Abre un pull request a `main`. El pipeline ejecuta solo el stage `Validate`: tests de `render.py` y render de los manifiestos con valores de ejemplo.
@@ -87,7 +104,8 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
 
 ## Operación
 
-- Abre la aplicación en `https://<APP_HOST>`. El IdP de desarrollo muestra su página de login con los usuarios de prueba.
+- Abre la aplicación en `https://<APP_HOST>`. Primero Entra ID pide tu cuenta corporativa. Después, el IdP de desarrollo muestra su página de login con los usuarios de prueba.
+- Para dar acceso a una persona, asígnala a la Enterprise application `gchub-dev-access` en Entra ID. Para quitarlo, borra la asignación. La sesión de `oauth2-proxy` termina cuando vence el ID token de Entra ID (cerca de 1 h): después la persona hace login otra vez y Entra ID comprueba la asignación otra vez.
 - El certificado TLS es autofirmado: el navegador muestra una advertencia en los 2 hosts. Para quitarla, descarga la parte pública e impórtala como certificado de confianza en tu equipo o en tu navegador:
 
   ```bash

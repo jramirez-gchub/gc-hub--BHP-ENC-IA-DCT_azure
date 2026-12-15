@@ -1,8 +1,9 @@
 # Cloud media relay of the live video (ADR 0019), infra/sim/media-relay.yml. Same image and digest as compose.dev.yaml.
 #   RTSP 8554   from the edge, through `link` (Service cloud-relay)
 #   WHEP 8889   from `web` only (Service cloud-relay)
-#   UDP  8190   WebRTC media to the browser: Azure load balancer with a static public IP (__RELAY_PUBLIC_IP__) and
-#               loadBalancerSourceRanges = the allowed IPs. The relay announces that IP as its ICE candidate.
+#   UDP  8190   WebRTC media to the browser: Azure load balancer with a static public IP (__RELAY_PUBLIC_IP__), open to
+#               every public address (ADR 0033). A session starts only through WHEP in web, behind Entra ID. The relay
+#               announces that IP as its ICE candidate.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -97,8 +98,6 @@ metadata:
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local
-  loadBalancerSourceRanges:
-    - __ALLOWED_CIDRS_LIST__
   selector:
     app.kubernetes.io/name: media-relay
   ports:

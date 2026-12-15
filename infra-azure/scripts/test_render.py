@@ -21,30 +21,24 @@ VALID = {
     "KEYVAULT_NAME": "kv-gchub-dev",
     "TENANT_ID": "11111111-2222-3333-4444-555555555555",
     "WORKLOAD_CLIENT_ID": "66666666-7777-8888-9999-000000000000",
+    "ENTRA_CLIENT_ID": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
     "RELAY_PUBLIC_IP": "20.30.40.50",
-    "ALLOWED_CIDRS": "203.0.113.0/24, 198.51.100.7/32",
-    "CLUSTER_CIDRS": "20.1.2.3/32,10.224.0.0/16",
+    "CLUSTER_CIDRS": "20.1.2.3/32, 10.224.0.0/16",
 }
 
-TEMPLATE = """kind: Service
-spec:
-  loadBalancerSourceRanges:
-    - __ALLOWED_CIDRS_LIST__
----
-kind: Ingress
+TEMPLATE = """kind: Ingress
 metadata:
   annotations:
-    whitelist: __INGRESS_ALLOWED_CIDRS__
+    whitelist: __CLUSTER_CIDRS__
     cert: __TLS_CERT_URI__
 spec:
   host: __APP_HOST__
   image: __WEB_IMAGE__
 ---
-kind: NetworkPolicy
+kind: Deployment
 spec:
-  ingress:
-    - from:
-        - __ALLOWED_CIDRS_IPBLOCKS__
+  env:
+    - { name: OAUTH2_PROXY_CLIENT_ID, value: __ENTRA_CLIENT_ID__ }
 """
 
 
@@ -58,28 +52,36 @@ def run(overrides: dict[str, str | None], text: str = TEMPLATE) -> str:
 class RenderTest(unittest.TestCase):
     def test_valid_values_replace_every_placeholder(self) -> None:
         output = run({})
-        self.assertIn("    - 203.0.113.0/24\n    - 198.51.100.7/32\n", output)
-        self.assertIn("whitelist: 203.0.113.0/24,198.51.100.7/32,20.1.2.3/32,10.224.0.0/16", output)
+        self.assertIn("whitelist: 20.1.2.3/32,10.224.0.0/16", output)
+        self.assertIn("value: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", output)
         self.assertIn(f"image: gchubdevacr.azurecr.io/gchub/web@{DIGEST}", output)
         self.assertNotIn("__", output)
 
-    def test_network_policy_gets_one_ip_block_per_allowed_range(self) -> None:
-        output = run({})
-        self.assertIn(
-            "        - ipBlock:\n            cidr: 203.0.113.0/24\n        - ipBlock:\n            cidr: 198.51.100.7/32\n",
-            output,
-        )
+    def test_cluster_ranges_are_required(self) -> None:
+        # The back-channel Ingress of the IdP needs the addresses of the cluster: without them web cannot sign in.
+        with self.assertRaisesRegex(render.RenderError, "missing variable: CLUSTER_CIDRS"):
+            run({"CLUSTER_CIDRS": None})
 
-    def test_wide_or_inexact_allowed_ranges_are_refused(self) -> None:
-        for cidrs, reason in [("0.0.0.0/1,128.0.0.0/1", "wider than /16"), ("10.0.0.0/8", "wider than /16"),
-                              ("2001:db8::/32", "wider than /48"), ("203.0.113.7/24", "invalid variable")]:
-            with self.subTest(cidrs=cidrs), self.assertRaisesRegex(render.RenderError, reason):
-                run({"ALLOWED_CIDRS": cidrs})
+    def test_lists_of_people_are_gone(self) -> None:
+        # ADR 0033: Entra ID replaces the allowed IPs of the people. An old marker fails the render.
+        for marker in ["__ALLOWED_CIDRS_LIST__", "__ALLOWED_CIDRS_IPBLOCKS__", "__INGRESS_ALLOWED_CIDRS__"]:
+            with self.subTest(marker=marker), self.assertRaisesRegex(render.RenderError, marker):
+                run({}, TEMPLATE + f"  old: {marker}\n")
 
-    def test_cluster_ranges_never_reach_the_load_balancer(self) -> None:
-        output = run({})
-        self.assertNotIn("- 10.224.0.0/16", output)
-        self.assertNotIn("cidr: 10.224.0.0/16", output)
+    def test_entra_client_id_is_checked(self) -> None:
+        for value in ["not-a-guid", "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n  x: y"]:
+            with self.subTest(value=value), self.assertRaisesRegex(render.RenderError, "invalid variable: ENTRA_CLIENT_ID"):
+                run({"ENTRA_CLIENT_ID": value})
+
+    def test_entra_client_id_differs_from_the_secrets_identity(self) -> None:
+        # The App registration of the access control is not the identity that reads Key Vault.
+        with self.assertRaisesRegex(render.RenderError, "ENTRA_CLIENT_ID and WORKLOAD_CLIENT_ID must differ"):
+            run({"ENTRA_CLIENT_ID": VALID["WORKLOAD_CLIENT_ID"]})
+
+    def test_whole_internet_is_never_a_cluster_range(self) -> None:
+        for cidrs in ["0.0.0.0/0", "20.1.2.3/32,0.0.0.0/0", "::/0"]:
+            with self.subTest(cidrs=cidrs), self.assertRaisesRegex(render.RenderError, "/0 range"):
+                run({"CLUSTER_CIDRS": cidrs})
 
     def test_missing_variable_is_refused_by_name(self) -> None:
         with self.assertRaisesRegex(render.RenderError, "missing variable: APP_HOST"):
@@ -95,15 +97,10 @@ class RenderTest(unittest.TestCase):
             with self.subTest(host=host), self.assertRaisesRegex(render.RenderError, "invalid variable: APP_HOST"):
                 run({"APP_HOST": host})
 
-    def test_whole_internet_is_never_allowed(self) -> None:
-        for cidrs in ["0.0.0.0/0", "203.0.113.0/24,0.0.0.0/0", "::/0"]:
-            with self.subTest(cidrs=cidrs), self.assertRaisesRegex(render.RenderError, "/0 range"):
-                run({"ALLOWED_CIDRS": cidrs})
-
     def test_invalid_range_is_refused_without_its_value(self) -> None:
         with self.assertRaises(render.RenderError) as context:
-            run({"ALLOWED_CIDRS": "300.1.1.1/32"})
-        self.assertEqual(str(context.exception), "invalid variable: ALLOWED_CIDRS")
+            run({"CLUSTER_CIDRS": "300.1.1.1/32"})
+        self.assertEqual(str(context.exception), "invalid variable: CLUSTER_CIDRS")
 
     def test_private_relay_ip_is_refused(self) -> None:
         with self.assertRaisesRegex(render.RenderError, "not a public IP"):

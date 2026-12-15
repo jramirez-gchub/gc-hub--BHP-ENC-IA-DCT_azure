@@ -1,8 +1,11 @@
 # Entry of the people: AKS application routing add-on (managed NGINX). TLS certificates come from Key Vault
-# (annotation tls-cert-keyvault-uri). Only the allowed IPs reach the hosts (whitelist-source-range): the IPs of the
-# pipeline variable ALLOWED_CIDRS and the addresses of the cluster (web calls the IdP issuer through this Ingress).
+# (annotation tls-cert-keyvault-uri). Every request of a person goes to oauth2-proxy first: it signs the person in with
+# Microsoft Entra ID (ADR 0033). No Ingress sends a person to `web` or to `idp` directly.
 # web uses the add-on controller `default`; idp uses the controller gchub-dev-idp (infra-azure/k8s/cluster): each has
 # its own public IP and Azure DNS label.
+# Exception: `web` calls the IdP issuer from the server (discovery, token, keys) through its public URL, without the
+# cookie of oauth2-proxy. The Ingress `idp-backchannel` sends only those 3 paths to `idp`, and only the addresses of the
+# cluster reach them (whitelist-source-range = CLUSTER_CIDRS, infra-azure/scripts/cluster-context.sh).
 # The console of the simulator is not here: it accepts a local Host only (port-forward, infra-azure/README.md).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -13,13 +16,14 @@ metadata:
     gchub.cl/phase: foundation
   annotations:
     kubernetes.azure.com/tls-cert-keyvault-uri: __TLS_CERT_URI__
-    nginx.ingress.kubernetes.io/whitelist-source-range: __INGRESS_ALLOWED_CIDRS__
     nginx.ingress.kubernetes.io/ssl-redirect: 'true'
     # Server-sent events of the control tower and long reports: no buffering, long reads.
     nginx.ingress.kubernetes.io/proxy-buffering: 'off'
     nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
     nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
     nginx.ingress.kubernetes.io/proxy-body-size: 2m
+    # The session cookie of oauth2-proxy and the Entra ID tokens make large response headers.
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 16k
 spec:
   ingressClassName: webapprouting.kubernetes.azure.com
   tls:
@@ -33,7 +37,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: cloud-web
+                name: oauth2-proxy-web
                 port: { name: http }
 ---
 apiVersion: networking.k8s.io/v1
@@ -45,9 +49,9 @@ metadata:
     gchub.cl/phase: foundation
   annotations:
     kubernetes.azure.com/tls-cert-keyvault-uri: __TLS_CERT_URI__
-    nginx.ingress.kubernetes.io/whitelist-source-range: __INGRESS_ALLOWED_CIDRS__
     nginx.ingress.kubernetes.io/ssl-redirect: 'true'
     nginx.ingress.kubernetes.io/proxy-body-size: 64k
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 16k
 spec:
   ingressClassName: gchub-dev-idp
   tls:
@@ -59,6 +63,45 @@ spec:
         paths:
           - path: /
             pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy-idp
+                port: { name: http }
+---
+# Server-to-server paths of the IdP for `web` only (see the header). Exact paths: everything else of the host goes
+# through oauth2-proxy. No TLS block and no Key Vault annotation: NGINX merges the rules of 1 host, and the TLS
+# certificate of the host comes from the Ingress `idp` (Secret keyvault-idp).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: idp-backchannel
+  labels:
+    app.kubernetes.io/name: idp
+    gchub.cl/phase: foundation
+  annotations:
+    nginx.ingress.kubernetes.io/whitelist-source-range: __CLUSTER_CIDRS__
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    nginx.ingress.kubernetes.io/proxy-body-size: 64k
+spec:
+  ingressClassName: gchub-dev-idp
+  rules:
+    - host: __IDP_HOST__
+      http:
+        paths:
+          - path: /gchub/.well-known/openid-configuration
+            pathType: Exact
+            backend:
+              service:
+                name: idp
+                port: { name: http }
+          - path: /gchub/token
+            pathType: Exact
+            backend:
+              service:
+                name: idp
+                port: { name: http }
+          - path: /gchub/jwks
+            pathType: Exact
             backend:
               service:
                 name: idp

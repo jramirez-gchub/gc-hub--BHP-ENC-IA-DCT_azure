@@ -172,7 +172,7 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 
 Lee [CONTRIBUTING.md](CONTRIBUTING.md). La guía explica el flujo de trabajo, el tamaño de los pull requests, la validación con evidencia y la revisión entre pares.
 
-ADVERTENCIA: el IdP de `infra/idp` es solo para desarrollo. Acepta cualquier usuario y no valida tokens en el intercambio. No lo uses en otro entorno. La única excepción es el ambiente DEV de AKS (ADR 0032), detrás de TLS y de una lista de IP permitidas.
+ADVERTENCIA: el IdP de `infra/idp` es solo para desarrollo. Acepta cualquier usuario y no valida tokens en el intercambio. No lo uses en otro entorno. La única excepción es el ambiente DEV de AKS (ADR 0032), detrás de TLS y de un login de Entra ID con oauth2-proxy (ADR 0033).
 
 in the folder infra-azure create all necesary code for deploy to
 new commit 3

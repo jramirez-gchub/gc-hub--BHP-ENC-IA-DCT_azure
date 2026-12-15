@@ -15,8 +15,13 @@
 #      it (ADR 0032). Its public part goes to the secret `ingress-ca-cert`, so that web
 #      trusts the IdP issuer (NODE_EXTRA_CA_CERTS). A new certificate version is made when the hosts change.
 #      Needs the "Key Vault Certificates Officer" role. Test environment only: browsers warn (infra-azure/README.md).
+#   6. With ENTRA_CLIENT_ID (App registration of oauth2-proxy, ADR 0033): its federated credential for the
+#      ServiceAccount gchub-dev/oauth2-proxy, so oauth2-proxy signs in to Entra ID without a client secret, and the role
+#      "Key Vault Secrets User" on the secret oauth2-proxy-cookie-secret only (the CSI driver of oauth2-proxy reads it
+#      with this App registration, never with gchub-dev-secrets). Needs owner rights on the App registration. Without
+#      ENTRA_CLIENT_ID the script prints the commands to run later.
 # At the end it prints the values for the variable group `gchub-aks-dev` (no secret among them).
-# Usage: AKS_RESOURCE_GROUP=... AKS_NAME=... KEYVAULT_NAME=... APP_HOST=... IDP_HOST=... \
+# Usage: AKS_RESOURCE_GROUP=... AKS_NAME=... KEYVAULT_NAME=... APP_HOST=... IDP_HOST=... [ENTRA_CLIENT_ID=...] \
 #          infra-azure/scripts/bootstrap-keyvault.sh
 set -euo pipefail
 
@@ -26,9 +31,16 @@ host_pattern='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
 for host in "$APP_HOST" "$IDP_HOST"; do
   [[ ${#host} -le 63 && "$host" =~ $host_pattern ]] || { echo "bootstrap: invalid host: $host" >&2; exit 1; }
 done
+ENTRA_CLIENT_ID=${ENTRA_CLIENT_ID:-}
+guid_pattern='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+if [[ -n "$ENTRA_CLIENT_ID" && ! "$ENTRA_CLIENT_ID" =~ $guid_pattern ]]; then
+  echo "bootstrap: invalid ENTRA_CLIENT_ID" >&2
+  exit 1
+fi
 IDENTITY_NAME=${IDENTITY_NAME:-gchub-dev-secrets}
 NS=gchub-dev
 SA=gchub-dev-secrets
+PROXY_SA=oauth2-proxy
 
 aks=$(az aks show --resource-group "$AKS_RESOURCE_GROUP" --name "$AKS_NAME" --output json)
 issuer=$(jq -r '.oidcIssuerProfile.issuerUrl // empty' <<<"$aks")
@@ -74,6 +86,11 @@ if kind == "sql":
     chars += [secrets.choice(upper + lower + digits) for _ in range(29)]
     secrets.SystemRandom().shuffle(chars)
     sys.stdout.write("".join(chars))
+elif kind == "aes256":
+    # Cookie secret of oauth2-proxy: 32 random bytes, URL-safe base64. oauth2-proxy decodes only URL-safe base64:
+    # a standard value with '+' or '/' stays 44 bytes and oauth2-proxy refuses it.
+    import base64
+    sys.stdout.write(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())
 else:
     sys.stdout.write(secrets.token_urlsafe(int(kind)))
 PY
@@ -106,6 +123,7 @@ ensure_secret sim-edge-upload-token 24
 ensure_secret sim-onvif-pass 24
 ensure_secret sim-relay-hook-secret 32
 ensure_secret sim-link-token 24
+ensure_secret oauth2-proxy-cookie-secret aes256
 
 # 3. Static public IP of the WebRTC load balancer (media-relay-webrtc Service).
 if ! az network public-ip show --resource-group "$node_rg" --name gchub-dev-relay-pip --output none 2>/dev/null; then
@@ -167,9 +185,33 @@ if [[ "$stored" != "$(cat "$work/ingress-ca.pem")" ]]; then
   echo "bootstrap: secret ingress-ca-cert updated. If web runs: kubectl -n $NS rollout restart deployment/web"
 fi
 
+# 6. Federated credential of the App registration of oauth2-proxy (ADR 0033). No client secret exists.
+proxy_credential=$(python3 -I -c 'import json, sys; json.dump({"name": "gchub-dev-oauth2-proxy", "issuer": sys.argv[1],
+  "subject": sys.argv[2], "audiences": ["api://AzureADTokenExchange"]}, sys.stdout)' "$issuer" "system:serviceaccount:$NS:$PROXY_SA")
+if [[ -n "$ENTRA_CLIENT_ID" ]]; then
+  if [[ -z "$(az ad app federated-credential list --id "$ENTRA_CLIENT_ID" \
+    --query "[?name=='gchub-dev-oauth2-proxy'].name" --output tsv)" ]]; then
+    az ad app federated-credential create --id "$ENTRA_CLIENT_ID" --parameters "$proxy_credential" --output none
+    echo "bootstrap: federated credential of the App registration created for $NS/$PROXY_SA"
+  else
+    echo "bootstrap: federated credential of the App registration exists, kept"
+  fi
+  # Least privilege: the App registration reads the cookie secret only, not the rest of the Key Vault.
+  proxy_sp=$(az ad sp show --id "$ENTRA_CLIENT_ID" --query id --output tsv)
+  az role assignment create --assignee-object-id "$proxy_sp" --assignee-principal-type ServicePrincipal \
+    --role "Key Vault Secrets User" --scope "$kv_id/secrets/oauth2-proxy-cookie-secret" --output none
+  echo "bootstrap: App registration can read the secret oauth2-proxy-cookie-secret only"
+else
+  echo "bootstrap: ENTRA_CLIENT_ID not set. After you create the App registration (infra-azure/README.md), run:"
+  echo "  az ad app federated-credential create --id <ENTRA_CLIENT_ID> --parameters '$proxy_credential'"
+  echo "  az role assignment create --assignee-object-id \$(az ad sp show --id <ENTRA_CLIENT_ID> --query id -o tsv) \\"
+  echo "    --assignee-principal-type ServicePrincipal --role 'Key Vault Secrets User' --scope $kv_id/secrets/oauth2-proxy-cookie-secret"
+fi
+
 echo
 echo "Values for the variable group gchub-aks-dev (not secret):"
 echo "  KEYVAULT_NAME=$KEYVAULT_NAME"
 echo "  TENANT_ID=$tenant_id"
 echo "  WORKLOAD_CLIENT_ID=$client_id"
+if [[ -n "$ENTRA_CLIENT_ID" ]]; then echo "  ENTRA_CLIENT_ID=$ENTRA_CLIENT_ID"; fi
 echo "  TLS_CERT_URI=https://$KEYVAULT_NAME.vault.azure.net/certificates/$cert"

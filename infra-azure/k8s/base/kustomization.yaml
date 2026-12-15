@@ -22,6 +22,7 @@ resources:
   - valkey.yaml
   - mssql.yaml
   - idp.yaml
+  - oauth2-proxy.yaml
   - pki.yaml
   - mqtt.yaml
   - link.yaml

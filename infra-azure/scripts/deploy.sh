@@ -4,7 +4,7 @@
 # The namespace and the StorageClass are cluster resources: bootstrap-keyvault.sh creates them once (k8s/cluster/), so
 # the pipeline needs rights in the namespace only.
 #   setup       jobs mssql-tls (SQL Server CA) and pki (edge PKI, shared folders)
-#   data        valkey, mssql, idp, mqtt
+#   data        valkey, mssql, idp, oauth2-proxy (web and idp), mqtt
 #   dbinit      job db-init (databases, logins, role)
 #   migrate     job db-migrate (Kysely migrations, owner login)
 #   app         link, simulator, mediamtx, media-relay, web
@@ -69,8 +69,9 @@ render
 log "client-side validation"
 kubectl apply --dry-run=client -f "$RENDERED" > /dev/null
 
-# The allowed IPs of the Ingress work only when NGINX sees the IP of the client. With externalTrafficPolicy Cluster the
-# source becomes a node address, which is in the allowed list (web calls the IdP through the Ingress). Stop then.
+# The Ingress idp-backchannel allows only the addresses of the cluster (ADR 0033). That works only when NGINX sees the
+# IP of the client. With externalTrafficPolicy Cluster the source becomes a node address, which is in that list: anyone
+# would reach the server paths of the IdP. Stop then.
 policies=$(kubectl -n app-routing-system get service \
   -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.spec.externalTrafficPolicy}{"\n"}{end}')
 if [[ -z "$policies" ]] || grep -qvx 'Local' <<<"$policies"; then
@@ -96,6 +97,8 @@ rollout statefulset valkey
 rollout statefulset mssql 10m
 rollout statefulset mqtt
 rollout deployment idp
+rollout deployment oauth2-proxy-web
+rollout deployment oauth2-proxy-idp
 
 run_job db-init dbinit 10m
 run_job db-migrate migrate 15m

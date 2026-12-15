@@ -10,8 +10,9 @@
 #   Deploy  only on `main`. Environment `gchub-infra-aks` (history and optional approvals). Renders the manifests with the digests and
 #           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
 # Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
-#   ACR_NAME, AKS_RESOURCE_GROUP, AKS_NAME, KEYVAULT_NAME, TENANT_ID, WORKLOAD_CLIENT_ID
-#   APP_HOST, IDP_HOST, TLS_CERT_URI, ALLOWED_CIDRS
+#   ACR_NAME, AKS_RESOURCE_GROUP, AKS_NAME, KEYVAULT_NAME, TENANT_ID, WORKLOAD_CLIENT_ID, ENTRA_CLIENT_ID
+#   APP_HOST, IDP_HOST, TLS_CERT_URI
+# ENTRA_CLIENT_ID is the App registration of oauth2-proxy (ADR 0033). There is no list of allowed IPs any more.
 # No variable of the group is a secret. The secrets of the environment stay in Key Vault.
 # Azure DevOps tasks cannot be pinned by SHA: they are pinned by major version (ADR 0032).
 
@@ -106,8 +107,8 @@ stages:
               KEYVAULT_NAME: kv-example
               TENANT_ID: 00000000-0000-0000-0000-000000000000
               WORKLOAD_CLIENT_ID: 00000000-0000-0000-0000-000000000000
+              ENTRA_CLIENT_ID: 11111111-1111-1111-1111-111111111111
               RELAY_PUBLIC_IP: 20.30.40.50
-              ALLOWED_CIDRS: 203.0.113.0/24
               CLUSTER_CIDRS: 20.1.2.3/32,10.224.0.0/16
 
   - stage: Build
