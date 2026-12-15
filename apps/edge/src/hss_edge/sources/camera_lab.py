@@ -166,15 +166,30 @@ def bench_path(role: str, path: str) -> str:
 
 
 class BenchClient:
-    """GET requests to the bench on 127.0.0.1. No proxy, no redirect, a deadline and a byte bound on every reply."""
+    """Requests to the bench on 127.0.0.1: GET, and the one POST of the PTZ command (`post_json`). No proxy, no
+    redirect, a deadline and a byte bound on every reply."""
 
     def __init__(self, port: int, timeout_sec: float = REQUEST_TIMEOUT_SEC) -> None:
         self._port = port
         self._timeout = timeout_sec
 
     def _get(self, path: str, limit: int) -> tuple[int, bytes]:
-        deadline = time.monotonic() + self._timeout
-        connection = http.client.HTTPConnection(BENCH_HOST, self._port, timeout=self._timeout)
+        return self._request("GET", path, limit)
+
+    def _headers(self, with_body: bool) -> dict[str, str]:
+        headers = {"Accept": "application/json, image/jpeg"}
+        if with_body:
+            # The bench accepts a POST only from its own page: the Origin must equal its Host (`protect_local_preview`).
+            headers["Content-Type"] = "application/json"
+            headers["Origin"] = f"http://{BENCH_HOST}" + ("" if self._port == 80 else f":{self._port}")
+        return headers
+
+    def _request(
+        self, method: str, path: str, limit: int, *, body: bytes | None = None, timeout_sec: float | None = None
+    ) -> tuple[int, bytes]:
+        timeout = self._timeout if timeout_sec is None else timeout_sec
+        deadline = time.monotonic() + timeout
+        connection = http.client.HTTPConnection(BENCH_HOST, self._port, timeout=timeout)
         expired = threading.Event()
 
         def expire() -> None:
@@ -186,11 +201,11 @@ class BenchClient:
                 with contextlib.suppress(OSError):
                     sock.shutdown(socket.SHUT_RDWR)
 
-        timer = threading.Timer(self._timeout, expire)
+        timer = threading.Timer(timeout, expire)
         timer.daemon = True
         timer.start()
         try:
-            connection.request("GET", path, headers={"Accept": "application/json, image/jpeg"})
+            connection.request(method, path, body=body, headers=self._headers(body is not None))
             if expired.is_set():
                 raise BenchError("timeout")  # the timer fired before the socket existed
             response = connection.getresponse()
@@ -234,6 +249,18 @@ class BenchClient:
             return decode_json(body)
         except (ValueError, RecursionError) as error:
             raise BenchError("not_json") from error
+
+    def post_json(self, path: str, body: Mapping[str, Any], *, timeout_sec: float) -> tuple[int, object]:
+        """POST `body` as JSON. Returns the status and the decoded reply (`None` when the reply is not JSON): the
+        caller reads the error code of a refusal from it. Raises `BenchError` when the bench does not answer in
+        `timeout_sec` (the total deadline) or the reply is too large."""
+        status, raw = self._request(
+            "POST", path, MAX_JSON_BYTES, body=json.dumps(body).encode("utf-8"), timeout_sec=timeout_sec
+        )
+        try:
+            return status, decode_json(raw)
+        except (ValueError, RecursionError):
+            return status, None
 
     def get_frame(self, role: str = PANORAMA_ROLE) -> bytes:
         """The current frame of the camera of `role` (after its frame filters, anonymization included). Raises

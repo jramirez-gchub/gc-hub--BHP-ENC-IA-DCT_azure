@@ -91,7 +91,7 @@ No hay clip. Diseño: el comando `evidence.fetch` de tipo `clip` responde `not_f
 | `cfg/zones` (polígonos en metros) | `PUT /api/epp/zonas` (polígonos normalizados sobre la imagen) | Proyección de metros a imagen. Necesita el marco de coordenadas y la calibración |
 | `cfg/rules` | Ajustes de `epp_zonas` | Sin mapa definido |
 | `cmd/snapshot` | `GET /api/frame.jpg` | Ninguna conocida |
-| `cmd/ptz` (grados, presets) | `POST /api/mapping/goto` (espacio normalizado, sin presets) | Conversión de grados; los presets no existen |
+| `cmd/ptz` (grados, presets) | `POST /api/ptz/control` (grados; `GotoPreset` ONVIF). Hecho en la rama `feat/ptz-control-manual` de `camera-lab` y en `apps/edge/src/hss_edge/ptz.py` (ADR 0033, decisión 13) | La conversión de grados no está medida en la PTZ real; los presets ONVIF no están probados |
 | `cmd/live.start` | Solo MJPEG local | Falta una salida RTSP anonimizada |
 | `cfg/release` | Instalador manual | Sin actualización remota |
 
@@ -107,7 +107,7 @@ No hay clip. Diseño: el comando `evidence.fetch` de tipo `clip` responde `not_f
 8. Observaciones fuera de zona y estado `unknown`.
 9. Proyección de zonas de metros a imagen.
 10. Video en vivo anonimizado.
-11. PTZ en grados y presets.
+11. PTZ en grados y presets (resuelta en desarrollo; falta medir la conversión de grados y probar los presets en la PTZ real).
 12. 2 panorámicas y 2 a 3 PTZ por punto.
 
 Las brechas 3, 4, 5 y 10 se resuelven mejor dentro de `camera-lab`. Van como propuestas a su mantenedor.

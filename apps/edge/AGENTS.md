@@ -52,6 +52,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 17. El token de subida viene solo de `HSS_EDGE_UPLOAD_TOKEN`. Nunca en el código, los tests, los fixtures, los logs ni la documentación. Los tests crean un valor falso.
 18. Antes de cada subida, revisa el tamaño y el SHA-256 del archivo. El archivo que sale debe coincidir con el manifiesto.
 19. Pon un límite a toda cola o mapa que crece con datos del banco o con la falta de respuesta de la nube: cantidad y bytes. Sobre el límite, descarta con un contador en el log.
+20. La única petición POST al banco es `POST /api/ptz/control` (`ptz.py`). Construye el cuerpo solo con campos del comando ya verificado (firma, vigencia, repetición y esquema), nunca con un dato del banco. Envía `Origin: http://127.0.0.1:<puerto>`. Pon un plazo total (10 s). No registres la razón del operador ni la respuesta del banco. Un preset sale solo si el `inventory` lo declara.
 
 ## 5. Dependencias
 

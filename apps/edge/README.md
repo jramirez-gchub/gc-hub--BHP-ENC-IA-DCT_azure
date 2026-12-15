@@ -87,6 +87,7 @@ Rutas que lee la fuente. Las de la PTZ llevan el prefijo `/ptz`:
 | `/api/epp/eventos/{id}.jpg` | Foto de un evento de cualquier cámara. El `id` debe cumplir `^[0-9a-f]{12}$` antes de entrar en la ruta |
 | `/api/frame.jpg`, `/ptz/api/frame.jpg` | Cuadro actual de esa cámara, para el snapshot (`snapshots.py`) |
 | `/api/preview.mjpg`, `/ptz/api/preview.mjpg` | Video MJPEG de esa cámara, que ffmpeg lee para el video en vivo (`live.py`) |
+| `POST /api/ptz/control` | Mueve la PTZ (comando `ptz`, `ptz.py`). Es la única petición POST de `hss-edge` al banco. La sirve la API de la panorámica y mueve la PTZ del banco |
 
 Reglas:
 
@@ -169,6 +170,38 @@ La nube pide la foto de un hallazgo antiguo con el comando firmado `evidence.fet
 - Respuesta `ok`: `{kind, sha256, bytes, frame}`. `frame` sale del propio JPEG (marcador SOF0, SOF1 o SOF2). No lleva `boxes`: el hallazgo ya los tiene.
 - La respuesta hace de manifiesto. El archivo entra en la misma cola de subida que la evidencia en vivo (`Uploader.enqueue`) solo después de publicar la respuesta. Con la cola llena, el log registra `evidence not queued: upload queue full`.
 - Ningún log lleva la foto: solo el `findingId` y el resultado.
+
+### Control de la PTZ (`ptz`)
+
+La Torre de Control mueve la PTZ real con el comando firmado `ptz` (contrato v0.2, `src/hss_edge/ptz.py`). Se habilita junto con los otros comandos: con `HSS_EDGE_CAMERA_LAB_PORT` y la llave de firma. Sin esa llave, el borde no recibe comandos.
+
+Acciones del contrato y orden que `hss-edge` envía al banco (`POST /api/ptz/control`):
+
+| Acción | Orden al banco | Resultado |
+| --- | --- | --- |
+| `move` (`panDelta` −45 a 45°, `tiltDelta` −30 a 30°; la inclinación positiva mira hacia arriba) | `{"action": "move", "pan_delta": …, "tilt_delta": …}` | El banco suma los grados a la pose de ahora y limita el resultado al rango de la cámara |
+| `zoom` (`zoomDelta` −10 a 10 pasos) | `{"action": "zoom", "zoom_delta": …}` | Cada paso multiplica el aumento por 1,25, como el simulador. Límite: 1× a 25× |
+| `preset` (`presetId` 1 a 32) | `{"action": "preset", "preset_id": …}` | Solo si el `inventory` declara el preset. Si no, `rejected` / `unsupported` sin tocar la cámara |
+| `home` | `{"action": "home"}` | Si el `inventory` tiene `homePreset`, va a ese preset. Si no, el banco va a su posición de inicio: pan 0°, inclinación 0°, zoom 1×, salvo que `ptz-control.json` del banco indique otra |
+
+- La cámara debe ser la PTZ del `inventory` y la que sirve el banco (`PointMap.role_of_camera`). La panorámica responde `unsupported`. Un `cameraId` desconocido responde `unknown_camera`.
+- El banco espera a que la PTZ se detenga y responde la posición que lee de la cámara: `pan` y `tilt` en grados, `zoom` como aumento. `hss-edge` la revisa (`pan` −180 a 180, `tilt` −90 a 90, `zoom` 1 a 40) y la entrega en `result.position`. Una posición fuera de rango o con otro tipo responde `failed` / `internal`.
+- Plazo total de 10 s para la petición al banco (la aplicación espera 15 s). Un banco que no responde detiene el ciclo del agente 10 s como máximo por comando.
+- La petición lleva `Origin: http://127.0.0.1:<puerto>`: el banco rechaza un POST sin esa cabecera (misma regla que `POST /api/overlays`).
+- Código de error del banco → respuesta del borde:
+
+| Banco | Respuesta |
+| --- | --- |
+| `busy` (la PTZ ocupada con otra orden o con una tarea larga) | `rejected` / `busy` |
+| `not_connected` (la PTZ no está conectada en el banco) | `rejected` / `camera_offline` |
+| `unsupported` (la PTZ no expone zoom) o `preset_not_found` | `rejected` / `unsupported` |
+| `camera_error` (la cámara no aceptó la orden ONVIF), `invalid`, 403 o un código nuevo | `failed` / `internal` |
+| Banco caído | `failed` / `camera_offline` |
+| Plazo vencido, respuesta que no es JSON o demasiado grande | `failed` / `internal` |
+
+- Prioridad del control manual: cada orden manual detiene por 60 s a los módulos automáticos del banco (`cola_ptz` y `seguir_objetivo`). Pasados los 60 s sin órdenes, el módulo sigue.
+- Auditoría: el log tiene `cameraId`, `action`, `status` y `errorCode`. El comando entero lo registra `commands.py` con el `sub` de quien lo emitió. Ningún log lleva la razón del operador ni la respuesta del banco.
+- Requiere la versión de `camera-lab` con `POST /api/ptz/control` (rama `feat/ptz-control-manual`). Con un banco anterior, el banco responde 404 y el comando termina en `failed` / `internal`.
 
 ## Doble de `visionkit`
 

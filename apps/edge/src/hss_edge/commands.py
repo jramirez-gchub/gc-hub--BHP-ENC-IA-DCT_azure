@@ -6,8 +6,9 @@ The edge checks every request before it acts: topic of its own point, strict env
 - A request with an invalid topic, envelope or schema is ignored: without a valid envelope there is no request id
   to answer (same rule as the simulated edge).
 - Every request with a valid envelope gets exactly one response, `ok`, `rejected` or `failed`.
-- This edge implements `live.start`, `live.stop` (live video, ADR 0019), `snapshot` (DIF-02) and `evidence.fetch`
-  (evidence on demand, ADR 0020). Every other command gets `rejected` / `unsupported`.
+- This edge implements `live.start`, `live.stop` (live video, ADR 0019), `snapshot` (DIF-02), `evidence.fetch`
+  (evidence on demand, ADR 0020) and `ptz` (manual control of the PTZ camera, `ptz.py`). Every other command gets
+  `rejected` / `unsupported`.
 
 The MQTT thread only queues the raw message. The agent handles the queue in its own loop, so a slow command never
 blocks the network thread. Never log the payload: `live.start` carries the one-time publish token.
@@ -197,6 +198,10 @@ class EvidenceHandler(Protocol):
     def fetch(self, request: Mapping[str, Any], request_id: str) -> Outcome: ...
 
 
+class PtzHandler(Protocol):
+    def control(self, request: Mapping[str, Any]) -> Outcome: ...
+
+
 class LiveHandler(Protocol):
     def start(self, request: Mapping[str, Any]) -> Outcome: ...
 
@@ -231,6 +236,7 @@ class Commands:
         log: Logger,
         snapshots: SnapshotHandler | None = None,
         evidence: EvidenceHandler | None = None,
+        ptz: PtzHandler | None = None,
         now_ms: Callable[[], int],
         now_iso: Callable[[], str],
     ) -> None:
@@ -239,6 +245,7 @@ class Commands:
         self._live = live
         self._snapshots = snapshots
         self._evidence = evidence
+        self._ptz = ptz
         self._log = log
         self._now_ms = now_ms
         self._now_iso = now_iso
@@ -314,6 +321,8 @@ class Commands:
                     if self._evidence is None
                     else self._evidence.fetch(data, request_id)
                 )
+            if name == "ptz":
+                return Outcome.rejected("unsupported") if self._ptz is None else self._ptz.control(data)
             if self._live is None or name not in ("live.start", "live.stop"):
                 return Outcome.rejected("unsupported")
             if name == "live.start":

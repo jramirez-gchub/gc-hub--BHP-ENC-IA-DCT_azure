@@ -3,6 +3,8 @@
 The default replies are trimmed copies of real bench replies, captured with the visionkit stand-in against the
 simulator's virtual camera (simulated data only, `tests/fixtures/camera_lab/`), with the drawings of the bench off
 (`overlays: false`, as infra/camera-lab/entrypoint.py leaves them). A test changes a reply with `set`.
+A POST (the PTZ command, `/api/ptz/control`) is recorded in `posts` and answered from `post_replies`; like the real
+bench (`protect_local_preview`), a POST whose Origin is not `http://<its Host>` gets 403.
 `raw_server` serves fixed bytes with pauses, for replies that the standard library server cannot produce.
 """
 
@@ -30,6 +32,13 @@ def fixture(name: str) -> Any:
 
 
 @dataclass
+class Post:
+    path: str
+    headers: dict[str, str]  # names in lower case
+    body: Any
+
+
+@dataclass
 class Reply:
     status: int = 200
     body: bytes = b""
@@ -47,6 +56,8 @@ class FakeBench:
     def __init__(self) -> None:
         self.replies: dict[str, Reply] = {}
         self.requests: list[str] = []
+        self.posts: list[Post] = []
+        self.post_replies: dict[str, Reply] = {}
         self.set_json("/api/status", fixture("status"))
         self.set_json("/api/anonimizacion", fixture("anonimizacion"))
         self.set_json("/api/health", fixture("health"))
@@ -78,6 +89,30 @@ class FakeBench:
                     else:
                         self.wfile.write(reply.body)
 
+            def do_POST(self) -> None:
+                size = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(size)
+                headers = {name.lower(): value for name, value in self.headers.items()}
+                try:
+                    body = json.loads(raw)
+                except ValueError:
+                    body = None
+                bench.posts.append(Post(self.path, headers, body))
+                origin_ok = headers.get("origin") == f"http://{headers.get('host')}"
+                reply = bench.post_replies.get(self.path, Reply(status=404, body=b'{"detail":"Not Found"}'))
+                if not origin_ok:
+                    reply = Reply(status=403)
+                if reply.hook is not None:
+                    reply.hook()
+                if reply.delay_sec:
+                    time.sleep(reply.delay_sec)
+                self.send_response(reply.status)
+                self.send_header("Content-Type", reply.content_type)
+                self.send_header("Content-Length", str(len(reply.body) if reply.length is None else reply.length))
+                self.end_headers()
+                with contextlib.suppress(OSError):
+                    self.wfile.write(reply.body)
+
             def log_message(self, format: str, *args: Any) -> None:
                 return None
 
@@ -101,6 +136,9 @@ class FakeBench:
 
     def set(self, path: str, reply: Reply) -> None:
         self.replies[path] = reply
+
+    def set_post(self, path: str, data: Any, status: int = 200) -> None:
+        self.post_replies[path] = Reply(status=status, body=json.dumps(data).encode("utf-8"))
 
     def start(self) -> None:
         self._thread.start()

@@ -20,6 +20,7 @@ from .link import MqttLink, Will
 from .live import LiveConfig, LiveSessions
 from .log import Logger
 from .outbox import Outbox
+from .ptz import PtzCommands
 from .snapshots import Snapshots
 from .sources import Source, create_source
 from .sources.camera_lab import BenchClient, CameraLabSource
@@ -31,10 +32,11 @@ EXIT_CONFIG = 2
 def build_commands(
     config: Config, link: MqttLink, source: Source, log: Logger
 ) -> tuple[Commands | None, LiveSessions | None]:
-    """Commands from the cloud: live video, snapshots, evidence on demand (camera-lab). Raises on a bad signing key."""
+    """Commands from the cloud: live video, snapshots, evidence, PTZ (camera-lab). Raises on a bad signing key."""
     commands = None
     live = None
     snapshots = None
+    ptz: PtzCommands | None = None
     evidence: EvidenceHandler | None = None
     verifier: CommandVerifier | None = None
     signing_key = config.live.signing_key if config.live is not None else config.tls_dir / "cmd-signing.pub"
@@ -61,6 +63,9 @@ def build_commands(
             if isinstance(source, CameraLabSource) and source.uploader is not None:
                 evidence = EvidenceFetch(photos=source, queue=source.uploader, log=log)
                 log.info("evidence on demand enabled")
+    if verifier is not None and config.camera_lab is not None:
+        ptz = PtzCommands(inventory=config.inventory, bench=BenchClient(config.camera_lab.port), log=log)
+        log.info("ptz control enabled")
     if verifier is not None and config.camera_lab is not None and config.live is not None:
         live = LiveSessions(
             point_id=config.point_id,
@@ -71,13 +76,14 @@ def build_commands(
             now_ms=lambda: int(time.time() * 1000),
         )
         log.info("live video enabled", relayHost=config.live.host, relayPort=config.live.port)
-    if verifier is not None and (snapshots is not None or live is not None or evidence is not None):
+    if verifier is not None and (snapshots is not None or live is not None or evidence is not None or ptz is not None):
         commands = Commands(
             point_id=config.point_id,
             verifier=verifier,
             live=live,
             snapshots=snapshots,
             evidence=evidence,
+            ptz=ptz,
             log=log,
             now_ms=lambda: int(time.time() * 1000),
             now_iso=iso_now,
