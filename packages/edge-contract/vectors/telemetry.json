@@ -63,6 +63,82 @@
     "valid": true
   },
   {
+    "name": "telemetry with the load fields",
+    "topic": "gchub/v2/P-11/tel",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.telemetry.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "batteryPct": null,
+        "solarW": null,
+        "loadW": null,
+        "link": {
+          "type": "other",
+          "latencyMs": null
+        },
+        "edgeTempC": null,
+        "inferenceFps": null,
+        "camerasOnline": 1,
+        "queueLength": 0,
+        "clockOffsetMs": null,
+        "observedAt": "2026-12-11T10:00:00.000Z",
+        "linkTxKb": 1.4,
+        "storageUsedPct": 41.2,
+        "uptimeSec": 30,
+        "cpuPct": 37.5,
+        "gpuPct": 62,
+        "framesVideo": 150,
+        "framesAnalyzed": 48,
+        "inferenceMs": 83.4
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "telemetry with the load fields as null",
+    "topic": "gchub/v2/P-11/tel",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.telemetry.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "batteryPct": null,
+        "solarW": null,
+        "loadW": null,
+        "link": {
+          "type": "other",
+          "latencyMs": null
+        },
+        "edgeTempC": null,
+        "inferenceFps": null,
+        "camerasOnline": 1,
+        "queueLength": 0,
+        "clockOffsetMs": null,
+        "observedAt": "2026-12-11T10:00:00.000Z",
+        "linkTxKb": 1.4,
+        "storageUsedPct": 41.2,
+        "uptimeSec": 30,
+        "cpuPct": null,
+        "gpuPct": null,
+        "framesVideo": null,
+        "framesAnalyzed": null,
+        "inferenceMs": null
+      }
+    },
+    "valid": true
+  },
+  {
     "name": "unknown field",
     "topic": "gchub/v2/P-11/tel",
     "event": {
@@ -91,7 +167,121 @@
         "linkTxKb": 1.4,
         "storageUsedPct": 41.2,
         "uptimeSec": 30,
-        "gpuPct": 3
+        "ramPct": 3
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "cpuPct above 100",
+    "topic": "gchub/v2/P-11/tel",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.telemetry.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "batteryPct": null,
+        "solarW": null,
+        "loadW": null,
+        "link": {
+          "type": "other",
+          "latencyMs": null
+        },
+        "edgeTempC": null,
+        "inferenceFps": null,
+        "camerasOnline": 1,
+        "queueLength": 0,
+        "clockOffsetMs": null,
+        "observedAt": "2026-12-11T10:00:00.000Z",
+        "linkTxKb": 1.4,
+        "storageUsedPct": 41.2,
+        "uptimeSec": 30,
+        "cpuPct": 101,
+        "gpuPct": 62,
+        "framesVideo": 150,
+        "framesAnalyzed": 48,
+        "inferenceMs": 83.4
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "framesAnalyzed not an integer",
+    "topic": "gchub/v2/P-11/tel",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.telemetry.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "batteryPct": null,
+        "solarW": null,
+        "loadW": null,
+        "link": {
+          "type": "other",
+          "latencyMs": null
+        },
+        "edgeTempC": null,
+        "inferenceFps": null,
+        "camerasOnline": 1,
+        "queueLength": 0,
+        "clockOffsetMs": null,
+        "observedAt": "2026-12-11T10:00:00.000Z",
+        "linkTxKb": 1.4,
+        "storageUsedPct": 41.2,
+        "uptimeSec": 30,
+        "cpuPct": 37.5,
+        "gpuPct": 62,
+        "framesVideo": 150,
+        "framesAnalyzed": 1.5,
+        "inferenceMs": 83.4
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "inferenceMs negative",
+    "topic": "gchub/v2/P-11/tel",
+    "event": {
+      "specversion": "1.0",
+      "id": "9b1d4a6c-2e8f-4b3a-9c5d-7e6f5a4b3c2d",
+      "source": "gchub/edge/P-11",
+      "type": "cl.gchub.edge.telemetry.v1",
+      "time": "2026-12-11T10:00:00.000Z",
+      "datacontenttype": "application/json",
+      "seq": 7,
+      "sentat": "2026-12-11T10:00:00.000Z",
+      "data": {
+        "batteryPct": null,
+        "solarW": null,
+        "loadW": null,
+        "link": {
+          "type": "other",
+          "latencyMs": null
+        },
+        "edgeTempC": null,
+        "inferenceFps": null,
+        "camerasOnline": 1,
+        "queueLength": 0,
+        "clockOffsetMs": null,
+        "observedAt": "2026-12-11T10:00:00.000Z",
+        "linkTxKb": 1.4,
+        "storageUsedPct": 41.2,
+        "uptimeSec": 30,
+        "cpuPct": 37.5,
+        "gpuPct": 62,
+        "framesVideo": 150,
+        "framesAnalyzed": 48,
+        "inferenceMs": -1
       }
     },
     "valid": false

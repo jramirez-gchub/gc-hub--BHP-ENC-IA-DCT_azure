@@ -172,6 +172,30 @@ describe('observations', () => {
     expect(patch(observationsSchema, s.observationsSample, { periodEnd: '2026-11-12T10:01:00-03:00' })).toBe(false)
   })
 
+  it('accepts the anonymous occupancy (ADR 0034) and refuses a bad grid', () => {
+    const grid = s.observationsOccupancySample.occupancy!
+    expect(observationsSchema.safeParse(s.observationsOccupancySample).success).toBe(true)
+    expect(observationsSchema.safeParse(s.observationsSample).success).toBe(true)
+    const withOccupancy = (change: Record<string, unknown>) => patch(observationsSchema, s.observationsSample, { occupancy: { ...grid, ...change } })
+    expect(withOccupancy({})).toBe(true)
+    expect(withOccupancy({ cells: [1, 2, 3] })).toBe(false) // length is not cols x rows
+    expect(withOccupancy({ cols: 0, cells: [] })).toBe(false)
+    expect(withOccupancy({ cols: 65, rows: 1, cells: Array.from({ length: 65 }, () => 0) })).toBe(false)
+    expect(withOccupancy({ cols: 64, rows: 64, cells: Array.from({ length: 4096 }, () => 0) })).toBe(true)
+    expect(withOccupancy({ cells: [0, 0, 0, 0, 0, 0, 0, 10_000_001] })).toBe(false)
+    expect(withOccupancy({ cells: [0, 0, 0, 0, 0, 0, 0, -1] })).toBe(false)
+    expect(withOccupancy({ cells: [0, 0, 0, 0, 0, 0, 0, 1.5] })).toBe(false)
+    expect(withOccupancy({ cameraId: 'P-02-PAN-1' })).toBe(false) // camera of another point
+    expect(withOccupancy({ frame: { width: 0, height: 10 } })).toBe(false)
+  })
+
+  it('has no place for an id or a route in the occupancy', () => {
+    const grid = s.observationsOccupancySample.occupancy!
+    for (const field of ['personId', 'trackId', 'ids', 'path', 'track']) {
+      expect(patch(observationsSchema, s.observationsSample, { occupancy: { ...grid, [field]: field === 'ids' ? ['a'] : 'x' } })).toBe(false)
+    }
+  })
+
   it('has no place for any identifier', () => {
     for (const field of ['personId', 'trackId', 'ids', 'workerId', 'faceId']) {
       expect(patch(observationsSchema, s.observationsSample, { [field]: field === 'ids' ? ['a'] : 'x' })).toBe(false)

@@ -1,5 +1,6 @@
 // Contract v2: `inventory` (what a point is and has) and `observations` (aggregated PPE counts).
 // PRIVACY: `observations` carries counts only. No schema here has a place for a person or a tracking id.
+// `occupancy` is also a count (people per grid cell over the period): no id and no route (ADR 0034).
 import { z } from 'zod'
 import {
   cameraIdSchema,
@@ -154,6 +155,26 @@ export type Inventory = z.infer<typeof inventorySchema>
 export const MAX_OBSERVATION_PERIOD_MIN = 60
 const countMax = 1_000_000
 
+/** Largest side of the occupancy grid, in cells. */
+export const MAX_OCCUPANCY_SIDE = 64
+/** Largest count of one occupancy cell. */
+export const MAX_OCCUPANCY_CELL = 10_000_000
+
+/**
+ * Anonymous occupancy of one camera over one period: how many person-samples had their feet in each cell of a
+ * `cols` x `rows` grid laid over the frame (`cells`, row by row from the top left, so `cells[row * cols + col]`).
+ * PRIVACY: counts only. No id, no route, no time inside the period: it cannot tell one person from another.
+ */
+export const occupancySchema = z.strictObject({
+  cameraId: cameraIdSchema,
+  cols: z.number().int().min(1).max(MAX_OCCUPANCY_SIDE),
+  rows: z.number().int().min(1).max(MAX_OCCUPANCY_SIDE),
+  /** Pixels of the frame the grid covers. */
+  frame: z.strictObject({ width: z.number().int().min(1).max(16384), height: z.number().int().min(1).max(16384) }),
+  cells: z.array(nonNegInt(MAX_OCCUPANCY_CELL)).min(1).max(MAX_OCCUPANCY_SIDE * MAX_OCCUPANCY_SIDE),
+})
+export type Occupancy = z.infer<typeof occupancySchema>
+
 /**
  * Aggregated PPE observation counts of one zone for one closed period.
  * An observation is anonymous: the edge counts it and forgets it. There is no list of ids.
@@ -171,9 +192,22 @@ export const observationsSchema = z.strictObject({
   noVest: nonNegInt(countMax),
   /** The edge could not observe part of the period (camera or link down). */
   dataGap: z.boolean(),
+  /**
+   * Contract v0.2. Optional: anonymous occupancy of the camera of the zone in this period. The edge attaches it to
+   * the first zone of the camera only, so the sum over the zones of a point never counts a person twice.
+   */
+  occupancy: occupancySchema.optional(),
 }).superRefine((value, ctx) => {
   if (pointIdOfZone(value.zoneId) !== value.pointId) {
     ctx.addIssue({ code: 'custom', message: 'zoneId is not in pointId', path: ['zoneId'] })
+  }
+  if (value.occupancy !== undefined) {
+    if (pointIdOfCamera(value.occupancy.cameraId) !== value.pointId) {
+      ctx.addIssue({ code: 'custom', message: 'cameraId is not in pointId', path: ['occupancy', 'cameraId'] })
+    }
+    if (value.occupancy.cells.length !== value.occupancy.cols * value.occupancy.rows) {
+      ctx.addIssue({ code: 'custom', message: 'cells length is not cols x rows', path: ['occupancy', 'cells'] })
+    }
   }
   const minutes = (Date.parse(value.periodEnd) - Date.parse(value.periodStart)) / 60_000
   if (!(minutes >= 1 && minutes <= MAX_OBSERVATION_PERIOD_MIN)) {
