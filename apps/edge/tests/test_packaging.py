@@ -6,7 +6,9 @@ build downloads a backend that `uv.lock` does not cover.
 
 from __future__ import annotations
 
+import json
 import re
+from importlib import resources
 
 from conftest import EDGE_DIR
 
@@ -49,3 +51,31 @@ def test_the_visionkit_stand_in_never_enters_the_package_or_the_image() -> None:
     for path in (EDGE_DIR / "src").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert re.search(r"^\s*(?:import|from)\s+(?:visionkit|camera_lab_)", text, re.MULTILINE) is None, path
+
+
+def test_the_openapi_document_ships_inside_the_package() -> None:
+    # The validators of the input API load this file at run time: it must be package data, like the contract schema.
+    document = resources.files("hss_edge.api").joinpath("openapi.json")
+    assert document.is_file()
+    assert json.loads(document.read_text(encoding="utf-8"))["info"]["version"] == "1.0.0-draft"
+    assert (EDGE_DIR / "src" / "hss_edge" / "api" / "openapi.json").is_file()
+    # The image build context takes all of src/, and the build backend packs every file of the module.
+    lines = [line.strip() for line in (EDGE_DIR / ".dockerignore").read_text(encoding="utf-8").splitlines()]
+    assert "!src/**" in lines
+    pyproject = (EDGE_DIR / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'build-backend = "uv_build"' in pyproject and "source-exclude" not in pyproject
+
+
+def test_the_input_api_uses_the_standard_library_server_only() -> None:
+    # ADR 0034: no web framework. The only imports outside the standard library are the ones of the package.
+    allowed = {"jsonschema"}
+    for path in (EDGE_DIR / "src" / "hss_edge" / "api").glob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for name in re.findall(r"^(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", text, re.MULTILINE):
+            assert name in allowed or name in STDLIB, (path.name, name)
+
+
+STDLIB = {
+    "__future__", "collections", "contextlib", "dataclasses", "functools", "hashlib", "hmac", "http", "importlib", "io",
+    "itertools", "json", "math", "re", "socket", "socketserver", "threading", "time", "typing", "uuid",
+}  # fmt: skip

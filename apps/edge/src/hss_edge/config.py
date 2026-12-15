@@ -8,17 +8,25 @@
 | `HSS_EDGE_DATA_DIR` | Writable folder. The outbox lives in `<dir>/outbox` |
 | `HSS_EDGE_INVENTORY_FILE` | JSON file with the contract `inventory` of the point |
 | `HSS_EDGE_HEARTBEAT_SEC` | Period of the `state` heartbeat, 5 to 3600 s. Default 60 |
-| `HSS_EDGE_SOURCE` | Source of cameras and events. Values: `camera-lab`, `fake` |
+| `HSS_EDGE_SOURCE` | Source of cameras and events. Values: `camera-lab`, `api`, `fake` |
 | `HSS_EDGE_ALLOW_FAKE_SOURCE` | Must be `1` to use the source `fake` (a test double, development only) |
 | `HSS_EDGE_CAMERA_LAB_URL` | Required with `camera-lab`. `http://127.0.0.1:<port>` or `http://localhost:<port>` |
 | `HSS_EDGE_CAMERA_LAB_POLL_SEC` | Period of the bench reads, 1 to 10 s (the window of the photo proofs). Default 2 |
-| `HSS_EDGE_OBSERVATION_PERIOD_SEC` | Period of the `observations`, 60 to 3600 s. Default 300 |
+| `HSS_EDGE_OBSERVATION_PERIOD_SEC` | Period of `observations` and of the `api` movement, 60 to 3600 s. Default 300 |
+| `HSS_EDGE_API_TOKEN` | Required with `api`. Bearer token of the edge input API, 32 to 512 visible ASCII characters |
+| `HSS_EDGE_API_LISTEN` | Optional, with `api`. `127.0.0.1:<port>` of the edge input API. Default `127.0.0.1:8780` |
+| `HSS_EDGE_API_ALLOW_NON_LOOPBACK` | `1` allows the host `0.0.0.0` in `HSS_EDGE_API_LISTEN`. Development only |
+| `HSS_EDGE_MOVEMENT_CELL_M` | Optional, with `api`. Side of a movement cell, 0.5 to 10 m. Default 1 |
 | `HSS_EDGE_UPLOAD_URL` | Optional. Cloud base URL for the evidence upload: `https://host[:port]` only |
 | `HSS_EDGE_UPLOAD_TOKEN` | Required with `HSS_EDGE_UPLOAD_URL`. Bearer token, 32 to 512 visible ASCII characters |
 | `HSS_EDGE_UPLOAD_CA_FILE` | Optional. PEM file of the CA that signs the upload server. Default: the system store |
 
 SSRF rule (`AGENTS.md` 5.8): both URLs come from configuration only. The bench URL is loopback only; the upload URL
 is HTTPS only. Neither may carry credentials, a path, a query or a fragment.
+
+The edge input API (`api`) has no TLS: it listens on the loopback interface only, and every request needs its token.
+`0.0.0.0` is for a development container whose port is published to the loopback of the host only. The API token and
+the upload token are 2 secrets: the same value for both is refused.
 """
 
 from __future__ import annotations
@@ -37,9 +45,14 @@ from .contract.ids import is_point_id
 from .contract.validate import data_check
 
 TLS_FILES = ("ca.crt", "client.crt", "client.key")
-SOURCES = ("camera-lab", "fake")
+SOURCES = ("camera-lab", "api", "fake")
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
 TOKEN = re.compile(r"[\x21-\x7e]{32,512}", re.ASCII)
+API_LISTEN = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", re.ASCII)
+API_LOOPBACK = "127.0.0.1"
+API_ANY_INTERFACE = "0.0.0.0"  # noqa: S104 - a value to compare with; it needs its own development switch
+DEFAULT_API_LISTEN = "127.0.0.1:8780"
+MOVEMENT_CELL = re.compile(r"\d{1,2}(?:\.\d{1,3})?", re.ASCII)
 MAX_CA_FILE_BYTES = 1024 * 1024
 MAX_INVENTORY_BYTES = 64 * 1024
 DEFAULT_HEARTBEAT_SEC = 60
@@ -54,6 +67,16 @@ class CameraLabConfig:
     port: int
     poll_sec: int = 2
     observation_period_sec: int = 300
+
+
+@dataclass(frozen=True)
+class ApiConfig:
+    host: str
+    port: int
+    # Never printed: the token stays out of `repr`, so it cannot reach a log through the configuration.
+    token: str = field(repr=False)
+    observation_period_sec: int = 300
+    movement_cell_m: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -77,6 +100,7 @@ class Config:
     source: str
     camera_lab: CameraLabConfig | None = None
     upload: UploadConfig | None = None
+    api: ApiConfig | None = None
 
     @property
     def outbox_dir(self) -> Path:
@@ -197,6 +221,38 @@ def _camera_lab(env: Mapping[str, str]) -> CameraLabConfig:
     )
 
 
+def _api(env: Mapping[str, str]) -> ApiConfig:
+    token = env.get("HSS_EDGE_API_TOKEN", "")
+    if token == "":
+        raise ConfigError("HSS_EDGE_API_TOKEN is required with HSS_EDGE_SOURCE=api")
+    if TOKEN.fullmatch(token) is None:
+        raise ConfigError("HSS_EDGE_API_TOKEN must have 32 to 512 visible ASCII characters")
+    if token == env.get("HSS_EDGE_UPLOAD_TOKEN", ""):
+        raise ConfigError("HSS_EDGE_API_TOKEN must differ from HSS_EDGE_UPLOAD_TOKEN")
+    listen = API_LISTEN.fullmatch(env.get("HSS_EDGE_API_LISTEN", "").strip() or DEFAULT_API_LISTEN)
+    if listen is None or not 1 <= int(listen.group(2)) <= 65535:
+        raise ConfigError("HSS_EDGE_API_LISTEN must be 127.0.0.1:<port>, with a port from 1 to 65535")
+    host = listen.group(1)
+    # The API has no TLS: it never leaves the device. Another interface needs an explicit development switch.
+    if host == API_ANY_INTERFACE:
+        if env.get("HSS_EDGE_API_ALLOW_NON_LOOPBACK", "") != "1":
+            raise ConfigError(
+                "HSS_EDGE_API_LISTEN with 0.0.0.0 needs HSS_EDGE_API_ALLOW_NON_LOOPBACK=1 (development only)"
+            )
+    elif host != API_LOOPBACK:
+        raise ConfigError("HSS_EDGE_API_LISTEN must use the host 127.0.0.1 (the input API is local only)")
+    cell = env.get("HSS_EDGE_MOVEMENT_CELL_M", "").strip() or "1"
+    if MOVEMENT_CELL.fullmatch(cell) is None or not 0.5 <= float(cell) <= 10:
+        raise ConfigError("HSS_EDGE_MOVEMENT_CELL_M must be a number from 0.5 to 10")
+    return ApiConfig(
+        host=host,
+        port=int(listen.group(2)),
+        token=token,
+        observation_period_sec=_integer(env, "HSS_EDGE_OBSERVATION_PERIOD_SEC", 300, 60, 3600),
+        movement_cell_m=float(cell),
+    )
+
+
 def _upload(env: Mapping[str, str]) -> UploadConfig | None:
     url = env.get("HSS_EDGE_UPLOAD_URL", "").strip()
     token = env.get("HSS_EDGE_UPLOAD_TOKEN", "")
@@ -234,6 +290,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         raise ConfigError("HSS_EDGE_SOURCE=fake is a test double: set HSS_EDGE_ALLOW_FAKE_SOURCE=1 (development only)")
     camera_lab = _camera_lab(env) if source == "camera-lab" else None
     upload = _upload(env)
+    api = _api(env) if source == "api" else None
     inventory = load_inventory(Path(_required(env, "HSS_EDGE_INVENTORY_FILE")), point_id)
     data_dir = _data_dir(_required(env, "HSS_EDGE_DATA_DIR"))
-    return Config(point_id, host, port, tls_dir, data_dir, inventory, heartbeat_sec, source, camera_lab, upload)
+    return Config(point_id, host, port, tls_dir, data_dir, inventory, heartbeat_sec, source, camera_lab, upload, api)

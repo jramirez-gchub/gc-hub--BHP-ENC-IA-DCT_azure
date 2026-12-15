@@ -36,6 +36,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0031](0031-pruebas-de-navegador-con-playwright.md) | Pruebas de navegador con Playwright, selección por cambios y límite de la API en desarrollo | Aceptada |
 | [0032](0032-ambiente-dev-con-simulacion-en-aks.md) | Ambiente DEV con el mundo simulado en AKS y despliegue con Azure DevOps | Aceptada para DEV |
 | [0033](0033-borde-real-hss-edge-sobre-camera-lab.md) | Borde real: `hss-edge` en Python sobre `camera-lab`, con un doble de `visionkit` en desarrollo | Propuesta |
+| [0034](0034-api-de-entrada-del-borde.md) | API de entrada del borde: `hss-edge` recibe los datos de la percepción por HTTP local | Propuesta |
 
 Nota: los ADR 0001 a 0028 usan el nombre anterior "Ola 1" (ADR 0029).
 

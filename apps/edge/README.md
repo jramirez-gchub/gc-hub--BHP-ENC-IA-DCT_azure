@@ -2,7 +2,7 @@
 
 `hss-edge` es el borde real de la Torre de Control HSS (ADR 0033). Es un paquete Python en `apps/edge`.
 
-Hoy cubre la etapa 2 del ADR 0033 (el canal con la nube) y la fuente `camera-lab` de la etapa 3.
+Hoy cubre la etapa 2 del ADR 0033 (el canal con la nube), la fuente `camera-lab` de la etapa 3 y la fuente `api` (API de entrada del borde, ADR 0034, borrador v1).
 
 - Habla MQTT 5 con TLS mutuo (TLS 1.3 como mínimo) con el broker de la nube.
 - Envía mensajes del contrato borde–nube (`packages/edge-contract`, versión 2, revisión 2.1): `state`, `inventory`, `evt/health`, `tel`, `evt/finding`, `evt/evidence` y `obs`.
@@ -21,7 +21,8 @@ No tiene los comandos ni la configuración que envía la nube (etapa 4).
 | `src/hss_edge/link.py` | Conexión MQTT 5 con mTLS, sesión persistente, Will y reconexión de 1 s a 30 s |
 | `src/hss_edge/outbox.py` | Outbox en disco: un archivo por evento, `id` y `seq` asignados 1 sola vez |
 | `src/hss_edge/agent.py` | Agente: `state` e `inventory` al conectar, latido, telemetría, salud y parada limpia |
-| `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
+| `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`), la fuente `api` (`api.py`) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
+| `src/hss_edge/api/` | API de entrada del borde (ADR 0034): especificación `openapi.json`, validación con sus esquemas (`schema.py`), servidor HTTP (`server.py`), mapa al contrato (`mapping.py`) y movimiento por celda (`movement.py`) |
 | `src/hss_edge/mapping.py` | Evento del banco → `finding` y `evidence`. Valida cada valor del banco |
 | `src/hss_edge/observer.py` | Conteo de `observations` por zona y período |
 | `src/hss_edge/uploader.py` | Subida de la miniatura: trabajos en disco, reintentos y HTTPS verificado |
@@ -32,6 +33,7 @@ No tiene los comandos ni la configuración que envía la nube (etapa 4).
 | `tests/` | Tests de pytest. No necesitan broker. `fake_bench.py` es un banco falso en 127.0.0.1 |
 | `tests/fixtures/camera_lab/` | Respuestas reales del banco, recortadas. Datos simulados: doble de `visionkit` y cámara virtual del simulador |
 | `dev/visionkit_standin/` | Doble de `visionkit` y sus tests. Solo para el contenedor de desarrollo de `camera-lab` (sección "Doble de `visionkit`") |
+| `dev/api_sender/` | Emisor de ejemplo de la API de entrada y sus tests. Solo desarrollo, solo datos simulados (sección "Fuente `api`") |
 | `dev/upload_tls_proxy.py` | Punto TLS de desarrollo delante de la aplicación, para la subida de evidencia (servicio `edge-upload`). Nunca producción |
 | `dev/mqtt_observe.py` | Observador MQTT de solo lectura de un punto, para `make edge-e2e` (servicio `edge-observer`) |
 
@@ -47,11 +49,15 @@ Toda la configuración viene de variables de entorno. Si una variable es inváli
 | `HSS_EDGE_DATA_DIR` | Sí | Carpeta con escritura. El outbox vive en `<carpeta>/outbox`. La imagen usa `/var/lib/hss-edge` |
 | `HSS_EDGE_INVENTORY_FILE` | Sí | Archivo JSON con el `inventory` del contrato para el punto. El proceso lo valida al iniciar |
 | `HSS_EDGE_HEARTBEAT_SEC` | No | Período del latido `state`, de 5 a 3600 s. Por defecto: 60 |
-| `HSS_EDGE_SOURCE` | Sí | Fuente de cámaras y eventos: `camera-lab` o `fake` |
+| `HSS_EDGE_SOURCE` | Sí | Fuente de cámaras y eventos: `camera-lab`, `api` o `fake` |
 | `HSS_EDGE_ALLOW_FAKE_SOURCE` | Con `fake` | Debe valer `1` para usar `fake`. `fake` es un doble de prueba: no envía hallazgos. Solo desarrollo |
 | `HSS_EDGE_CAMERA_LAB_URL` | Con `camera-lab` | URL del banco: `http://127.0.0.1:<puerto>` o `http://localhost:<puerto>`. Solo la interfaz de loopback. Sin credenciales, ruta, query ni fragmento |
 | `HSS_EDGE_CAMERA_LAB_POLL_SEC` | No | Período de lectura del banco, de 1 a 10 s. Por defecto: 2. Es la ventana de las pruebas de la foto: un valor corto la achica |
-| `HSS_EDGE_OBSERVATION_PERIOD_SEC` | No | Período de `observations`, de 60 a 3600 s. Por defecto: 300 |
+| `HSS_EDGE_OBSERVATION_PERIOD_SEC` | No | Período de `observations` y del movimiento de la fuente `api`, de 60 a 3600 s. Por defecto: 300 |
+| `HSS_EDGE_API_TOKEN` | Con `api` | Token Bearer de la API de entrada: de 32 a 512 caracteres ASCII visibles. Es un secreto: viene solo de una variable de entorno y nunca va a un log. Debe ser distinto de `HSS_EDGE_UPLOAD_TOKEN` |
+| `HSS_EDGE_API_LISTEN` | No | Dirección de la API de entrada: `127.0.0.1:<puerto>`. Por defecto: `127.0.0.1:8780` |
+| `HSS_EDGE_API_ALLOW_NON_LOOPBACK` | No | Con `1`, `HSS_EDGE_API_LISTEN` acepta `0.0.0.0`. Solo para un contenedor de desarrollo con el puerto publicado en `127.0.0.1` del equipo |
+| `HSS_EDGE_MOVEMENT_CELL_M` | No | Lado de una celda de movimiento, de 0.5 a 10 m. Por defecto: 1 |
 | `HSS_EDGE_UPLOAD_URL` | No | URL base de la nube para subir la evidencia: `https://host[:puerto]`. Solo HTTPS. Sin credenciales, ruta, query ni fragmento. Sin esta variable, los hallazgos salen sin miniatura |
 | `HSS_EDGE_UPLOAD_TOKEN` | Con `HSS_EDGE_UPLOAD_URL` | Token Bearer de subida: de 32 a 512 caracteres ASCII visibles. Es un secreto: viene solo de una variable de entorno y nunca va a un log |
 | `HSS_EDGE_UPLOAD_CA_FILE` | No | Archivo PEM de la CA que firma el servidor de subida. Sin la variable, el proceso usa el almacén del sistema |
@@ -124,6 +130,37 @@ ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una fot
 - Una persona solo con estados desconocidos cuenta como observación, sin cumplimiento ni incumplimiento. Una persona sin número de seguimiento no cuenta.
 - `dataGap` es `true` si una lectura no tuvo datos (banco caído, sin video o sin anonimización) o si las lecturas cubren menos de la mitad del período.
 - Límite de memoria: cada zona guarda 1000 números de seguimiento por período como máximo. Un número nuevo sobre el límite no cuenta, el período sale con `dataGap` en `true` y el log registra la cantidad descartada (`camera-lab observations capped`).
+
+## Fuente `api` (API de entrada del borde)
+
+Borrador v1 (ADR 0034). La percepción envía sus datos a `hss-edge` por HTTP local. La guía para quien envía está en `docs/borde/06_api-de-entrada.md`. La especificación es `src/hss_edge/api/openapi.json`.
+
+- El servidor usa `http.server` de la librería estándar y `jsonschema`. No agrega dependencias.
+- El servidor valida cada cuerpo con los esquemas de `openapi.json`. Un cambio de la API empieza en ese archivo.
+- Cada llamada exige el token Bearer. La comparación es en tiempo constante.
+- La API no usa TLS: escucha solo en `127.0.0.1`. `0.0.0.0` exige `HSS_EDGE_API_ALLOW_NON_LOOPBACK=1` y el log lo advierte.
+- Límites: 16 KiB de cabeceras, 256 KiB por cuerpo JSON, 1 MiB por foto, 5 s por petición (2 s para la cabecera), 8 conexiones y colas con tope.
+- Límites por cámara: 10 muestras por segundo, 1 evento nuevo por segundo (ráfaga de 20) y 1 cambio de estado cada 5 s (ráfaga de 10). Sobre el límite: 429.
+- Con 4000 hallazgos o más pendientes en el outbox, el borde responde 429 a los eventos nuevos.
+- Toda respuesta 401 cierra la conexión. Con las 8 conexiones ocupadas, una conexión nueva reemplaza a la más antigua que no mostró el token.
+- Un error lleva códigos y rutas. Nunca lleva el valor recibido.
+- `findingId` es un UUID versión 5 del punto y del `eventId` del emisor. El borde guarda los últimos 2000 eventos en `<HSS_EDGE_DATA_DIR>/api/events.json`: un reintento no crea otro hallazgo.
+- El hallazgo sale de inmediato, con el anuncio de la foto. La foto llega después (`PUT /v1/events/{eventId}/thumbnail`), entra en la subida de evidencia y el manifiesto sale. La nube responde 404 a la subida hasta recibir el manifiesto: el borde reintenta.
+- ADVERTENCIA: falla cerrada de la foto. El borde acepta una foto solo si la cámara informó `anonymization: active` sin cortes desde antes de la captura del evento hasta la llegada de la foto. Un informe `inactive`, 30 s sin informe (la edad se cuenta desde `observedAt`) o un reinicio cortan la prueba. Sin la prueba, el hallazgo sale con `evidence.thumbnail: null` y la foto recibe 409, de forma definitiva.
+- `hss-edge` no comprueba la imagen. Confía en la declaración de la percepción.
+- Una cámara está en línea solo con un informe `online: true` de los últimos 30 s. Un emisor que calla produce `down` con `video_loss`.
+- El número de seguimiento (`track`) vive solo en memoria, dentro del período en curso. No sale en un mensaje, un log, un archivo ni una respuesta.
+- Movimiento: el borde agrega las muestras por celda y por período. Guarda en memoria los últimos 12 períodos por cámara. El dato no sale del borde (`GET /v1/movement`). Sin `cameraId`, la respuesta trae el período en curso y los 2 últimos cerrados por cámara.
+
+### Emisor de ejemplo
+
+`dev/api_sender/sender.py` ocupa el lugar de la percepción en desarrollo. Usa solo la librería estándar. No entra en el paquete ni en la etapa de producción de la imagen: el stack lo monta como volumen.
+
+- Exige `API_SENDER_SIMULATED_ONLY=1`.
+- Lee la verdad de la cámara virtual en `GET /truth/<cámara>/latest` del simulador, con `SIM_TRUTH_TOKEN`.
+- Su foto es `dev/api_sender/placeholder.jpg`, una carta de ajuste sintética de 320 × 180. No muestra personas.
+- Abre como máximo 1 evento del mismo tipo y zona cada 30 s.
+- `make edge-test` ejecuta sus tests.
 
 ## Subida de evidencia
 
@@ -231,9 +268,24 @@ ADVERTENCIA: el doble de `visionkit` no es un anonimizador. Usa esta forma solo 
 6. Espera la línea `camera-lab camera online` (180 s como máximo) y la línea `mqtt connected`.
 
 - `make edge-e2e` prueba la cadena completa (unos 3 min).
-- `make edge` sin `CAMERA_LAB_DIR` vuelve a la fuente `fake` y borra los contenedores `camera-lab` y `edge-upload`.
+- `make edge` sin `CAMERA_LAB_DIR` y sin `SOURCE` vuelve a la fuente `fake` y borra los contenedores `camera-lab`, `edge-upload` y `edge-sender`.
 - `make reset` borra también el volumen `edge-upload-tls` (llave y CA de `edge-upload`).
 - Detalle, decisiones y límites: `docs/borde/05_integracion-camera-lab-con-doble.md`.
+
+### Con la fuente `api` (ADR 0034)
+
+ADVERTENCIA: usa esta forma solo con datos simulados.
+
+`make edge SOURCE=api` agrega `infra/compose.edge-api.yaml`:
+
+1. Comprueba que el simulador corre con `SIM_TRUTH_TOKEN`.
+2. Construye `gchub-edge:dev` e inicia `edge-upload`.
+3. Inicia `hss-edge` con `HSS_EDGE_SOURCE=api`. Docker publica el puerto solo en `127.0.0.1:8780` del equipo. El token es `SIM_EDGE_API_TOKEN` de `.env` (`make sim-env` lo crea).
+4. Inicia el emisor de ejemplo (`edge-sender`) y espera la línea `api camera state` con el estado `ok` (90 s como máximo).
+
+- `make edge SOURCE=api SENDER=0` no inicia el emisor: otro proceso envía los datos.
+- `SOURCE=api` y `CAMERA_LAB_DIR` no van juntos: los 2 archivos de Compose definen la fuente de `hss-edge`.
+- Guía y ejemplos `curl`: `docs/borde/06_api-de-entrada.md`.
 
 ## Imagen
 

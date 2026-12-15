@@ -21,6 +21,7 @@ En desarrollo, un doble de `visionkit` reemplaza al paquete real. El doble no ve
 3. [`03_visionkit-supuestos-y-preguntas.md`](03_visionkit-supuestos-y-preguntas.md): qué es `visionkit`, qué supone el equipo y qué preguntar.
 4. [`04_experimento-2026-12-11.md`](04_experimento-2026-12-11.md): la prueba que demostró que la integración avanza sin `visionkit`.
 5. [`05_integracion-camera-lab-con-doble.md`](05_integracion-camera-lab-con-doble.md): cómo levantar la cadena completa en desarrollo (`make edge CAMERA_LAB_DIR=<ruta>`, `make edge-e2e`), qué demuestra y qué no.
+6. [`06_api-de-entrada.md`](06_api-de-entrada.md): borrador v1 de la API de entrada de `hss-edge` ([ADR 0034](../adr/0034-api-de-entrada-del-borde.md)). La percepción envía sus datos a `hss-edge`. Cómo probarla con el mundo simulado (`make edge SOURCE=api`) y la propuesta del mapa de calor de movimiento.
 
 ## Reglas de esta carpeta
 

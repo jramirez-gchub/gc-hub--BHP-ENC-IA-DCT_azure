@@ -39,6 +39,7 @@ SEVERITY_OF_TYPE: Mapping[str, str] = {
     "restricted_zone_entry": "critical",
     "phone_in_prohibited_zone": "non_critical",
     "person_vehicle_proximity": "critical",
+    "phone_use": "non_critical",
 }
 CONFIDENCE = 0.5
 CONDITION = "normal"

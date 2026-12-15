@@ -3,9 +3,9 @@
 A source knows the cameras of the point and what happens in front of them. The agent owns the link with the cloud:
 it builds the envelope, validates every event against the contract, queues it and sends it.
 
-Sources: `fake.py` (a test double) and `camera_lab.py` (stage 3 of ADR 0033). The `camera-lab` source returns
-findings, evidence manifests, observations and camera health as `SourceEvent` with kind `finding`, `evidence`, `obs`
-and `health`. The agent maps each kind to its topic.
+Sources: `fake.py` (a test double), `camera_lab.py` (stage 3 of ADR 0033) and `api.py` (the edge input API). The
+`camera-lab` and `api` sources return findings, evidence manifests, observations and camera health as `SourceEvent`
+with kind `finding`, `evidence`, `obs` and `health`. The agent maps each kind to its topic.
 """
 
 from __future__ import annotations

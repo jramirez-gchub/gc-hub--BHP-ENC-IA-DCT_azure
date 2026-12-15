@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import io
 import json
+import socket
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from hss_edge.config import ConfigError, load_config
+from hss_edge.config import API_ANY_INTERFACE, ApiConfig, ConfigError, load_config
 
 from conftest import EXAMPLE_INVENTORY
 
@@ -255,3 +256,140 @@ def test_create_source_builds_the_configured_source(lab_env: dict[str, str], env
     upload = {"HSS_EDGE_UPLOAD_URL": "https://web", "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN}
     source = create_source(load_config({**lab_env, **upload}), log)
     assert isinstance(source, CameraLabSource)
+
+
+# ---------------------------------------------------------------- source `api`
+
+API_TOKEN = "t" * 40
+
+
+@pytest.fixture
+def api_env(env: dict[str, str]) -> dict[str, str]:
+    del env["HSS_EDGE_ALLOW_FAKE_SOURCE"]
+    return {**env, "HSS_EDGE_SOURCE": "api", "HSS_EDGE_API_TOKEN": API_TOKEN}
+
+
+def test_api_configuration(api_env: dict[str, str]) -> None:
+    config = load_config(api_env)
+    assert config.source == "api" and config.camera_lab is None and config.upload is None
+    assert config.api == ApiConfig("127.0.0.1", 8780, API_TOKEN, 300, 1.0)
+    config = load_config({**api_env, "HSS_EDGE_API_LISTEN": "127.0.0.1:9000", "HSS_EDGE_OBSERVATION_PERIOD_SEC": "60",
+                          "HSS_EDGE_MOVEMENT_CELL_M": "0.5", "HSS_EDGE_UPLOAD_URL": "https://web",
+                          "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN})  # fmt: skip
+    assert config.api == ApiConfig("127.0.0.1", 9000, API_TOKEN, 60, 0.5)
+    assert config.upload is not None and config.upload.token == FAKE_TOKEN
+    # The other sources do not read the variables of the API.
+    assert load_config({**api_env, "HSS_EDGE_SOURCE": "fake", "HSS_EDGE_ALLOW_FAKE_SOURCE": "1",
+                        "HSS_EDGE_API_TOKEN": "short"}).api is None  # fmt: skip
+
+
+def test_the_api_token_never_shows_in_the_configuration(api_env: dict[str, str]) -> None:
+    config = load_config(api_env)
+    assert config.api is not None and config.api.token == API_TOKEN
+    assert API_TOKEN not in repr(config) and API_TOKEN not in repr(config.api) and API_TOKEN not in str(config.api)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"HSS_EDGE_API_TOKEN": ""}, "HSS_EDGE_API_TOKEN is required"),
+        ({"HSS_EDGE_API_TOKEN": "x" * 31}, "32 to 512 visible ASCII"),
+        ({"HSS_EDGE_API_TOKEN": "x" * 513}, "32 to 512 visible ASCII"),
+        ({"HSS_EDGE_API_TOKEN": "x" * 31 + " " + "x" * 8}, "32 to 512 visible ASCII"),
+        ({"HSS_EDGE_API_TOKEN": "x" * 40 + "\n"}, "32 to 512 visible ASCII"),
+        ({"HSS_EDGE_API_TOKEN": "\u00e9" * 40}, "32 to 512 visible ASCII"),
+        ({"HSS_EDGE_UPLOAD_URL": "https://web", "HSS_EDGE_UPLOAD_TOKEN": API_TOKEN}, "must differ"),
+        ({"HSS_EDGE_API_LISTEN": "127.0.0.1"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "8780"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "127.0.0.1:0"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "127.0.0.1:65536"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "127.0.0.1:87 80"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "http://127.0.0.1:8780"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "localhost:8780"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "[::1]:8780"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": ":8780"}, "127.0.0.1:<port>"),
+        ({"HSS_EDGE_API_LISTEN": "127.0.0.2:8780"}, "must use the host 127.0.0.1"),
+        ({"HSS_EDGE_API_LISTEN": "127.0.0.01:8780"}, "must use the host 127.0.0.1"),
+        ({"HSS_EDGE_API_LISTEN": "192.168.1.20:8780"}, "must use the host 127.0.0.1"),
+        ({"HSS_EDGE_API_LISTEN": "192.168.1.20:8780", "HSS_EDGE_API_ALLOW_NON_LOOPBACK": "1"},
+         "must use the host 127.0.0.1"),
+        ({"HSS_EDGE_API_LISTEN": f"{API_ANY_INTERFACE}:8780"}, "HSS_EDGE_API_ALLOW_NON_LOOPBACK=1"),
+        ({"HSS_EDGE_API_LISTEN": f"{API_ANY_INTERFACE}:8780", "HSS_EDGE_API_ALLOW_NON_LOOPBACK": "true"},
+         "HSS_EDGE_API_ALLOW_NON_LOOPBACK=1"),
+        ({"HSS_EDGE_MOVEMENT_CELL_M": "0.49"}, "0.5 to 10"),
+        ({"HSS_EDGE_MOVEMENT_CELL_M": "10.001"}, "0.5 to 10"),
+        ({"HSS_EDGE_MOVEMENT_CELL_M": "1e0"}, "0.5 to 10"),
+        ({"HSS_EDGE_MOVEMENT_CELL_M": "nan"}, "0.5 to 10"),
+        ({"HSS_EDGE_MOVEMENT_CELL_M": "-1"}, "0.5 to 10"),
+        ({"HSS_EDGE_MOVEMENT_CELL_M": "1,5"}, "0.5 to 10"),
+        ({"HSS_EDGE_OBSERVATION_PERIOD_SEC": "59"}, "60 to 3600"),
+        ({"HSS_EDGE_OBSERVATION_PERIOD_SEC": "3601"}, "60 to 3600"),
+    ],
+)  # fmt: skip
+def test_invalid_api_configuration(api_env: dict[str, str], changes: dict[str, str], message: str) -> None:
+    with pytest.raises(ConfigError, match=message) as caught:
+        load_config({**api_env, **changes})
+    # The message never repeats a token.
+    for name in ("HSS_EDGE_API_TOKEN", "HSS_EDGE_UPLOAD_TOKEN"):
+        token = {**api_env, **changes}.get(name, "")
+        assert token == "" or token not in str(caught.value)
+
+
+def test_every_interface_needs_the_development_switch(api_env: dict[str, str]) -> None:
+    config = load_config({**api_env, "HSS_EDGE_API_LISTEN": f"{API_ANY_INTERFACE}:8780",
+                          "HSS_EDGE_API_ALLOW_NON_LOOPBACK": "1"})  # fmt: skip
+    assert config.api is not None and (config.api.host, config.api.port) == (API_ANY_INTERFACE, 8780)
+    # The switch alone changes nothing: the default stays on the loopback.
+    config = load_config({**api_env, "HSS_EDGE_API_ALLOW_NON_LOOPBACK": "1"})
+    assert config.api is not None and config.api.host == "127.0.0.1"
+
+
+def test_create_source_builds_the_api_source(api_env: dict[str, str], tmp_path: Path) -> None:
+    from hss_edge.log import Logger
+    from hss_edge.sources import ApiSource, create_source
+
+    with socket.socket() as probe:  # a free port, chosen by the system
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    stream = io.StringIO()
+    config = load_config({**api_env, "HSS_EDGE_API_LISTEN": f"127.0.0.1:{port}", "HSS_EDGE_MOVEMENT_CELL_M": "2.5",
+                          "HSS_EDGE_OBSERVATION_PERIOD_SEC": "120", "HSS_EDGE_UPLOAD_URL": "https://web",
+                          "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN})  # fmt: skip
+    source = create_source(config, Logger(stream))
+    try:
+        assert isinstance(source, ApiSource) and source.port == port
+        status = source.get_status()
+        assert (status["observationPeriodSec"], status["movementCellM"], status["uploadConfigured"]) == (120, 2.5, True)
+        # The port is taken from the creation of the source: a second `hss-edge` on it fails at start.
+        with pytest.raises(OSError, match="in use"):
+            create_source(config, Logger(stream))
+    finally:
+        source.stop()
+    assert API_TOKEN not in stream.getvalue() and FAKE_TOKEN not in stream.getvalue()
+
+
+def test_create_source_gives_the_backlog_of_the_outbox_to_the_api_source(api_env: dict[str, str]) -> None:
+    from hss_edge.api import ApiError
+    from hss_edge.contract.envelope import iso_now
+    from hss_edge.log import Logger
+    from hss_edge.sources import ApiSource, create_source
+    from hss_edge.sources.api import MAX_OUTBOX_BACKLOG
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    config = load_config({**api_env, "HSS_EDGE_API_LISTEN": f"127.0.0.1:{port}"})
+    pending = [MAX_OUTBOX_BACKLOG]
+    source = create_source(config, Logger(io.StringIO()), backlog=lambda: pending[0])
+    try:
+        assert isinstance(source, ApiSource)
+        source.start()
+        event = {"eventId": "evt-1", "eventType": "no_helmet", "cameraId": "P-11-PAN-1", "zoneId": None,
+                 "capturedAt": iso_now(), "status": "open", "confidence": 0.5,
+                 "frame": {"width": 100, "height": 100}, "boxes": []}  # fmt: skip
+        with pytest.raises(ApiError, match="queue_full"):
+            source.post_events({"events": [event]})
+        pending[0] = 0
+        assert source.post_events({"events": [event]})["results"][0]["result"] == "accepted"
+    finally:
+        source.stop()

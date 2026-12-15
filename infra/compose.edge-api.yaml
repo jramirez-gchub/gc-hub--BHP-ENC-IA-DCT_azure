@@ -1,0 +1,82 @@
+# The input API of the real edge `hss-edge` (ADR 0034, draft v1) on the test point P-11. Development only.
+# `make edge SOURCE=api` adds this file to the `make` Compose project (see Makefile). It switches hss-edge to the source
+# `api`: hss-edge listens for the data of a perception process (events, photos, people samples, camera status and
+# metrics) and sends it to the cloud through the edge-cloud contract. docs/borde/06_api-de-entrada.md has the draft.
+# - hss-edge: the API listens on 0.0.0.0:8780 inside the container. The port is published on 127.0.0.1 of the host
+#   only, so a perception container of the developer reaches it at http://127.0.0.1:8780. Every call needs the Bearer
+#   token SIM_EDGE_API_TOKEN (`make sim-env` creates it in .env).
+# - edge-upload: the TLS endpoint of the evidence upload, declared in infra/compose.edge.yaml (profile `edge-api`).
+# - edge-sender (profile `edge-sender`): the example sender. It reads the truth of the virtual camera p01-pan1 from the
+#   simulator (SIM_TRUTH_TOKEN) and sends it to the API, in the place of the real perception process. Simulated data
+#   only. `make edge SOURCE=api SENDER=0` leaves it out.
+# Never load this file together with infra/compose.camera-lab.yaml to start hss-edge: both set its source. `make down`
+# and `make reset` load both only to remove the containers.
+
+services:
+  hss-edge:
+    environment:
+      HSS_EDGE_SOURCE: api
+      HSS_EDGE_ALLOW_FAKE_SOURCE: ''
+      # All interfaces of the container: the host reaches the published port through the bridge, and the example sender
+      # through the `site` network. The token below is the control. A real point listens on 127.0.0.1 (the default).
+      HSS_EDGE_API_LISTEN: 0.0.0.0:8780
+      HSS_EDGE_API_ALLOW_NON_LOOPBACK: '1'
+      # No `:?` here: `make down` and `make reset` load this file too, also with a .env made before this variable
+      # existed. hss-edge and the sender refuse an empty token at start. `make edge` creates it (`sim-env`).
+      HSS_EDGE_API_TOKEN: ${SIM_EDGE_API_TOKEN:-}
+      # Same period as the simulated worlds (`make up OBSERVATION_PERIOD=60` for the tests).
+      HSS_EDGE_OBSERVATION_PERIOD_SEC: ${SIM_OBSERVATION_PERIOD_SEC:-300}
+      HSS_EDGE_UPLOAD_URL: https://web:8443
+      HSS_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
+      HSS_EDGE_UPLOAD_CA_FILE: /etc/hss-edge-upload/ca.crt
+    ports:
+      # Host loopback only. Never 0.0.0.0 on the host.
+      - '127.0.0.1:8780:8780'
+    extra_hosts:
+      - 'web:10.231.77.250'
+    volumes:
+      # The CA certificate of edge-upload only. Never its key.
+      - type: volume
+        source: edge-upload-tls
+        target: /etc/hss-edge-upload
+        read_only: true
+        volume:
+          subpath: ca
+    depends_on:
+      edge-upload:
+        condition: service_healthy
+
+  edge-sender:
+    image: gchub-edge:dev
+    profiles: [edge-sender]
+    entrypoint: ['python', '/opt/gchub-dev/api_sender/sender.py']
+    environment:
+      # The sender refuses to start without this guard: it is a test double for simulated data.
+      API_SENDER_SIMULATED_ONLY: '1'
+      API_SENDER_API_URL: http://hss-edge:8780
+      API_SENDER_API_TOKEN: ${SIM_EDGE_API_TOKEN:-}
+      API_SENDER_TRUTH_URL: http://simulator:8710
+      API_SENDER_TRUTH_TOKEN: ${SIM_TRUTH_TOKEN:-}
+      API_SENDER_TRUTH_CAMERA: p01-pan1
+      API_SENDER_CAMERA_ID: P-11-PAN-1
+    networks: [site]
+    volumes:
+      - ../apps/edge/dev/api_sender:/opt/gchub-dev/api_sender:ro
+    depends_on:
+      hss-edge:
+        condition: service_started
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    pids_limit: 32
+    restart: unless-stopped
+
+volumes:
+  # Declared in infra/compose.edge.yaml and infra/compose.sim.yaml. Declared here too, so this file validates
+  # with any order of the files.
+  edge-upload-tls:
+  sim-pki:
+  edge-data:

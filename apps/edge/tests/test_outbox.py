@@ -47,6 +47,25 @@ def test_ack_removes_the_file_and_the_sequence_keeps_growing(tmp_path: Path, log
     assert _put(Outbox(tmp_path, log), "health") == 2
 
 
+def test_count_follows_each_class(tmp_path: Path, log: Logger) -> None:
+    outbox = Outbox(tmp_path, log, max_items=4)
+    assert (outbox.count("finding"), outbox.count("telemetry"), outbox.count("other")) == (0, 0, 0)
+    first = _put(outbox, "finding")
+    _put(outbox, "telemetry")
+    _put(outbox, "telemetry")
+    _put(outbox, "health")
+    assert (outbox.count("finding"), outbox.count("telemetry"), outbox.count("health")) == (1, 2, 1)
+    # The bound drops telemetry: the count follows.
+    _put(outbox, "finding")
+    assert (len(outbox), outbox.count("finding"), outbox.count("telemetry")) == (4, 2, 1)
+    outbox.ack(first)
+    outbox.ack(first)  # a second ack changes nothing
+    assert (len(outbox), outbox.count("finding")) == (3, 1)
+    # A restart counts what it reads back.
+    again = Outbox(tmp_path, log, max_items=4)
+    assert [again.count(cls) for cls in ("finding", "telemetry", "health", "evidence")] == [1, 1, 1, 0]
+
+
 def test_peek_gives_the_oldest(tmp_path: Path, log: Logger) -> None:
     outbox = Outbox(tmp_path, log)
     assert outbox.peek() is None

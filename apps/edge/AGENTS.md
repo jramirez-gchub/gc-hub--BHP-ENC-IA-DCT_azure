@@ -7,7 +7,9 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 - `hss-edge` es el borde real de la Torre de Control HSS (ADR 0033). Es código de producto, no de desarrollo.
 - El paquete usa Python 3.10 o superior. La ZED Box (JetPack 6) tiene Python 3.10.
 - El paquete no importa `camera-lab` ni `visionkit`. La fuente `camera-lab` (`src/hss_edge/sources/camera_lab.py`) habla con la API HTTP local del banco.
+- La fuente `api` (`src/hss_edge/sources/api.py`, `src/hss_edge/api/`) es la API de entrada del borde (ADR 0034, borrador v1): la percepción envía sus datos por HTTP local.
 - El doble de `visionkit` vive en `dev/visionkit_standin/`. Nunca entra en este paquete ni en su imagen.
+- El emisor de ejemplo de la API de entrada vive en `dev/api_sender/`. Nunca entra en este paquete.
 - La guía de uso está en `README.md`.
 
 ## 2. Estructura
@@ -15,10 +17,12 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 | Carpeta | Contenido |
 | --- | --- |
 | `src/hss_edge/contract/` | Lado Python del contrato borde–nube. Copia exacta del JSON Schema y reglas que el JSON Schema no expresa |
-| `src/hss_edge/sources/` | Interfaz `Source` y sus fuentes: `camera-lab` y `fake` |
+| `src/hss_edge/sources/` | Interfaz `Source` y sus fuentes: `camera-lab`, `api` y `fake` |
+| `src/hss_edge/api/` | API de entrada del borde: `openapi.json`, validación, servidor HTTP, mapa al contrato y movimiento |
 | `src/hss_edge/` | Agente, conexión MQTT, outbox, configuración, logs, punto de entrada, mapa del banco (`mapping.py`), observaciones (`observer.py`) y subida de evidencia (`uploader.py`) |
 | `tests/` | Tests de pytest. Sin broker y sin red. El banco falso escucha en 127.0.0.1 |
 | `dev/visionkit_standin/` | Doble de `visionkit` y sus tests. Solo para la imagen de desarrollo de `camera-lab` |
+| `dev/api_sender/` | Emisor de ejemplo de la API de entrada y sus tests. Solo desarrollo |
 | `config/` | Inventario de ejemplo de `P-11` |
 
 ## 3. Reglas del contrato
@@ -83,3 +87,19 @@ pytest ejecuta también los tests de lógica pura del doble de `visionkit`. Los 
 7. `tests/frame_code_vectors.json` es la copia normativa del código de cuadro. Cámbiala solo junto con `apps/simulator/src/video/frame-code.ts` y su test de paridad.
 
 Si el cambio toca el contrato, ejecuta también `pnpm --filter @gchub/edge-contract test` y `validate-events.ts` sobre los eventos de los tests (`README.md`, sección "Conformidad con el contrato").
+
+## 8. Reglas de la API de entrada (fuente `api`, ADR 0034)
+
+1. `src/hss_edge/api/openapi.json` es la fuente única. Cambia primero ese archivo: el servidor valida cada cuerpo con sus esquemas. Actualiza `docs/borde/06_api-de-entrada.md` en el mismo cambio.
+2. Toda operación exige el token Bearer de `HSS_EDGE_API_TOKEN`. Compara con `hmac.compare_digest`. No agregues una ruta sin token.
+3. La API escucha solo en `127.0.0.1`. `0.0.0.0` exige `HSS_EDGE_API_ALLOW_NON_LOOPBACK=1`. No quites esa comprobación de `config.py`.
+4. Todo cuerpo es entrada no confiable: objetos estrictos (`additionalProperties: false`), límite de bytes, plazo total y `Content-Length` obligatorio.
+5. Un error lleva un código y rutas. Nunca el valor recibido, tampoco en un log.
+6. Una petición con 1 elemento inválido se rechaza completa. No apliques una parte.
+7. Falla cerrada de la foto: acepta una foto solo si la cámara informó `anonymization: active` sin cortes desde antes de la captura del evento hasta la llegada de la foto. Sin esa prueba, el hallazgo sale sin foto. No quites esa regla.
+8. El número de seguimiento (`track`) vive solo en memoria, dentro del período en curso. No lo pongas en un mensaje, un log, un archivo, un `repr` ni una respuesta.
+9. El movimiento no sale del borde. Un mensaje nuevo del contrato con ese dato necesita un ADR de privacidad.
+10. Pon un límite a toda cola o mapa que crece con datos del emisor (regla 4.19), y un límite de tasa a todo dato que crea un mensaje para la nube. Sobre el límite, responde 429 o descarta con un contador.
+11. El servidor usa solo la librería estándar y `jsonschema`. Un framework web es una dependencia nueva de ejecución (regla 5.5).
+12. El emisor de ejemplo (`dev/api_sender/`) usa solo datos del simulador y exige `API_SENDER_SIMULATED_ONLY=1`. No lo conectes a una cámara real.
+13. Lee la línea de petición y las cabeceras con un límite de bytes y un plazo corto, antes de comprobar el token. Toda respuesta 401 cierra la conexión.
