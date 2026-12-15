@@ -255,7 +255,8 @@ Fecha: 2026-11-13. Fase 10 del simulador (ADR 0020). Los cambios son agregados. 
 - Mensaje `observations` (QoS 1, no retenido): tema `gchub/v1/{pointId}/obs`. Conteos EPP agregados de una zona en un período de 1 a 60 min. Sin identificadores.
 - Comando `evidence.fetch`: la nube pide la foto o el clip de un hallazgo. El borde responde y sube el archivo por la subida de evidencia. Códigos de error nuevos: `not_found` y `gone`.
 - `finding`: campos opcionales `location`, `groupSize`, `modelVersion` y `rulesVersion`.
-- `telemetry`: campos opcionales `linkTxKb`, `storageUsedPct` y `uptimeSec`.
+- `telemetry`: campos opcionales `linkTxKb`, `storageUsedPct` y `uptimeSec`. Después se agregaron `cpuPct`, `gpuPct`, `framesVideo`, `framesAnalyzed` e `inferenceMs` (carga del borde), también opcionales.
+- `finding`: campo opcional `path` (hasta 600 puntos `{at, x, y}`, recorrido anónimo de la persona durante el episodio) y uso de `status: "open"` y `"closed"` como episodio (ADR [0034](0034-episodios-recorrido-y-ocupacion-anonima.md)). `observations`: campo opcional `occupancy` (grilla anónima de conteos por celda). Son las 2 excepciones a la regla «ningún campo de posición de personas»; ningún mensaje lleva identificador de persona.
 - `health`: sin cambios. Los motivos actuales ya sirven para `link`, `energy` y `edge`.
 - La ACL de `infra/sim/mosquitto.acl` permite al borde publicar en `…/inventory` y `…/obs`.
 - Compatibilidad: `COMMAND_NAMES` y `CommandName` mantienen los 5 comandos de la versión 0.1. `ALL_COMMAND_NAMES` incluye `evidence.fetch`.

@@ -123,6 +123,7 @@ Etiquetas en español para la interfaz:
 | GET | `/api/tower/points` | `tower:read` | P1, P4 | calculado (inventario, presencia, telemetría, cortes) |
 | GET | `/api/tower/points/:id` | `tower:read` | P5 | calculado (inventario, presencia, salud, snapshots) |
 | GET | `/api/tower/points/:id/telemetry?hours=24` | `tower:read` | P5 | muestras del almacén (semilla y en vivo) |
+| GET | `/api/tower/points/:id/occupancy?hours=1` | `tower:read` | P5 | mapa de calor anónimo: suma de las grillas de ocupación de las últimas `hours` horas (1 a 48, ADR 0034). Sin datos: `cols` y `rows` en 0 |
 | GET | `/api/tower/cameras/:id/snapshot` | `tower:read` | P4, P5 | binario |
 | POST / DELETE | `/api/tower/cameras/:id/live-session` | `tower-cameras:live` | P5 | — (devuelve `{ sessionId, streamUrl, expiresAt, transport }`) |
 | POST | `/api/tower/cameras/:id/live/whep?session=` | `tower-cameras:live` | P5 | `application/sdp` (ingesta en vivo, `transport: 'webrtc'`, §8.5) |
@@ -227,6 +228,8 @@ interface FindingsPage extends Page<FindingListItem> {
 interface FindingDetail extends FindingListItem, Envelope {
   typeRule: string; pointName: string; zoneKind: ZoneKind
   detectedAt: string; queuedLocally: boolean
+  closedAt: string | null   // fin del episodio; nulo mientras sigue abierto (ADR 0034)
+  path: { at: string; x: number; y: number }[]   // recorrido anónimo durante el episodio, x e y en fracciones del cuadro (0 a 1); vacío si no hay
   modelVersion: string; rulesVersion: string
   location: { x: number; y: number; lat: number; lon: number }   // x, y in meters from the point
   evidence: {
@@ -655,7 +658,7 @@ Estado: implementado en `apps/web/layers/tower/server/edge/`. La decisión del p
 | `state` en línea | Punto `operating`, o `attention` si una cámara está caída. Actualiza las cámaras, las versiones y la cola local. |
 | Will o 2 períodos sin mensajes | Punto `offline` con motivo. SSE `point.status`. Abre un corte derivado (`link`) desde la última señal (sin mensajes) o desde el Will. El primer estado que no es `offline` cierra el corte abierto del punto, también un corte abierto de la semilla. Los cortes alimentan KPI-11. |
 | `health` | Cámara en línea o fuera de línea, punto `attention` e incidente automático. El estado `ok` resuelve el incidente. |
-| `tel` | Muestra en `GET /points/:id/telemetry` (una por minuto, después de las 24 h de la semilla) y bloque de enlace, energía, almacenamiento y borde de P4 y P5. Usa `linkTxKb`, `storageUsedPct` y `uptimeSec` (v0.2) si llegan. |
+| `tel` | Muestra en `GET /points/:id/telemetry` (una por minuto, después de las 24 h de la semilla) y bloque de enlace, energía, almacenamiento y borde de P4 y P5. Usa `linkTxKb`, `storageUsedPct` y `uptimeSec` (v0.2) si llegan. La carga del borde (`cpuPct`, `gpuPct`, `framesVideo`, `framesAnalyzed`, `inferenceMs`, v0.2) va en cada muestra de la respuesta; los cuadros de las muestras de un minuto se suman. |
 
 Reemplazo de un período de observaciones (revisión de seguridad de la Fase 10):
 
@@ -950,3 +953,13 @@ Diferencias con el plan:
   - `404` si la versión no existe, no es del punto, el nombre no es uno de sus 2 archivos, o el archivo falta, es un enlace simbólico o tiene otro tamaño.
   - Cabeceras: `Content-Type: application/octet-stream`, `Accept-Ranges: bytes`, `Cache-Control: no-store` y `X-Content-SHA256`.
 
+
+### 8.12 Episodios, recorrido y mapa de calor (ADR 0034, 15-dic-2026)
+
+- Un hallazgo del borde es un **episodio** de una persona sin casco o sin chaleco: un solo hallazgo desde que empieza hasta que termina. Primero llega `finding` con `status: "open"`; al terminar, el mismo `findingId` llega con `status: "closed"` y `closedAt`. La nube responde `created` la primera vez y `closed` la segunda (`live.ts`, `applyFinding`).
+- `finding.path` (opcional, máximo 600 puntos `{at, x, y}` en píxeles del cuadro del hallazgo): el recorrido de esa persona **solo durante el episodio**. Sin identificador de persona. El almacén lo guarda normalizado a fracciones del cuadro (0 a 1, 4 decimales) y lo entrega en `FindingDetail.path`. El mensaje de cierre trae el recorrido completo y reemplaza al anterior.
+- `FindingDetail.closedAt` es el fin del episodio, o `null` mientras sigue abierto. La pantalla muestra «Sin casco durante 4 min 12 s» o «en curso desde 13:05» en vez del largo del clip.
+- `observations.occupancy` (opcional): grilla anónima de una cámara y un período (`cols` y `rows` de 1 a 64, `cells` de `cols × rows` conteos, `frame`). Va en la primera zona de la cámara. No tiene identificadores ni recorridos.
+- `GET /api/tower/points/:id/occupancy?hours=1` (`tower:read`, `hours` de 1 a 48): suma las grillas del almacén de la cámara y del tamaño de grilla más recientes. Respuesta `OccupancyResponse`: `{ pointId, cameraId | null, hours, from, to, cols, rows, frame | null, cells[], periods }`. `cells` va fila por fila desde arriba a la izquierda (`cells[fila × cols + col]`). Sin datos: `cols` y `rows` en 0 y `cells` vacío. El almacén guarda 48 h y 3.000 grillas por punto en memoria; la base guarda todas.
+- Una cámara cambia de cámara o de tamaño de grilla: la serie nueva empieza sola; no se mezclan grillas de distinto tamaño.
+- Decisión de privacidad pendiente de validar con el dueño de la torre y el cliente (ley chilena de datos personales). Ver ADR 0034.

@@ -279,7 +279,8 @@ Propósito: cada hallazgo (`StoredFinding`). La decisión, la preservación y la
 | `evidence_complete` | `bit` | No | KPI-17. |
 | `boxes` | `nvarchar(max)` | No | Recuadros en fracciones del cuadro, con `label` y `kind`. `ISJSON`. Máximo 20. |
 | `frame_width`, `frame_height` | `int` | Sí | Cuadro de los recuadros. Nulo hasta conocerlo. |
-| `closed_at` | `datetime2(3)` | Sí | Fin del evento informado por el borde. |
+| `path` | `nvarchar(max)` | Sí | Recorrido anónimo de la persona durante el episodio (ADR 0034): hasta 600 puntos `{at, x, y}` con `x` e `y` en fracciones del cuadro. Sin identificador de persona. `ISJSON`. Nulo en un hallazgo sin recorrido. Migración 0005. |
+| `closed_at` | `datetime2(3)` | Sí | Fin del evento informado por el borde. En un episodio, el fin del episodio. |
 | `live_received_at` | `datetime2(3)` | Sí | Solo `live`: hora de recepción. |
 | `live_captured_at_edge` | `datetime2(3)` | Sí | Solo `live`: hora original del borde si hubo desfase. |
 | `live_clock_skew_seconds` | `int` | Sí | Solo `live`: desfase del reloj. |
@@ -395,6 +396,7 @@ Propósito: cada período de observaciones EPP (mensaje `observations`). El alma
 | `condition` | `nvarchar(16)` BIN2 | No | Condición. |
 | `observations`, `compliant`, `no_helmet`, `no_vest` | `int` | No | Conteos anónimos (hasta 1.000.000). |
 | `data_gap` | `bit` | No | El borde no pudo observar parte del período. |
+| `occupancy` | `nvarchar(max)` | Sí | Ocupación anónima del período (ADR 0034): grilla de conteos por celda de una cámara (`cameraId`, `cols`, `rows`, `frame`, `cells`). Sin identificadores ni recorridos. `ISJSON`. Nulo sin datos. Migración 0005. |
 | `source` | `nvarchar(8)` | No | `seed` o `live`. |
 
 - Clave primaria: `(zone_id, period_start)`. Es la clave de idempotencia.
@@ -459,6 +461,9 @@ Propósito: la muestra de telemetría de cada minuto (`TelemetrySample`).
 | `cameras_online` | `tinyint` | No | Cámaras en línea. |
 | `link_tx_kb`, `storage_used_pct` | `float` | Sí | Campos v0.2. |
 | `source` | `nvarchar(8)` | No | `seed` o `live`. |
+| `cpu_pct`, `gpu_pct` | `float` | Sí | Carga de la CPU y de la GPU del borde, en %. Migración 0004. |
+| `frames_video`, `frames_analyzed` | `int` | Sí | Cuadros de video publicados y cuadros analizados en el minuto. El almacén suma las muestras de 10 s del minuto. Migración 0004. |
+| `inference_ms` | `float` | Sí | Milisegundos promedio por cuadro analizado. Migración 0004. |
 
 - Clave primaria: `(point_id, minute_start)`. Es la clave de idempotencia: una muestra más nueva del mismo minuto la reemplaza (`addSample`).
 - Carga: las 1.440 más nuevas por punto (`samplesPerPoint`, 24 h).

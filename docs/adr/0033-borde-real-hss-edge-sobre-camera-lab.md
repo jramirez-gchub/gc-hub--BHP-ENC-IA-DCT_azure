@@ -2,7 +2,7 @@
 
 - Estado: Propuesta. Los supuestos sobre `visionkit` esperan confirmación. Etapas 1 a 3 hechas en desarrollo, la etapa 3 con el doble de `visionkit` (2026-12-11). El doble toma sus datos del mundo simulado desde el 2026-12-12.
 - Fecha: 2026-12-11
-- Relacionado: [0016](0016-simulador-en-el-monorepositorio.md) (simulador), [0018](0018-protocolo-borde-nube.md) (protocolo borde–nube), [0019](0019-video-en-vivo-por-webrtc-y-rele.md) (video en vivo), [0020](0020-fuente-unica-de-datos-y-almacen.md) (mundo simulado), [0024](0024-camaras-por-rol.md) (cámaras por rol), [0027](0027-valkey-y-licencias-del-nucleo.md) (licencias), [0028](0028-actualizacion-del-borde.md) (actualización del borde), [0030](0030-nombres-de-bases-de-datos-y-aks.md) (ingesta de producción)
+- Relacionado: [0016](0016-simulador-en-el-monorepositorio.md) (simulador), [0018](0018-protocolo-borde-nube.md) (protocolo borde–nube), [0019](0019-video-en-vivo-por-webrtc-y-rele.md) (video en vivo), [0020](0020-fuente-unica-de-datos-y-almacen.md) (mundo simulado), [0024](0024-camaras-por-rol.md) (cámaras por rol), [0027](0027-valkey-y-licencias-del-nucleo.md) (licencias), [0028](0028-actualizacion-del-borde.md) (actualización del borde), [0030](0030-nombres-de-bases-de-datos-y-aks.md) (ingesta de producción), [0034](0034-episodios-recorrido-y-ocupacion-anonima.md) (episodios, recorrido y ocupación anónimos)
 - Detalle: [`docs/borde/`](../borde/README.md)
 
 ## Contexto
