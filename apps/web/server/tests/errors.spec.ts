@@ -135,8 +135,10 @@ describe('JSON error bodies', () => {
   it('logs a 500 without the first line of the stack (it can quote request data)', async () => {
     await get('/api/bug')
     const line = JSON.parse(String(errors.mock.calls.at(-1)?.[0])) as { stack: string }
+    // Only text of the message: the frames always hold the path of the test file (/repo/apps/... in the container).
     expect(line.stack).not.toContain('SELECT')
-    expect(line.stack).not.toContain('/repo/apps')
+    expect(line.stack).not.toContain('ENOENT')
+    expect(line.stack).not.toContain('secret.ts')
   })
 
   it('logs only the frames of the stack when the message has several lines', async () => {

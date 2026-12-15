@@ -19,6 +19,7 @@ import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData } from './edge-helpers'
 import { USERS } from './handlers.cases'
 import { resetTowerState, resetTowerStore, writableTowerState } from './state'
+import { SEED_NOW } from './seed-data'
 
 const API_DIR = fileURLToPath(new URL('../api', import.meta.url))
 /** A user that sees only P-03: every P-01 object is out of scope. */
@@ -323,6 +324,18 @@ describe('inventory and observations (contract v0.2)', () => {
   })
 
   it('counts and logs in aggregate a replaced period, and refuses as stale a seed period or a live period older than 2 h', async () => {
+    // The clock is 1 day after the frozen seed: its periods stay inside the 62-day window of the ingest whatever the
+    // real date is, and the live periods of this test (up to 3 h old) come after the last hour of the seed.
+    vi.useFakeTimers({ toFake: ['Date'], now: SEED_NOW + 86_400_000 })
+    try {
+      await refusesStaleAndReplacedPeriods()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  async function refusesStaleAndReplacedPeriods() {
     const log = vi.mocked(console.info)
     log.mockClear()
     const recent = observationsData({ observations: 7, compliant: 7 })
@@ -348,7 +361,7 @@ describe('inventory and observations (contract v0.2)', () => {
     expect(lines.filter(l => l.action === 'edge_observations_stale')).toHaveLength(1)
     // No line per refused message: the stale periods are not in the per-message rejection log.
     expect(lines.some(l => l.action === 'edge_message_rejected' && JSON.stringify(l).includes('observations_stale'))).toBe(false)
-  })
+  }
 })
 
 describe('manifests that wait for their finding', () => {
