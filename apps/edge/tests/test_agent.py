@@ -7,8 +7,11 @@ import json
 import threading
 from typing import Any
 
+import pytest
+
 from hss_edge.agent import SOFTWARE_VERSION
 from hss_edge.contract import event_issues
+from hss_edge.sources.base import SourceMetrics
 
 from conftest import Harness
 
@@ -83,7 +86,19 @@ def test_telemetry_every_10_s_with_null_where_there_is_no_source(harness: Harnes
     (topic, event, qos, retain) = harness.link.published[-1]
     assert (topic, qos, retain) == ("gchub/v2/P-11/tel", 0, False)
     tel = event["data"]
-    for key in ("batteryPct", "solarW", "loadW", "edgeTempC", "inferenceFps", "clockOffsetMs"):
+    for key in (
+        "batteryPct",
+        "solarW",
+        "loadW",
+        "edgeTempC",
+        "inferenceFps",
+        "clockOffsetMs",
+        "cpuPct",
+        "gpuPct",
+        "framesVideo",
+        "framesAnalyzed",
+        "inferenceMs",
+    ):
         assert tel[key] is None, key
     assert tel["link"] == {"type": "other", "latencyMs": 12.5}
     assert tel["camerasOnline"] == 1
@@ -93,6 +108,26 @@ def test_telemetry_every_10_s_with_null_where_there_is_no_source(harness: Harnes
     harness.clock.advance(10)
     harness.agent.tick()
     assert len(_data(harness, "tel")) == 2
+
+
+def test_telemetry_carries_the_load_of_the_source(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    metrics = SourceMetrics(
+        cpu_pct=37.5, gpu_pct=62.0, frames_video=150, frames_analyzed=48, inference_ms=83.4, inference_fps=4.8
+    )
+    monkeypatch.setattr(harness.source, "metrics", lambda: metrics)
+    _connect(harness)
+    harness.clock.advance(10)
+    harness.agent.tick()
+    (topic, event, *_) = harness.link.published[-1]
+    tel = event["data"]
+    assert (tel["cpuPct"], tel["gpuPct"], tel["framesVideo"], tel["framesAnalyzed"], tel["inferenceMs"]) == (
+        37.5,
+        62.0,
+        150,
+        48,
+        83.4,
+    )
+    assert event_issues(topic, event) == []
 
 
 def test_camera_change_sends_health_and_state(harness: Harness) -> None:

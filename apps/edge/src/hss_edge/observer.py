@@ -18,8 +18,13 @@ Rules (`docs/borde/02_mapa-camera-lab-a-contrato.md`, section 2.3):
   camera and activate `no_helmet` or `no_vest`. Today each one covers the full frame: the edge has no projection from
   meters to the image (gap 9 of the map). A person outside every zone is not counted (ADR 0033, open decision 2).
 
+- Occupancy (ADR 0034): every sample adds the foot point of each usable person (with or without a track number) to a
+  `OCCUPANCY_COLS` x `OCCUPANCY_ROWS` grid over the frame. At the end of the period the grid goes in the `occupancy`
+  of ONE message: the one of the first zone of the camera (the zones of a camera cover the same frame, so the sum over
+  the zones never counts a person twice). Counts only.
+
 PRIVACY: the marks per track number live only in the map of the current period. The map is cleared when the period
-closes. Only counts leave this module.
+closes. Only counts leave this module. The occupancy grid has no number of a person, no route and no time.
 """
 
 from __future__ import annotations
@@ -34,6 +39,8 @@ FULL_FRAME: tuple[tuple[float, float], ...] = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0
 PPE_EVENT_TYPES = ("no_helmet", "no_vest")
 MIN_COVERAGE = 0.5
 MAX_TRACKS_PER_ZONE = 1000
+OCCUPANCY_COLS = 32
+OCCUPANCY_ROWS = 10
 
 
 @dataclass(frozen=True)
@@ -74,8 +81,20 @@ class _Marks:
 
 
 class Observer:
-    def __init__(self, point_id: str, zones: Sequence[ObservedZone], period_sec: int, sample_sec: float) -> None:
+    def __init__(
+        self,
+        point_id: str,
+        zones: Sequence[ObservedZone],
+        period_sec: int,
+        sample_sec: float,
+        *,
+        camera_id: str | None = None,
+    ) -> None:
         self._point_id = point_id
+        self._camera_id = camera_id
+        # Resolution of the last frame seen and the people per cell of the current period. Counts only.
+        self._frame: tuple[int, int] | None = None
+        self._cells = [0] * (OCCUPANCY_COLS * OCCUPANCY_ROWS)
         self._zones = list(zones)
         self._period = float(period_sec)
         self._sample = sample_sec
@@ -95,14 +114,22 @@ class Observer:
         """The first period starts at the next boundary: a partial period is never sent."""
         self._start = (now // self._period + 1) * self._period
 
-    def sample(self, now: float, people: Sequence[Person] | None) -> None:
-        """One sample at `now` (epoch seconds). `None` means the source had no data at that moment."""
+    def sample(self, now: float, people: Sequence[Person] | None, frame: tuple[int, int] | None = None) -> None:
+        """One sample at `now` (epoch seconds). `None` means the source had no data at that moment. `frame` is the
+        resolution of the image the boxes belong to: the occupancy is sent only when it is known."""
         if self._start is None or now < self._start:
             return
         self._samples += 1
         if people is None:
             self._gap = True
             return
+        if frame is not None:
+            self._frame = frame
+        for person in people:
+            x, y, w, h = person.bbox
+            col = min(max(int((x + w / 2) * OCCUPANCY_COLS), 0), OCCUPANCY_COLS - 1)
+            row = min(max(int((y + h) * OCCUPANCY_ROWS), 0), OCCUPANCY_ROWS - 1)
+            self._cells[row * OCCUPANCY_COLS + col] += 1
         for zone in self._zones:
             marks = self._marks[zone.zone_id]
             for person in people:
@@ -132,7 +159,8 @@ class Observer:
         # Late by a full period or more (the edge stalled): that period was not observed as a whole.
         gap = self._gap or self._samples < expected * MIN_COVERAGE or now >= end + self._period
         messages: list[dict[str, Any]] = []
-        for zone in self._zones:
+        occupancy = self._occupancy()
+        for index, zone in enumerate(self._zones):
             marks = self._marks[zone.zone_id].values()
             observations = len(marks)
             messages.append(
@@ -149,10 +177,24 @@ class Observer:
                     "dataGap": gap,
                 }
             )
+            if index == 0 and occupancy is not None:
+                messages[-1]["occupancy"] = occupancy
             self._marks[zone.zone_id] = {}
         # Missed periods are not sent: the next period starts at the current boundary.
         self._start = max(end, (now // self._period) * self._period)
         self._samples = 0
         self._gap = False
         self.capped = 0
+        self._cells = [0] * (OCCUPANCY_COLS * OCCUPANCY_ROWS)
         return messages
+
+    def _occupancy(self) -> dict[str, Any] | None:
+        if self._camera_id is None or self._frame is None:
+            return None
+        return {
+            "cameraId": self._camera_id,
+            "cols": OCCUPANCY_COLS,
+            "rows": OCCUPANCY_ROWS,
+            "frame": {"width": self._frame[0], "height": self._frame[1]},
+            "cells": list(self._cells),
+        }

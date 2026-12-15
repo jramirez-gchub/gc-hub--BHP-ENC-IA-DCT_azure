@@ -5,7 +5,9 @@ is used. A value the bench does not give has a declared placeholder (ADR 0033, "
 
 - `confidence`: camera-lab has no score. Fixed 0.5. `modelVersion` (from the inventory) declares the source.
 - `condition`: `normal`. `severity`: fixed table (in production it comes from `cfg/rules`).
-- `status`: a bench event has no end. One message per event, `closed`, with `closedAt` equal to `capturedAt`.
+- `status`: a bench event has no end. A kind without an episode (`episodes.py`) sends one message per event, `closed`,
+  with `closedAt` equal to `capturedAt`. A kind with an episode (helmet, vest) opens the finding (`open`) and the
+  episode closes it later with the same message plus `closedAt` and `path`.
 - `boxes`: the event has no box. The source joins it with the person of `/api/observations` that has the same
   track number. PRIVACY: the track number is used only in memory, as a key. No message and no log carries it.
 - `findingId`: UUID v5 of the point and the bench event id. A retry or a restart gives the same id.
@@ -220,8 +222,12 @@ def build_finding(
     frame: tuple[int, int],
     bbox: Sequence[float] | None,
     thumbnail: Mapping[str, Any] | None,
+    *,
+    episode: bool = False,
 ) -> dict[str, Any] | None:
-    """The contract `finding` of a bench event, or `None` if the event has no contract type or camera."""
+    """The contract `finding` of a bench event, or `None` if the event has no contract type or camera.
+
+    `episode` opens the finding (`open`, no `closedAt`): the episode of the person closes it later."""
     event_type = EVENT_TYPE_OF_KIND.get(event.kind)
     camera_id = point.camera_of_role.get(event.role)
     if event_type is None or camera_id is None:
@@ -243,8 +249,8 @@ def build_finding(
         "anonymized": True,
         "anonymizedAt": "edge",
         "evidence": {"thumbnail": None if thumbnail is None else dict(thumbnail), "clip": None},
-        "status": "closed",
-        "closedAt": at,
+        "status": "open" if episode else "closed",
+        "closedAt": None if episode else at,
         "modelVersion": point.model_version,
     }
 

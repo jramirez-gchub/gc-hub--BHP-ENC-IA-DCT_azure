@@ -50,6 +50,17 @@ def test_every_captured_event_gives_a_valid_finding(point: PointMap) -> None:
     assert all(f["cameraId"] == "P-11-PAN-1" and f["condition"] == "normal" for f in findings)
 
 
+def test_a_finding_of_an_episode_is_open_without_closed_at(point: PointMap) -> None:
+    event = parse_event(fixture("eventos")[1])
+    opened = build_finding(event, point, FRAME, (0.15, 0.6, 0.06, 0.3), None, episode=True)
+    assert opened is not None and data_check("finding", opened) == []
+    assert (opened["status"], opened["closedAt"]) == ("open", None)
+    closed = build_finding(event, point, FRAME, (0.15, 0.6, 0.06, 0.3), None)
+    assert closed is not None and {k: v for k, v in closed.items() if k not in ("status", "closedAt")} == {
+        k: v for k, v in opened.items() if k not in ("status", "closedAt")
+    }
+
+
 def test_finding_id_is_stable_and_depends_on_point_and_event() -> None:
     first = finding_id("P-11", "3186f0d3c534")
     assert first == finding_id("P-11", "3186f0d3c534")

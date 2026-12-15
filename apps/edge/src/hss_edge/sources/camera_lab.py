@@ -43,11 +43,22 @@ Rules:
   agent are saved in `<data>/camera-lab/seen.json`. An id is saved at the next `poll()`, after the agent queued the
   event in its outbox: a crash in between sends the event again with the same `findingId` (the cloud answers
   `repeated`), never loses it. Events older than `MAX_EVENT_AGE_SEC` are not sent.
+- Episodes (ADR 0034, `episodes.py`): a helmet or vest event of a track opens ONE finding (`open`) for the episode of
+  that person, not one per bench alarm. The people of `/api/observations` (while the proof is usable) extend the
+  episode and its path; the episode closes the finding later (`closed`, with `closedAt` and `path`). The open episodes
+  are saved in `<data>/camera-lab/episodes.json`, so a restart closes or resumes them. An event of another kind, or
+  without a track number, still sends one `closed` finding.
+- Cleared photos (`evidence.fetch`): a finding sent WITH a thumbnail passed both proofs above. The source keeps
+  `findingId -> (event id, SHA-256, size)` of those photos in `<data>/camera-lab/cleared.json` (newest `MAX_SEEN`),
+  saved at the end of the cycle, before the event ids of that cycle. `cleared_photo` reads the photo of the bench again
+  and returns it only if it has the same SHA-256 and size as the cleared bytes: a photo that was never cleared, or that
+  changed, never leaves. The file holds hashes and ids only, never a photo.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import http.client
 import json
 import re
@@ -55,18 +66,21 @@ import socket
 import threading
 import time
 from collections import OrderedDict, deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from ..contract import iso_now
-from ..contract.envelope import decode_json
+from ..contract.envelope import UUID, decode_json
+from ..episodes import STATE_OF_KIND, Episodes, Verdict
 from ..log import Logger
 from ..mapping import (
     EVENT_TYPE_OF_KIND,
     MAX_PEOPLE,
     BenchDataError,
     BenchEvent,
+    Person,
     PointMap,
     build_finding,
     build_manifest,
@@ -77,7 +91,8 @@ from ..mapping import (
 )
 from ..observer import Observer, observed_zones
 from ..storage import private_dir, read_own, write_atomic
-from ..uploader import MAX_THUMBNAIL_BYTES, Uploader
+from ..thermal import edge_temp_c
+from ..uploader import MAX_THUMBNAIL_BYTES, SHA256, Uploader
 from .base import CameraStatus, SourceEvent, SourceMetrics
 
 BENCH_HOST = "127.0.0.1"
@@ -87,6 +102,10 @@ MAX_NEW_EVENTS_PER_CYCLE = 20
 MAX_EVENT_AGE_SEC = 3600
 MAX_SEEN = 2000
 MAX_SEEN_FILE_BYTES = 64 * 1024
+MAX_CLEARED_FILE_BYTES = 1024 * 1024
+# The open episodes are saved when one opens or closes, and at least this often while one is open (its path grows).
+EPISODES_SAVE_SEC = 10.0
+MAX_EPISODES_FILE_BYTES = 8 * 1024 * 1024
 MAX_FRAME_SIDE = 16384
 BOX_MEMORY_SEC = 30.0
 REQUEST_TIMEOUT_SEC = 3.0
@@ -102,6 +121,9 @@ JPEG_MAGIC = b"\xff\xd8\xff"
 # Short codes of the bench (video state, licence state) may enter a log. Anything else is logged as `other`.
 CODE = re.compile(r"[a-z_]{1,32}", re.ASCII)
 BENCH_ROLE = "panorama"
+# Bounds of the load fields of the telemetry (the contract rejects a value out of them).
+MAX_COUNTER = 1_000_000_000
+MAX_INFERENCE_MS = 60_000
 
 
 class BenchError(Exception):
@@ -186,6 +208,15 @@ class BenchClient:
         except (ValueError, RecursionError) as error:
             raise BenchError("not_json") from error
 
+    def get_frame(self) -> bytes:
+        """The current frame of the bench (after its frame filters, anonymization included). Raises `BenchError`."""
+        status, body = self._get("/api/frame.jpg", MAX_THUMBNAIL_BYTES)
+        if status != 200:
+            raise BenchError("status")
+        if not body.startswith(JPEG_MAGIC):
+            raise BenchError("not_jpeg")
+        return body
+
     def get_photo(self, event_id: str) -> bytes | None:
         """The JPEG of an event, or `None` when the bench has no photo (404). Raises `BenchError` otherwise."""
         if event_id_of({"id": event_id}) is None:
@@ -240,9 +271,87 @@ def _drawings_off(status: Mapping[str, Any]) -> bool:
     return status.get("overlays") is False
 
 
+def _inference_fps(status: Mapping[str, Any]) -> float | None:
+    """Frames per second of the slowest analytics source of the bench (`/api/status` `analytics.timing.<source>.fps`):
+    the rate at which people and helmets are decided. `None` without a usable number."""
+    analytics = status.get("analytics")
+    timing = analytics.get("timing") if isinstance(analytics, Mapping) else None
+    if not isinstance(timing, Mapping):
+        return None
+    rates = [entry.get("fps") for entry in timing.values() if isinstance(entry, Mapping)]
+    numbers = [float(fps) for fps in rates if isinstance(fps, (int, float)) and not isinstance(fps, bool)]
+    usable = [fps for fps in numbers if 0 <= fps < 1000]
+    return round(min(usable), 1) if usable else None
+
+
+def _percent(value: object) -> float | None:
+    """A load in percent (0..100) as the bench reports it. A bool, a text or a number out of range is `None`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
+        return None
+    return round(float(value), 1)
+
+
+def _load_pct(health: object, key: str) -> float | None:
+    """`/api/health` `<key>.carga_pct` (`cpu` or `gpu`): the busy percentage of the whole machine, or `None`."""
+    entry = health.get(key) if isinstance(health, Mapping) else None
+    return _percent(entry.get("carga_pct")) if isinstance(entry, Mapping) else None
+
+
+def _count(value: object) -> int | None:
+    """A cumulative frame counter. A bool, a float or a negative or huge number is `None`."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_COUNTER:
+        return None
+    return value
+
+
+def _video_frames(status: Mapping[str, Any]) -> int | None:
+    """Frames the bench decoded, anonymized and published since it started (`/api/status` `analytics.cuadros.video`)."""
+    analytics = status.get("analytics")
+    frames = analytics.get("cuadros") if isinstance(analytics, Mapping) else None
+    return _count(frames.get("video")) if isinstance(frames, Mapping) else None
+
+
+def _analyzed_frames(status: Mapping[str, Any]) -> dict[str, int]:
+    """Frames each analytics source processed since it started (`analytics.timing.<source>.analizados`). A source
+    without a usable counter is left out. The names of the sources are bench codes: they never reach a log."""
+    analytics = status.get("analytics")
+    timing = analytics.get("timing") if isinstance(analytics, Mapping) else None
+    if not isinstance(timing, Mapping):
+        return {}
+    counts = {name: _count(entry.get("analizados")) for name, entry in timing.items() if isinstance(entry, Mapping)}
+    return {name: count for name, count in counts.items() if isinstance(name, str) and count is not None}
+
+
+def _inference_ms(status: Mapping[str, Any]) -> float | None:
+    """Mean ms per analysed frame of the slowest analytics source (`analytics.timing.<source>.ms`), or `None`."""
+    analytics = status.get("analytics")
+    timing = analytics.get("timing") if isinstance(analytics, Mapping) else None
+    if not isinstance(timing, Mapping):
+        return None
+    costs = [entry.get("ms") for entry in timing.values() if isinstance(entry, Mapping)]
+    numbers = [float(ms) for ms in costs if isinstance(ms, (int, float)) and not isinstance(ms, bool)]
+    usable = [ms for ms in numbers if 0 <= ms <= MAX_INFERENCE_MS]
+    return round(max(usable), 1) if usable else None
+
+
+def _delta(current: int, previous: int) -> int:
+    """Frames since the previous sample of a cumulative counter. A lower value means the bench (or the source)
+    restarted: its new value counts all from the restart."""
+    return current - previous if current >= previous else current
+
+
 def _licence(health: object) -> str:
     licence = health.get("licencia") if isinstance(health, Mapping) else None
     return _code(licence.get("estado")) if isinstance(licence, Mapping) else "other"
+
+
+@dataclass(frozen=True)
+class ClearedPhoto:
+    """A photo that passed the anonymization and drawings proof and was sent with its finding: the exact bytes."""
+
+    event_id: str
+    sha256: str
+    size: int
 
 
 class CameraLabSource:
@@ -259,8 +368,20 @@ class CameraLabSource:
         clock: Callable[[], float] = time.time,
         monotonic: Callable[[], float] = time.monotonic,
         background: bool = True,
+        temperature: Callable[[], float | None] = edge_temp_c,
     ) -> None:
         self._background = background
+        self._temperature = temperature
+        self._inference_fps: float | None = None
+        # Load and work of the bench, as of the last read. `None`: the bench did not answer or gave no usable value.
+        self._cpu_pct: float | None = None
+        self._gpu_pct: float | None = None
+        self._inference_ms: float | None = None
+        self._video_total: int | None = None
+        self._analyzed_total: dict[str, int] | None = None
+        # Counters at the previous telemetry sample (`metrics()`), to give deltas.
+        self._video_prev: int | None = None
+        self._analyzed_prev: dict[str, int] = {}
         self._monotonic = monotonic
         self._stale_sec = max(MIN_STALE_SEC, STALE_CYCLES * poll_sec)
         self._last_cycle = monotonic()
@@ -278,11 +399,21 @@ class CameraLabSource:
             [] if self._camera_id is None else observed_zones(inventory, self._camera_id),
             observation_period_sec,
             poll_sec,
+            camera_id=self._camera_id,
         )
+        # Only the cycle thread (and `start`) touches the episodes. `_released` is how `poll` tells it which closed
+        # findings the agent has taken.
+        self._episodes = Episodes()
+        self._episodes_saved = 0.0
+        self._released: list[str] = []
+        self._pending_release: list[str] = []
         self._lock = threading.Lock()
         self._queue: list[tuple[SourceEvent, str | None]] = []
         self._handed: list[str] = []
         self._seen: OrderedDict[str, None] = OrderedDict()
+        # findingId -> the photo cleared for it, oldest first. Saved in `cleared.json` when `_cleared_dirty`.
+        self._cleared: OrderedDict[str, ClearedPhoto] = OrderedDict()
+        self._cleared_dirty = False
         self._online: bool | None = None
         self._offline_reason = "starting"
         self._licence: str | None = None
@@ -303,8 +434,14 @@ class CameraLabSource:
 
     # ------------------------------------------------------------------ Source protocol
 
+    @property
+    def uploader(self) -> Uploader | None:
+        return self._uploader
+
     def start(self) -> None:
         self._load_seen()
+        self._load_cleared()
+        self._load_episodes()
         self._observer.start(self._clock())
         if self._background and self._uploader is not None:
             self._uploader.start()
@@ -323,6 +460,7 @@ class CameraLabSource:
         with self._lock:
             self._commit(self._handed)
             self._handed = []
+        self._save_episodes(self._clock(), force=True)
 
     def cameras(self) -> list[CameraStatus]:
         with self._lock:
@@ -335,10 +473,46 @@ class CameraLabSource:
             self._commit(self._handed)
             batch, self._queue = self._queue, []
             self._handed = [event_id for _, event_id in batch if event_id is not None]
+            # The closed findings of the previous batch are in the outbox now: the episodes may forget them.
+            self._released.extend(self._pending_release)
+            self._pending_release = [e.data["findingId"] for e, _ in batch if e.kind == "finding"]
         return [event for event, _ in batch]
 
     def metrics(self) -> SourceMetrics:
-        return SourceMetrics()
+        with self._lock:
+            fps = self._inference_fps
+            cpu, gpu, ms = self._cpu_pct, self._gpu_pct, self._inference_ms
+            video, analyzed = self._frames_since_last_sample()
+        return SourceMetrics(
+            inference_fps=fps,
+            edge_temp_c=self._temperature(),
+            cpu_pct=cpu,
+            gpu_pct=gpu,
+            frames_video=video,
+            frames_analyzed=analyzed,
+            inference_ms=ms,
+        )
+
+    def _frames_since_last_sample(self) -> tuple[int | None, int | None]:
+        """Frames the bench published and the analysis processed since the previous call (lock held). `None` on the
+        first call and while the bench gives no counter. The previous values stay when the bench is silent, so the
+        next answer covers the whole gap. The analysis count is the one of the busiest source: every source sees
+        frames of the same video, so the sum would pass the video count."""
+        video: int | None = None
+        analyzed: int | None = None
+        if self._video_total is not None:
+            if self._video_prev is not None:
+                video = _delta(self._video_total, self._video_prev)
+            self._video_prev = self._video_total
+        if self._analyzed_total is not None:
+            deltas = [
+                _delta(count, self._analyzed_prev[name])
+                for name, count in self._analyzed_total.items()
+                if name in self._analyzed_prev
+            ]
+            analyzed = max(deltas, default=None)
+            self._analyzed_prev = dict(self._analyzed_total)
+        return video, analyzed
 
     # ------------------------------------------------------------------ bench cycle
 
@@ -373,9 +547,12 @@ class CameraLabSource:
             # again from zero.
             self._anonymized_since.clear()
             self._clean_since.clear()
+            self._note_load(None, None, None)
             self._set_online(False, f"bench_{error.reason}")
             self._observer.sample(now, None)
+            self._step_episodes(now, None)
             self._queue_observations(now)
+            self._save_episodes(now)
             return
         # The proof time is after the last answer: the states were seen at or before this time, never later.
         now = self._clock()
@@ -387,6 +564,9 @@ class CameraLabSource:
         if live and frame is not None:
             self._frame = frame
         self._update_proofs(status, anonymization, health, now)
+        with self._lock:
+            self._inference_fps = _inference_fps(status) if live else None
+        self._note_load(health, status, live)
         anonymized = BENCH_ROLE in self._anonymized_since
         if not live:
             self._set_online(False, f"video_{_code(status.get('state'))}")
@@ -401,6 +581,21 @@ class CameraLabSource:
             except BenchError as error:
                 self._log.warn("camera-lab events not read", reason=error.reason)
         self._queue_observations(now)
+        self._save_episodes(now)
+
+    def _note_load(self, health: object, status: Mapping[str, Any] | None, live: bool | None) -> None:
+        """Keep the machine load and the frame counters of this read for the telemetry. Without a read (`status` is
+        `None`) everything is unknown."""
+        with self._lock:
+            if status is None:
+                self._cpu_pct = self._gpu_pct = self._inference_ms = None
+                self._video_total = self._analyzed_total = None
+                return
+            self._cpu_pct = _load_pct(health, "cpu")
+            self._gpu_pct = _load_pct(health, "gpu")
+            self._inference_ms = _inference_ms(status) if live else None
+            self._video_total = _video_frames(status)
+            self._analyzed_total = _analyzed_frames(status) or None
 
     def _event_list(self) -> object:
         try:
@@ -423,11 +618,13 @@ class CameraLabSource:
     def _sample_people(self, now: float, usable: bool) -> None:
         if not usable:
             self._observer.sample(now, None)
+            self._step_episodes(now, None)
             return
         try:
             people = parse_people(self._bench.get_json("/api/observations"))
         except (BenchError, BenchDataError):
             self._observer.sample(now, None)
+            self._step_episodes(now, None)
             return
         # Monotonic time: a step back of the wall clock never keeps old boxes alive.
         seen_at = self._monotonic()
@@ -453,11 +650,36 @@ class CameraLabSource:
                 del self._boxes[track]
             self.boxes_dropped += excess
             self._log.warn("camera-lab boxes capped", dropped=excess)
-        self._observer.sample(now, people)
+        self._observer.sample(now, people, self._frame)
+        self._step_episodes(now, people)
+
+    def _step_episodes(self, now: float, people: Sequence[Person] | None) -> None:
+        """The people of this sample (`None`: no usable data) extend the open episodes; the closed ones are queued."""
+        with self._lock:
+            released, self._released = self._released, []
+        self._episodes.release(released)
+        messages = self._episodes.observe(now, people)
+        if not messages:
+            return
+        for message in messages:
+            self._log.info(
+                "camera-lab episode closed", findingId=message["findingId"], points=len(message.get("path", []))
+            )
+        with self._lock:
+            for message in messages:
+                self._queue.append((SourceEvent("finding", message, message["closedAt"]), None))
 
     def _read_events(self, now: float, raw: object, proof_start: float) -> None:
         if not isinstance(raw, list) or len(raw) > MAX_EVENTS:
             raise BenchError("bad_events")
+        try:
+            self._read_event_items(now, raw, proof_start)
+        finally:
+            # Before the event ids of this cycle are saved (next `poll()`): a finding in `seen.json` is never missing
+            # here, even after a bench error half way through the list.
+            self._save_cleared()
+
+    def _read_event_items(self, now: float, raw: list[Any], proof_start: float) -> None:
         malformed = 0
         handled = 0
         # The bench lists the newest first: send in time order.
@@ -483,12 +705,32 @@ class CameraLabSource:
                 continue
             if self._frame is None:
                 return  # no resolution seen yet: try again at the next cycle
+            verdict = self._admit(event, now)
+            if verdict in ("known", "merged", "stale"):
+                # The same person, or an alarm older than the end of its episode: nothing to send.
+                self._queue_seen(event.event_id)
+                continue
             handled += 1
-            self._handle_event(event, self._frame, proof_start)
+            self._handle_event(event, self._frame, proof_start, opens_episode=verdict == "new")
         if malformed:
             self._log.warn("camera-lab events refused", count=malformed)
 
-    def _handle_event(self, event: BenchEvent, frame: tuple[int, int], proof_start: float) -> None:
+    def _admit(self, event: BenchEvent, now: float) -> Verdict | None:
+        """What an event of a kind with episodes does (`episodes.admit`). `None` for any other event."""
+        if event.kind not in STATE_OF_KIND or event.track_id is None:
+            return None
+        fid = finding_id(self._point.point_id, event.event_id)
+        box = self._box_at(event.track_id, event.t)
+        verdict = self._episodes.admit(event.kind, event.track_id, box, now=now, event_t=event.t, finding_id=fid)
+        if verdict in ("known", "merged", "stale"):
+            self._log.debug("camera-lab event joins an episode", findingId=fid, verdict=verdict)
+        return verdict
+
+    def _handle_event(
+        self, event: BenchEvent, frame: tuple[int, int], proof_start: float, *, opens_episode: bool = False
+    ) -> None:
+        # `opens_episode`: the event opens an episode. Any other event (another kind, no track number, too many
+        # open episodes) sends its finding `closed`, as before.
         fid = finding_id(self._point.point_id, event.event_id)
         box = None if event.track_id is None else self._box_at(event.track_id, event.t)
         thumbnail: dict[str, Any] | None = None
@@ -511,14 +753,18 @@ class CameraLabSource:
                     self._withhold(fid, "upload_queue_full")
                 else:
                     thumbnail = {"sha256": stored[0], "bytes": stored[1]}
-        finding = build_finding(event, self._point, frame, box, thumbnail)
+        finding = build_finding(event, self._point, frame, box, thumbnail, episode=opens_episode)
         if finding is None:
             return
+        if opens_episode and event.track_id is not None:
+            self._episodes.start(event.kind, event.track_id, finding, started_at=event.t, box=box, frame=frame)
         with self._lock:
             self._queue.append((SourceEvent("finding", finding, finding["capturedAt"]), event.event_id))
             if thumbnail is not None:
                 manifest = build_manifest(finding, thumbnail["sha256"], thumbnail["bytes"])
                 self._queue.append((SourceEvent("evidence", manifest, iso_now()), None))
+                cleared = ClearedPhoto(event.event_id, thumbnail["sha256"], thumbnail["bytes"])
+                self._remember_cleared(finding["findingId"], cleared)
 
     def _box_at(self, track_id: int, t: float) -> Box | None:
         """The box of a track at the bench time `t` (the time of an event and of its photo): between the boxes read
@@ -635,3 +881,128 @@ class CameraLabSource:
             return
         with self._lock:
             self._seen = OrderedDict((event_id, None) for event_id in ids[-MAX_SEEN:])
+
+    # ------------------------------------------------------------------ episodes
+
+    def _episodes_path(self) -> Path:
+        return self._dir / "episodes.json"
+
+    def _load_episodes(self) -> None:
+        """Resume the saved episodes: the ones that were closing or were not seen for `EXIT_SEC` are closed now."""
+        path = self._episodes_path()
+        if not path.exists():
+            return
+        try:
+            messages = self._episodes.restore(decode_json(read_own(path, MAX_EPISODES_FILE_BYTES)), self._clock())
+        except (OSError, ValueError, RecursionError):
+            self._log.warn("camera-lab episodes unreadable: starting empty", file=path.name)
+            self._episodes = Episodes()
+            return
+        with self._lock:
+            for message in messages:
+                self._queue.append((SourceEvent("finding", message, message["closedAt"]), None))
+        self._log.info("camera-lab episodes restored", open=len(self._episodes), closed=len(messages))
+
+    def _save_episodes(self, now: float, *, force: bool = False) -> None:
+        """Save the episodes when one opened or closed, and every `EPISODES_SAVE_SEC` while one is open."""
+        episodes = self._episodes
+        due = len(episodes) > 0 and now - self._episodes_saved >= EPISODES_SAVE_SEC
+        if not (force or episodes.changed or due):
+            return
+        episodes.changed = False
+        self._episodes_saved = now
+        try:
+            write_atomic(self._episodes_path(), json.dumps(episodes.snapshot(), separators=(",", ":")).encode("utf-8"))
+        except OSError as error:
+            self._log.error("camera-lab episodes not saved", error=type(error).__name__)
+            episodes.changed = True
+
+    # ------------------------------------------------------------------ cleared photos
+
+    def _cleared_path(self) -> Path:
+        return self._dir / "cleared.json"
+
+    def _remember_cleared(self, fid: str, photo: ClearedPhoto) -> None:
+        """Lock held. The photo of a finding that was sent with its thumbnail."""
+        self._cleared[fid] = photo
+        self._cleared.move_to_end(fid)
+        while len(self._cleared) > MAX_SEEN:
+            self._cleared.popitem(last=False)
+        self._cleared_dirty = True
+
+    def _save_cleared(self) -> None:
+        with self._lock:
+            if not self._cleared_dirty:
+                return
+            entries = [
+                {"findingId": fid, "eventId": photo.event_id, "sha256": photo.sha256, "bytes": photo.size}
+                for fid, photo in self._cleared.items()
+            ]
+            self._cleared_dirty = False
+        try:
+            write_atomic(self._cleared_path(), json.dumps({"version": 1, "entries": entries}).encode("utf-8"))
+        except OSError as error:
+            self._log.error("camera-lab cleared photos not saved", error=type(error).__name__)
+            with self._lock:
+                self._cleared_dirty = True
+
+    def _load_cleared(self) -> None:
+        path = self._cleared_path()
+        if not path.exists():
+            return
+        try:
+            raw = decode_json(read_own(path, MAX_CLEARED_FILE_BYTES))
+            if not isinstance(raw, dict) or raw.get("version") != 1 or not isinstance(raw.get("entries"), list):
+                raise ValueError("unexpected content")
+            loaded = [self._cleared_entry(item) for item in raw["entries"]]
+        except (OSError, ValueError, RecursionError):
+            self._log.warn("camera-lab cleared photos unreadable: starting empty", file=path.name)
+            return
+        with self._lock:
+            self._cleared = OrderedDict(loaded[-MAX_SEEN:])
+
+    def _cleared_entry(self, item: object) -> tuple[str, ClearedPhoto]:
+        """One entry of `cleared.json`, checked. Raises `ValueError`: a file with a bad entry is not trusted at all."""
+        if not isinstance(item, dict):
+            raise ValueError("entry")
+        fid, event_id, digest, size = item.get("findingId"), item.get("eventId"), item.get("sha256"), item.get("bytes")
+        if (
+            not isinstance(fid, str)
+            or UUID.search(fid) is None
+            or not isinstance(event_id, str)
+            or event_id_of({"id": event_id}) != event_id
+            # The id of the finding is derived from the event id: a mismatch is a changed or foreign file.
+            or finding_id(self._point.point_id, event_id) != fid
+            or not isinstance(digest, str)
+            or SHA256.fullmatch(digest) is None
+            or isinstance(size, bool)
+            or not isinstance(size, int)
+            or not 1 <= size <= MAX_THUMBNAIL_BYTES
+        ):
+            raise ValueError("entry")
+        return fid, ClearedPhoto(event_id, digest, size)
+
+    def cleared_photo(self, fid: str) -> bytes | None:
+        """The photo cleared for the finding, read again from the bench, or `None`.
+
+        `None` when the finding was never cleared (its photo was withheld, or it had none), when the bench has no
+        photo any more, or when the photo is not the cleared one (other SHA-256 or size). Raises `BenchError` when the
+        bench does not answer (`unreachable`, `timeout`, `status`): the caller may ask again."""
+        with self._lock:
+            cleared = self._cleared.get(fid)
+        if cleared is None:
+            return None
+        try:
+            photo = self._bench.get_photo(cleared.event_id)
+        except BenchError as error:
+            if error.reason in ("unreachable", "timeout", "status"):
+                raise
+            self._log.warn("camera-lab cleared photo refused", findingId=fid, reason=error.reason)
+            return None
+        if photo is None:
+            self._log.warn("camera-lab cleared photo gone", findingId=fid)
+            return None
+        if len(photo) != cleared.size or hashlib.sha256(photo).hexdigest() != cleared.sha256:
+            self._log.warn("camera-lab cleared photo changed", findingId=fid)
+            return None
+        return photo

@@ -25,6 +25,7 @@ No tiene los comandos ni la configuración que envía la nube (etapa 4).
 | `src/hss_edge/mapping.py` | Evento del banco → `finding` y `evidence`. Valida cada valor del banco |
 | `src/hss_edge/observer.py` | Conteo de `observations` por zona y período |
 | `src/hss_edge/uploader.py` | Subida de la miniatura: trabajos en disco, reintentos y HTTPS verificado |
+| `src/hss_edge/evidence_fetch.py` | Comando `evidence.fetch`: foto aprobada bajo demanda, tamaño del cuadro desde el JPEG |
 | `src/hss_edge/storage.py` | Archivos privados de la carpeta de datos: escritura atómica, lectura sin enlaces simbólicos |
 | `src/hss_edge/config.py` | Configuración desde variables de entorno |
 | `src/hss_edge/log.py` | Logs JSON, una línea por evento |
@@ -95,6 +96,11 @@ Reglas:
 6. El recuadro: la fuente une el evento con la persona de `/api/observations` que tiene el mismo número de seguimiento. El número vive solo en memoria, 30 s como máximo (reloj monotónico) y 400 números como máximo. Ningún mensaje ni log lo lleva. Si la persona ya no está, `boxes` va vacía.
 7. La zona del hallazgo: si el nombre de la zona del banco es un `zoneId` o un nombre de zona del `inventory`, la fuente envía ese `zoneId`. Si no, envía `null` y la nube elige la zona de la cámara.
 8. Un evento sin tipo del contrato (`vehiculo`) o de una cámara sin `cameraId` en el `inventory` no sale. La fuente lo cuenta.
+9. Episodios (`src/hss_edge/episodes.py`, ADR 0034). El banco vuelve a armar la alarma de casco o de chaleco cada ~1 s y el seguidor renumera a las personas. Para los tipos `no_helmet` y `no_vest` con número de seguimiento, la fuente envía **un hallazgo por episodio**: `finding` con `status: "open"` al empezar y el mismo `findingId` con `status: "closed"`, `closedAt` y `path` al terminar. Los demás tipos y los eventos sin número siguen como antes (un hallazgo cerrado por evento).
+   - Una alarma de la misma persona se une al episodio si llega a menos de 8 s de la última vez que se vio. Una persona renumerada se une si su recuadro se solapa (IoU ≥ 0,3) o si sus pies están a menos de 0,6 alturas del último punto.
+   - El episodio termina cuando la persona está en regla 5 s seguidos (`closedAt` = primera lectura en regla), cuando no se ve durante 15 s (`closedAt` = última vez vista) o a las 4 h (se cierra y empieza otro).
+   - `path`: los pies de la persona durante el episodio, hasta 600 puntos (se afina a la mitad al llenarse; el último punto es siempre la última posición). Sin número de persona. Hasta 100 episodios abiertos; sobre el tope, el modo antiguo.
+   - El estado se guarda en `<HSS_EDGE_DATA_DIR>/camera-lab/episodes.json` (8 MiB como máximo, sin números de seguimiento) cada 10 s y al parar. Tras un reinicio, los episodios que llevan más de 15 s sin verse se cierran; los demás se retoman. Un cierre que el agente no tomó queda en el archivo y sale otra vez (la nube responde `repeated`).
 
 Cámara en línea: el banco informa video `live` y anonimización activa. La anonimización está activa si se cumplen las 2 condiciones:
 
@@ -123,6 +129,7 @@ ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una fot
 - Una persona con los pies dentro de la zona al menos 1 vez en el período es 1 observación. Es `noHelmet` o `noVest` si una lectura vio el elemento faltante. Es `compliant` si ninguna lectura vio un faltante y al menos 1 lectura vio casco y chaleco.
 - Una persona solo con estados desconocidos cuenta como observación, sin cumplimiento ni incumplimiento. Una persona sin número de seguimiento no cuenta.
 - `dataGap` es `true` si una lectura no tuvo datos (banco caído, sin video o sin anonimización) o si las lecturas cubren menos de la mitad del período.
+- `occupancy` (ADR 0034): en la primera zona de cada cámara el borde agrega una grilla de 32 × 10 celdas sobre el cuadro con los pies de todas las personas del período (también las sin número de seguimiento y las en regla). Solo conteos: sin números de persona ni recorridos. Sale una vez por período y cámara.
 - Límite de memoria: cada zona guarda 1000 números de seguimiento por período como máximo. Un número nuevo sobre el límite no cuenta, el período sale con `dataGap` en `true` y el log registra la cantidad descartada (`camera-lab observations capped`).
 
 ## Subida de evidencia
@@ -146,6 +153,17 @@ Content-Length: <bytes>                          X-Content-SHA256: <hex>    X-Po
 - Al iniciar, el proceso borra cada archivo de `uploads/files` sin trabajo (una caída entre las 2 escrituras) y cada archivo `.tmp`.
 - TLS 1.2 como mínimo, con verificación de la cadena y del nombre del servidor. `http.client` no sigue redirecciones: el token nunca sale hacia otro host.
 - El token nunca va a un log ni a la representación de la configuración.
+
+### Evidencia bajo demanda (`evidence.fetch`)
+
+La nube pide la foto de un hallazgo antiguo con el comando firmado `evidence.fetch` (contrato v0.2, `src/hss_edge/evidence_fetch.py`). Se habilita junto con la subida de evidencia (`HSS_EDGE_UPLOAD_URL`).
+
+- Una foto sale solo si pasó la prueba de anonimización y de dibujos apagados cuando salió su hallazgo. Al enviar un hallazgo con miniatura, la fuente guarda `findingId → evento, SHA-256 y tamaño` en `<HSS_EDGE_DATA_DIR>/camera-lab/cleared.json` (los 2000 más recientes, sin fotos). Un hallazgo cuya foto se retuvo no figura ahí.
+- Al llegar el comando, la fuente lee la foto otra vez del banco y la usa solo si el SHA-256 y el tamaño son los de la foto aprobada. Si cambió o ya no existe, la respuesta es `rejected` / `not_found`.
+- `kind: clip` → `rejected` / `unsupported` (este borde no tiene clips). Banco caído o sin respuesta → `failed` / `camera_offline`.
+- Respuesta `ok`: `{kind, sha256, bytes, frame}`. `frame` sale del propio JPEG (marcador SOF0, SOF1 o SOF2). No lleva `boxes`: el hallazgo ya los tiene.
+- La respuesta hace de manifiesto. El archivo entra en la misma cola de subida que la evidencia en vivo (`Uploader.enqueue`) solo después de publicar la respuesta. Con la cola llena, el log registra `evidence not queued: upload queue full`.
+- Ningún log lleva la foto: solo el `findingId` y el resultado.
 
 ## Doble de `visionkit`
 

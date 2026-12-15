@@ -12,14 +12,14 @@ from typing import Any
 import pytest
 
 from hss_edge.agent import Agent
-from hss_edge.contract import data_check, event_issues
+from hss_edge.contract import MESSAGE_TYPES, build_topic, data_check, edge_source, event_issues, make_event
 from hss_edge.log import Logger
 from hss_edge.mapping import finding_id, pixel_box
 from hss_edge.sources.base import SourceEvent
 from hss_edge.sources.camera_lab import MAX_JSON_BYTES, BenchClient, BenchError, CameraLabSource
 from hss_edge.uploader import Uploader
 
-from conftest import FakeClock, FakeLink
+from conftest import PUBLISHED, FakeClock, FakeLink
 from fake_bench import FAKE_JPEG, FakeBench, Reply, fixture, free_port, raw_server, running_bench
 
 EVENTS_PATH = "/api/epp/eventos?limit=100"
@@ -96,6 +96,11 @@ def _kinds(events: list[SourceEvent]) -> list[str]:
 def _assert_valid(events: list[SourceEvent]) -> None:
     for event in events:
         assert data_check(event.kind, event.data) == [], event.kind
+        if "path" in event.data or "occupancy" in event.data:
+            # With HSS_EDGE_DUMP_DIR set, the session also writes these messages for the TypeScript validator
+            # (`validate-events.ts`): the episode closes with a path, the observations with an occupancy grid.
+            envelope = make_event(type=MESSAGE_TYPES[event.kind], source=edge_source("P-11"), data=event.data, seq=1)
+            PUBLISHED.append((build_topic("P-11", event.kind), json.dumps(envelope, ensure_ascii=False)))
 
 
 @pytest.fixture
@@ -338,7 +343,12 @@ def test_a_restart_does_not_send_an_event_twice(setup: Setup, bench: FakeBench) 
     setup.source.stop()
     setup.source = setup.new_source()
     events = setup.step(AFTER_EVENTS + 2)
-    assert "finding" not in _kinds(events)
+    # No event is sent as a new finding. The episodes the first run left open resume or close (restart safety):
+    # only `closed` messages of findings already sent come out.
+    findings = [e.data for e in events if e.kind == "finding"]
+    assert {f["status"] for f in findings} == {"closed"}
+    assert "evidence" not in _kinds(events)
+    assert len(findings) == 3  # 4 episodes were open: the one seen 12 s ago resumes, the others were seen 17 s ago
 
 
 def test_a_crash_before_the_outbox_sends_again_with_the_same_id(setup: Setup, bench: FakeBench) -> None:
@@ -741,3 +751,491 @@ def test_a_full_upload_queue_sends_the_finding_without_thumbnail(
     assert _kinds(events).count("evidence") == 3
     assert setup.source.withheld == {"upload_queue_full": 5}
     assert '"reason":"upload_queue_full","count":5' in log_stream.getvalue()
+
+
+# ---------------------------------------------------------------- cleared photos (evidence.fetch)
+
+
+def _cleared_file(setup: Setup) -> Path:
+    return setup.tmp / "camera-lab" / "cleared.json"
+
+
+def _send_all(setup: Setup, bench: FakeBench) -> list[SourceEvent]:
+    setup.step(BEFORE_EVENTS)
+    bench.set_json(EVENTS_PATH, fixture("eventos"))
+    return setup.step(AFTER_EVENTS)
+
+
+def test_a_finding_sent_with_its_thumbnail_is_cleared_and_saved(setup: Setup, bench: FakeBench) -> None:
+    events = _send_all(setup, bench)
+    findings = [e.data for e in events if e.kind == "finding"]
+    assert len(findings) == 8
+    digest = hashlib.sha256(FAKE_JPEG).hexdigest()
+    saved = json.loads(_cleared_file(setup).read_text(encoding="utf-8"))
+    assert saved["version"] == 1
+    assert {entry["findingId"] for entry in saved["entries"]} == {f["findingId"] for f in findings}
+    assert {(e["sha256"], e["bytes"]) for e in saved["entries"]} == {(digest, len(FAKE_JPEG))}
+    assert all(setup.source.cleared_photo(f["findingId"]) == FAKE_JPEG for f in findings)
+    # The file keeps hashes and ids, never a photo.
+    assert FAKE_JPEG not in _cleared_file(setup).read_bytes()
+
+
+def test_the_cleared_photos_are_loaded_again_after_a_restart(setup: Setup, bench: FakeBench) -> None:
+    events = _send_all(setup, bench)
+    fid = next(e.data["findingId"] for e in events if e.kind == "finding")
+    setup.source.poll("2026-12-11T20:51:31.000Z")
+    setup.source.stop()
+    setup.source = setup.new_source()
+    assert setup.source.cleared_photo(fid) == FAKE_JPEG
+    assert setup.source.cleared_photo("0b6f3c1e-2d4a-4e8b-9c7d-1a2b3c4d5e6f") is None
+
+
+def test_a_finding_without_a_proof_is_never_cleared(
+    tmp_path: Path, inventory: dict[str, Any], log: Logger, bench: FakeBench
+) -> None:
+    setup = Setup(tmp_path, inventory, log, bench.port)  # the events are listed before any proof
+    events = setup.step(AFTER_EVENTS)
+    findings = [e.data for e in events if e.kind == "finding"]
+    assert len(findings) == 8
+    assert all(setup.source.cleared_photo(f["findingId"]) is None for f in findings)
+    assert not _cleared_file(setup).exists()
+    assert not any(path.endswith(".jpg") for path in bench.requests)
+
+
+def test_a_finding_without_a_photo_or_a_free_place_is_never_cleared(
+    tmp_path: Path, inventory: dict[str, Any], log: Logger, bench: FakeBench
+) -> None:
+    bench.set_json(EVENTS_PATH, [])
+    setup = Setup(tmp_path, inventory, log, bench.port, max_jobs=3)
+    setup.step(BEFORE_EVENTS)
+    bench.set_json(EVENTS_PATH, fixture("eventos"))
+    bench.replies.pop(f"/api/epp/eventos/{fixture('eventos')[0]['id']}.jpg")
+    events = setup.step(AFTER_EVENTS)
+    findings = [e.data for e in events if e.kind == "finding"]
+    saved = json.loads(_cleared_file(setup).read_text(encoding="utf-8"))["entries"]
+    assert len(saved) == 3  # 8 findings: 1 without photo, 3 sent with it, 4 refused by the full queue
+    sent = {f["findingId"] for f in findings if f["evidence"]["thumbnail"] is not None}
+    assert {entry["findingId"] for entry in saved} == sent
+
+
+def test_only_the_cleared_bytes_leave(setup: Setup, bench: FakeBench, log_stream: io.StringIO) -> None:
+    events = _send_all(setup, bench)
+    finding = next(e.data for e in events if e.kind == "finding")
+    path = f"/api/epp/eventos/{fixture('eventos')[0]['id']}.jpg"
+    fid = finding_id("P-11", fixture("eventos")[0]["id"])
+    # Same size, other bytes (the bench drew on it, or the photo was replaced).
+    bench.set(path, Reply(body=b"\xff\xd8\xff\xe0" + b"X" * (len(FAKE_JPEG) - 4), content_type="image/jpeg"))
+    assert len(bench.replies[path].body) == len(FAKE_JPEG)
+    assert setup.source.cleared_photo(fid) is None
+    # Other size.
+    bench.set(path, Reply(body=FAKE_JPEG + b"\x00", content_type="image/jpeg"))
+    assert setup.source.cleared_photo(fid) is None
+    # Not a JPEG, no photo any more.
+    bench.set(path, Reply(body=b"<html>", content_type="text/html"))
+    assert setup.source.cleared_photo(fid) is None
+    bench.set(path, Reply(status=404, body=b"{}"))
+    assert setup.source.cleared_photo(fid) is None
+    assert log_stream.getvalue().count("cleared photo") >= 4
+    assert finding["findingId"]
+    # The bench is back with the cleared bytes.
+    bench.set(path, Reply(body=FAKE_JPEG, content_type="image/jpeg"))
+    assert setup.source.cleared_photo(fid) == FAKE_JPEG
+
+
+@pytest.mark.parametrize("reply", [Reply(body=b"x", delay_sec=1.5), Reply(status=500, body=b"x")])
+def test_a_bench_that_does_not_answer_raises(setup: Setup, bench: FakeBench, reply: Reply) -> None:
+    _send_all(setup, bench)
+    bench.set(f"/api/epp/eventos/{fixture('eventos')[0]['id']}.jpg", reply)
+    with pytest.raises(BenchError):
+        setup.source.cleared_photo(finding_id("P-11", fixture("eventos")[0]["id"]))
+
+
+def test_a_bench_that_is_down_raises(setup: Setup, bench: FakeBench) -> None:
+    _send_all(setup, bench)
+    setup.port = free_port()
+    setup.source = setup.new_source()
+    with pytest.raises(BenchError) as caught:
+        setup.source.cleared_photo(finding_id("P-11", fixture("eventos")[0]["id"]))
+    assert caught.value.reason == "unreachable"
+
+
+def test_a_corrupt_cleared_file_starts_empty(setup: Setup, bench: FakeBench, log_stream: io.StringIO) -> None:
+    events = _send_all(setup, bench)
+    fid = next(e.data["findingId"] for e in events if e.kind == "finding")
+    _cleared_file(setup).write_text("{nope", encoding="utf-8")
+    setup.source.stop()
+    setup.source = setup.new_source()
+    assert "cleared photos unreadable" in log_stream.getvalue()
+    assert setup.source.cleared_photo(fid) is None
+
+
+def _entry(index: int = 0, **changes: Any) -> dict[str, Any]:
+    event_id = fixture("eventos")[index]["id"]
+    return {
+        "findingId": finding_id("P-11", event_id),
+        "eventId": event_id,
+        "sha256": hashlib.sha256(FAKE_JPEG).hexdigest(),
+        "bytes": len(FAKE_JPEG),
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [],
+        {"version": 2, "entries": [_entry()]},
+        {"version": 1, "entries": "x"},
+        {"version": 1, "entries": [5]},
+        {
+            "version": 1,
+            "entries": [_entry(findingId="0b6f3c1e-2d4a-4e8b-9c7d-1a2b3c4d5e6f")],
+        },  # not derived from the event
+        {"version": 1, "entries": [_entry(eventId="../../etc")]},
+        {"version": 1, "entries": [_entry(sha256="A" * 64)]},
+        {"version": 1, "entries": [_entry(sha256="a" * 63)]},
+        {"version": 1, "entries": [_entry(bytes=0)]},
+        {"version": 1, "entries": [_entry(bytes=1_048_577)]},
+        {"version": 1, "entries": [_entry(bytes=True)]},
+        {"version": 1, "entries": [_entry(bytes="9")]},
+        {"version": 1, "entries": [_entry(), {"findingId": 1}]},  # a good entry beside a bad one: the file is refused
+    ],
+)
+def test_a_cleared_file_with_a_bad_content_starts_empty(
+    setup: Setup, bench: FakeBench, log_stream: io.StringIO, content: object
+) -> None:
+    _cleared_file(setup).write_text(json.dumps(content), encoding="utf-8")
+    setup.source.stop()
+    setup.source = setup.new_source()
+    assert "cleared photos unreadable" in log_stream.getvalue()
+    assert setup.source.cleared_photo(_entry()["findingId"]) is None
+    assert not any(path.endswith(".jpg") for path in bench.requests)
+
+
+def test_a_valid_cleared_file_is_loaded(setup: Setup, bench: FakeBench) -> None:
+    _cleared_file(setup).write_text(json.dumps({"version": 1, "entries": [_entry(0), _entry(1)]}), encoding="utf-8")
+    setup.source.stop()
+    setup.source = setup.new_source()
+    assert setup.source.cleared_photo(_entry(1)["findingId"]) == FAKE_JPEG
+
+
+def test_the_cleared_photos_keep_only_the_newest(
+    setup: Setup, bench: FakeBench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("hss_edge.sources.camera_lab.MAX_SEEN", 3)
+    events = _send_all(setup, bench)
+    findings = [e.data["findingId"] for e in events if e.kind == "finding"]  # in time order, newest last
+    saved = [entry["findingId"] for entry in json.loads(_cleared_file(setup).read_text(encoding="utf-8"))["entries"]]
+    assert saved == findings[-3:]
+    assert setup.source.cleared_photo(findings[0]) is None
+    assert setup.source.cleared_photo(findings[-1]) == FAKE_JPEG
+    # The bound also applies at load.
+    _cleared_file(setup).write_text(
+        json.dumps({"version": 1, "entries": [_entry(i) for i in range(5)]}), encoding="utf-8"
+    )
+    setup.source.stop()
+    setup.source = setup.new_source()
+    assert setup.source.cleared_photo(_entry(0)["findingId"]) is None
+    assert setup.source.cleared_photo(_entry(4)["findingId"]) == FAKE_JPEG
+
+
+def test_the_cleared_file_is_saved_before_the_event_ids(setup: Setup, bench: FakeBench) -> None:
+    _send_all(setup, bench)  # no `poll()` after the cycle: `seen.json` does not exist yet
+    assert _cleared_file(setup).exists()
+    assert not (setup.tmp / "camera-lab" / "seen.json").exists()
+
+
+# ---------------------------------------------------------------- episodes (ADR 0034)
+
+
+def alarm(number: int, track: int | None, at: float, kind: str = "casco") -> dict[str, Any]:
+    """A bench event as `/api/epp/eventos` lists it. The bench re-arms an alarm every second or so."""
+    return {"id": f"{number:012x}", "kind": kind, "camera": "panorama", "track_id": track, "zone": None, "t": at,
+            "wall_time": "2026-12-11T20:51:20+00:00", "vehicle_id": None, "distance": None}  # fmt: skip
+
+
+def crowd(bench: FakeBench, people: dict[int, tuple[float, float, str]], vest: str = "yes") -> None:
+    """`/api/observations` with people `track -> (x, y, helmet)`. Boxes are 0.06 x 0.3 of the frame."""
+    items = [{"track_id": track, "bbox": [x, y, 0.06, 0.3], "helmet": helmet, "vest": vest}
+             for track, (x, y, helmet) in people.items()]  # fmt: skip
+    bench.set_json("/api/observations", {"timestamp": 0, "people": items})
+
+
+class Alarms:
+    """The event list of the bench: new alarms go first, at most 100 are listed."""
+
+    def __init__(self, bench: FakeBench) -> None:
+        self.bench = bench
+        self.count = 0
+        self.listed: list[dict[str, Any]] = []
+
+    def raise_for(self, tracks: list[int], at: float, kind: str = "casco") -> None:
+        for track in tracks:
+            self.count += 1
+            self.listed.insert(0, alarm(self.count, track, at, kind))
+        self.listed = self.listed[:100]
+        self.bench.set_json(EVENTS_PATH, self.listed)
+
+
+def findings_of(events: list[SourceEvent]) -> list[dict[str, Any]]:
+    return [e.data for e in events if e.kind == "finding"]
+
+
+@pytest.fixture
+def lone(tmp_path: Path, inventory: dict[str, Any], log: Logger, bench: FakeBench) -> Setup:
+    """A source without uploader: the episodes do not depend on the photo."""
+    bench.set_json(EVENTS_PATH, [])
+    crowd(bench, {})
+    return Setup(tmp_path, inventory, log, bench.port, upload=False)
+
+
+def test_six_people_without_helmets_are_six_findings_not_one_per_alarm(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    people = {track: (0.1 + 0.13 * track, 0.5, "no") for track in range(1, 7)}
+    crowd(bench, people)
+    alarms = Alarms(bench)
+    opened: list[dict[str, Any]] = []
+    for cycle in range(20):  # 40 s, an alarm for each person every cycle
+        at = AFTER_EVENTS + 2 * cycle
+        alarms.raise_for(list(people), at - 1)
+        events = lone.step(at)
+        _assert_valid(events)
+        opened += findings_of(events)
+    assert len(opened) == 6
+    assert {f["status"] for f in opened} == {"open"} and {f["closedAt"] for f in opened} == {None}
+    assert len({f["findingId"] for f in opened}) == 6
+    # Everybody leaves: 6 closed messages, the same findings, 15 s after the last sighting.
+    crowd(bench, {})
+    closed: list[dict[str, Any]] = []
+    for cycle in range(12):
+        closed += findings_of(lone.step(AFTER_EVENTS + 40 + 2 * cycle))
+    assert sorted(f["findingId"] for f in closed) == sorted(f["findingId"] for f in opened)
+    assert {f["status"] for f in closed} == {"closed"}
+    last_seen = AFTER_EVENTS + 38
+    assert {f["closedAt"] for f in closed} == {mapping_iso(last_seen)}
+    assert all(len(f["path"]) == 1 for f in closed)  # nobody moved: the start point only
+    # The closed message is the open one again: nothing else changes.
+    by_id = {f["findingId"]: f for f in opened}
+    for finding in closed:
+        original = by_id[finding["findingId"]]
+        assert {k: v for k, v in finding.items() if k not in ("status", "closedAt", "path")} == {
+            k: v for k, v in original.items() if k not in ("status", "closedAt")
+        }
+
+
+def mapping_iso(at: float) -> str:
+    from hss_edge.mapping import epoch_to_iso
+
+    return epoch_to_iso(at)
+
+
+def test_a_renumbered_person_stays_in_its_episode_and_the_path_is_continuous(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    alarms = Alarms(bench)
+    track = 1
+    sent: list[dict[str, Any]] = []
+    for cycle in range(12):
+        at = AFTER_EVENTS + 2 * cycle
+        if cycle == 5:
+            track = 9  # the tracker gives the person another number
+        crowd(bench, {track: (0.2 + 0.03 * cycle, 0.5, "no")})
+        alarms.raise_for([track], at - 1)
+        sent += findings_of(lone.step(at))
+    assert [f["status"] for f in sent] == ["open"]
+    # The person puts the helmet on: one closed message with the whole route, 2 tracks long.
+    for cycle in range(12, 18):
+        crowd(bench, {track: (0.2 + 0.03 * cycle, 0.5, "yes")})
+        sent += findings_of(lone.step(AFTER_EVENTS + 2 * cycle))
+    assert [f["status"] for f in sent] == ["open", "closed"]
+    closed = sent[1]
+    assert closed["findingId"] == sent[0]["findingId"]
+    xs = [p["x"] for p in closed["path"]]
+    assert len(xs) >= 10 and xs == sorted(xs)
+    assert closed["closedAt"] == mapping_iso(AFTER_EVENTS + 24)  # the first sample with the helmet
+    _assert_valid([SourceEvent("finding", closed, closed["closedAt"])])
+
+
+def test_the_same_person_without_the_helmet_again_is_a_new_finding(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    alarms = Alarms(bench)
+    sent: list[dict[str, Any]] = []
+    for cycle, helmet in enumerate(["no"] * 3 + ["yes"] * 5 + ["no"] * 4):
+        at = AFTER_EVENTS + 2 * cycle
+        crowd(bench, {3: (0.4, 0.5, helmet)})
+        if helmet == "no":
+            alarms.raise_for([3], at - 0.5)
+        sent += findings_of(lone.step(at))
+    assert [f["status"] for f in sent] == ["open", "closed", "open"]
+    assert sent[0]["findingId"] != sent[2]["findingId"]
+
+
+def test_the_bench_alarms_older_than_the_end_of_the_episode_do_not_reopen_it(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    alarms = Alarms(bench)
+    sent: list[dict[str, Any]] = []
+    for cycle in range(9):
+        at = AFTER_EVENTS + 2 * cycle
+        crowd(bench, {3: (0.4, 0.5, "no" if cycle < 2 else "yes")})
+        if cycle < 2:
+            alarms.raise_for([3], at - 0.5)
+        sent += findings_of(lone.step(at))
+    assert [f["status"] for f in sent] == ["open", "closed"]
+    # An alarm of before the helmet shows up late in the list (a restart of the bench, a slow read): stale.
+    alarms.raise_for([3], AFTER_EVENTS + 1)
+    assert findings_of(lone.step(AFTER_EVENTS + 18)) == []
+
+
+def test_other_kinds_and_events_without_a_track_are_still_one_closed_finding_each(
+    lone: Setup, bench: FakeBench
+) -> None:
+    lone.step(BEFORE_EVENTS)
+    bench.set_json(EVENTS_PATH, [*fixture("eventos"), alarm(0xAB, None, AFTER_EVENTS - 3)])
+    sent = findings_of(lone.step(AFTER_EVENTS))
+    by_type = {}
+    for finding in sent:
+        by_type.setdefault(finding["eventTypeId"], []).append(finding["status"])
+    assert by_type["restricted_zone_entry"] == ["closed"] * 3
+    assert by_type["phone_in_prohibited_zone"] == ["closed"]
+    assert sorted(by_type["no_helmet"]) == ["closed", "open", "open"]  # the one without a track is closed
+    assert sorted(by_type["no_vest"]) == ["open", "open"]
+    assert all(f["closedAt"] == f["capturedAt"] for f in sent if f["status"] == "closed")
+
+
+def test_the_episodes_are_saved_and_a_restart_resumes_them(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    alarms = Alarms(bench)
+    crowd(bench, {5: (0.4, 0.5, "no")})
+    alarms.raise_for([5], AFTER_EVENTS - 1)
+    (opened,) = findings_of(lone.step(AFTER_EVENTS))
+    lone.source.stop()
+    saved = (lone.tmp / "camera-lab" / "episodes.json").read_text(encoding="utf-8")
+    assert opened["findingId"] in saved and "track" not in saved.lower()
+    # Restart 4 s later: the episode resumes and the person comes back with another number.
+    lone.clock.now = AFTER_EVENTS + 4
+    lone.source = lone.new_source()
+    crowd(bench, {8: (0.41, 0.5, "no")})
+    alarms.raise_for([8], AFTER_EVENTS + 4)
+    assert findings_of(lone.step(AFTER_EVENTS + 6)) == []
+    for cycle in range(4):
+        crowd(bench, {8: (0.41, 0.5, "yes")})
+        sent = findings_of(lone.step(AFTER_EVENTS + 8 + 2 * cycle))
+    assert [(f["findingId"], f["status"]) for f in sent] == [(opened["findingId"], "closed")]
+
+
+def test_a_restart_after_the_exit_time_closes_the_episode_at_once(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    crowd(bench, {5: (0.4, 0.5, "no")})
+    Alarms(bench).raise_for([5], AFTER_EVENTS - 1)
+    (opened,) = findings_of(lone.step(AFTER_EVENTS))
+    lone.source.stop()
+    lone.clock.now = AFTER_EVENTS + 120
+    lone.source = lone.new_source()
+    (closed,) = findings_of(lone.source.poll("2026-12-11T20:53:30.000Z"))
+    assert (closed["findingId"], closed["status"]) == (opened["findingId"], "closed")
+    assert closed["closedAt"] == opened["capturedAt"]  # last seen when the event was handled
+    # Closed and handed to the agent: a second restart does not send it again.
+    lone.source.poll("2026-12-11T20:53:31.000Z")
+    lone.source.step()
+    lone.source.stop()
+    lone.source = lone.new_source()
+    assert findings_of(lone.source.poll("2026-12-11T20:53:32.000Z")) == []
+
+
+def test_a_closed_message_not_taken_by_the_agent_is_sent_again_after_a_restart(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    crowd(bench, {5: (0.4, 0.5, "no")})
+    Alarms(bench).raise_for([5], AFTER_EVENTS - 1)
+    lone.step(AFTER_EVENTS)
+    crowd(bench, {})
+    lone.clock.now = AFTER_EVENTS + 20
+    lone.source.step()  # the episode closes; the process dies before `poll`
+    lone.source.stop()
+    lone.source = lone.new_source()
+    (closed,) = findings_of(lone.source.poll("2026-12-11T20:53:30.000Z"))
+    assert closed["status"] == "closed"
+
+
+def test_a_corrupt_episodes_file_starts_empty(setup: Setup, log_stream: io.StringIO) -> None:
+    setup.source.stop()  # `stop` saves the episodes: write the bad file after it
+    (setup.tmp / "camera-lab" / "episodes.json").write_text('{"version":1,"episodes":[7]}', encoding="utf-8")
+    setup.source = setup.new_source()
+    assert "episodes unreadable" in log_stream.getvalue()
+    assert findings_of(setup.source.poll("2026-12-11T20:53:30.000Z")) == []
+
+
+def test_without_a_usable_proof_the_observations_are_not_read_and_the_episodes_close(
+    lone: Setup, bench: FakeBench
+) -> None:
+    lone.step(BEFORE_EVENTS)
+    crowd(bench, {5: (0.4, 0.5, "no")})
+    Alarms(bench).raise_for([5], AFTER_EVENTS - 1)
+    (opened,) = findings_of(lone.step(AFTER_EVENTS))
+    bench.set_json("/api/anonimizacion", {"source": "visionkit", "method": "blur", "state": "Error en panorama: x"})
+    before = len(bench.requests)
+    sent: list[dict[str, Any]] = []
+    for cycle in range(1, 9):
+        sent += findings_of(lone.step(AFTER_EVENTS + 2 * cycle))
+    assert "/api/observations" not in bench.requests[before:]
+    assert [(f["findingId"], f["status"]) for f in sent] == [(opened["findingId"], "closed")]
+
+
+def test_a_bench_that_is_down_closes_the_episodes_too(tmp_path: Path, inventory: dict[str, Any], log: Logger) -> None:
+    with running_bench() as bench:
+        bench.set_json(EVENTS_PATH, [])
+        crowd(bench, {5: (0.4, 0.5, "no")})
+        lone = Setup(tmp_path, inventory, log, bench.port, upload=False)
+        lone.step(BEFORE_EVENTS)
+        Alarms(bench).raise_for([5], AFTER_EVENTS - 1)
+        (opened,) = findings_of(lone.step(AFTER_EVENTS))
+    sent = findings_of(lone.step(AFTER_EVENTS + 20))
+    assert [(f["findingId"], f["status"]) for f in sent] == [(opened["findingId"], "closed")]
+
+
+def test_no_person_number_in_the_episodes_messages_or_logs(
+    lone: Setup, bench: FakeBench, log_stream: io.StringIO
+) -> None:
+    lone.step(BEFORE_EVENTS)
+    alarms = Alarms(bench)
+    published: list[SourceEvent] = []
+    for cycle in range(14):
+        at = AFTER_EVENTS + 2 * cycle
+        crowd(bench, {4242: (0.2 + 0.02 * cycle, 0.5, "no" if cycle < 8 else "yes")})
+        if cycle < 8:
+            alarms.raise_for([4242], at - 1)
+        published += lone.step(at)
+    assert [f["status"] for f in findings_of(published)] == ["open", "closed"]
+    text = json.dumps([e.data for e in published]) + log_stream.getvalue()
+    assert "4242" not in text
+    assert "4242" not in (lone.tmp / "camera-lab" / "episodes.json").read_text(encoding="utf-8")
+    _assert_valid(published)
+
+
+def test_an_open_finding_keeps_its_photo_and_the_cleared_photo_can_be_fetched(setup: Setup, bench: FakeBench) -> None:
+    setup.step(BEFORE_EVENTS)
+    crowd(bench, {2: (0.1512, 0.6, "no")})
+    bench.set_json(EVENTS_PATH, [fixture("eventos")[1]])  # casco, track 2
+    events = setup.step(AFTER_EVENTS)
+    (finding,) = findings_of(events)
+    assert finding["status"] == "open" and finding["evidence"]["thumbnail"] is not None
+    assert _kinds(events) == ["finding", "evidence"]
+    assert setup.source.cleared_photo(finding["findingId"]) == FAKE_JPEG
+
+
+def test_the_observations_carry_the_anonymous_occupancy_of_the_period(setup: Setup, bench: FakeBench) -> None:
+    boundary = 1_797_022_320.0
+    setup.step(BEFORE_EVENTS)
+    setup.step(boundary)
+    setup.step(boundary + 30)
+    events = setup.step(boundary + 60)
+    (obs,) = [e.data for e in events if e.kind == "obs"]
+    assert data_check("obs", obs) == []
+    occupancy = obs["occupancy"]
+    assert (occupancy["cameraId"], occupancy["cols"], occupancy["rows"]) == ("P-11-PAN-1", 32, 10)
+    assert occupancy["frame"] == {"width": 1280, "height": 720}
+    # 4 people in 3 samples. The first person has its feet at (0.7276, 0.85): column 23, row 8.
+    assert sum(occupancy["cells"]) == 12
+    assert occupancy["cells"][8 * 32 + 23] == 3
+    # The next period starts from zero.
+    setup.step(boundary + 90)
+    (next_obs,) = [e.data for e in setup.step(boundary + 120) if e.kind == "obs"]
+    assert sum(next_obs["occupancy"]["cells"]) == 8

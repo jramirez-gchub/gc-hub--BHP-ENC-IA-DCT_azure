@@ -27,7 +27,7 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 2. No edites `contract/edge-contract.schema.json` a mano. Cópialo de `packages/edge-contract/schema/`.
 3. Si el contrato agrega un `refine` o un `superRefine` a un mensaje que el borde envía, pórtalo a `contract/rules.py` en el mismo pull request.
 4. Agrega al menos 1 vector inválido en `packages/edge-contract/vectors/` por cada regla nueva. Vitest y pytest deben dar el mismo veredicto.
-5. Ningún mensaje lleva `trackId`, `personId` ni otro identificador de persona. El número de seguimiento de `camera-lab` vive solo en memoria.
+5. Ningún mensaje lleva `trackId`, `personId` ni otro identificador de persona. El número de seguimiento de `camera-lab` vive solo en memoria. Las únicas posiciones de personas que salen son `finding.path` (recorrido de la persona durante su episodio, sin identificador) y `observations.occupancy` (conteos por celda), ADR 0034.
 6. `source` es siempre `gchub/edge/<punto>`. El punto sale de la configuración, nunca de un dato externo.
 7. Usa `uuid.uuid4()` para los ID. No uses `random` para un ID ni para un token.
 

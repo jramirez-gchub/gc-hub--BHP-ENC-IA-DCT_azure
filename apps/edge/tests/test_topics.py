@@ -70,6 +70,7 @@ def test_qos_and_retain_of_the_sendable_kinds() -> None:
         "evidence": (1, False),
         "health": (1, False),
         "tel": (0, False),
+        "cmd_res": (1, False),
     }
     assert all(TOPIC_SPECS[kind].direction == "edge_to_cloud" for kind in SENDABLE_KINDS)
 
@@ -104,4 +105,8 @@ def test_broker_acl_lets_the_edge_publish_every_sendable_kind() -> None:
     acl = (REPO_DIR / "infra" / "sim" / "mosquitto.acl").read_text(encoding="utf-8")
     writes = {line.split()[-1] for line in acl.splitlines() if line.startswith("pattern write")}
     for kind in SENDABLE_KINDS:
-        assert build_topic("P-11", kind).replace("P-11", "%u") in writes
+        if kind == "cmd_res":
+            topic = build_topic("P-11", kind, "live.start").replace("live.start", "+")
+        else:
+            topic = build_topic("P-11", kind)
+        assert topic.replace("P-11", "%u") in writes

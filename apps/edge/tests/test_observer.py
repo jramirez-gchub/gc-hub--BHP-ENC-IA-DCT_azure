@@ -172,3 +172,83 @@ def test_a_known_track_still_counts_when_the_zone_is_full() -> None:
     _fill(observer, [], BOUNDARY + 20, BOUNDARY + 60)
     (message,) = observer.close_due(BOUNDARY + 60)
     assert (message["observations"], message["noHelmet"], message["dataGap"]) == (MAX_TRACKS_PER_ZONE, 1, False)
+
+
+# ---------------------------------------------------------------- occupancy (ADR 0034)
+
+FRAME = (1280, 720)
+
+
+def _person(x: float, y: float, track: int | None = 1, w: float = 0.06, h: float = 0.3) -> Person:
+    return Person((x, y, w, h), "yes", "yes", track)
+
+
+def test_the_occupancy_counts_the_foot_points_in_a_32_x_10_grid() -> None:
+    observer = Observer("P-11", ZONE, 60, 10.0, camera_id="P-11-PAN-1")
+    observer.start(BOUNDARY - 5)
+    # Feet at (0.5, 0.8): column 16, row 8. A person without a track number counts too (nobody is told apart).
+    people = [_person(0.47, 0.5), _person(0.47, 0.5, track=2), _person(0.47, 0.5, track=None), _person(0.0, 0.0)]
+    _fill_frame(observer, people, BOUNDARY, BOUNDARY + 60)
+    (message,) = observer.close_due(BOUNDARY + 60)
+    assert data_check("obs", message) == []
+    occupancy = message["occupancy"]
+    assert (occupancy["cameraId"], occupancy["cols"], occupancy["rows"]) == ("P-11-PAN-1", 32, 10)
+    assert occupancy["frame"] == {"width": 1280, "height": 720}
+    cells = occupancy["cells"]
+    assert len(cells) == 320
+    assert cells[8 * 32 + 16] == 3 * 6  # 3 people, 6 samples
+    assert cells[0 * 32 + 0] == 0 and cells[3 * 32 + 0] == 6  # feet of the person at the corner: (0.03, 0.3)
+    assert sum(cells) == 4 * 6
+    assert "track" not in json.dumps(message)
+
+
+def _fill_frame(observer: Observer, people: list[Person] | None, start: float, end: float) -> None:
+    t = start
+    while t < end:
+        observer.sample(t, people, FRAME)
+        t += 10.0
+
+
+def test_the_occupancy_cell_of_a_foot_on_the_edge_of_the_frame_stays_inside_the_grid() -> None:
+    observer = Observer("P-11", ZONE, 60, 10.0, camera_id="P-11-PAN-1")
+    observer.start(BOUNDARY - 5)
+    # The feet of this person are at (1.0, 1.0): the last cell, not one past it.
+    _fill_frame(observer, [_person(0.97, 0.7)], BOUNDARY, BOUNDARY + 60)
+    (message,) = observer.close_due(BOUNDARY + 60)
+    assert message["occupancy"]["cells"][-1] == 6
+    assert data_check("obs", message) == []
+
+
+def test_the_occupancy_goes_in_the_message_of_the_first_zone_of_the_camera_only() -> None:
+    zones = [ObservedZone("Z-P11-MON"), ObservedZone("Z-P11-MON2")]
+    observer = Observer("P-11", zones, 60, 10.0, camera_id="P-11-PAN-1")
+    observer.start(BOUNDARY - 5)
+    _fill_frame(observer, [_person(0.47, 0.5)], BOUNDARY, BOUNDARY + 60)
+    first, second = observer.close_due(BOUNDARY + 60)
+    assert sum(first["occupancy"]["cells"]) == 6
+    assert "occupancy" not in second
+
+
+def test_the_occupancy_starts_from_zero_each_period_and_skips_a_sample_without_data() -> None:
+    observer = Observer("P-11", ZONE, 60, 10.0, camera_id="P-11-PAN-1")
+    observer.start(BOUNDARY - 5)
+    _fill_frame(observer, [_person(0.47, 0.5)], BOUNDARY, BOUNDARY + 60)
+    (first,) = observer.close_due(BOUNDARY + 60)
+    assert sum(first["occupancy"]["cells"]) == 6
+    _fill_frame(observer, None, BOUNDARY + 60, BOUNDARY + 120)  # the bench gave nothing
+    (second,) = observer.close_due(BOUNDARY + 120)
+    assert second["dataGap"] is True
+    assert sum(second["occupancy"]["cells"]) == 0
+
+
+def test_without_a_camera_or_a_frame_there_is_no_occupancy() -> None:
+    without_camera = Observer("P-11", ZONE, 60, 10.0)
+    without_camera.start(BOUNDARY - 5)
+    _fill_frame(without_camera, [_person(0.47, 0.5)], BOUNDARY, BOUNDARY + 60)
+    (message,) = without_camera.close_due(BOUNDARY + 60)
+    assert "occupancy" not in message
+    without_frame = Observer("P-11", ZONE, 60, 10.0, camera_id="P-11-PAN-1")
+    without_frame.start(BOUNDARY - 5)
+    _fill(without_frame, [_person(0.47, 0.5)], BOUNDARY, BOUNDARY + 60)  # no frame given
+    (message,) = without_frame.close_due(BOUNDARY + 60)
+    assert "occupancy" not in message
