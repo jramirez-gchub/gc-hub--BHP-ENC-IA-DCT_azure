@@ -30,11 +30,25 @@ type View
 /** At most this many polls of one file (about 1 min with Retry-After 2 s). */
 const MAX_POLLS = 30
 const showBoxes = ref(true)
+/** The path of the person during the episode (ADR 0034). Off by default: the boxes are the first thing to see. */
+const showPath = ref(false)
+const path = computed(() => props.finding.path ?? [])
 const mode = ref<'image' | 'clip'>('image')
 const expanded = ref(false)
 const clipError = ref(false)
 /** False until the <img> has decoded: the skeleton stays in its place, so the layout does not move. */
 const imageLoaded = ref(false)
+/**
+ * Width / height of the photo once decoded. The frame takes it, so the whole photo shows and the boxes (normalized
+ * on the full photo) land on the people: a 16:9 frame with `object-cover` cut a 180 degree panorama (3.4:1) to its
+ * middle half and moved every box.
+ */
+const imageAspect = ref<number | null>(null)
+function onImageLoad(event: Event) {
+  const img = event.target as HTMLImageElement
+  imageAspect.value = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : null
+  imageLoaded.value = true
+}
 const imageBroken = ref(false)
 const video = ref<HTMLVideoElement | null>(null)
 const views = reactive<Record<'image' | 'clip', View>>({ image: { state: 'loading' }, clip: { state: 'loading' } })
@@ -133,7 +147,12 @@ function step(direction: 1 | -1) {
       </Button>
     </div>
 
-    <div v-else class="relative aspect-video overflow-hidden rounded-[10px] border bg-muted">
+    <div
+      v-else
+      class="relative overflow-hidden rounded-[10px] border bg-muted"
+      :class="{ 'aspect-video': mode !== 'image' || imageAspect === null }"
+      :style="mode === 'image' && imageAspect !== null ? { aspectRatio: String(imageAspect) } : undefined"
+    >
       <template v-if="mode === 'image'">
         <Skeleton v-if="!imageLoaded && !imageBroken" class="absolute inset-0 rounded-none" />
         <p v-if="imageBroken" class="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -145,10 +164,11 @@ function step(direction: 1 | -1) {
           :alt="`Evidencia anonimizada de ${props.finding.code}`"
           class="size-full object-cover"
           data-testid="evidence-image"
-          @load="imageLoaded = true"
+          @load="onImageLoad"
           @error="imageBroken = true"
         >
         <TowerEvidenceBoxes v-if="showBoxes && imageLoaded" :boxes="boxes" />
+        <TowerEvidencePath v-if="showPath && imageLoaded" :path="path" />
       </template>
       <template v-else>
         <p v-if="clipError" class="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -177,6 +197,13 @@ function step(direction: 1 | -1) {
       <label v-if="mode === 'image'" class="ml-1 inline-flex items-center gap-2 text-sm">
         <Switch v-model="showBoxes" /> Recuadros
       </label>
+      <label v-if="mode === 'image' && path.length > 0" class="inline-flex items-center gap-2 text-sm" data-testid="evidence-path-toggle">
+        <Switch v-model="showPath" /> Recorrido
+      </label>
+      <span v-if="mode === 'image' && showPath && path.length > 0 && imageView.state === 'ready'" class="inline-flex items-center gap-3 text-xs text-muted-foreground">
+        <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-full bg-status-ok" /> Inicio</span>
+        <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-full bg-status-critical" /> Fin</span>
+      </span>
       <span v-if="mode === 'image' && showBoxes && imageView.state === 'ready'" class="inline-flex items-center gap-3 text-xs text-muted-foreground">
         <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-xs border-2 border-status-critical" /> Hallazgo</span>
         <span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-xs border-2 border-dashed border-series-1" /> Equipo móvil</span>
@@ -190,7 +217,7 @@ function step(direction: 1 | -1) {
       <DialogContent class="sm:max-w-5xl">
         <DialogTitle>{{ props.finding.code }} · {{ props.finding.typeLabel }}</DialogTitle>
         <DialogDescription>Imagen anonimizada en el borde. Tu vista queda en la auditoría.</DialogDescription>
-        <TowerEvidenceZoom :url="imageUrl" :alt="`Evidencia anonimizada de ${props.finding.code}`" :boxes="boxes" :show-boxes="showBoxes" />
+        <TowerEvidenceZoom :url="imageUrl" :alt="`Evidencia anonimizada de ${props.finding.code}`" :boxes="boxes" :show-boxes="showBoxes" :path="path" :show-path="showPath" />
       </DialogContent>
     </Dialog>
   </div>

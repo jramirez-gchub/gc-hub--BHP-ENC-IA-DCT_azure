@@ -153,7 +153,9 @@ describe('round trip: commit -> load = memory', () => {
     const afterEventId = randomUUID()
     expect(ds.addFinding(after, afterEventId)).toBe(true)
     // finding.closed, evidence.record (announce, manifest, fetch with render), finding.evidence (stored file).
-    expect(ds.closeFinding(after.id, '2027-04-04T03:31:07.123Z')).toBe(true)
+    // The path of the episode goes with the close (ADR 0034): fractions of the frame, never an id of a person.
+    const path = [{ at: '2027-04-04T03:30:00.000Z', x: 0.1, y: 0.2 }, { at: '2027-04-04T03:31:07.000Z', x: 0.9, y: 0.8 }]
+    expect(ds.closeFinding(after.id, '2027-04-04T03:31:07.123Z', path)).toBe(true)
     ds.announceEvidence(after.id, ['thumbnail', 'clip'])
     const jpeg = Buffer.from('fake jpeg for the persistence test')
     const expected = { sha256: 'a'.repeat(64), bytes: jpeg.byteLength, source: 'manifest' as const }
@@ -164,6 +166,9 @@ describe('round trip: commit -> load = memory', () => {
     ds.markEvidenceStored(ds.findingsById.get(after.id) as StoredFinding, 'thumbnail', file, iso(SEED_NOW), expected)
     // bucket.upsert at the DST change, outage.added and outage.closed, health.added, sample.upsert.
     expect(ds.mergeObservations({ pointId: 'P-01', zoneId: 'Z-P01-NEW', periodStart: '2027-04-04T02:55:00.000Z', periodEnd: '2027-04-04T03:05:00.000Z', condition: 'night', observations: 12, compliant: 9, noHelmet: 2, noVest: 1, dataGap: true }, { source: 'live', nowMs: SEED_NOW })).toBe('merged')
+    // The anonymous occupancy grid of a period (ADR 0034) is a JSON column of the period and comes back as a grid.
+    const occupancy = { cameraId: 'P-01-PAN-1', cols: 3, rows: 2, frame: { width: 1280, height: 720 }, cells: [0, 1, 2, 3, 4, 5] }
+    expect(ds.mergeObservations({ pointId: 'P-01', zoneId: 'Z-P01-NEW', periodStart: new Date(SEED_NOW - 600_000).toISOString(), periodEnd: new Date(SEED_NOW - 300_000).toISOString(), condition: 'normal', observations: 5, compliant: 5, noHelmet: 0, noVest: 0, dataGap: false, occupancy }, { source: 'live', nowMs: SEED_NOW })).toBe('merged')
     const outage: NewOutage = { pointId: 'P-02', start: iso(SEED_NOW - 600_000), end: null, cause: 'link', note: NASTY, source: 'derived' }
     expect(ds.addOutage(outage)).toBe(true)
     expect(ds.closeOutage(outage as StoredOutage, iso(SEED_NOW - 60_000))).toBe(true)
@@ -172,7 +177,7 @@ describe('round trip: commit -> load = memory', () => {
     ds.addHealth({ ...down, pointId: 'P-01', source: 'live' }, randomUUID())
     ds.setPresenceHealth('P-01', 'camera:P-01-PTZ-2', down)
     ds.setCameraOnline('P-01', 'P-01-PTZ-2', false)
-    ds.addSample('P-05', { at: '2027-04-04T03:00:00.000Z', noData: true, reason: `Sin dato: ${NASTY}`, batterySocPct: null, solarW: null, loadW: null, linkType: 'satellite', linkLatencyMs: null, edgeTempC: null, inferenceFps: null, camerasOnline: 0, linkTxKb: null, storageUsedPct: null })
+    ds.addSample('P-05', { at: '2027-04-04T03:00:00.000Z', noData: true, reason: `Sin dato: ${NASTY}`, batterySocPct: null, solarW: null, loadW: null, linkType: 'satellite', linkLatencyMs: null, edgeTempC: null, inferenceFps: null, camerasOnline: 0, linkTxKb: null, storageUsedPct: null, cpuPct: null, gpuPct: null, framesVideo: null, framesAnalyzed: null, inferenceMs: null })
     // known-user.noted with injection-shaped text, snapshot.stored, snapshot.receipt, snapshot.schedule (ephemeral).
     ds.noteUser({ sub: `o'brien;--%_`, name: NASTY, initials: `O'` }, ['viewer', `r'1`], iso(SEED_NOW))
     const snapshot = join(evidenceDir, 'snapshots', 'P-01-PAN-1.jpg')
@@ -196,6 +201,9 @@ describe('round trip: commit -> load = memory', () => {
     for (const row of days) expect(row.local_date.toISOString().slice(0, 10)).toBe(localDateOf(row.captured_at.getTime()))
     expect(days.map(d => d.local_date.toISOString().slice(0, 10))).toEqual(['2027-04-03', '2027-04-03'])
     expect(loaded.store.findingsById.get(after.id)?.capturedAt).toBe('2027-04-04T03:30:00.000Z')
+    expect(loaded.store.findingsById.get(after.id)?.path).toEqual(path)
+    expect(loaded.store.findingsById.get(before.id)?.path).toBeUndefined()
+    expect(loaded.store.occupancyOf('P-01', SEED_NOW - 3_600_000, SEED_NOW)).toMatchObject({ cameraId: 'P-01-PAN-1', cells: [0, 1, 2, 3, 4, 5], periods: 1 })
   })
 
   it('stores the user actions of the real handlers and the machine changes, and loads them back', async () => {
@@ -313,7 +321,7 @@ describe('idempotency (ADR 0025 section 3.5)', () => {
     ds.addHealth({ ...degraded, pointId: 'P-03', source: 'live' }, eventId)
     ds.setPresenceHealth('P-03', 'link:', degraded)
     // After the newest seed sample (the store keeps the samples in time order).
-    const sample = { at: iso(SEED_NOW + 70_000), noData: false, batterySocPct: 80, solarW: 10, loadW: 5, linkType: 'lte', linkLatencyMs: 40, edgeTempC: 40, inferenceFps: 15, camerasOnline: 4, linkTxKb: 1, storageUsedPct: 2 }
+    const sample = { at: iso(SEED_NOW + 70_000), noData: false, batterySocPct: 80, solarW: 10, loadW: 5, linkType: 'lte', linkLatencyMs: 40, edgeTempC: 40, inferenceFps: 15, camerasOnline: 4, linkTxKb: 1, storageUsedPct: 2, cpuPct: 37.5, gpuPct: 62, framesVideo: 900, framesAnalyzed: 290, inferenceMs: 83.4 }
     ds.addSample('P-03', sample)
     const changes = ds.drainChanges()
     await persistence.commit(changes)

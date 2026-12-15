@@ -19,7 +19,7 @@
 // - Times are real (ms since the epoch). The clock is injectable (`setTowerClock`): the tests use the `now` of the
 //   frozen seed bundle.
 import { randomUUID } from 'node:crypto'
-import type { EdgeState, Health, Inventory, Observations, Telemetry } from '@gchub/edge-contract'
+import type { EdgeState, Health, Inventory, Observations, Occupancy, Telemetry } from '@gchub/edge-contract'
 import type {
   DatasetBucket,
   DatasetEventType,
@@ -29,8 +29,8 @@ import type {
   DatasetZone,
 } from '../../shared/tower-compute'
 import { HOUR, shiftOf } from '../../shared/tower-compute'
-import type { Incident, Maintenance, PointStatus, TelemetrySample, UserRef } from '../../shared/tower'
-import { ZONE_KIND_LABELS } from '../../shared/tower'
+import type { FindingPathPoint, Incident, Maintenance, PointStatus, TelemetrySample, UserRef } from '../../shared/tower'
+import { OCCUPANCY_MAX_HOURS, ZONE_KIND_LABELS } from '../../shared/tower'
 import { EVENT_TYPE_CATALOG } from '../../shared/tower-catalog'
 import type { EvidenceRecordChange, TowerChange, TowerStoreChange } from '../persistence/port'
 
@@ -57,6 +57,11 @@ export const STORE_LIMITS = {
   healthPerPoint: 2_000,
   /** Telemetry samples per point (newest kept): 24 h at one per minute. */
   samplesPerPoint: 1_440,
+  /**
+   * Occupancy grids kept per point (ADR 0034): the newest `OCCUPANCY_MAX_HOURS` hours. A grid of 32 x 10 cells is 320
+   * numbers: 3 000 of them are about 8 MB, and 48 h of periods of 1 min need 2 880.
+   */
+  occupancyPerPoint: 3_000,
   seedIncidents: 5_000,
   maintenance: 2_000,
   seedAudit: 20_000,
@@ -107,6 +112,8 @@ export interface StoredFinding extends DatasetFinding {
   preservation: { reason: string, at: string, by: UserRef } | null
   /** End of the event, reported by the edge. */
   closedAt: string | null
+  /** Route of the person of the finding during its episode, as fractions of the frame (ADR 0034). Missing: none. */
+  path?: FindingPathPoint[]
   /** Live findings only: what the ingestion noted (trace of P2). */
   live?: { receivedMs: number, capturedAtEdge: string | null, clockSkewSeconds: number | null, zoneSource: 'event' | 'default' | 'unknown_zone' }
 }
@@ -126,6 +133,12 @@ export type NewOutage = Omit<StoredOutage, 'id'> & { id?: string }
 export interface StoredBucket extends DatasetBucket {
   /** Periods merged into this hour, by start (ms). The same period twice replaces itself: no double count. */
   parts: Map<number, { endMs: number, observations: number, compliant: number, noHelmet: number, noVest: number, dataGap: boolean, condition: DatasetBucket['condition'], source: DataSource }>
+}
+
+/** The anonymous occupancy grid of one camera and one period (ADR 0034). Counts only. */
+export interface StoredOccupancy extends Occupancy {
+  startMs: number
+  endMs: number
 }
 
 export type MergeOutcome = 'merged' | 'replaced' | 'overlap' | 'full' | 'stale'
@@ -217,6 +230,8 @@ export function towerNow(): number {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
+/** Adds two frame counts of the same minute. A count that the edge did not send is null: both null stay null. */
+const addFrames = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0))
 const CODE = /^H-(\d{1,6})$/
 
 export class TowerStore {
@@ -245,6 +260,8 @@ export class TowerStore {
   readonly #usedZones = new Set<string>()
   /** Live observation periods that replaced an earlier one (counted, logged in aggregate by the ingestion). */
   #replacedPeriods = 0
+  /** Anonymous occupancy grids by point, oldest period first (ADR 0034). Read-model only: the database keeps them all. */
+  #occupancy = new Map<string, StoredOccupancy[]>()
   /** Users that left the full list of known users (least recently seen first). */
   #evictedUsers = 0
   #outages: StoredOutage[] = []
@@ -678,12 +695,13 @@ export class TowerStore {
     return true
   }
 
-  /** The end of a live event. False when the finding is unknown or already closed. */
-  closeFinding(findingId: string, closedAt: string): boolean {
+  /** The end of a live event, with the route of the person when the edge sent it. False when the finding is unknown or already closed. */
+  closeFinding(findingId: string, closedAt: string, path: FindingPathPoint[] = []): boolean {
     const finding = this.#findingsById.get(findingId)
     if (!finding || finding.closedAt !== null) return false
     finding.closedAt = closedAt
-    this.noteChange({ kind: 'finding.closed', findingId, closedAt })
+    if (path.length) finding.path = path
+    this.noteChange({ kind: 'finding.closed', findingId, closedAt, path: path.length ? structuredClone(path) : null })
     return true
   }
 
@@ -860,9 +878,48 @@ export class TowerStore {
       pointId: o.pointId,
       zoneId: o.zoneId,
       hourStart: bucket.hourStart,
-      period: { start: iso(startMs), end: iso(endMs), observations: o.observations, compliant: o.compliant, noHelmet: o.noHelmet, noVest: o.noVest, dataGap: o.dataGap, condition: o.condition, source },
+      period: { start: iso(startMs), end: iso(endMs), observations: o.observations, compliant: o.compliant, noHelmet: o.noHelmet, noVest: o.noVest, dataGap: o.dataGap, condition: o.condition, source, occupancy: o.occupancy ? structuredClone(o.occupancy) : null },
     })
+    if (o.occupancy) this.#addOccupancy(o.pointId, { ...structuredClone(o.occupancy), startMs, endMs }, options.nowMs ?? this.now)
     return replaced ? 'replaced' : 'merged'
+  }
+
+  /** Keeps the grid of a period (a retry of the same period replaces it). Grids older than the window are not kept. */
+  #addOccupancy(pointId: string, grid: StoredOccupancy, nowMs: number): void {
+    const cutoff = nowMs - OCCUPANCY_MAX_HOURS * HOUR
+    if (grid.endMs < cutoff) return
+    const list = this.#occupancy.get(pointId) ?? []
+    const at = list.findIndex(g => g.startMs === grid.startMs && g.cameraId === grid.cameraId)
+    if (at >= 0) list[at] = grid
+    else {
+      list.push(grid)
+      if (list.length > 1 && list[list.length - 2]!.startMs > grid.startMs) list.sort((a, b) => a.startMs - b.startMs)
+    }
+    while (list.length && list[0]!.endMs < cutoff) list.shift()
+    if (list.length > STORE_LIMITS.occupancyPerPoint) {
+      list.splice(0, list.length - STORE_LIMITS.occupancyPerPoint)
+      this.refuse('occupancy_full')
+    }
+    this.#occupancy.set(pointId, list)
+  }
+
+  /** The grids kept per point, oldest period first (read only; the parity tests compare it after a load). */
+  get occupancy(): ReadonlyMap<string, readonly StoredOccupancy[]> {
+    return this.#occupancy
+  }
+
+  /**
+   * Sum of the occupancy grids of the periods that touch `[fromMs, toMs]`, for the camera and grid of the newest one
+   * (a change of camera or of grid size starts a new series: the old grids are not mixed in). Null without any grid.
+   */
+  occupancyOf(pointId: string, fromMs: number, toMs: number): { cameraId: string, cols: number, rows: number, frame: { width: number, height: number }, cells: number[], periods: number } | null {
+    const grids = (this.#occupancy.get(pointId) ?? []).filter(g => g.endMs > fromMs && g.startMs <= toMs)
+    const newest = grids.at(-1)
+    if (!newest) return null
+    const same = grids.filter(g => g.cameraId === newest.cameraId && g.cols === newest.cols && g.rows === newest.rows)
+    const cells = new Array<number>(newest.cols * newest.rows).fill(0)
+    for (const grid of same) grid.cells.forEach((count, index) => { cells[index]! += count })
+    return { cameraId: newest.cameraId, cols: newest.cols, rows: newest.rows, frame: newest.frame, cells, periods: same.length }
   }
 
   /** Hour buckets as an array (cached until the next new bucket). */
@@ -910,12 +967,17 @@ export class TowerStore {
   }
 
   /** Adds a telemetry sample in time order. One sample per minute: a newer one in the same minute replaces it. */
-  addSample(pointId: string, sample: TelemetrySample): void {
+  addSample(pointId: string, incoming: TelemetrySample): void {
     const list = this.#samples.get(pointId) ?? []
-    const at = Date.parse(sample.at)
+    const at = Date.parse(incoming.at)
     const last = list.at(-1)
+    let sample = incoming
     let kept = true
-    if (last && Math.floor(Date.parse(last.at) / 60_000) === Math.floor(at / 60_000)) list[list.length - 1] = sample
+    if (last && Math.floor(Date.parse(last.at) / 60_000) === Math.floor(at / 60_000)) {
+      // The edge sends one sample every 10 s. The frames of the samples of one minute add up: the kept sample counts the minute.
+      sample = { ...incoming, framesVideo: addFrames(last.framesVideo, incoming.framesVideo), framesAnalyzed: addFrames(last.framesAnalyzed, incoming.framesAnalyzed) }
+      list[list.length - 1] = sample
+    }
     else if (!last || Date.parse(last.at) < at) list.push(sample)
     else kept = false
     if (list.length > STORE_LIMITS.samplesPerPoint) list.splice(0, list.length - STORE_LIMITS.samplesPerPoint)

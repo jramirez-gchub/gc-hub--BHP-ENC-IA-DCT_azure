@@ -24,6 +24,7 @@ const { data, status, error, refresh } = useApi<PointsResponse>('/api/tower/poin
 const { data: incidents, refresh: refreshIncidents } = useApi<IncidentsResponse>('/api/tower/incidents')
 const { data: maintenance } = useApi<MaintenanceResponse>('/api/tower/maintenance')
 const { stale } = useStaleData(computed(() => data.value))
+const { isReal, isDimmed } = useRealPoints(computed(() => data.value))
 
 // Telemetry every 60 s (P4 refresh rule).
 let timer: ReturnType<typeof setInterval> | undefined
@@ -52,7 +53,8 @@ const rows = computed(() => {
     battery: (a, b) => (a.energy?.batterySocPct ?? 999) - (b.energy?.batterySocPct ?? 999),
     availability: (a, b) => (a.availabilityMonthPct ?? 999) - (b.availabilityMonthPct ?? 999),
   }
-  return [...items].sort(by[sortKey.value])
+  // Real points first, then the chosen order (the sort is stable).
+  return [...items].sort(by[sortKey.value]).sort((a, b) => Number(isReal(b.id)) - Number(isReal(a.id)))
 })
 const activePoints = computed(() => (data.value?.items ?? []).filter(p => p.status !== 'not_activated'))
 const openIncidents = computed(() => (incidents.value?.items ?? []).filter(i => i.status !== 'resolved'))
@@ -176,10 +178,12 @@ const incidentOpen = ref(false)
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow v-for="p in rows" :key="p.id" :class="p.status !== 'not_activated' && 'cursor-pointer'" @click="open(p)">
+            <TableRow v-for="p in rows" :key="p.id" :class="[p.status !== 'not_activated' && 'cursor-pointer', p.status !== 'not_activated' && isDimmed(p.id) && 'opacity-60']" :data-real="isReal(p.id) ? 'true' : undefined" @click="open(p)">
               <TableCell class="pl-4">
                 <span class="font-mono text-xs">{{ p.id }}</span>
                 <span class="block max-w-48 truncate text-xs text-muted-foreground">{{ p.name ?? 'Sin activar' }}</span>
+                <TowerRealBadge v-if="isReal(p.id)" class="mt-0.5" />
+                <TowerStatusBadge v-else-if="isDimmed(p.id) && p.status !== 'not_activated'" class="mt-0.5" tone="simulated" label="Datos simulados" />
               </TableCell>
               <TableCell>
                 <TowerStatusBadge :tone="tone(p.status)" :label="POINT_STATUS_LABELS[p.status]" />
@@ -229,7 +233,7 @@ const incidentOpen = ref(false)
         </CardTitle>
       </CardHeader>
       <CardContent class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <NuxtLink v-for="p in activePoints" :key="p.id" :to="`/app/tower/points/${p.id}`" class="group overflow-hidden rounded-[10px] border">
+        <NuxtLink v-for="p in activePoints" :key="p.id" :to="`/app/tower/points/${p.id}`" class="group overflow-hidden rounded-[10px] border" :class="isDimmed(p.id) && 'opacity-60'">
           <img
             v-if="p.lastSnapshot"
             :src="p.lastSnapshot.url"
@@ -242,7 +246,7 @@ const incidentOpen = ref(false)
             Sin imagen
           </div>
           <div class="flex items-center justify-between px-3 py-2 text-xs">
-            <span class="font-medium">{{ p.id }} · {{ p.lastSnapshot?.cameraId.split('-').slice(2).join('-') }}</span>
+            <span class="font-medium">{{ p.id }} · {{ p.lastSnapshot?.cameraId.split('-').slice(2).join('-') }}<template v-if="isReal(p.id)"> · Datos reales · ZED Box</template></span>
             <span :class="p.lastSnapshot?.stale ? 'text-status-warning' : 'text-muted-foreground'">
               {{ p.lastSnapshot?.stale ? 'Imagen antigua · ' : '' }}{{ fmtTime(p.lastSnapshot?.at) }}
             </span>

@@ -278,6 +278,14 @@ export const HANDLER_CASES: HandlerCase[] = [
     invalid: { params: { id: 'P-01' }, query: { hours: 25 } },
   },
   {
+    file: 'tower/points/[id]/occupancy.get.ts',
+    permission: 'tower:read',
+    ok: { params: { id: 'P-01' }, query: { hours: 24 }, check: res => expect(json(res)).toMatchObject({ pointId: 'P-01', hours: 24, cols: 0, cells: [] }) },
+    scope: 'object',
+    outOfScope: { params: { id: 'P-03' } },
+    invalid: { params: { id: 'P-01' }, query: { hours: 49 } },
+  },
+  {
     file: 'tower/maintenance.get.ts',
     permission: 'tower:read',
     ok: {},

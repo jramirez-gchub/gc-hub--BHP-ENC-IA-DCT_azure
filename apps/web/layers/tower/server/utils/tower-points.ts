@@ -8,6 +8,7 @@ import type { CameraDetail, HealthRow, PointRow, PtzState } from '../../shared/t
 import { LINK_TYPE_LABELS, LIVE_SESSION_SECONDS } from '../../shared/tower'
 import { edgeConfig, edgeModeActive, relayConfigured } from '../edge/config'
 import { liveCameraState } from '../edge/live'
+import { isRealPoint } from '../store/real'
 import { pointStatus } from '../store/status'
 import type { TowerStore } from '../store/store'
 import { towerState } from './tower-data'
@@ -83,7 +84,7 @@ export function pointRow(ds: TowerStore, p: DatasetPoint): PointRow {
         }
       : {}),
     location: p.location ?? undefined,
-    ...(presence?.live ? { liveSource: 'simulated_edge' as const } : {}),
+    ...(isRealPoint(p.id) ? { real: true } : presence?.live ? { liveSource: 'simulated_edge' as const } : {}),
   }
 }
 

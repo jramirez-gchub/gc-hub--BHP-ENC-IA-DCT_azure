@@ -215,6 +215,8 @@ export interface FindingInit {
   zoneId?: string | null
   status?: 'open' | 'closed'
   closedAt?: string | null
+  /** The path of the person during the episode, in pixels of the frame (ADR 0034). */
+  path?: { at: string, x: number, y: number }[]
   eventTypeId?: string
   severity?: string
   thumbnail?: { sha256: string, bytes: number } | null
@@ -245,6 +247,7 @@ export function findingData(init: FindingInit = {}) {
     },
     status: init.status ?? 'open',
     closedAt: init.closedAt ?? null,
+    ...(init.path ? { path: init.path } : {}),
   }
 }
 
@@ -296,7 +299,7 @@ export function inventoryData(pointId = 'P-11', init: { activatedAt?: string | n
 }
 
 /** A valid `observations` period (5 min) of a zone. */
-export function observationsData(init: { pointId?: string, zoneId?: string, startMs?: number, observations?: number, compliant?: number } = {}) {
+export function observationsData(init: { pointId?: string, zoneId?: string, startMs?: number, observations?: number, compliant?: number, occupancy?: { cameraId: string, cols: number, rows: number, frame: { width: number, height: number }, cells: number[] } } = {}) {
   const start = init.startMs ?? Math.floor((Date.now() - 600_000) / 300_000) * 300_000
   const observations = init.observations ?? 10
   const compliant = init.compliant ?? 8
@@ -311,5 +314,6 @@ export function observationsData(init: { pointId?: string, zoneId?: string, star
     noHelmet: observations - compliant,
     noVest: 0,
     dataGap: false,
+    ...(init.occupancy ? { occupancy: init.occupancy } : {}),
   }
 }

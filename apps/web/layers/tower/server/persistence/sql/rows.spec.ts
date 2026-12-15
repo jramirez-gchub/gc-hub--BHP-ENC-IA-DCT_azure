@@ -18,6 +18,8 @@ import {
   findingRow,
   instant,
   localDateOf,
+  observationDecoder,
+  observationRow,
   TowerPersistenceDataError,
   relativeStoredPath,
   releaseDecoder,
@@ -111,6 +113,32 @@ describe('mappers', () => {
     expect(read.data).toEqual({ ...f, capturedAt: '2027-04-04T03:30:00.000Z' })
   })
 
+  it('stores the path of an episode as JSON and reads it back; a finding without a path stores NULL', () => {
+    const path = [{ at: '2027-04-04T03:30:00.000Z', x: 0.1, y: 0.2 }, { at: '2027-04-04T03:30:05.000Z', x: 0.4, y: 0.5 }]
+    const f = { ...finding(), path }
+    const row = findingRow(f)
+    expect(row.path).toBe(JSON.stringify(path))
+    const read = findingDecoder.parse(asRead(row, ['captured_at', 'detected_at', 'published_at', 'closed_at', 'live_received_at', 'live_captured_at_edge'], ['finding_id']))
+    expect(read.path).toEqual(path)
+    expect(findingRow(finding()).path).toBeNull()
+    expect('path' in findingDecoder.parse(asRead(findingRow(finding()), ['captured_at', 'detected_at', 'published_at', 'closed_at', 'live_received_at', 'live_captured_at_edge'], ['finding_id']))).toBe(false)
+    // A path with a point outside the frame is not a path the cloud wrote: the row is refused.
+    const bad = asRead({ ...row, path: JSON.stringify([{ at: 'x', x: 2, y: 0 }]) }, ['captured_at', 'detected_at', 'published_at', 'closed_at', 'live_received_at', 'live_captured_at_edge'], ['finding_id'])
+    expect(findingDecoder.safeParse(bad).success).toBe(false)
+  })
+
+  it('stores the occupancy of a period as JSON and reads it back; a period without one stores NULL', () => {
+    const occupancy = { cameraId: 'P-01-PAN-1', cols: 2, rows: 1, frame: { width: 1280, height: 720 }, cells: [3, 0] }
+    const period = { start: '2027-04-04T03:00:00.000Z', end: '2027-04-04T03:05:00.000Z', observations: 3, compliant: 3, noHelmet: 0, noVest: 0, dataGap: false, condition: 'normal' as const, source: 'live' as const }
+    const row = observationRow({ kind: 'bucket.upsert', pointId: 'P-01', zoneId: 'Z-P01-ACC', hourStart: '2027-04-04T03:00:00.000Z', period: { ...period, occupancy } })
+    expect(row.occupancy).toBe(JSON.stringify(occupancy))
+    const read = observationDecoder.parse({ ...row, period_start: new Date(row.period_start as string), period_end: new Date(row.period_end as string) })
+    expect(read.o.occupancy).toEqual(occupancy)
+    const plain = observationRow({ kind: 'bucket.upsert', pointId: 'P-01', zoneId: 'Z-P01-ACC', hourStart: '2027-04-04T03:00:00.000Z', period: { ...period, occupancy: null } })
+    expect(plain.occupancy).toBeNull()
+    expect('occupancy' in observationDecoder.parse({ ...plain, period_start: new Date(plain.period_start as string), period_end: new Date(plain.period_end as string) }).o).toBe(false)
+  })
+
   it('refuses a row with invalid JSON or an unknown value', () => {
     const row = asRead(findingRow(finding()), ['captured_at', 'detected_at', 'published_at', 'closed_at', 'live_received_at', 'live_captured_at_edge'])
     expect(findingDecoder.safeParse({ ...row, boxes: '{not json' }).success).toBe(false)
@@ -125,7 +153,7 @@ describe('mappers', () => {
   })
 
   it('maps a telemetry sample with its minute, and reads it back without an empty reason', () => {
-    const sample = { at: '2026-11-10T18:00:59.999Z', noData: false, batterySocPct: 1.5, solarW: null, loadW: 0, linkType: 'lte', linkLatencyMs: null, edgeTempC: null, inferenceFps: 15, camerasOnline: 4, linkTxKb: null, storageUsedPct: null }
+    const sample = { at: '2026-11-10T18:00:59.999Z', noData: false, batterySocPct: 1.5, solarW: null, loadW: 0, linkType: 'lte', linkLatencyMs: null, edgeTempC: null, inferenceFps: 15, camerasOnline: 4, linkTxKb: null, storageUsedPct: null, cpuPct: 37.5, gpuPct: 62, framesVideo: 900, framesAnalyzed: 290, inferenceMs: 83.4 }
     const row = sampleRow('P-01', sample, 'live')
     expect(row.minute_start).toBe('2026-11-10T18:00:00.000Z')
     expect(sampleDecoder.parse(asRead(row, ['at', 'minute_start']))).toEqual({ pointId: 'P-01', sample })

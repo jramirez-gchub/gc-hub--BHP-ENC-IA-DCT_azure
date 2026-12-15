@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { findPersonFields } from '../../shared/tower-compute'
-import type { FindingDetail, FindingsPage, PointDetail, PointsResponse, StreamEvent, SummaryResponse, TelemetryResponse } from '../../shared/tower'
+import type { FindingDetail, FindingsPage, OccupancyResponse, PointDetail, PointsResponse, StreamEvent, SummaryResponse, TelemetryResponse } from '../../shared/tower'
 import type { ComplianceResponse } from '../../shared/tower-compliance'
 import type { SpatialResponse } from '../../shared/tower-spatial'
 import { applyManifest, ingestStats, refreshPresence } from '../edge/live'
@@ -248,6 +248,43 @@ describe('live findings', () => {
     expect(detail.trace.map(t => t.step)).toContain('closed')
   })
 
+  it('keeps an episode open until the edge closes it, and stores its path as fractions of the frame (ADR 0034)', async () => {
+    const data = await sendFinding({ cameraId: 'P-01-PAN-1', capturedAt: iso(Date.now() - 300_000) })
+    const open = (await get<FindingDetail>(USERS.viewer, `/api/tower/findings/${data.findingId}`)).body
+    expect(open.closedAt).toBeNull()
+    expect(open.path).toEqual([])
+    // 1280 x 720 frame: (640, 360) is the centre, (1280, 720) the bottom right corner.
+    const path = [{ at: iso(Date.now() - 290_000), x: 128, y: 72 }, { at: iso(Date.now() - 120_000), x: 640, y: 360 }, { at: iso(Date.now() - 60_000), x: 1280, y: 720 }]
+    const closedAt = iso(Date.now() - 50_000)
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...data, status: 'closed', closedAt, path }))
+    const closed = (await get<FindingDetail>(USERS.viewer, `/api/tower/findings/${data.findingId}`)).body
+    expect(closed.closedAt).toBe(closedAt)
+    expect(closed.path.map(p => [p.x, p.y])).toEqual([[0.1, 0.1], [0.5, 0.5], [1, 1]])
+    expect(closed.path.map(p => p.at)).toEqual(path.map(p => p.at))
+    // A redelivery of the close, or a second close, changes nothing: the first one stands.
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', { ...data, status: 'closed', closedAt: iso(Date.now()), path: path.slice(0, 1) }))
+    const again = (await get<FindingDetail>(USERS.viewer, `/api/tower/findings/${data.findingId}`)).body
+    expect(again.closedAt).toBe(closedAt)
+    expect(again.path).toHaveLength(3)
+  })
+
+  it('sums the anonymous occupancy grids of a point over a range, from the newest grid size (ADR 0034)', async () => {
+    const start = Math.floor((Date.now() - 900_000) / 300_000) * 300_000
+    const frame = { width: 1280, height: 720 }
+    const grid = (cells: number[]) => ({ cameraId: 'P-01-PAN-1', cols: 2, rows: 2, frame, cells })
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ startMs: start, occupancy: grid([1, 0, 2, 0]) })))
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ startMs: start + 300_000, occupancy: grid([0, 3, 2, 0]) })))
+    // The same period again (a retry): replaced, never counted twice.
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ startMs: start + 300_000, occupancy: grid([0, 3, 2, 0]) })))
+    const range = (hours: number) => get<OccupancyResponse>(USERS.viewer, '/api/tower/points/P-01/occupancy', { hours })
+    const sum = (await range(1)).body
+    expect(sum).toMatchObject({ pointId: 'P-01', cameraId: 'P-01-PAN-1', hours: 1, cols: 2, rows: 2, frame, cells: [1, 3, 4, 0], periods: 2 })
+    // Nothing identifies a person: the response has no id, no track and no path.
+    expect([...findPersonFields(sum)]).toEqual([])
+    // A point without grids answers an empty grid, not an error.
+    expect((await get<OccupancyResponse>(USERS.viewer, '/api/tower/points/P-02/occupancy', { hours: 24 })).body).toMatchObject({ cols: 0, rows: 0, cells: [], cameraId: null, frame: null, periods: 0 })
+  })
+
   it('never overwrites a finding of the history with the same id', async () => {
     const seed = ds.findings[0]!
     await sendFinding({ findingId: seed.id })
@@ -269,7 +306,11 @@ describe('inventory and observations (contract v0.2)', () => {
     expect((await get(USERS.viewer, '/api/tower/points/P-11')).status).toBe(404)
     await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', inventoryData('P-11'), { pointId: 'P-11' }), 'P-11')
     const points = (await get<PointsResponse>(USERS.viewer, '/api/tower/points')).body
-    expect(points.items.find(p => p.id === 'P-11')).toMatchObject({ name: 'Punto de prueba 11', cameras: { total: 2 }, liveSource: 'simulated_edge' })
+    expect(points.items.find(p => p.id === 'P-11')).toMatchObject({ name: 'Punto de prueba 11', cameras: { total: 2 }, real: true })
+    // A real point is never labelled as a simulated edge, and the envelope lists it. P-01 stays simulated.
+    expect(points.items.find(p => p.id === 'P-11')?.liveSource).toBeUndefined()
+    expect(points.items.find(p => p.id === 'P-01')?.real).toBeUndefined()
+    expect(points.realPointIds).toEqual(['P-11'])
     expect((await get<PointDetail>(USERS.viewer, '/api/tower/points/P-11')).body.zones.map(z => z.id)).toEqual(['Z-P11-MON'])
     const finding = findingData({ pointId: 'P-11', cameraId: 'P-11-PTZ-1', zoneId: 'Z-P11-MON' })
     await deliver(ingestion, broker, 'finding', edgeEvent('finding', finding, { pointId: 'P-11' }), 'P-11')
@@ -452,10 +493,15 @@ describe('point status, health, telemetry and outages', () => {
       linkTxKb: 512,
       storageUsedPct: 42.5,
       uptimeSec: 3600,
+      cpuPct: 37.5,
+      gpuPct: 62,
+      framesVideo: 150,
+      framesAnalyzed: 48,
+      inferenceMs: 83.4,
     }
     await deliver(ingestion, broker, 'tel', edgeEvent('tel', tel))
     const telemetry = (await get<TelemetryResponse>(USERS.viewer, '/api/tower/points/P-01/telemetry', { hours: 1 })).body
-    expect(telemetry.samples.at(-1)).toMatchObject({ batterySocPct: 77, edgeTempC: 48.5, linkType: 'satellite', linkTxKb: 512, storageUsedPct: 42.5, noData: false })
+    expect(telemetry.samples.at(-1)).toMatchObject({ batterySocPct: 77, edgeTempC: 48.5, linkType: 'satellite', linkTxKb: 512, storageUsedPct: 42.5, cpuPct: 37.5, gpuPct: 62, framesVideo: 150, framesAnalyzed: 48, inferenceMs: 83.4, noData: false })
     // The samples of the history stay before the live one.
     expect((await get<TelemetryResponse>(USERS.viewer, '/api/tower/points/P-02/telemetry', { hours: 24 })).body.samples).toEqual([])
     const detail = (await get<PointDetail>(USERS.viewer, '/api/tower/points/P-01')).body

@@ -24,7 +24,7 @@ export default defineEventHandler(async (event): Promise<TelemetryResponse> => {
     if (at <= from || at > ds.now) continue
     const last = samples.at(-1)
     if (last && at - Date.parse(last.at) > 3 * INTERVAL_MINUTES * 60_000) {
-      samples.push({ ...last, at: new Date(Date.parse(last.at) + INTERVAL_MINUTES * 60_000).toISOString(), noData: true, reason: 'Sin telemetría', batterySocPct: null, solarW: null, loadW: null, linkLatencyMs: null, edgeTempC: null, inferenceFps: null, linkTxKb: null, storageUsedPct: null })
+      samples.push({ ...last, at: new Date(Date.parse(last.at) + INTERVAL_MINUTES * 60_000).toISOString(), noData: true, reason: 'Sin telemetría', batterySocPct: null, solarW: null, loadW: null, linkLatencyMs: null, edgeTempC: null, inferenceFps: null, linkTxKb: null, storageUsedPct: null, cpuPct: null, gpuPct: null, framesVideo: null, framesAnalyzed: null, inferenceMs: null })
     }
     samples.push(s)
   }

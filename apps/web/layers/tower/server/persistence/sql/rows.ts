@@ -9,7 +9,7 @@
 // - A JSON column is `JSON.stringify` of the validated object. Reading it parses and validates it with Zod.
 // - Every read decoder returns null for a row that fails its schema. The loader counts and logs it, never crashes.
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { cameraIdSchema, inventorySchema, pointIdSchema } from '@gchub/edge-contract'
+import { cameraIdSchema, inventorySchema, occupancySchema, pointIdSchema } from '@gchub/edge-contract'
 import { sql } from 'kysely'
 import type { RawBuilder } from 'kysely'
 import type { Health, Inventory, Observations } from '@gchub/edge-contract'
@@ -241,6 +241,8 @@ export function findingRow(f: StoredFinding, eventId: string | null = null): New
     boxes: json(f.evidence.boxes),
     frame_width: f.frame?.width ?? null,
     frame_height: f.frame?.height ?? null,
+    // The path of the person during the episode, normalized (ADR 0034). Null when the finding has none.
+    path: f.path && f.path.length > 0 ? json(f.path) : null,
     closed_at: nullableInstant(f.closedAt),
     live_received_at: f.live ? new Date(f.live.receivedMs).toISOString() : null,
     live_captured_at_edge: nullableInstant(f.live?.capturedAtEdge ?? null),
@@ -346,6 +348,8 @@ export function observationRow(change: BucketUpsertChange): NewObservationPeriod
     no_helmet: p.noHelmet,
     no_vest: p.noVest,
     data_gap: p.dataGap,
+    // The anonymous occupancy grid of the period (ADR 0034): counts per cell, never an id or a path.
+    occupancy: p.occupancy ? json(p.occupancy) : null,
     source: p.source,
   }
 }
@@ -387,6 +391,11 @@ export function sampleRow(pointId: string, s: TelemetrySample, source: DataSourc
     link_tx_kb: s.linkTxKb,
     storage_used_pct: s.storageUsedPct,
     source,
+    cpu_pct: s.cpuPct,
+    gpu_pct: s.gpuPct,
+    frames_video: s.framesVideo,
+    frames_analyzed: s.framesAnalyzed,
+    inference_ms: s.inferenceMs,
   }
 }
 
@@ -659,6 +668,7 @@ const zoneSchema = z.strictObject({
 })
 const zonesSchema = z.array(zoneSchema).max(200)
 const stringList = z.array(z.string()).max(1000)
+const pathSchema = z.array(z.strictObject({ at: z.string(), x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).max(600)
 const renderSchema = z.strictObject({ boxes: boxesSchema, frame: z.strictObject({ width: z.number(), height: z.number() }) })
 
 /** A stored inventory: the whole message (validated with the contract schema), its source and its time. */
@@ -754,6 +764,7 @@ export const findingDecoder = z.object({
   boxes: jsonOf(boxesSchema),
   frame_width: z.number().int().nullable(),
   frame_height: z.number().int().nullable(),
+  path: jsonOf(pathSchema).nullable(),
   closed_at: isoOrNull,
   live_received_at: date.nullable(),
   live_captured_at_edge: isoOrNull,
@@ -795,6 +806,7 @@ export const findingDecoder = z.object({
   preserved: false,
   preservation: null,
   closedAt: r.closed_at,
+  ...(r.path !== null && r.path.length > 0 ? { path: r.path } : {}),
   source: r.source,
   locationEstimated: r.location_estimated,
   frame: r.frame_width !== null && r.frame_height !== null ? { width: r.frame_width, height: r.frame_height } : null,
@@ -858,10 +870,11 @@ export const observationDecoder = z.object({
   no_helmet: z.number().int(),
   no_vest: z.number().int(),
   data_gap: z.boolean(),
+  occupancy: jsonOf(occupancySchema).nullable(),
   source: z.enum(['seed', 'live']),
 }).transform((r): { o: Observations, source: DataSource } => ({
   source: r.source,
-  o: { pointId: r.point_id, zoneId: r.zone_id, periodStart: r.period_start, periodEnd: r.period_end, condition: r.condition, observations: r.observations, compliant: r.compliant, noHelmet: r.no_helmet, noVest: r.no_vest, dataGap: r.data_gap },
+  o: { pointId: r.point_id, zoneId: r.zone_id, periodStart: r.period_start, periodEnd: r.period_end, condition: r.condition, observations: r.observations, compliant: r.compliant, noHelmet: r.no_helmet, noVest: r.no_vest, dataGap: r.data_gap, ...(r.occupancy !== null ? { occupancy: r.occupancy } : {}) },
 }))
 
 export const outageDecoder = z.object({
@@ -904,6 +917,11 @@ export const sampleDecoder = z.object({
   cameras_online: z.number().int(),
   link_tx_kb: z.number().nullable(),
   storage_used_pct: z.number().nullable(),
+  cpu_pct: z.number().nullable(),
+  gpu_pct: z.number().nullable(),
+  frames_video: z.number().int().nullable(),
+  frames_analyzed: z.number().int().nullable(),
+  inference_ms: z.number().nullable(),
 }).transform((r): { pointId: string, sample: TelemetrySample } => ({
   pointId: r.point_id,
   sample: {
@@ -920,6 +938,11 @@ export const sampleDecoder = z.object({
     camerasOnline: r.cameras_online,
     linkTxKb: r.link_tx_kb,
     storageUsedPct: r.storage_used_pct,
+    cpuPct: r.cpu_pct,
+    gpuPct: r.gpu_pct,
+    framesVideo: r.frames_video,
+    framesAnalyzed: r.frames_analyzed,
+    inferenceMs: r.inference_ms,
   },
 }))
 

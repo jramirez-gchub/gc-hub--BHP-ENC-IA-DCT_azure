@@ -20,6 +20,7 @@ import {
   healthTitle,
   mapFinding,
   normalizeBoxes,
+  normalizePath,
   telemetrySample,
 } from './map'
 
@@ -172,7 +173,7 @@ export function applyFinding(ds: TowerStore, event: CloudEvent<Finding>, receive
     if (known.source !== 'live' || known.pointId !== f.pointId) return { outcome: 'conflict' }
     signal(ds, f.pointId, receivedMs)
     if (f.status !== 'closed' || f.closedAt === null || known.closedAt !== null) return { outcome: 'repeated' }
-    ds.closeFinding(known.id, iso(Math.min(Date.parse(f.closedAt), receivedMs)))
+    ds.closeFinding(known.id, iso(Math.min(Date.parse(f.closedAt), receivedMs)), normalizePath(f))
     publish({ event: 'finding.updated', data: { id: known.id, reviewStatus: known.review.status, decidedBy: known.review.decidedBy, decidedAt: known.review.decidedAt } })
     return { outcome: 'closed', finding: known }
   }

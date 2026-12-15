@@ -16,9 +16,9 @@
 //
 // Each change carries the whole row-shaped data that a writer needs: it never reads the memory again. Instants are
 // ISO-8601 UTC strings; ids are the ids of the memory, unchanged.
-import type { Health, Inventory } from '@gchub/edge-contract'
+import type { Health, Inventory, Occupancy } from '@gchub/edge-contract'
 import type { DatasetBucket, DatasetZone } from '../../shared/tower-compute'
-import type { FindingReview, Incident, Maintenance, TelemetrySample, TraceEntry, UserRef } from '../../shared/tower'
+import type { FindingPathPoint, FindingReview, Incident, Maintenance, TelemetrySample, TraceEntry, UserRef } from '../../shared/tower'
 import type { EventRule, Zone, ZoneDelivery, ZoneVersion } from '../../shared/tower-config'
 import type { EdgeRelease, ReleaseErrorCode, ReleasePhase, ReleaseStatus } from '../../shared/tower-releases'
 import type { Report, ReportSchedule } from '../../shared/tower-reports'
@@ -34,7 +34,7 @@ export interface InventorySetChange { kind: 'inventory.set', pointId: string, so
 /** `eventId`: id of the CloudEvent of the live `finding` message that opened it (column `event_id`). Null for the seed. */
 export interface FindingAddedChange { kind: 'finding.added', finding: StoredFinding, eventId: string | null }
 /** The end of a live event, reported by the edge. */
-export interface FindingClosedChange { kind: 'finding.closed', findingId: string, closedAt: string }
+export interface FindingClosedChange { kind: 'finding.closed', findingId: string, closedAt: string, path: FindingPathPoint[] | null }
 /** The evidence fields of a finding after a verified file: boxes, frame, clip length and completeness. */
 export interface FindingEvidenceChange { kind: 'finding.evidence', findingId: string, evidence: StoredFinding['evidence'], frame: StoredFinding['frame'] }
 /** Upsert of the evidence record of a finding (announced kinds, expected files, stored files). Uploads in progress are not part of it. */
@@ -51,7 +51,7 @@ export interface BucketUpsertChange {
   pointId: string
   zoneId: string
   hourStart: string
-  period: { start: string, end: string, observations: number, compliant: number, noHelmet: number, noVest: number, dataGap: boolean, condition: DatasetBucket['condition'], source: DataSource }
+  period: { start: string, end: string, observations: number, compliant: number, noHelmet: number, noVest: number, dataGap: boolean, condition: DatasetBucket['condition'], source: DataSource, occupancy: Occupancy | null }
 }
 export interface OutageAddedChange { kind: 'outage.added', outage: StoredOutage }
 export interface OutageClosedChange { kind: 'outage.closed', outageId: string, pointId: string, end: string }

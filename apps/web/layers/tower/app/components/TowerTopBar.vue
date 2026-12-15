@@ -20,6 +20,8 @@ const props = withDefaults(defineProps<{
   points?: { id: string, name: string | null }[]
   stale?: boolean
   loading?: boolean
+  /** The screen shows one real point (ZED Box): it is not "Datos simulados". */
+  pointReal?: boolean
 }>(), {
   envelope: null,
   defaultPeriod: 'current_shift',
@@ -28,6 +30,7 @@ const props = withDefaults(defineProps<{
   points: () => [],
   stale: false,
   loading: false,
+  pointReal: false,
 })
 const emit = defineEmits<{ refresh: [] }>()
 
@@ -84,7 +87,8 @@ const pointLabel = computed(() => (selected.value.size ? [...selected.value].joi
         <span class="font-medium text-foreground">{{ props.page }}</span>
       </nav>
       <div class="ml-auto flex flex-wrap items-center gap-2">
-        <TowerStatusBadge v-if="props.envelope?.simulated" tone="simulated" label="Datos simulados" data-testid="simulated-badge" />
+        <TowerRealBadge v-if="props.pointReal || props.envelope?.realPointIds?.length" />
+        <TowerStatusBadge v-if="props.envelope?.simulated && !props.pointReal" tone="simulated" label="Datos simulados" data-testid="simulated-badge" />
         <span v-if="props.envelope" class="inline-flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="data-as-of">
           <span :class="['size-2 rounded-full', props.stale ? 'bg-status-warning' : 'bg-status-ok']" aria-hidden="true" />
           Último cálculo {{ fmtTime(props.envelope.dataAsOf) }}

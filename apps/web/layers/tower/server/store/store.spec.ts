@@ -67,6 +67,81 @@ describe('observations: merge by hour, idempotent by zone and period start', () 
   })
 })
 
+describe('occupancy grids (ADR 0034)', () => {
+  const NOW = Date.parse('2026-11-12T14:00:00Z')
+  const frame = { width: 1280, height: 720 }
+  const grid = (cells: number[], cameraId = 'P-01-PAN-1', cols = 2, rows = 2) => ({ cameraId, cols, rows, frame, cells })
+  const put = (ds: TowerStore, startIso: string, occupancy: ReturnType<typeof grid>) => ds.mergeObservations({ ...obs(startIso, 5, 1, 1), occupancy }, { nowMs: NOW })
+
+  it('sums the grids of the periods in the range and counts the periods', () => {
+    const ds = new TowerStore()
+    put(ds, '2026-11-12T13:00:00Z', grid([1, 0, 0, 2]))
+    put(ds, '2026-11-12T13:05:00Z', grid([1, 1, 0, 0]))
+    expect(ds.occupancyOf('P-01', NOW - 3_600_000, NOW)).toEqual({ cameraId: 'P-01-PAN-1', cols: 2, rows: 2, frame, cells: [2, 1, 0, 2], periods: 2 })
+    // Only the periods that touch the range count.
+    expect(ds.occupancyOf('P-01', Date.parse('2026-11-12T13:06:00Z'), NOW)?.periods).toBe(1)
+    expect(ds.occupancyOf('P-01', NOW + 1, NOW + 2)).toBeNull()
+    expect(ds.occupancyOf('P-02', 0, NOW)).toBeNull()
+  })
+
+  it('replaces the grid of the same period instead of adding it twice, and keeps no grid for a period without one', () => {
+    const ds = new TowerStore()
+    put(ds, '2026-11-12T13:00:00Z', grid([1, 0, 0, 0]))
+    put(ds, '2026-11-12T13:00:00Z', grid([5, 0, 0, 0]))
+    ds.mergeObservations(obs('2026-11-12T13:05:00Z', 5, 1, 1), { nowMs: NOW })
+    expect(ds.occupancyOf('P-01', 0, NOW)).toMatchObject({ cells: [5, 0, 0, 0], periods: 1 })
+  })
+
+  it('starts a new series when the camera or the grid size changes: the old grids are not mixed in', () => {
+    const ds = new TowerStore()
+    put(ds, '2026-11-12T13:00:00Z', grid([1, 1, 1, 1]))
+    put(ds, '2026-11-12T13:05:00Z', grid([1, 2, 3, 4, 5, 6], 'P-01-PAN-2', 3, 2))
+    expect(ds.occupancyOf('P-01', 0, NOW)).toMatchObject({ cameraId: 'P-01-PAN-2', cols: 3, rows: 2, cells: [1, 2, 3, 4, 5, 6], periods: 1 })
+  })
+
+  it('keeps the persistence change with the grid, and clones it so a later change of the caller does not reach the store', () => {
+    const ds = new TowerStore()
+    const g = grid([1, 0, 0, 0])
+    put(ds, '2026-11-12T13:00:00Z', g)
+    g.cells[0] = 99
+    expect(ds.occupancyOf('P-01', 0, NOW)?.cells[0]).toBe(1)
+    const change = ds.drainChanges().find(c => c.kind === 'bucket.upsert')
+    expect(change).toMatchObject({ kind: 'bucket.upsert', period: { occupancy: { cameraId: 'P-01-PAN-1', cells: [1, 0, 0, 0] } } })
+  })
+
+  it('refuses a grid past the bound of one point, and forgets the grids older than 48 h', () => {
+    const ds = new TowerStore()
+    for (let i = 0; i < 3; i++) put(ds, new Date(NOW - 49 * 3_600_000 - i * 300_000).toISOString(), grid([1, 0, 0, 0]))
+    put(ds, '2026-11-12T13:00:00Z', grid([2, 0, 0, 0]))
+    expect(ds.occupancyOf('P-01', 0, NOW)).toMatchObject({ cells: [2, 0, 0, 0], periods: 1 })
+  })
+})
+
+describe('closing a finding with its path (ADR 0034)', () => {
+  const path = [{ at: '2026-11-12T13:00:00.000Z', x: 0.1, y: 0.2 }, { at: '2026-11-12T13:00:30.000Z', x: 0.3, y: 0.4 }]
+
+  it('stores the path with the end of the episode, tells the persistence, and closes only once', () => {
+    const ds = new TowerStore()
+    ds.addFinding({ id: 'a', code: 'H-00007', capturedAt: '2026-11-12T13:00:00Z', closedAt: null } as StoredFinding)
+    ds.drainChanges()
+    expect(ds.closeFinding('a', '2026-11-12T13:01:00.000Z', path)).toBe(true)
+    expect(ds.findingsById.get('a')).toMatchObject({ closedAt: '2026-11-12T13:01:00.000Z', path })
+    expect(ds.drainChanges()).toEqual([{ kind: 'finding.closed', findingId: 'a', closedAt: '2026-11-12T13:01:00.000Z', path }])
+    expect(ds.closeFinding('a', '2026-11-12T13:02:00.000Z', [])).toBe(false)
+    expect(ds.findingsById.get('a')?.path).toEqual(path)
+  })
+
+  it('closes without a path: the change carries null and the finding has no path', () => {
+    const ds = new TowerStore()
+    ds.addFinding({ id: 'b', code: 'H-00008', capturedAt: '2026-11-12T13:00:00Z', closedAt: null } as StoredFinding)
+    ds.drainChanges()
+    expect(ds.closeFinding('b', '2026-11-12T13:01:00.000Z')).toBe(true)
+    expect(ds.findingsById.get('b')?.path).toBeUndefined()
+    expect(ds.drainChanges()).toEqual([{ kind: 'finding.closed', findingId: 'b', closedAt: '2026-11-12T13:01:00.000Z', path: null }])
+    expect(ds.closeFinding('unknown', '2026-11-12T13:01:00.000Z', path)).toBe(false)
+  })
+})
+
 describe('inventory: a point exists when an inventory says so', () => {
   it('replaces a seed inventory with a live one, and never a live one with a seed one', () => {
     const ds = new TowerStore()
@@ -124,7 +199,7 @@ describe('other bounds', () => {
 
   it('keeps one telemetry sample per minute and at most a day of samples per point', () => {
     const ds = new TowerStore()
-    const sample = (ms: number, battery: number) => ({ at: new Date(ms).toISOString(), noData: false, batterySocPct: battery, solarW: null, loadW: null, linkType: 'lte', linkLatencyMs: null, edgeTempC: null, inferenceFps: null, camerasOnline: 4, linkTxKb: null, storageUsedPct: null })
+    const sample = (ms: number, battery: number) => ({ at: new Date(ms).toISOString(), noData: false, batterySocPct: battery, solarW: null, loadW: null, linkType: 'lte', linkLatencyMs: null, edgeTempC: null, inferenceFps: null, camerasOnline: 4, linkTxKb: null, storageUsedPct: null, cpuPct: null, gpuPct: null, framesVideo: null, framesAnalyzed: null, inferenceMs: null })
     const t = Date.parse('2026-11-12T00:00:00Z')
     ds.addSample('P-01', sample(t, 1))
     ds.addSample('P-01', sample(t + 10_000, 2))
@@ -134,6 +209,22 @@ describe('other bounds', () => {
     // An older sample never goes after a newer one.
     ds.addSample('P-01', sample(t, 0))
     expect(ds.samples.get('P-01')!.at(-1)?.batterySocPct).toBe(STORE_LIMITS.samplesPerPoint + 5)
+  })
+
+  it('adds up the frames of the samples of one minute, and keeps the other load values of the newest one', () => {
+    const ds = new TowerStore()
+    const sample = (ms: number, load: { cpuPct: number | null, framesVideo: number | null, framesAnalyzed: number | null }) => ({
+      at: new Date(ms).toISOString(), noData: false, batterySocPct: null, solarW: null, loadW: null, linkType: 'lte', linkLatencyMs: null, edgeTempC: null, inferenceFps: null, camerasOnline: 1, linkTxKb: null, storageUsedPct: null, gpuPct: null, inferenceMs: 80, ...load,
+    })
+    const t = Date.parse('2026-11-12T00:00:00Z')
+    ds.addSample('P-01', sample(t, { cpuPct: 10, framesVideo: 150, framesAnalyzed: null }))
+    ds.addSample('P-01', sample(t + 10_000, { cpuPct: 20, framesVideo: 140, framesAnalyzed: 40 }))
+    ds.addSample('P-01', sample(t + 20_000, { cpuPct: 30, framesVideo: null, framesAnalyzed: 45 }))
+    expect(ds.samples.get('P-01')).toEqual([sample(t + 20_000, { cpuPct: 30, framesVideo: 290, framesAnalyzed: 85 })])
+    // The next minute starts again from its own count, and a minute without frames stays null.
+    ds.addSample('P-01', sample(t + 60_000, { cpuPct: 5, framesVideo: null, framesAnalyzed: null }))
+    ds.addSample('P-01', sample(t + 70_000, { cpuPct: 5, framesVideo: null, framesAnalyzed: null }))
+    expect(ds.samples.get('P-01')!.at(-1)).toMatchObject({ framesVideo: null, framesAnalyzed: null })
   })
 })
 
