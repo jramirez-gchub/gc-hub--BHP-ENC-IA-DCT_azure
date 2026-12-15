@@ -99,7 +99,7 @@ GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS 
 | Semilla congelada de tests | Historial de fecha fija que usan los tests de la aplicación | `fixtures/seed` |
 | Simulador de cámaras y borde (solo desarrollo) | TypeScript, rasterizador propio, MediaMTX (ADR 0016, ADR 0017) | `apps/simulator`, `packages/edge-contract`, `infra/compose.sim.yaml` |
 | Borde real `hss-edge` | Python 3.10 o superior, uv 0.13.12, `paho-mqtt` (MQTT 5 con mTLS), `jsonschema` (ADR 0033). Imagen `gchub-edge:dev` | `apps/edge`, `infra/compose.edge.yaml` |
-| Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/tower/server/persistence` |
+| Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.4.4 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/tower/server/persistence` |
 | Sesiones | Valkey 9.1 | `infra/compose.yaml` |
 | Identidad | OIDC. En desarrollo: mock-oauth2-server | `infra/idp` |
 

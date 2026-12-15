@@ -23,7 +23,7 @@ El ADR 0020 define el almacén (`layers/ola1/server/store/`) como la costura hac
 | Puerto en el equipo (desarrollo) | `127.0.0.1:51433` |
 | Memoria (desarrollo) | `mem_limit: 2560m` y `memorylimitmb = 1536`. En reposo usa unos 451 MiB |
 | Endurecimiento del contenedor | Sistema de archivos raíz de solo lectura, `cap_drop: [ALL]` y `cap_add: [NET_BIND_SERVICE]`. `sqlservr` tiene esa capacidad de archivo: sin ella, el `exec` falla |
-| Acceso a datos | `kysely` 0.29.9, `tedious` 20.3.10, `tarn` 3.1.2. Versiones exactas, sin `^` |
+| Acceso a datos | `kysely` 0.29.9, `tedious` 20.4.4 (20.3.10 hasta el 2026-12-15), `tarn` 3.1.2. Versiones exactas, sin `^` |
 | Esquema de la aplicación | `ola1` |
 | Esquema del migrador | `migration` (tablas `kysely_migration` y `kysely_migration_lock`) |
 
@@ -34,6 +34,7 @@ Comprobaciones del 2026-11-24:
 - `kysely` 0.29.9 se publicó el 2026-11-12. Sus `devDependencies` fijan `tedious` 20.3.8 y `tarn` 3.1.2 (`npm view kysely@0.29.9 devDependencies`). Kysely prueba su dialecto con esas versiones.
 - `tedious` 20.3.10 se publicó el 2026-11-16, antes del límite de la cuarentena de 7 días (ADR 0006). Es un parche de la línea 20.3 que Kysely prueba. `tedious` 20.4.x tiene menos de 7 días: no se usa.
 - `tedious` 20.3.10 exige Node 22 o superior. El proyecto usa Node 24.15 o superior.
+- Actualización del 2026-12-15: `tedious` pasa a 20.4.4 (publicada el 2026-12-01, fuera de la cuarentena de 7 días). El aviso `GHSA-2mw9-3rwf-qwcg` (alto, bucle infinito con `ENVCHANGE PACKET_SIZE`) afecta a las versiones anteriores a 20.4.1. La versión 20.4.4 exige Node 22 o superior.
 - `tedious` depende de `@azure/identity`, `@azure/core-auth` y `@azure/keyvault-keys`. La revisión de la sección 7 de `AGENTS.md` (`pnpm audit`) incluye esas dependencias transitivas.
 
 ### 2. Arquitectura
