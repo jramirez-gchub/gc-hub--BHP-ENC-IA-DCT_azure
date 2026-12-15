@@ -471,24 +471,6 @@ def test_a_bench_outage_breaks_the_anonymization_proof(setup: Setup, bench: Fake
     assert _kinds(setup.step(BEFORE_EVENTS + 6)) == ["finding", "evidence"]
 
 
-def test_the_photo_needs_the_anonymization_of_the_camera_of_the_event(
-    tmp_path: Path, inventory: dict[str, Any], log: Logger, bench: FakeBench
-) -> None:
-    # A PTZ camera without anonymization: its photos stay on the edge while the panorama is anonymized.
-    inventory["cameras"].append({"cameraId": "P-11-PTZ-1", "role": "ptz"})
-    bench.set_json(EVENTS_PATH, [])
-    setup = Setup(tmp_path, inventory, log, bench.port)
-    setup.step(BEFORE_EVENTS)
-    panorama, ptz = fixture("eventos")[0], {**fixture("eventos")[1], "camera": "ptz"}
-    bench.set_json(EVENTS_PATH, [ptz, panorama])
-    events = setup.step(AFTER_EVENTS)
-    findings = {e.data["cameraId"]: e.data for e in events if e.kind == "finding"}
-    assert findings["P-11-PTZ-1"]["evidence"]["thumbnail"] is None
-    assert findings["P-11-PAN-1"]["evidence"]["thumbnail"] is not None
-    assert [e.data["cameraId"] for e in events if e.kind == "evidence"] == ["P-11-PAN-1"]
-    assert not any(p == f"/api/epp/eventos/{ptz['id']}.jpg" for p in bench.requests)
-
-
 # ---------------------------------------------------------------- drawings of the bench (tracking numbers in pixels)
 
 
@@ -609,7 +591,7 @@ def test_an_event_after_the_start_of_the_state_reads_goes_without_photo(setup: S
 
 def test_the_event_list_is_read_before_the_states(setup: Setup, bench: FakeBench) -> None:
     setup.step(BEFORE_EVENTS + 2)
-    assert bench.requests[-5:] == [EVENTS_PATH, "/api/status", "/api/anonimizacion", "/api/health", "/api/observations"]
+    assert bench.requests[-5:] == [EVENTS_PATH, "/api/anonimizacion", "/api/health", "/api/status", "/api/observations"]
 
 
 def test_the_boxes_in_memory_have_a_bound_and_use_the_monotonic_clock(setup: Setup, bench: FakeBench,
@@ -622,13 +604,13 @@ def test_the_boxes_in_memory_have_a_bound_and_use_the_monotonic_clock(setup: Set
         bench.set_json("/api/observations", {"people": people})
         setup.clock.now -= 3600  # the wall clock steps back: no effect on the age of a box
         setup.source.step()
-    assert len(setup.source._boxes) == MAX_BOXES
+    assert len(setup.source._cams["panorama"].boxes) == MAX_BOXES
     assert setup.source.boxes_dropped == 400
-    assert '"msg":"camera-lab boxes capped","dropped":200' in log_stream.getvalue()
+    assert '"msg":"camera-lab boxes capped","cameraId":"P-11-PAN-1","dropped":200' in log_stream.getvalue()
     setup.monotonic.now += 31  # older than 30 s on the monotonic clock: gone at the next sample
     bench.set_json("/api/observations", {"people": []})
     setup.source.step()
-    assert setup.source._boxes == {}
+    assert setup.source._cams["panorama"].boxes == {}
 
 
 def _box_of_event(setup: Setup, bench: FakeBench, samples: list[tuple[float, list[float], float | None]],
@@ -685,7 +667,7 @@ def test_the_boxes_of_a_track_have_a_bound_and_ignore_an_older_box(setup: Setup,
     # A box older than the newest one (a bench clock that steps back) is not kept.
     bench.set_json("/api/observations", {"people": [{**person, "timestamp": t0}]})
     setup.step(t0 + 20)
-    samples = setup.source._boxes[person["track_id"]][0]
+    samples = setup.source._cams["panorama"].boxes[person["track_id"]][0]
     assert len(samples) == BOX_SAMPLES
     assert [taken for taken, _ in samples] == [t0 + 4 + index for index in range(BOX_SAMPLES)]
 
@@ -948,17 +930,19 @@ def test_the_cleared_file_is_saved_before_the_event_ids(setup: Setup, bench: Fak
 # ---------------------------------------------------------------- episodes (ADR 0034)
 
 
-def alarm(number: int, track: int | None, at: float, kind: str = "casco") -> dict[str, Any]:
+def alarm(number: int, track: int | None, at: float, kind: str = "casco", camera: str = "panorama") -> dict[str, Any]:
     """A bench event as `/api/epp/eventos` lists it. The bench re-arms an alarm every second or so."""
-    return {"id": f"{number:012x}", "kind": kind, "camera": "panorama", "track_id": track, "zone": None, "t": at,
+    return {"id": f"{number:012x}", "kind": kind, "camera": camera, "track_id": track, "zone": None, "t": at,
             "wall_time": "2026-12-11T20:51:20+00:00", "vehicle_id": None, "distance": None}  # fmt: skip
 
 
-def crowd(bench: FakeBench, people: dict[int, tuple[float, float, str]], vest: str = "yes") -> None:
-    """`/api/observations` with people `track -> (x, y, helmet)`. Boxes are 0.06 x 0.3 of the frame."""
+def crowd(bench: FakeBench, people: dict[int, tuple[float, float, str]], vest: str = "yes",
+          path: str = "/api/observations") -> None:  # fmt: skip
+    """`/api/observations` (or the `path` of another camera) with people `track -> (x, y, helmet)`. Boxes are 0.06 x
+    0.3 of the frame."""
     items = [{"track_id": track, "bbox": [x, y, 0.06, 0.3], "helmet": helmet, "vest": vest}
              for track, (x, y, helmet) in people.items()]  # fmt: skip
-    bench.set_json("/api/observations", {"timestamp": 0, "people": items})
+    bench.set_json(path, {"timestamp": 0, "people": items})
 
 
 class Alarms:
@@ -1239,3 +1223,310 @@ def test_the_observations_carry_the_anonymous_occupancy_of_the_period(setup: Set
     setup.step(boundary + 90)
     (next_obs,) = [e.data for e in setup.step(boundary + 120) if e.kind == "obs"]
     assert sum(next_obs["occupancy"]["cells"]) == 8
+
+
+# ---------------------------------------------------------------- 2 cameras: the panorama and the PTZ
+
+PTZ_OBSERVATIONS = "/ptz/api/observations"
+PTZ_STATUS = "/ptz/api/status"
+
+
+@pytest.fixture
+def duo(tmp_path: Path, inventory_ptz: dict[str, Any], log: Logger, bench: FakeBench) -> Setup:
+    """A point with the panorama and a PTZ, against a bench with both. No events yet."""
+    bench.enable_ptz()
+    bench.set_json(EVENTS_PATH, [])
+    return Setup(tmp_path, inventory_ptz, log, bench.port)
+
+
+def _list(bench: FakeBench, events: list[dict[str, Any]]) -> None:
+    """The event list of the bench, with a photo for each event (the fake bench only has the ones of the fixture)."""
+    for event in events:
+        bench.replies.setdefault(
+            f"/api/epp/eventos/{event['id']}.jpg", Reply(body=FAKE_JPEG, content_type="image/jpeg")
+        )
+    bench.set_json(EVENTS_PATH, events)
+
+
+def _ptz_event(number: int = 0x200, track: int | None = 7, at: float = AFTER_EVENTS - 3, kind: str = "casco") -> Any:
+    return alarm(number, track, at, kind, camera="ptz")
+
+
+def test_both_cameras_are_reported_online_with_their_own_health_event(duo: Setup) -> None:
+    events = duo.step(BEFORE_EVENTS)
+    assert sorted((e.data["cameraId"], e.data["status"]) for e in events if e.kind == "health") == [
+        ("P-11-PAN-1", "ok"),
+        ("P-11-PTZ-1", "ok"),
+    ]
+    _assert_valid(events)
+    assert [(c.camera_id, c.online) for c in duo.source.cameras()] == [("P-11-PAN-1", True), ("P-11-PTZ-1", True)]
+
+
+def test_the_ptz_is_read_from_its_own_mount_of_the_bench(duo: Setup, bench: FakeBench) -> None:
+    duo.step(BEFORE_EVENTS)
+    assert PTZ_STATUS in bench.requests and PTZ_OBSERVATIONS in bench.requests
+    # The PTZ app has no anonymization route: the global states are read once for both cameras.
+    assert "/ptz/api/anonimizacion" not in bench.requests and "/ptz/api/health" not in bench.requests
+    assert bench.requests.count("/api/anonimizacion") == 1 and bench.requests.count("/api/health") == 1
+
+
+def test_a_point_without_a_ptz_never_reads_the_ptz_mount(setup: Setup, bench: FakeBench) -> None:
+    bench.enable_ptz()
+    setup.step(BEFORE_EVENTS)
+    bench.set_json(EVENTS_PATH, [_ptz_event()])
+    assert [e for e in setup.step(AFTER_EVENTS) if e.kind == "finding"] == []
+    assert setup.source.dropped == 1
+    assert not any(path.startswith("/ptz") for path in bench.requests)
+    assert [c.camera_id for c in setup.source.cameras()] == ["P-11-PAN-1"]
+
+
+def test_a_ptz_event_is_a_finding_of_the_ptz_with_its_own_frame_and_photo(duo: Setup, bench: FakeBench) -> None:
+    duo.step(BEFORE_EVENTS)
+    crowd(bench, {7: (0.5, 0.4, "no")}, path=PTZ_OBSERVATIONS)
+    event = _ptz_event()
+    _list(bench, [event])
+    events = duo.step(AFTER_EVENTS)
+    _assert_valid(events)
+    (finding,) = findings_of(events)
+    assert (finding["cameraId"], finding["eventTypeId"], finding["status"]) == ("P-11-PTZ-1", "no_helmet", "open")
+    assert finding["frame"] == {"width": 2592, "height": 1944}
+    assert finding["boxes"] == [{"kind": "person", "bbox": [1296, 778, 156, 583]}]
+    assert finding["evidence"]["thumbnail"] is not None
+    (manifest,) = [e.data for e in events if e.kind == "evidence"]
+    assert manifest["cameraId"] == "P-11-PTZ-1" and manifest["findingId"] == finding["findingId"]
+    # The photo of an event is global (`/api/epp/eventos/{id}.jpg`): the PTZ one too.
+    assert f"/api/epp/eventos/{event['id']}.jpg" in bench.requests
+
+
+def test_the_photo_needs_the_anonymization_of_the_camera_of_the_event(duo: Setup, bench: FakeBench) -> None:
+    duo.step(BEFORE_EVENTS)
+    health = fixture("health")
+    health["camaras"]["ptz"] = {"anonimizada": False, "error_anonimizacion": None}
+    bench.set_json("/api/health", health)
+    panorama, ptz = fixture("eventos")[0], _ptz_event()
+    _list(bench, [ptz, panorama])
+    events = duo.step(AFTER_EVENTS)
+    # The PTZ goes offline (no video leaves it) and its photo stays on the edge; the panorama is not affected.
+    assert [(e.data["cameraId"], e.data["status"]) for e in events if e.kind == "health"] == [("P-11-PTZ-1", "down")]
+    findings = {f["cameraId"]: f for f in findings_of(events)}
+    assert findings["P-11-PTZ-1"]["evidence"]["thumbnail"] is None
+    assert findings["P-11-PAN-1"]["evidence"]["thumbnail"] is not None
+    assert [e.data["cameraId"] for e in events if e.kind == "evidence"] == ["P-11-PAN-1"]
+    assert not any(p == f"/api/epp/eventos/{ptz['id']}.jpg" for p in bench.requests)
+    assert duo.source.withheld == {"anonymization_not_confirmed": 1}
+
+
+@pytest.mark.parametrize("drawings_on", ["ptz", "panorama"])
+def test_each_camera_has_its_own_drawings_switch(duo: Setup, bench: FakeBench, drawings_on: str) -> None:
+    duo.step(BEFORE_EVENTS)
+    path = PTZ_STATUS if drawings_on == "ptz" else "/api/status"
+    bench.set_json(path, {**fixture("status"), "overlays": True})
+    panorama, ptz = fixture("eventos")[0], _ptz_event()
+    _list(bench, [ptz, panorama])
+    events = duo.step(AFTER_EVENTS)
+    findings = {f["cameraId"]: f for f in findings_of(events)}
+    with_drawings, clean = ("P-11-PTZ-1", "P-11-PAN-1") if drawings_on == "ptz" else ("P-11-PAN-1", "P-11-PTZ-1")
+    assert findings[with_drawings]["evidence"]["thumbnail"] is None
+    assert findings[clean]["evidence"]["thumbnail"] is not None
+    assert duo.source.withheld == {"drawings_not_confirmed_off": 1}
+    assert [e.data["cameraId"] for e in events if e.kind == "evidence"] == [clean]
+
+
+def test_the_ptz_drawings_proof_is_not_the_one_of_the_panorama(duo: Setup, bench: FakeBench) -> None:
+    # The drawings of the PTZ turned on and off again between 2 reads: its proof restarts, the panorama keeps its own.
+    duo.step(BEFORE_EVENTS)
+    bench.set_json(PTZ_STATUS, {**fixture("status"), "overlays": True})
+    duo.step(BEFORE_EVENTS + 2)
+    bench.set_json(PTZ_STATUS, {**fixture("status"), "overlays": False})
+    panorama = {**fixture("eventos")[1], "t": BEFORE_EVENTS + 3}
+    _list(bench, [_ptz_event(at=BEFORE_EVENTS + 3), panorama])
+    events = duo.step(BEFORE_EVENTS + 4)
+    findings = {f["cameraId"]: f for f in findings_of(events)}
+    assert findings["P-11-PTZ-1"]["evidence"]["thumbnail"] is None
+    assert findings["P-11-PAN-1"]["evidence"]["thumbnail"] is not None
+    assert set(duo.source._clean_since) == {"panorama", "ptz"}
+
+
+def test_the_ptz_that_does_not_answer_is_the_only_camera_offline(
+    duo: Setup, bench: FakeBench, log_stream: io.StringIO
+) -> None:
+    duo.step(BEFORE_EVENTS)
+    bench.set_json(PTZ_STATUS, {"detail": "Not Found"}, status=404)
+    down = duo.step(BEFORE_EVENTS + 2)
+    assert [(e.data["cameraId"], e.data["status"], e.data["reason"]) for e in down if e.kind == "health"] == [
+        ("P-11-PTZ-1", "down", "video_loss")
+    ]
+    assert [(c.camera_id, c.online) for c in duo.source.cameras()] == [("P-11-PAN-1", True), ("P-11-PTZ-1", False)]
+    assert set(duo.source._anonymized_since) == {"panorama"} and set(duo.source._clean_since) == {"panorama"}
+    assert '"reason":"bench_status"' in log_stream.getvalue()
+    assert duo.step(BEFORE_EVENTS + 4) == []  # no repeated health while it stays down
+    bench.set_json(PTZ_STATUS, {**fixture("status"), "resolution": [2592, 1944]})
+    up = duo.step(BEFORE_EVENTS + 6)
+    assert [(e.data["cameraId"], e.data["status"]) for e in up if e.kind == "health"] == [("P-11-PTZ-1", "ok")]
+
+
+def test_no_video_of_the_ptz_reports_only_the_ptz_offline(
+    duo: Setup, bench: FakeBench, log_stream: io.StringIO
+) -> None:
+    duo.step(BEFORE_EVENTS)
+    bench.set_json(PTZ_STATUS, {"state": "no_signal", "resolution": None})
+    events = duo.step(BEFORE_EVENTS + 2)
+    assert [(e.data["cameraId"], e.data["status"]) for e in events if e.kind == "health"] == [("P-11-PTZ-1", "down")]
+    assert '"reason":"video_no_signal"' in log_stream.getvalue()
+
+
+def test_a_bench_that_is_down_reports_both_cameras_offline(
+    tmp_path: Path, inventory_ptz: dict[str, Any], log: Logger
+) -> None:
+    with running_bench() as bench:
+        bench.enable_ptz()
+        bench.set_json(EVENTS_PATH, [])
+        duo = Setup(tmp_path, inventory_ptz, log, bench.port)
+        assert len([e for e in duo.step(BEFORE_EVENTS) if e.kind == "health"]) == 2
+    down = duo.step(BEFORE_EVENTS + 2)
+    assert sorted((e.data["cameraId"], e.data["status"]) for e in down) == [
+        ("P-11-PAN-1", "down"),
+        ("P-11-PTZ-1", "down"),
+    ]
+    assert [c.online for c in duo.source.cameras()] == [False, False]
+    assert duo.source._anonymized_since == {} and duo.source._clean_since == {}
+
+
+def test_each_camera_sends_the_observations_and_the_occupancy_of_its_own_zone(duo: Setup, bench: FakeBench) -> None:
+    boundary = 1_797_022_320.0
+    crowd(bench, {9: (0.5, 0.4, "no")}, vest="yes", path=PTZ_OBSERVATIONS)
+    duo.step(BEFORE_EVENTS)
+    duo.step(boundary)
+    duo.step(boundary + 30)
+    events = duo.step(boundary + 60)
+    _assert_valid(events)
+    by_zone = {e.data["zoneId"]: e.data for e in events if e.kind == "obs"}
+    assert set(by_zone) == {"Z-P11-MON", "Z-P11-PTZ"}
+    pan, ptz = by_zone["Z-P11-MON"], by_zone["Z-P11-PTZ"]
+    assert (pan["observations"], pan["occupancy"]["cameraId"]) == (4, "P-11-PAN-1")
+    assert pan["occupancy"]["frame"] == {"width": 1280, "height": 720}
+    # The PTZ counts its own person only: nothing of the panorama enters its zone or its grid.
+    assert (ptz["observations"], ptz["noHelmet"], ptz["compliant"], ptz["dataGap"]) == (1, 1, 0, False)
+    assert ptz["occupancy"]["cameraId"] == "P-11-PTZ-1"
+    assert ptz["occupancy"]["frame"] == {"width": 2592, "height": 1944}
+    # The feet at (0.53, 0.7): column 16, row 7. 3 samples.
+    assert sum(ptz["occupancy"]["cells"]) == 3 and ptz["occupancy"]["cells"][7 * 32 + 16] == 3
+
+
+def test_a_zone_of_both_cameras_is_observed_once(
+    tmp_path: Path, inventory_ptz: dict[str, Any], log: Logger, bench: FakeBench
+) -> None:
+    boundary = 1_797_022_320.0
+    inventory_ptz["zones"] = [z for z in inventory_ptz["zones"] if z["zoneId"] != "Z-P11-PTZ"]
+    inventory_ptz["zones"][0]["cameraIds"] = ["P-11-PAN-1", "P-11-PTZ-1"]
+    bench.enable_ptz()
+    bench.set_json(EVENTS_PATH, [])
+    duo = Setup(tmp_path, inventory_ptz, log, bench.port)
+    duo.step(BEFORE_EVENTS)
+    duo.step(boundary)
+    duo.step(boundary + 30)
+    obs = [e.data for e in duo.step(boundary + 60) if e.kind == "obs"]
+    assert [(o["zoneId"], o["occupancy"]["cameraId"]) for o in obs] == [("Z-P11-MON", "P-11-PAN-1")]
+
+
+def test_each_camera_has_its_own_episodes_and_the_same_track_number_never_joins_them(
+    duo: Setup, bench: FakeBench, log_stream: io.StringIO
+) -> None:
+    duo.step(BEFORE_EVENTS)
+    # The track number 3 exists on both cameras: they are different people in different spaces.
+    crowd(bench, {3: (0.4, 0.5, "no")})
+    crowd(bench, {3: (0.2, 0.5, "no")}, path=PTZ_OBSERVATIONS)
+    bench.set_json(EVENTS_PATH, [alarm(0x202, 3, AFTER_EVENTS - 1, camera="ptz"), alarm(0x101, 3, AFTER_EVENTS - 1)])
+    opened = findings_of(duo.step(AFTER_EVENTS))
+    assert {f["cameraId"]: (f["status"], f["frame"]["width"]) for f in opened} == {
+        "P-11-PAN-1": ("open", 1280),
+        "P-11-PTZ-1": ("open", 2592),
+    }
+    assert len({f["findingId"] for f in opened}) == 2
+    # The person of the panorama puts the helmet on; the one of the PTZ does not: only the panorama episode closes.
+    sent: list[dict[str, Any]] = []
+    for cycle in range(5):
+        crowd(bench, {3: (0.4, 0.5, "yes")})
+        sent += findings_of(duo.step(AFTER_EVENTS + 2 + 2 * cycle))
+    assert [(f["cameraId"], f["status"]) for f in sent] == [("P-11-PAN-1", "closed")]
+    assert len(duo.source._cams["panorama"].episodes) == 0 and len(duo.source._cams["ptz"].episodes) == 1
+    # A person without the item on the PTZ stays in the PTZ episode: it never makes a second finding.
+    assert findings_of(duo.step(AFTER_EVENTS + 14)) == []
+    assert all(data_check("finding", f) == [] for f in sent)
+
+
+def test_the_episodes_of_each_camera_are_saved_in_their_own_file_without_any_track_number(
+    duo: Setup, bench: FakeBench, log_stream: io.StringIO
+) -> None:
+    duo.step(BEFORE_EVENTS)
+    crowd(bench, {4242: (0.4, 0.5, "no")})
+    crowd(bench, {4343: (0.2, 0.5, "no")}, path=PTZ_OBSERVATIONS)
+    bench.set_json(
+        EVENTS_PATH, [alarm(0x302, 4343, AFTER_EVENTS - 1, camera="ptz"), alarm(0x301, 4242, AFTER_EVENTS - 1)]
+    )
+    opened = {f["cameraId"]: f for f in findings_of(duo.step(AFTER_EVENTS))}
+    duo.source.stop()
+    folder = duo.tmp / "camera-lab"
+    pan_file = (folder / "episodes.json").read_text(encoding="utf-8")
+    ptz_file = (folder / "episodes-ptz.json").read_text(encoding="utf-8")
+    assert opened["P-11-PAN-1"]["findingId"] in pan_file and opened["P-11-PTZ-1"]["findingId"] not in pan_file
+    assert opened["P-11-PTZ-1"]["findingId"] in ptz_file and opened["P-11-PAN-1"]["findingId"] not in ptz_file
+    assert not any(number in pan_file + ptz_file + log_stream.getvalue() for number in ("4242", "4343"))
+    # A restart resumes each camera with its own episode, and closes both once nobody is seen any more.
+    duo.clock.now = AFTER_EVENTS + 120
+    duo.source = duo.new_source()
+    closed = findings_of(duo.source.poll("2026-12-11T20:53:30.000Z"))
+    assert sorted((f["cameraId"], f["status"]) for f in closed) == [("P-11-PAN-1", "closed"), ("P-11-PTZ-1", "closed")]
+
+
+def test_a_panorama_only_point_keeps_the_panorama_file_name_of_the_episodes(lone: Setup, bench: FakeBench) -> None:
+    lone.step(BEFORE_EVENTS)
+    crowd(bench, {5: (0.4, 0.5, "no")})
+    Alarms(bench).raise_for([5], AFTER_EVENTS - 1)
+    findings_of(lone.step(AFTER_EVENTS))
+    lone.source.stop()
+    assert (lone.tmp / "camera-lab" / "episodes.json").exists()
+    assert not (lone.tmp / "camera-lab" / "episodes-ptz.json").exists()
+
+
+def test_the_agent_publishes_both_cameras_with_valid_messages(duo: Setup, bench: FakeBench) -> None:
+    from hss_edge.outbox import Outbox
+
+    link = FakeLink()
+    clock = FakeClock()
+    agent = Agent(
+        point_id="P-11",
+        inventory=duo.inventory,
+        heartbeat_sec=60,
+        link=link,
+        source=duo.source,
+        outbox=Outbox(duo.tmp / "outbox", duo.log),
+        log=duo.log,
+        clock=clock.now,
+        monotonic=clock.monotonic,
+    )
+    agent.start()
+    link.connect()
+    duo.clock.now = BEFORE_EVENTS
+    duo.source.step()
+    agent.tick()
+    crowd(bench, {7: (0.5, 0.4, "no")}, path=PTZ_OBSERVATIONS)
+    _list(bench, [_ptz_event(), *fixture("eventos")])
+    for at in (AFTER_EVENTS, 1_797_022_320.0, 1_797_022_350.0, 1_797_022_380.0):
+        duo.clock.now = at
+        duo.source.step()
+        clock.advance(1)
+        agent.tick()
+    agent.shutdown()
+    for topic, event, *_ in link.published:
+        assert event_issues(topic, event) == [], topic
+    state = [event["data"] for topic, event, *_ in link.published if topic.endswith("/state")]
+    assert state[0]["cameras"] == [
+        {"cameraId": "P-11-PAN-1", "online": True},
+        {"cameraId": "P-11-PTZ-1", "online": True},
+    ]
+    findings = [event["data"] for topic, event, *_ in link.published if topic.endswith("/evt/finding")]
+    assert {f["cameraId"] for f in findings} == {"P-11-PAN-1", "P-11-PTZ-1"}
+    obs = [event["data"] for topic, event, *_ in link.published if topic.endswith("/obs")]
+    assert {o["occupancy"]["cameraId"] for o in obs if "occupancy" in o} == {"P-11-PAN-1", "P-11-PTZ-1"}
+    assert "track" not in json.dumps([event for _, event, *_ in link.published]).lower()

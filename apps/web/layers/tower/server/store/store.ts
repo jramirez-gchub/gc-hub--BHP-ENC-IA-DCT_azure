@@ -909,17 +909,26 @@ export class TowerStore {
   }
 
   /**
-   * Sum of the occupancy grids of the periods that touch `[fromMs, toMs]`, for the camera and grid of the newest one
-   * (a change of camera or of grid size starts a new series: the old grids are not mixed in). Null without any grid.
+   * Sum of the occupancy grids of the periods that touch `[fromMs, toMs]`, for one camera and the grid of its newest
+   * period (a change of camera or of grid size starts a new series: the old grids are not mixed in). Each camera of a
+   * point has its own grid and its own frame: grids of 2 cameras are never added together. Without `cameraId` the camera
+   * is the one of the newest period (on a tie, the first by id, so the answer does not flip between 2 cameras that close
+   * their period together). Null without any grid.
    */
-  occupancyOf(pointId: string, fromMs: number, toMs: number): { cameraId: string, cols: number, rows: number, frame: { width: number, height: number }, cells: number[], periods: number } | null {
-    const grids = (this.#occupancy.get(pointId) ?? []).filter(g => g.endMs > fromMs && g.startMs <= toMs)
-    const newest = grids.at(-1)
+  occupancyOf(pointId: string, fromMs: number, toMs: number, cameraId?: string): { cameraId: string, cols: number, rows: number, frame: { width: number, height: number }, cells: number[], periods: number } | null {
+    const grids = (this.#occupancy.get(pointId) ?? []).filter(g => g.endMs > fromMs && g.startMs <= toMs && (cameraId === undefined || g.cameraId === cameraId))
+    const newest = grids.reduce<StoredOccupancy | undefined>((best, g) => (!best || g.startMs > best.startMs || (g.startMs === best.startMs && g.cameraId < best.cameraId) ? g : best), undefined)
     if (!newest) return null
     const same = grids.filter(g => g.cameraId === newest.cameraId && g.cols === newest.cols && g.rows === newest.rows)
     const cells = new Array<number>(newest.cols * newest.rows).fill(0)
     for (const grid of same) grid.cells.forEach((count, index) => { cells[index]! += count })
     return { cameraId: newest.cameraId, cols: newest.cols, rows: newest.rows, frame: newest.frame, cells, periods: same.length }
+  }
+
+  /** Cameras of the point that have an occupancy grid in `[fromMs, toMs]`, by id (the heat map card offers one per camera). */
+  occupancyCameras(pointId: string, fromMs: number, toMs: number): string[] {
+    const ids = new Set((this.#occupancy.get(pointId) ?? []).filter(g => g.endMs > fromMs && g.startMs <= toMs).map(g => g.cameraId))
+    return [...ids].sort()
   }
 
   /** Hour buckets as an array (cached until the next new bucket). */

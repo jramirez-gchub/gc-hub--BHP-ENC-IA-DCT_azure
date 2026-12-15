@@ -182,7 +182,8 @@ def finding_id(point_id: str, event_id: str) -> str:
 
 @dataclass(frozen=True)
 class PointMap:
-    """What the mapping takes from the inventory: cameras by bench role, zones by name and the model version."""
+    """What the mapping takes from the inventory: cameras by bench role (`panorama` and `ptz`), zones by name and the
+    model version. A role without a camera in the inventory is absent."""
 
     point_id: str
     camera_of_role: Mapping[str, str]
@@ -202,6 +203,11 @@ class PointMap:
             zones[zone["name"]] = zone["zoneId"]
             zones[zone["zoneId"]] = zone["zoneId"]
         return cls(inventory["pointId"], cameras, zones, inventory["modelVersion"])
+
+    @property
+    def role_of_camera(self) -> dict[str, str]:
+        """The inverse of `camera_of_role`: camera id -> bench role. Only the cameras the bench can serve."""
+        return {camera_id: role for role, camera_id in self.camera_of_role.items()}
 
 
 def pixel_box(bbox: Sequence[float], frame: tuple[int, int]) -> dict[str, Any] | None:

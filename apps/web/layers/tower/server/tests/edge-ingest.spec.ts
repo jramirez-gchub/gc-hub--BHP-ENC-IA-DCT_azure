@@ -285,6 +285,25 @@ describe('live findings', () => {
     expect((await get<OccupancyResponse>(USERS.viewer, '/api/tower/points/P-02/occupancy', { hours: 24 })).body).toMatchObject({ cols: 0, rows: 0, cells: [], cameraId: null, frame: null, periods: 0 })
   })
 
+  it('keeps the occupancy of each camera of a point apart and answers the one asked for (?cameraId=)', async () => {
+    const start = Math.floor((Date.now() - 900_000) / 300_000) * 300_000
+    const [zoneA, zoneB] = ds.inventory.get('P-01')!.data.zones
+    const pan = { cameraId: 'P-01-PAN-1', cols: 2, rows: 2, frame: { width: 1280, height: 720 }, cells: [1, 0, 2, 0] }
+    const ptz = { cameraId: 'P-01-PTZ-1', cols: 2, rows: 2, frame: { width: 2592, height: 1944 }, cells: [0, 5, 0, 1] }
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ zoneId: zoneA!.zoneId, startMs: start, occupancy: pan })))
+    await deliver(ingestion, broker, 'obs', edgeEvent('obs', observationsData({ zoneId: zoneB!.zoneId, startMs: start, occupancy: ptz })))
+    const ask = (query: Record<string, string | number>) => get<OccupancyResponse>(USERS.viewer, '/api/tower/points/P-01/occupancy', { hours: 1, ...query })
+    expect((await ask({ cameraId: 'P-01-PAN-1' })).body).toMatchObject({ cameraId: 'P-01-PAN-1', cameraIds: ['P-01-PAN-1', 'P-01-PTZ-1'], frame: pan.frame, cells: pan.cells, periods: 1 })
+    expect((await ask({ cameraId: 'P-01-PTZ-1' })).body).toMatchObject({ cameraId: 'P-01-PTZ-1', frame: ptz.frame, cells: ptz.cells, periods: 1 })
+    // Without a camera: the same one every time (the 2 close the same period).
+    expect((await ask({})).body.cameraId).toBe('P-01-PAN-1')
+    // A camera without grids: an empty grid that still names the cameras that have data. Another point's camera too.
+    expect((await ask({ cameraId: 'P-01-PTZ-2' })).body).toMatchObject({ cameraId: null, cols: 0, cells: [], cameraIds: ['P-01-PAN-1', 'P-01-PTZ-1'] })
+    expect((await get<OccupancyResponse>(USERS.viewer, '/api/tower/points/P-02/occupancy', { hours: 1, cameraId: 'P-01-PAN-1' })).body).toMatchObject({ cameraId: null, cameraIds: [], cells: [] })
+    // Only a camera id is accepted.
+    expect((await ask({ cameraId: 'x; drop' })).status).toBe(400)
+  })
+
   it('never overwrites a finding of the history with the same id', async () => {
     const seed = ds.findings[0]!
     await sendFinding({ findingId: seed.id })

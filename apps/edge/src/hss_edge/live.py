@@ -1,7 +1,8 @@
 """Live video of the real edge (ADR 0019), port of `apps/simulator/src/edge/live.ts`.
 
-`live.start` starts one publisher per session: ffmpeg reads the ANONYMIZED video of the camera-lab bench
-(`/api/preview.mjpg`, after the visionkit frame filter), encodes H.264 Constrained Baseline (WebRTC plays it) and
+`live.start` starts one publisher per session: ffmpeg reads the ANONYMIZED video of the camera of the session in the
+camera-lab bench (`/api/preview.mjpg` of the panorama, `/ptz/api/preview.mjpg` of the PTZ, after the visionkit frame
+filter), encodes H.264 Constrained Baseline (WebRTC plays it) and
 pushes it to the cloud media relay at `<relay>/live/<sessionId>`, with the point id as user and the one-time token
 of the command as password. The relay asks the cloud for every publish.
 
@@ -26,13 +27,13 @@ from urllib.parse import quote
 from .commands import Outcome
 from .contract.envelope import iso_to_epoch_ms
 from .log import Logger
+from .mapping import PointMap
 from .sources.base import Source
+from .sources.camera_lab import PANORAMA_ROLE, bench_path
 
 MAX_LIVE_SESSIONS = 2
 START_CHECK_SEC = 1.0
 STOP_GRACE_SEC = 3.0
-# Roles that the bench video shows. camera-lab streams its main camera, the panoramic one.
-LIVE_ROLES = ("panoramic",)
 
 
 @dataclass(frozen=True)
@@ -63,9 +64,10 @@ def spawn(args: Sequence[str]) -> Process:
     )
 
 
-def publisher_args(config: LiveConfig, point_id: str, token: str, path: str) -> list[str]:
-    """ffmpeg arguments: MJPEG of the bench in, H.264 out over RTSP/TCP. The token goes only into the output URL."""
-    source = f"http://127.0.0.1:{config.bench_port}/api/preview.mjpg"
+def publisher_args(config: LiveConfig, point_id: str, token: str, path: str, role: str = PANORAMA_ROLE) -> list[str]:
+    """ffmpeg arguments: MJPEG of the camera of the bench role in, H.264 out over RTSP/TCP. The token goes only into
+    the output URL."""
+    source = f"http://127.0.0.1:{config.bench_port}{bench_path(role, '/api/preview.mjpg')}"
     output = f"rtsp://{quote(point_id, safe='')}:{quote(token, safe='')}@{config.relay_host}:{config.relay_port}/{path}"
     return [
         config.ffmpeg,
@@ -126,9 +128,8 @@ class LiveSessions:
     ) -> None:
         self._point_id = point_id
         self._config = config
-        self._live_cameras = {
-            camera["cameraId"] for camera in inventory.get("cameras", []) if camera.get("role") in LIVE_ROLES
-        }
+        # Camera id -> bench role of the cameras the bench serves (the panoramic and the PTZ one).
+        self._role_of = PointMap.from_inventory(inventory).role_of_camera
         self._known_cameras = {camera["cameraId"] for camera in inventory.get("cameras", [])}
         self._source = source
         self._log = log
@@ -145,7 +146,8 @@ class LiveSessions:
         session_id: str = request["sessionId"]
         if camera_id not in self._known_cameras:
             return Outcome.rejected("unknown_camera")
-        if camera_id not in self._live_cameras:
+        role = self._role_of.get(camera_id)
+        if role is None:
             return Outcome.rejected("unsupported")
         online = {camera.camera_id: camera.online for camera in self._source.cameras()}
         if not online.get(camera_id, False):
@@ -160,7 +162,7 @@ class LiveSessions:
                 return Outcome.ok({"sessionId": session_id})
             if len(self._sessions) >= self._max:
                 return Outcome.rejected("busy")
-        args = publisher_args(self._config, self._point_id, request["publishToken"], request["publishPath"])
+        args = publisher_args(self._config, self._point_id, request["publishToken"], request["publishPath"], role)
         try:
             process = self._spawner(args)
         except OSError as error:

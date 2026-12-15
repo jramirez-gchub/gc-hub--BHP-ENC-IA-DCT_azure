@@ -99,6 +99,31 @@ describe('occupancy grids (ADR 0034)', () => {
     expect(ds.occupancyOf('P-01', 0, NOW)).toMatchObject({ cameraId: 'P-01-PAN-2', cols: 3, rows: 2, cells: [1, 2, 3, 4, 5, 6], periods: 1 })
   })
 
+  it('keeps one series per camera: a camera is asked for by id, and the default is the newest period (first by id on a tie)', () => {
+    const ds = new TowerStore()
+    const ptzFrame = { width: 2592, height: 1944 }
+    const ptz = (cells: number[]) => ({ cameraId: 'P-01-PTZ-1', cols: 2, rows: 2, frame: ptzFrame, cells })
+    // 2 cameras close the same periods: the panoramic one and the PTZ (a zone each, as the real edge sends them).
+    put(ds, '2026-11-12T13:00:00Z', grid([1, 0, 0, 2]))
+    ds.mergeObservations({ ...obs('2026-11-12T13:00:00Z', 5, 1, 1), zoneId: 'Z-P01-CAR', occupancy: ptz([0, 4, 0, 0]) }, { nowMs: NOW })
+    put(ds, '2026-11-12T13:05:00Z', grid([1, 1, 0, 0]))
+    ds.mergeObservations({ ...obs('2026-11-12T13:05:00Z', 5, 1, 1), zoneId: 'Z-P01-CAR', occupancy: ptz([0, 2, 0, 1]) }, { nowMs: NOW })
+    const from = NOW - 3_600_000
+    expect(ds.occupancyCameras('P-01', from, NOW)).toEqual(['P-01-PAN-1', 'P-01-PTZ-1'])
+    expect(ds.occupancyCameras('P-02', from, NOW)).toEqual([])
+    // Each camera adds its own grids only, with its own frame: the 2 are never mixed.
+    expect(ds.occupancyOf('P-01', from, NOW, 'P-01-PAN-1')).toEqual({ cameraId: 'P-01-PAN-1', cols: 2, rows: 2, frame, cells: [2, 1, 0, 2], periods: 2 })
+    expect(ds.occupancyOf('P-01', from, NOW, 'P-01-PTZ-1')).toEqual({ cameraId: 'P-01-PTZ-1', cols: 2, rows: 2, frame: ptzFrame, cells: [0, 6, 0, 1], periods: 2 })
+    // Without a camera: always the same one while the periods tie, not the one that was stored last.
+    expect(ds.occupancyOf('P-01', from, NOW)?.cameraId).toBe('P-01-PAN-1')
+    // A camera without grids, or of another point, has none: null.
+    expect(ds.occupancyOf('P-01', from, NOW, 'P-01-PTZ-2')).toBeNull()
+    expect(ds.occupancyOf('P-02', from, NOW, 'P-01-PTZ-1')).toBeNull()
+    // The newest period wins when the cameras do not tie.
+    ds.mergeObservations({ ...obs('2026-11-12T13:10:00Z', 5, 1, 1), zoneId: 'Z-P01-CAR', occupancy: ptz([9, 0, 0, 0]) }, { nowMs: NOW })
+    expect(ds.occupancyOf('P-01', from, NOW)).toMatchObject({ cameraId: 'P-01-PTZ-1', cells: [9, 6, 0, 1], periods: 3 })
+  })
+
   it('keeps the persistence change with the grid, and clones it so a later change of the caller does not reach the store', () => {
     const ds = new TowerStore()
     const g = grid([1, 0, 0, 0])

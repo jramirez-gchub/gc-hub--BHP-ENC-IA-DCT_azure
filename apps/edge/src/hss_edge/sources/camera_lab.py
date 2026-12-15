@@ -4,9 +4,18 @@
 (the bench has no authentication and listens on 127.0.0.1 only). The source only reads (GET): it never changes the
 bench, so it never needs the `Origin` header of the bench writes.
 
-Endpoints: `/api/status` (video state and resolution), `/api/anonimizacion` and `/api/health` (anonymization and
-licence), `/api/observations` (people now), `/api/epp/eventos` (latest events, newest first) and
+Endpoints: `/api/status` (video state, resolution and drawings), `/api/observations` (people now), `/api/frame.jpg`
+and `/api/preview.mjpg` of EACH camera, `/api/anonimizacion` and `/api/health` (anonymization and licence, global),
+`/api/epp/eventos` (latest events of every camera, newest first, each with its `camera` role) and
 `/api/epp/eventos/{id}.jpg` (photo of one event).
+
+Cameras (ADR 0033): the bench has the panorama and, optionally, a PTZ. The panorama API is at `/api/...` and
+the PTZ is mounted at `/ptz/api/...` (`bench_path`). The inventory maps each bench role to its camera
+(`mapping.CONTRACT_ROLE_OF_BENCH_ROLE`): `panorama` -> the `panoramic` camera, `ptz` -> the `ptz` camera. Every
+rule below runs PER CAMERA, with that camera's own state: its video state, its anonymization, its drawings switch,
+its frame size, its people, its boxes, its episodes and its observations. A person of one camera is never joined
+with a person of the other: the track numbers of the 2 cameras are different spaces and nothing crosses (no identity
+between cameras). An inventory without a `ptz` camera behaves as before (panorama only).
 
 Rules:
 - Untrusted input: every reply has a byte bound, a total deadline (connection, status line, headers and body) and a
@@ -18,25 +27,29 @@ Rules:
 - Camera online: the bench reports `live` video AND active anonymization: `/api/anonimizacion` with state `activa`,
   source `visionkit` and `camera_mosaic` null (the source `camara` is the mosaic of the camera, which the bench itself
   marks as not verified), and `/api/health` with `camaras.<role>.anonimizada` true and `error_anonimizacion` null.
-  Otherwise the camera is offline and a `health` event (`down`, `video_loss`) reports it. A bench that does not answer
-  is the same case: the edge never crash-loops.
-- Fail closed on the photo, 2 conditions. A photo is fetched, stored and uploaded only if, without a break, since
-  before the event time:
+  `/api/anonimizacion` and `/api/health` are global (the PTZ app has no `/ptz/api/anonimizacion`); the role picks its
+  own entry of `camaras`. Otherwise the camera is offline and a `health` event (`down`, `video_loss`) reports it. A
+  bench that does not answer puts every camera offline; a camera whose own `/api/status` does not answer is the
+  only one offline. The edge never crash-loops.
+- Fail closed on the photo, 2 conditions, each read for the CAMERA OF THE EVENT. A photo is fetched, stored and
+  uploaded only if, without a break, since before the event time:
   1. anonymization was seen active for the camera of the event (rule above), and
-  2. the drawings of the bench were seen off (`/api/status` `overlays` false). With the drawings on, the photo carries
-     the boxes and the tracking number of each person (`#4 C- V-`). A missing or non-boolean value counts as on. Only
-     the panorama reports it (`/api/status`): another camera never gets a photo.
-  Order of a cycle: the event list first, then the 3 state reads. The start of a proof is taken after the last of the
-  3 reads (conservative), and a bench that does not answer is a break. The photo of a listed event was taken when the
-  bench recorded it, before the list read, so before `proof_start` (the start of the state reads of the same cycle):
-  an event with `t > proof_start` is not confirmed. It goes without photo, with its own `capturedAt` (the cloud flags
-  a capture time in the future as a clock skew and uses its receive time). Otherwise the finding goes without image
-  and without evidence manifest, and a log code says why.
+  2. the drawings of that camera were seen off (its own `/api/status` or `/ptz/api/status`, `overlays` false). Each
+     camera has its own drawings switch. With the drawings on, the photo carries the boxes and the tracking number
+     of each person (`#4 C- V-`). A missing or non-boolean value counts as on.
+  Order of a cycle: the event list first, then the state reads (the global ones, then the status of each camera).
+  The start of a proof is taken after the last of the state reads (conservative), and a bench that does not answer
+  is a break. The photo of a listed event was taken when the bench recorded it, before the list read, so before
+  `proof_start` (the start of the state reads of the same cycle): an event with `t > proof_start` is not confirmed.
+  It goes without photo, with its own `capturedAt` (the cloud flags a capture time in the future as a clock skew and
+  uses its receive time). Otherwise the finding goes without image and without evidence manifest, and a log code
+  says why.
   Limit: the bench is sampled every `poll_sec`. A change that is undone between 2 samples (drawings on and off again)
   is not seen: camera-lab offers no counter of changes (ADR 0033, accepted risk).
-- Box of a finding: the bench event has no box, only a tracking number. The source keeps the last `BOX_SAMPLES` boxes
-  of each track with their bench time (`/api/observations` `timestamp`, the clock of the event `t`) and sends the box
-  of the event time: between the boxes read before and after it, in proportion to the time, else the nearest one.
+- Box of a finding: the bench event has no box, only a tracking number. The source keeps, for each camera, the last
+  `BOX_SAMPLES` boxes of each track with their bench time (`/api/observations` `timestamp`, the clock of the event
+  `t`) and sends the box of the event time: between the boxes read before and after it, in proportion to the time,
+  else the nearest one.
   The box then matches the photo, which the bench takes at the event time. Limit: a person who changes speed or
   direction between 2 reads gets an approximate box.
 - Deduplication and restart: `findingId` is a UUID v5 of the event id. The ids of the events already handed to the
@@ -46,8 +59,14 @@ Rules:
 - Episodes (ADR 0034, `episodes.py`): a helmet or vest event of a track opens ONE finding (`open`) for the episode of
   that person, not one per bench alarm. The people of `/api/observations` (while the proof is usable) extend the
   episode and its path; the episode closes the finding later (`closed`, with `closedAt` and `path`). The open episodes
-  are saved in `<data>/camera-lab/episodes.json`, so a restart closes or resumes them. An event of another kind, or
-  without a track number, still sends one `closed` finding.
+  are saved in `<data>/camera-lab/episodes.json` (panorama) and `episodes-ptz.json` (PTZ), so a restart closes or
+  resumes them. Each camera has its own episodes. An event of another kind, or without a track number, still sends
+  one `closed` finding.
+- Observations (`observer.py`): one observer per camera, with the monitoring zones of that camera. A zone that lists
+  both cameras is observed by the first one (panorama first), so the cloud never gets 2 messages for a zone and
+  period. The occupancy grid of each camera goes in the first zone of that camera.
+- Telemetry (`metrics()`): the load of the machine and the frame counters come from the panorama (`/api/status` and
+  `/api/health`), as before. The PTZ reports its own state and findings, not telemetry.
 - Cleared photos (`evidence.fetch`): a finding sent WITH a thumbnail passed both proofs above. The source keeps
   `findingId -> (event id, SHA-256, size)` of those photos in `<data>/camera-lab/cleared.json` (newest `MAX_SEEN`),
   saved at the end of the cycle, before the event ids of that cycle. `cleared_photo` reads the photo of the bench again
@@ -120,7 +139,9 @@ MIN_STALE_SEC = 30.0
 JPEG_MAGIC = b"\xff\xd8\xff"
 # Short codes of the bench (video state, licence state) may enter a log. Anything else is logged as `other`.
 CODE = re.compile(r"[a-z_]{1,32}", re.ASCII)
-BENCH_ROLE = "panorama"
+PANORAMA_ROLE = "panorama"
+# Where the app of each camera role is mounted in the bench (`camera_lab_core.web.app`: the PTZ is mounted at `/ptz`).
+MOUNT_OF_ROLE: Mapping[str, str] = {PANORAMA_ROLE: "", "ptz": "/ptz"}
 # Bounds of the load fields of the telemetry (the contract rejects a value out of them).
 MAX_COUNTER = 1_000_000_000
 MAX_INFERENCE_MS = 60_000
@@ -136,6 +157,12 @@ class BenchError(Exception):
 
 def _code(value: object) -> str:
     return value if isinstance(value, str) and CODE.fullmatch(value) is not None else "other"
+
+
+def bench_path(role: str, path: str) -> str:
+    """The request path of an API route of the camera of `role` (`/api/status` -> `/ptz/api/status` for the PTZ).
+    `role` comes from the inventory mapping, never from a bench value: an unknown role is a bug (`KeyError`)."""
+    return MOUNT_OF_ROLE[role] + path
 
 
 class BenchClient:
@@ -208,9 +235,10 @@ class BenchClient:
         except (ValueError, RecursionError) as error:
             raise BenchError("not_json") from error
 
-    def get_frame(self) -> bytes:
-        """The current frame of the bench (after its frame filters, anonymization included). Raises `BenchError`."""
-        status, body = self._get("/api/frame.jpg", MAX_THUMBNAIL_BYTES)
+    def get_frame(self, role: str = PANORAMA_ROLE) -> bytes:
+        """The current frame of the camera of `role` (after its frame filters, anonymization included). Raises
+        `BenchError`."""
+        status, body = self._get(bench_path(role, "/api/frame.jpg"), MAX_THUMBNAIL_BYTES)
         if status != 200:
             raise BenchError("status")
         if not body.startswith(JPEG_MAGIC):
@@ -354,6 +382,30 @@ class ClearedPhoto:
     size: int
 
 
+class _Camera:
+    """What the source keeps for ONE camera of the bench (one bench role). Nothing here is shared with another camera:
+    the track numbers of 2 cameras are different spaces, and no person is matched between cameras."""
+
+    def __init__(self, role: str, camera_id: str, observer: Observer) -> None:
+        self.role = role
+        self.camera_id = camera_id
+        self.observer = observer
+        # Only the cycle thread (and `start`) touches the episodes.
+        self.episodes = Episodes()
+        self.episodes_saved = 0.0
+        # Resolution of the last `live` frame, in pixels.
+        self.frame: tuple[int, int] | None = None
+        # Track number -> (boxes with their bench time, oldest first; time seen). In memory only; never sent and
+        # never logged.
+        self.boxes: dict[int, tuple[deque[tuple[float, Box]], float]] = {}
+        # Written under the lock of the source (`cameras()` reads it from another thread).
+        self.online: bool | None = None
+
+    @property
+    def episodes_file(self) -> str:
+        return "episodes.json" if self.role == PANORAMA_ROLE else f"episodes-{self.role}.json"
+
+
 class CameraLabSource:
     def __init__(
         self,
@@ -392,19 +444,20 @@ class CameraLabSource:
         self._uploader = uploader
         self._poll_sec = poll_sec
         self._clock = clock
-        self._cameras = [camera["cameraId"] for camera in inventory["cameras"]]
-        self._camera_id = self._point.camera_of_role.get(BENCH_ROLE)
-        self._observer = Observer(
-            self._point.point_id,
-            [] if self._camera_id is None else observed_zones(inventory, self._camera_id),
-            observation_period_sec,
-            poll_sec,
-            camera_id=self._camera_id,
-        )
-        # Only the cycle thread (and `start`) touches the episodes. `_released` is how `poll` tells it which closed
-        # findings the agent has taken.
-        self._episodes = Episodes()
-        self._episodes_saved = 0.0
+        self._camera_ids = [camera["cameraId"] for camera in inventory["cameras"]]
+        # The cameras of the bench that the inventory has, panorama first. A zone that lists 2 cameras is observed by
+        # the first one only: the cloud never gets 2 `observations` for the same zone and period.
+        self._cams: dict[str, _Camera] = {}
+        claimed: set[str] = set()
+        for role in MOUNT_OF_ROLE:
+            camera_id = self._point.camera_of_role.get(role)
+            if camera_id is None:
+                continue
+            zones = [zone for zone in observed_zones(inventory, camera_id) if zone.zone_id not in claimed]
+            claimed.update(zone.zone_id for zone in zones)
+            observer = Observer(self._point.point_id, zones, observation_period_sec, poll_sec, camera_id=camera_id)
+            self._cams[role] = _Camera(role, camera_id, observer)
+        # `_released` is how `poll` tells the cycle thread which closed findings the agent has taken.
         self._released: list[str] = []
         self._pending_release: list[str] = []
         self._lock = threading.Lock()
@@ -414,17 +467,12 @@ class CameraLabSource:
         # findingId -> the photo cleared for it, oldest first. Saved in `cleared.json` when `_cleared_dirty`.
         self._cleared: OrderedDict[str, ClearedPhoto] = OrderedDict()
         self._cleared_dirty = False
-        self._online: bool | None = None
-        self._offline_reason = "starting"
         self._licence: str | None = None
-        self._frame: tuple[int, int] | None = None
         # Bench role -> time since anonymization is seen active without a break. A role is absent while it is not.
         self._anonymized_since: dict[str, float] = {}
-        # Bench role -> time since the drawings are seen off without a break. Only the panorama can be present.
+        # Bench role -> time since the drawings of that camera are seen off without a break. A role is absent while
+        # they are not (each camera has its own switch).
         self._clean_since: dict[str, float] = {}
-        # Track number -> (boxes with their bench time, oldest first; time seen). In memory only; never sent and
-        # never logged.
-        self._boxes: dict[int, tuple[deque[tuple[float, Box]], float]] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.dropped = 0
@@ -442,7 +490,8 @@ class CameraLabSource:
         self._load_seen()
         self._load_cleared()
         self._load_episodes()
-        self._observer.start(self._clock())
+        for cam in self._cams.values():
+            cam.observer.start(self._clock())
         if self._background and self._uploader is not None:
             self._uploader.start()
         if self._background and self._thread is None:
@@ -464,8 +513,9 @@ class CameraLabSource:
 
     def cameras(self) -> list[CameraStatus]:
         with self._lock:
-            online = self._online is True and self._monotonic() - self._last_cycle <= self._stale_sec
-        return [CameraStatus(camera_id, online and camera_id == self._camera_id) for camera_id in self._cameras]
+            fresh = self._monotonic() - self._last_cycle <= self._stale_sec
+            online = {cam.camera_id: cam.online is True and fresh for cam in self._cams.values()}
+        return [CameraStatus(camera_id, online.get(camera_id, False)) for camera_id in self._camera_ids]
 
     def poll(self, now: str) -> list[SourceEvent]:
         with self._lock:
@@ -533,48 +583,53 @@ class CameraLabSource:
                 self._last_cycle = self._monotonic()
 
     def _step(self) -> None:
+        self._release_taken()
         # The event list is read BEFORE the states: every listed event (and its photo, taken when the bench recorded
         # it) is older than the start of the state reads below. A photo needs `event.t <= proof_start`.
         events = self._event_list()
         proof_start = self._clock()
         try:
-            status = self._bench.get_json("/api/status")
             anonymization = self._bench.get_json("/api/anonimizacion")
             health = self._bench.get_json("/api/health")
         except BenchError as error:
-            now = self._clock()
-            # A bench that does not answer may produce photos without anonymization or with drawings: confirm both
-            # again from zero.
-            self._anonymized_since.clear()
-            self._clean_since.clear()
-            self._note_load(None, None, None)
-            self._set_online(False, f"bench_{error.reason}")
-            self._observer.sample(now, None)
-            self._step_episodes(now, None)
-            self._queue_observations(now)
-            self._save_episodes(now)
+            self._bench_lost(f"bench_{error.reason}")
             return
+        # One status per camera: each has its own video state, resolution and drawings switch. A camera whose status
+        # does not answer is the only one that goes offline; its proofs start again from zero.
+        statuses: dict[str, Mapping[str, Any]] = {}
+        lost: dict[str, str] = {}
+        for role in self._cams:
+            try:
+                reply = self._bench.get_json(bench_path(role, "/api/status"))
+            except BenchError as error:
+                lost[role] = f"bench_{error.reason}"
+                continue
+            statuses[role] = reply if isinstance(reply, Mapping) else {}
         # The proof time is after the last answer: the states were seen at or before this time, never later.
         now = self._clock()
-        if not isinstance(status, Mapping):
-            status = {}
         self._note_licence(_licence(health))
-        live = status.get("state") == "live"
-        frame = _frame_of(status)
-        if live and frame is not None:
-            self._frame = frame
-        self._update_proofs(status, anonymization, health, now)
-        with self._lock:
-            self._inference_fps = _inference_fps(status) if live else None
-        self._note_load(health, status, live)
-        anonymized = BENCH_ROLE in self._anonymized_since
-        if not live:
-            self._set_online(False, f"video_{_code(status.get('state'))}")
-        elif not anonymized:
-            self._set_online(False, "anonymization_inactive")
-        else:
-            self._set_online(True, "")
-        self._sample_people(now, live and anonymized)
+        self._note_metrics(health, statuses.get(PANORAMA_ROLE))
+        for role, cam in self._cams.items():
+            status = statuses.get(role)
+            if status is None:
+                self._anonymized_since.pop(role, None)
+                self._clean_since.pop(role, None)
+                self._set_online(cam, False, lost.get(role, "bench_status"))
+                self._sample_people(cam, now, False)
+                continue
+            live = status.get("state") == "live"
+            frame = _frame_of(status)
+            if live and frame is not None:
+                cam.frame = frame
+            self._update_proofs(role, status, anonymization, health, now)
+            anonymized = role in self._anonymized_since
+            if not live:
+                self._set_online(cam, False, f"video_{_code(status.get('state'))}")
+            elif not anonymized:
+                self._set_online(cam, False, "anonymization_inactive")
+            else:
+                self._set_online(cam, True, "")
+            self._sample_people(cam, now, live and anonymized)
         if events is not None:
             try:
                 self._read_events(now, events, proof_start)
@@ -582,6 +637,29 @@ class CameraLabSource:
                 self._log.warn("camera-lab events not read", reason=error.reason)
         self._queue_observations(now)
         self._save_episodes(now)
+
+    def _bench_lost(self, reason: str) -> None:
+        """The bench did not answer a global read: every camera is offline. It may produce photos without
+        anonymization or with drawings, so both proofs start again from zero."""
+        now = self._clock()
+        self._anonymized_since.clear()
+        self._clean_since.clear()
+        self._note_load(None, None, None)
+        for cam in self._cams.values():
+            self._set_online(cam, False, reason)
+            self._sample_people(cam, now, False)
+        self._queue_observations(now)
+        self._save_episodes(now)
+
+    def _note_metrics(self, health: object, status: Mapping[str, Any] | None) -> None:
+        """The telemetry of the bench is the one of the panorama: its status and the load of the machine."""
+        if status is None:
+            self._note_load(None, None, None)
+            return
+        live = status.get("state") == "live"
+        with self._lock:
+            self._inference_fps = _inference_fps(status) if live else None
+        self._note_load(health, status, live)
 
     def _note_load(self, health: object, status: Mapping[str, Any] | None, live: bool | None) -> None:
         """Keep the machine load and the frame counters of this read for the telemetry. Without a read (`status` is
@@ -604,27 +682,38 @@ class CameraLabSource:
             self._log.warn("camera-lab events not read", reason=error.reason)
             return None
 
-    def _update_proofs(self, status: Mapping[str, Any], anonymization: object, health: object, now: float) -> None:
-        for role in self._point.camera_of_role:
-            if _anonymized(anonymization, health, role):
-                self._anonymized_since.setdefault(role, now)
-            else:
-                self._anonymized_since.pop(role, None)
-        if _drawings_off(status):
-            self._clean_since.setdefault(BENCH_ROLE, now)
+    def _update_proofs(
+        self, role: str, status: Mapping[str, Any], anonymization: object, health: object, now: float
+    ) -> None:
+        """The 2 proofs of the camera of `role`: its anonymization (global states, its own entry) and its drawings
+        (its own status). A proof that does not hold breaks the run: it starts again at the next good read."""
+        if _anonymized(anonymization, health, role):
+            self._anonymized_since.setdefault(role, now)
         else:
-            self._clean_since.pop(BENCH_ROLE, None)
+            self._anonymized_since.pop(role, None)
+        if _drawings_off(status):
+            self._clean_since.setdefault(role, now)
+        else:
+            self._clean_since.pop(role, None)
 
-    def _sample_people(self, now: float, usable: bool) -> None:
+    def _release_taken(self) -> None:
+        """The closed findings that the agent took no longer need to survive a restart: the episodes forget them."""
+        with self._lock:
+            released, self._released = self._released, []
+        if released:
+            for cam in self._cams.values():
+                cam.episodes.release(released)
+
+    def _sample_people(self, cam: _Camera, now: float, usable: bool) -> None:
         if not usable:
-            self._observer.sample(now, None)
-            self._step_episodes(now, None)
+            cam.observer.sample(now, None)
+            self._step_episodes(cam, now, None)
             return
         try:
-            people = parse_people(self._bench.get_json("/api/observations"))
+            people = parse_people(self._bench.get_json(bench_path(cam.role, "/api/observations")))
         except (BenchError, BenchDataError):
-            self._observer.sample(now, None)
-            self._step_episodes(now, None)
+            cam.observer.sample(now, None)
+            self._step_episodes(cam, now, None)
             return
         # Monotonic time: a step back of the wall clock never keeps old boxes alive.
         seen_at = self._monotonic()
@@ -632,33 +721,31 @@ class CameraLabSource:
             if person.track_id is None:
                 continue
             # Pop and insert again: the dict keeps the tracks in the order they were last seen.
-            samples = self._boxes.pop(person.track_id, (deque(maxlen=BOX_SAMPLES), 0.0))[0]
+            samples = cam.boxes.pop(person.track_id, (deque(maxlen=BOX_SAMPLES), 0.0))[0]
             # The bench time of the box (the clock of an event `t`). A bench without it: the time of this read.
             taken = now if person.timestamp is None else person.timestamp
             if not samples or taken > samples[-1][0]:
                 samples.append((taken, person.bbox))
             elif taken == samples[-1][0]:
                 samples[-1] = (taken, person.bbox)
-            self._boxes[person.track_id] = (samples, seen_at)
-        for track, (_, seen) in list(self._boxes.items()):
+            cam.boxes[person.track_id] = (samples, seen_at)
+        for track, (_, seen) in list(cam.boxes.items()):
             if seen_at - seen > BOX_MEMORY_SEC:
-                del self._boxes[track]
+                del cam.boxes[track]
         # Hard bound: the oldest boxes go first (the dict keeps insertion order, refreshed above).
-        excess = len(self._boxes) - MAX_BOXES
+        excess = len(cam.boxes) - MAX_BOXES
         if excess > 0:
-            for track in list(self._boxes)[:excess]:
-                del self._boxes[track]
+            for track in list(cam.boxes)[:excess]:
+                del cam.boxes[track]
             self.boxes_dropped += excess
-            self._log.warn("camera-lab boxes capped", dropped=excess)
-        self._observer.sample(now, people, self._frame)
-        self._step_episodes(now, people)
+            self._log.warn("camera-lab boxes capped", cameraId=cam.camera_id, dropped=excess)
+        cam.observer.sample(now, people, cam.frame)
+        self._step_episodes(cam, now, people)
 
-    def _step_episodes(self, now: float, people: Sequence[Person] | None) -> None:
-        """The people of this sample (`None`: no usable data) extend the open episodes; the closed ones are queued."""
-        with self._lock:
-            released, self._released = self._released, []
-        self._episodes.release(released)
-        messages = self._episodes.observe(now, people)
+    def _step_episodes(self, cam: _Camera, now: float, people: Sequence[Person] | None) -> None:
+        """The people of this sample (`None`: no usable data) extend the open episodes of the camera; the closed ones
+        are queued."""
+        messages = cam.episodes.observe(now, people)
         if not messages:
             return
         for message in messages:
@@ -703,25 +790,28 @@ class CameraLabSource:
                 self.dropped += 1
                 self._queue_seen(event.event_id)
                 continue
-            if self._frame is None:
-                return  # no resolution seen yet: try again at the next cycle
+            frame = self._cams[event.role].frame
+            if frame is None:
+                continue  # no resolution of that camera seen yet: try again at the next cycle
             verdict = self._admit(event, now)
             if verdict in ("known", "merged", "stale"):
                 # The same person, or an alarm older than the end of its episode: nothing to send.
                 self._queue_seen(event.event_id)
                 continue
             handled += 1
-            self._handle_event(event, self._frame, proof_start, opens_episode=verdict == "new")
+            self._handle_event(event, frame, proof_start, opens_episode=verdict == "new")
         if malformed:
             self._log.warn("camera-lab events refused", count=malformed)
 
     def _admit(self, event: BenchEvent, now: float) -> Verdict | None:
-        """What an event of a kind with episodes does (`episodes.admit`). `None` for any other event."""
+        """What an event of a kind with episodes does (`episodes.admit`), in the episodes of the camera of the event.
+        `None` for any other event."""
         if event.kind not in STATE_OF_KIND or event.track_id is None:
             return None
+        cam = self._cams[event.role]
         fid = finding_id(self._point.point_id, event.event_id)
-        box = self._box_at(event.track_id, event.t)
-        verdict = self._episodes.admit(event.kind, event.track_id, box, now=now, event_t=event.t, finding_id=fid)
+        box = self._box_at(cam, event.track_id, event.t)
+        verdict = cam.episodes.admit(event.kind, event.track_id, box, now=now, event_t=event.t, finding_id=fid)
         if verdict in ("known", "merged", "stale"):
             self._log.debug("camera-lab event joins an episode", findingId=fid, verdict=verdict)
         return verdict
@@ -732,7 +822,8 @@ class CameraLabSource:
         # `opens_episode`: the event opens an episode. Any other event (another kind, no track number, too many
         # open episodes) sends its finding `closed`, as before.
         fid = finding_id(self._point.point_id, event.event_id)
-        box = None if event.track_id is None else self._box_at(event.track_id, event.t)
+        cam = self._cams[event.role]
+        box = None if event.track_id is None else self._box_at(cam, event.track_id, event.t)
         thumbnail: dict[str, Any] | None = None
         withheld = None if self._uploader is None else self._photo_withheld(event, proof_start)
         if withheld is not None:
@@ -757,7 +848,7 @@ class CameraLabSource:
         if finding is None:
             return
         if opens_episode and event.track_id is not None:
-            self._episodes.start(event.kind, event.track_id, finding, started_at=event.t, box=box, frame=frame)
+            cam.episodes.start(event.kind, event.track_id, finding, started_at=event.t, box=box, frame=frame)
         with self._lock:
             self._queue.append((SourceEvent("finding", finding, finding["capturedAt"]), event.event_id))
             if thumbnail is not None:
@@ -766,10 +857,12 @@ class CameraLabSource:
                 cleared = ClearedPhoto(event.event_id, thumbnail["sha256"], thumbnail["bytes"])
                 self._remember_cleared(finding["findingId"], cleared)
 
-    def _box_at(self, track_id: int, t: float) -> Box | None:
-        """The box of a track at the bench time `t` (the time of an event and of its photo): between the boxes read
-        before and after `t`, in proportion to the time; else the box nearest in time. `None` for an unknown track."""
-        entry = self._boxes.get(track_id)
+    @staticmethod
+    def _box_at(cam: _Camera, track_id: int, t: float) -> Box | None:
+        """The box of a track of the camera at the bench time `t` (the time of an event and of its photo): between the
+        boxes read before and after `t`, in proportion to the time; else the box nearest in time. `None` for an
+        unknown track."""
+        entry = cam.boxes.get(track_id)
         if entry is None or not entry[0]:
             return None
         before: tuple[float, Box] | None = None
@@ -803,36 +896,37 @@ class CameraLabSource:
         self._log.warn("camera-lab photo withheld", findingId=fid, reason=reason, count=self.withheld[reason])
 
     def _queue_observations(self, now: float) -> None:
-        capped = self._observer.capped
-        messages = self._observer.close_due(now)
-        if not messages:
-            return
-        if capped:
-            self._log.warn("camera-lab observations capped", dropped=capped)
-        with self._lock:
-            for data in messages:
-                self._queue.append((SourceEvent("obs", data, data["periodEnd"]), None))
+        for cam in self._cams.values():
+            capped = cam.observer.capped
+            messages = cam.observer.close_due(now)
+            if not messages:
+                continue
+            if capped:
+                self._log.warn("camera-lab observations capped", cameraId=cam.camera_id, dropped=capped)
+            with self._lock:
+                for data in messages:
+                    self._queue.append((SourceEvent("obs", data, data["periodEnd"]), None))
 
-    def _set_online(self, online: bool, reason: str) -> None:
+    def _set_online(self, cam: _Camera, online: bool, reason: str) -> None:
+        """The state of one camera. A change queues a `health` event of that camera only."""
         with self._lock:
-            changed = self._online is not online
-            self._online = online
+            changed = cam.online is not online
+            cam.online = online
             if not changed:
                 return
-            if self._camera_id is not None:
-                at = iso_now()
-                data = {
-                    "component": "camera",
-                    "cameraId": self._camera_id,
-                    "status": "ok" if online else "down",
-                    "reason": None if online else "video_loss",
-                    "observedAt": at,
-                }
-                self._queue.append((SourceEvent("health", data, at), None))
+            at = iso_now()
+            data = {
+                "component": "camera",
+                "cameraId": cam.camera_id,
+                "status": "ok" if online else "down",
+                "reason": None if online else "video_loss",
+                "observedAt": at,
+            }
+            self._queue.append((SourceEvent("health", data, at), None))
         if online:
-            self._log.info("camera-lab camera online", cameraId=self._camera_id)
+            self._log.info("camera-lab camera online", cameraId=cam.camera_id)
         else:
-            self._log.warn("camera-lab camera offline", cameraId=self._camera_id, reason=reason)
+            self._log.warn("camera-lab camera offline", cameraId=cam.camera_id, reason=reason)
 
     def _note_licence(self, licence: str) -> None:
         if licence != self._licence:
@@ -884,38 +978,48 @@ class CameraLabSource:
 
     # ------------------------------------------------------------------ episodes
 
-    def _episodes_path(self) -> Path:
-        return self._dir / "episodes.json"
+    def _episodes_path(self, cam: _Camera) -> Path:
+        return self._dir / cam.episodes_file
 
     def _load_episodes(self) -> None:
-        """Resume the saved episodes: the ones that were closing or were not seen for `EXIT_SEC` are closed now."""
-        path = self._episodes_path()
+        """Resume the saved episodes of each camera: the ones that were closing or were not seen for `EXIT_SEC` are
+        closed now."""
+        for cam in self._cams.values():
+            self._load_episodes_of(cam)
+
+    def _load_episodes_of(self, cam: _Camera) -> None:
+        path = self._episodes_path(cam)
         if not path.exists():
             return
         try:
-            messages = self._episodes.restore(decode_json(read_own(path, MAX_EPISODES_FILE_BYTES)), self._clock())
+            messages = cam.episodes.restore(decode_json(read_own(path, MAX_EPISODES_FILE_BYTES)), self._clock())
         except (OSError, ValueError, RecursionError):
             self._log.warn("camera-lab episodes unreadable: starting empty", file=path.name)
-            self._episodes = Episodes()
+            cam.episodes = Episodes()
             return
         with self._lock:
             for message in messages:
                 self._queue.append((SourceEvent("finding", message, message["closedAt"]), None))
-        self._log.info("camera-lab episodes restored", open=len(self._episodes), closed=len(messages))
+        self._log.info(
+            "camera-lab episodes restored", cameraId=cam.camera_id, open=len(cam.episodes), closed=len(messages)
+        )
 
     def _save_episodes(self, now: float, *, force: bool = False) -> None:
-        """Save the episodes when one opened or closed, and every `EPISODES_SAVE_SEC` while one is open."""
-        episodes = self._episodes
-        due = len(episodes) > 0 and now - self._episodes_saved >= EPISODES_SAVE_SEC
-        if not (force or episodes.changed or due):
-            return
-        episodes.changed = False
-        self._episodes_saved = now
-        try:
-            write_atomic(self._episodes_path(), json.dumps(episodes.snapshot(), separators=(",", ":")).encode("utf-8"))
-        except OSError as error:
-            self._log.error("camera-lab episodes not saved", error=type(error).__name__)
-            episodes.changed = True
+        """Save the episodes of each camera when one opened or closed, and every `EPISODES_SAVE_SEC` while one is
+        open."""
+        for cam in self._cams.values():
+            episodes = cam.episodes
+            due = len(episodes) > 0 and now - cam.episodes_saved >= EPISODES_SAVE_SEC
+            if not (force or episodes.changed or due):
+                continue
+            episodes.changed = False
+            cam.episodes_saved = now
+            try:
+                payload = json.dumps(episodes.snapshot(), separators=(",", ":")).encode("utf-8")
+                write_atomic(self._episodes_path(cam), payload)
+            except OSError as error:
+                self._log.error("camera-lab episodes not saved", error=type(error).__name__)
+                episodes.changed = True
 
     # ------------------------------------------------------------------ cleared photos
 

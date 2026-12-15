@@ -11,7 +11,9 @@ The cloud stores the file only if size and hash match the response. 404 (respons
 5xx are retried a few times. A snapshot is not evidence: it is never written to disk.
 
 Fail closed, same proof as the photo of a finding (`sources/camera_lab.py`): the frame leaves only if the bench reports
-the visionkit anonymization active for the camera and its drawings off, both before AND after the frame is read.
+the visionkit anonymization active for the camera and ITS OWN drawings off (the status of that camera: the PTZ has its
+own switch), both before AND after the frame is read. Each camera of the point (panorama and PTZ) has its frame at
+its own bench route (`/api/frame.jpg`, `/ptz/api/frame.jpg`).
 """
 
 from __future__ import annotations
@@ -25,20 +27,19 @@ from typing import Any, Protocol
 
 from .commands import Outcome
 from .log import Logger
-from .sources.camera_lab import BENCH_ROLE, BenchError, _anonymized, _drawings_off
+from .mapping import PointMap
+from .sources.camera_lab import BenchError, _anonymized, _drawings_off, bench_path
 from .uploader import DONE_STATUSES, MAX_THUMBNAIL_BYTES, RETRY_STATUSES, Sender
 
 UPLOAD_ATTEMPTS = 6
 FIRST_RETRY_SEC = 1.0
 MAX_RETRY_SEC = 8.0
-# Roles whose frame the bench serves. camera-lab shows its main camera, the panoramic one.
-SNAPSHOT_ROLES = ("panoramic",)
 
 
 class Bench(Protocol):
     def get_json(self, path: str) -> object: ...
 
-    def get_frame(self) -> bytes: ...
+    def get_frame(self, role: str) -> bytes: ...
 
 
 class Snapshots:
@@ -58,7 +59,8 @@ class Snapshots:
         self._point_id = point_id
         cameras = inventory.get("cameras", [])
         self._known = {camera["cameraId"] for camera in cameras}
-        self._served = {camera["cameraId"] for camera in cameras if camera.get("role") in SNAPSHOT_ROLES}
+        # Camera id -> bench role of the cameras the bench serves (the panoramic and the PTZ one).
+        self._role_of = PointMap.from_inventory(inventory).role_of_camera
         self._bench = bench
         self._sender = sender
         self._token = token
@@ -71,15 +73,16 @@ class Snapshots:
         camera_id: str = request["cameraId"]
         if camera_id not in self._known:
             return Outcome.rejected("unknown_camera")
-        if camera_id not in self._served or self._sender is None:
+        role = self._role_of.get(camera_id)
+        if role is None or self._sender is None:
             # Without the upload there is nowhere to put the file.
             return Outcome.rejected("unsupported")
         try:
-            if not self._proof():
+            if not self._proof(role):
                 return Outcome.rejected("camera_offline")
             captured_at = self._now_iso()
-            frame = self._bench.get_frame()
-            if not self._proof():
+            frame = self._bench.get_frame(role)
+            if not self._proof(role):
                 return Outcome.rejected("camera_offline")
         except BenchError as error:
             self._log.warn("snapshot not taken", cameraId=camera_id, reason=error.reason)
@@ -91,12 +94,12 @@ class Snapshots:
         result = {"thumbnail": {"sha256": digest, "bytes": len(frame)}, "capturedAt": captured_at, "anonymized": True}
         return Outcome("ok", None, result, after=lambda: self._upload_later(request_id, frame, digest))
 
-    def _proof(self) -> bool:
+    def _proof(self, role: str) -> bool:
         anonymization = self._bench.get_json("/api/anonimizacion")
         health = self._bench.get_json("/api/health")
-        status = self._bench.get_json("/api/status")
+        status = self._bench.get_json(bench_path(role, "/api/status"))
         return (
-            _anonymized(anonymization, health, BENCH_ROLE)
+            _anonymized(anonymization, health, role)
             and isinstance(status, Mapping)
             and _drawings_off(status)
             and status.get("state") == "live"

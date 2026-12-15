@@ -21,7 +21,7 @@ No tiene los comandos ni la configuración que envía la nube (etapa 4).
 | `src/hss_edge/link.py` | Conexión MQTT 5 con mTLS, sesión persistente, Will y reconexión de 1 s a 30 s |
 | `src/hss_edge/outbox.py` | Outbox en disco: un archivo por evento, `id` y `seq` asignados 1 sola vez |
 | `src/hss_edge/agent.py` | Agente: `state` e `inventory` al conectar, latido, telemetría, salud y parada limpia |
-| `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
+| `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`, la panorámica y la PTZ) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
 | `src/hss_edge/mapping.py` | Evento del banco → `finding` y `evidence`. Valida cada valor del banco |
 | `src/hss_edge/observer.py` | Conteo de `observations` por zona y período |
 | `src/hss_edge/uploader.py` | Subida de la miniatura: trabajos en disco, reintentos y HTTPS verificado |
@@ -72,17 +72,21 @@ Notas:
 - La fuente solo lee (`GET`). No cambia el banco: no necesita la cabecera `Origin` de las escrituras del banco.
 - Un hilo propio lee el banco cada `HSS_EDGE_CAMERA_LAB_POLL_SEC`. Un banco lento o caído no bloquea el agente.
 - Si el hilo no termina una lectura en 3 períodos (30 s como mínimo), `state` informa la cámara fuera de línea.
+- Cámaras: la panorámica y, si el `inventory` la declara, la PTZ. El banco monta la API de la panorámica en `/api/...` y la de la PTZ en `/ptz/api/...`. El `inventory` une cada rol del banco con su cámara: `panorama` con la cámara de rol `panoramic` y `ptz` con la de rol `ptz` (`P-11-PTZ-1`). Cada cámara tiene su propio estado: video, anonimización, interruptor de dibujos, tamaño de cuadro, personas, recuadros, episodios y observaciones. Un `inventory` sin cámara `ptz` se comporta como antes (solo la panorámica).
+- Privacidad: el número de seguimiento de la panorámica y el de la PTZ son espacios distintos. La fuente no une personas entre cámaras: no hay identidad entre cámaras. Un episodio, un recorrido y una grilla de ocupación pertenecen a 1 sola cámara.
 
-Rutas que lee la fuente:
+Rutas que lee la fuente. Las de la PTZ llevan el prefijo `/ptz`:
 
 | Ruta | Uso |
 | --- | --- |
-| `/api/status` | Estado del video (`live`), resolución del cuadro y dibujos del banco (`overlays`) |
-| `/api/anonimizacion` | Estado de la anonimización (`activa`), fuente (`visionkit`) y mosaico de la cámara (`camera_mosaic`) |
-| `/api/health` | Anonimización por cámara (`camaras.panorama.anonimizada` y `error_anonimizacion`) y estado de la licencia (solo al log, como código) |
-| `/api/observations` | Personas de ahora: recuadro y estado de casco y chaleco |
-| `/api/epp/eventos?limit=100` | Últimos eventos, el más nuevo primero |
-| `/api/epp/eventos/{id}.jpg` | Foto de un evento. El `id` debe cumplir `^[0-9a-f]{12}$` antes de entrar en la ruta |
+| `/api/status`, `/ptz/api/status` | Estado del video (`live`), resolución del cuadro y dibujos de esa cámara (`overlays`). Cada cámara tiene su propio interruptor |
+| `/api/anonimizacion` | Estado de la anonimización (`activa`), fuente (`visionkit`) y mosaico de la cámara (`camera_mosaic`). Es global: la PTZ no tiene `/ptz/api/anonimizacion` |
+| `/api/health` | Anonimización por cámara (`camaras.panorama` y `camaras.ptz`: `anonimizada` y `error_anonimizacion`) y estado de la licencia (solo al log, como código). Es global |
+| `/api/observations`, `/ptz/api/observations` | Personas de ahora de esa cámara: recuadro y estado de casco y chaleco |
+| `/api/epp/eventos?limit=100` | Últimos eventos de las 2 cámaras, el más nuevo primero. Cada evento trae `camera` (`panorama` o `ptz`) |
+| `/api/epp/eventos/{id}.jpg` | Foto de un evento de cualquier cámara. El `id` debe cumplir `^[0-9a-f]{12}$` antes de entrar en la ruta |
+| `/api/frame.jpg`, `/ptz/api/frame.jpg` | Cuadro actual de esa cámara, para el snapshot (`snapshots.py`) |
+| `/api/preview.mjpg`, `/ptz/api/preview.mjpg` | Video MJPEG de esa cámara, que ffmpeg lee para el video en vivo (`live.py`) |
 
 Reglas:
 
@@ -95,37 +99,38 @@ Reglas:
 5. La fuente no envía un evento de más de 1 h de antigüedad.
 6. El recuadro: la fuente une el evento con la persona de `/api/observations` que tiene el mismo número de seguimiento. El número vive solo en memoria, 30 s como máximo (reloj monotónico) y 400 números como máximo. Ningún mensaje ni log lo lleva. Si la persona ya no está, `boxes` va vacía.
 7. La zona del hallazgo: si el nombre de la zona del banco es un `zoneId` o un nombre de zona del `inventory`, la fuente envía ese `zoneId`. Si no, envía `null` y la nube elige la zona de la cámara.
-8. Un evento sin tipo del contrato (`vehiculo`) o de una cámara sin `cameraId` en el `inventory` no sale. La fuente lo cuenta.
+8. Un evento sin tipo del contrato (`vehiculo`) o de una cámara sin `cameraId` en el `inventory` no sale. La fuente lo cuenta. Un evento de la PTZ en un `inventory` sin cámara `ptz` entra en este caso.
 9. Episodios (`src/hss_edge/episodes.py`, ADR 0034). El banco vuelve a armar la alarma de casco o de chaleco cada ~1 s y el seguidor renumera a las personas. Para los tipos `no_helmet` y `no_vest` con número de seguimiento, la fuente envía **un hallazgo por episodio**: `finding` con `status: "open"` al empezar y el mismo `findingId` con `status: "closed"`, `closedAt` y `path` al terminar. Los demás tipos y los eventos sin número siguen como antes (un hallazgo cerrado por evento).
    - Una alarma de la misma persona se une al episodio si llega a menos de 8 s de la última vez que se vio. Una persona renumerada se une si su recuadro se solapa (IoU ≥ 0,3) o si sus pies están a menos de 0,6 alturas del último punto.
    - El episodio termina cuando la persona está en regla 5 s seguidos (`closedAt` = primera lectura en regla), cuando no se ve durante 15 s (`closedAt` = última vez vista) o a las 4 h (se cierra y empieza otro).
    - `path`: los pies de la persona durante el episodio, hasta 600 puntos (se afina a la mitad al llenarse; el último punto es siempre la última posición). Sin número de persona. Hasta 100 episodios abiertos; sobre el tope, el modo antiguo.
-   - El estado se guarda en `<HSS_EDGE_DATA_DIR>/camera-lab/episodes.json` (8 MiB como máximo, sin números de seguimiento) cada 10 s y al parar. Tras un reinicio, los episodios que llevan más de 15 s sin verse se cierran; los demás se retoman. Un cierre que el agente no tomó queda en el archivo y sale otra vez (la nube responde `repeated`).
+   - Cada cámara tiene sus propios episodios. El estado de la panorámica se guarda en `<HSS_EDGE_DATA_DIR>/camera-lab/episodes.json` y el de la PTZ en `episodes-ptz.json` (8 MiB como máximo cada uno, sin números de seguimiento) cada 10 s y al parar. Tras un reinicio, los episodios que llevan más de 15 s sin verse se cierran; los demás se retoman. Un cierre que el agente no tomó queda en el archivo y sale otra vez (la nube responde `repeated`).
 
-Cámara en línea: el banco informa video `live` y anonimización activa. La anonimización está activa si se cumplen las 2 condiciones:
+Cámara en línea: el banco informa video `live` y anonimización activa, para esa cámara. La anonimización está activa si se cumplen las 2 condiciones:
 
 - `/api/anonimizacion` informa el estado `activa`, la fuente `visionkit` y `camera_mosaic` nulo. La fuente `camara` (el mosaico de la propia cámara) no cuenta: el banco la marca como no verificada.
-- `/api/health` informa `camaras.<rol>.anonimizada` verdadero y `error_anonimizacion` nulo. Un campo que falta no cuenta.
+- `/api/health` informa `camaras.<rol>.anonimizada` verdadero y `error_anonimizacion` nulo, con el rol de la cámara (`panorama` o `ptz`). Un campo que falta no cuenta.
 
-En otro caso la cámara queda fuera de línea en `state` y la fuente envía `evt/health` con `down` y `video_loss`. Un banco que no responde es el mismo caso: el proceso sigue en marcha y lee otra vez en el período siguiente.
+En otro caso la cámara queda fuera de línea en `state` y la fuente envía `evt/health` con `down` y `video_loss` para esa cámara. Un banco que no responde deja las 2 cámaras fuera de línea. Si solo falla `/ptz/api/status`, solo la PTZ queda fuera de línea. En los dos casos el proceso sigue en marcha y lee otra vez en el período siguiente.
 
-ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una foto solo si vio estas 2 condiciones sin cortes desde antes de la hora del evento:
+ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una foto solo si vio estas 2 condiciones sin cortes desde antes de la hora del evento. Las dos se leen para la cámara del evento:
 
 1. La anonimización activa para la cámara del evento (reglas de arriba).
-2. Los dibujos del banco apagados: `/api/status` informa `overlays` en `false`. Con los dibujos encendidos, la foto lleva los recuadros y el número de seguimiento de cada persona (`#4 C- V-`). Un valor que falta o que no es booleano cuenta como encendido. Solo la panorámica informa `overlays`: otra cámara nunca recibe foto.
+2. Los dibujos de esa cámara apagados: el `/api/status` de la panorámica o el `/ptz/api/status` de la PTZ informa `overlays` en `false`. Cada cámara tiene su propio interruptor de dibujos. Con los dibujos encendidos, la foto lleva los recuadros y el número de seguimiento de cada persona (`#4 C- V-`). Un valor que falta o que no es booleano cuenta como encendido.
 
-- Orden de cada ciclo: primero la lista de eventos, después las 3 lecturas de estado. La foto de un evento listado es anterior a la lectura de la lista: el banco la toma al registrar el evento.
-- El inicio de una prueba se toma después de la última de las 3 lecturas. Un banco que no responde es un corte de las 2 condiciones.
+- Orden de cada ciclo: primero la lista de eventos, después las lecturas de estado (las globales y el estado de cada cámara). La foto de un evento listado es anterior a la lectura de la lista: el banco la toma al registrar el evento.
+- El inicio de una prueba se toma después de la última de las lecturas de estado. Un banco que no responde es un corte de las 2 condiciones de las 2 cámaras. Un `/ptz/api/status` que no responde es un corte de las 2 condiciones de la PTZ solamente.
 - Un evento con una hora posterior al inicio de las lecturas de estado del mismo ciclo no se confirma: sale sin foto. El hallazgo sale con su propio `capturedAt`. Si esa hora es futura, la nube la marca como desfase de reloj del borde y usa su hora de recepción (`apps/web/layers/tower/server/edge/map.ts`).
 - Límite: la fuente lee el banco cada `HSS_EDGE_CAMERA_LAB_POLL_SEC`. Un cambio que se deshace entre 2 lecturas (dibujos encendidos y apagados otra vez) no se ve. `camera-lab` no ofrece un contador de cambios (ADR 0033, riesgo aceptado).
 - En otro caso el hallazgo sale sin miniatura y sin manifiesto. El log dice el motivo con un código: `anonymization_not_confirmed`, `drawings_not_confirmed_off`, `event_after_the_proof` o `upload_queue_full`.
 - Al iniciar, los eventos anteriores a la primera lectura salen sin foto.
-- El banco de `camera-lab` enciende sus dibujos en cada inicio y no los guarda. En desarrollo, `infra/camera-lab/entrypoint.py` los apaga con `POST /api/overlays`. En un punto real, alguien debe apagarlos: `hss-edge` solo lee el banco.
+- El banco de `camera-lab` enciende sus dibujos en cada inicio y no los guarda. En desarrollo, `infra/camera-lab/entrypoint.py` los apaga con `POST /api/overlays`. En un punto real, alguien debe apagarlos, en cada cámara (`POST /api/overlays` y `POST /ptz/api/overlays`): `hss-edge` solo lee el banco.
 
 `observations` (`src/hss_edge/observer.py`):
 
 - Períodos alineados a múltiplos de `HSS_EDGE_OBSERVATION_PERIOD_SEC`. El primer período, incompleto, no sale.
 - Zonas: las zonas `monitoring` del `inventory` que incluyen la cámara y activan `no_helmet` o `no_vest`. Hoy cada zona cubre el cuadro completo: el borde no tiene la proyección de metros a imagen.
+- Cada cámara tiene su propio observador. Una zona que incluye las 2 cámaras la observa solo la primera (la panorámica): la nube nunca recibe 2 mensajes para la misma zona y el mismo período. Declara 1 zona `monitoring` por cámara (ejemplo: `Z-P11-MON` para la panorámica y `Z-P11-PTZ` para la PTZ).
 - Una persona con los pies dentro de la zona al menos 1 vez en el período es 1 observación. Es `noHelmet` o `noVest` si una lectura vio el elemento faltante. Es `compliant` si ninguna lectura vio un faltante y al menos 1 lectura vio casco y chaleco.
 - Una persona solo con estados desconocidos cuenta como observación, sin cumplimiento ni incumplimiento. Una persona sin número de seguimiento no cuenta.
 - `dataGap` es `true` si una lectura no tuvo datos (banco caído, sin video o sin anonimización) o si las lecturas cubren menos de la mitad del período.

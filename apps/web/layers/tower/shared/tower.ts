@@ -202,7 +202,8 @@ export const cameraIdParamsSchema = z.strictObject({ id: z.string().regex(CAMERA
 export const telemetryQuerySchema = z.strictObject({ hours: z.coerce.number().int().min(1).max(24).default(24) })
 /** Longest range of the occupancy map: the store keeps this many hours of grids (ADR 0034). */
 export const OCCUPANCY_MAX_HOURS = 48
-export const occupancyQuerySchema = z.strictObject({ hours: z.coerce.number().int().min(1).max(OCCUPANCY_MAX_HOURS).default(1) })
+/** `cameraId` picks the camera of the grid: each camera of a point has its own grid. Without it, the newest one. */
+export const occupancyQuerySchema = z.strictObject({ hours: z.coerce.number().int().min(1).max(OCCUPANCY_MAX_HOURS).default(1), cameraId: z.string().regex(CAMERA_ID).optional() })
 export const pointsQuerySchema = z.strictObject({})
 
 const note = z.string().trim().min(1).max(1000)
@@ -565,13 +566,16 @@ export interface TelemetrySample {
 }
 
 /**
- * Anonymous occupancy of the camera of a point over a range (`GET /points/:id/occupancy`): person-samples per cell of
- * a `cols` x `rows` grid over the frame, summed over the periods of the range (ADR 0034). Counts only: no id, no path.
- * `cells` is empty (and `cols`, `rows` are 0) when no period has occupancy.
+ * Anonymous occupancy of one camera of a point over a range (`GET /points/:id/occupancy?cameraId=`): person-samples per
+ * cell of a `cols` x `rows` grid over the frame, summed over the periods of the range (ADR 0034). Counts only: no id, no
+ * path. `cells` is empty (and `cols`, `rows` are 0) when no period has occupancy.
  */
 export interface OccupancyResponse extends Envelope {
   pointId: string
+  /** The camera of the grid. The one asked for (`cameraId`), else the camera of the newest period. */
   cameraId: string | null
+  /** Cameras of the point with a grid in the range, by id. The card offers a choice when there is more than one. */
+  cameraIds: string[]
   hours: number
   from: string
   to: string

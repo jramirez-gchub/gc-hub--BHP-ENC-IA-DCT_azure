@@ -135,6 +135,14 @@ Decisiones de la etapa:
     - El token de la verdad es un secreto distinto del token del video crudo (`SIM_RAW_TOKEN`). El contenedor `camera-lab` recibe solo el primero. El entrypoint lo escribe en `/run/camera-lab/truth-token` (tmpfs, modo 0600) y lo quita del entorno del banco.
     - `make edge-e2e` compara cada hallazgo nuevo con la verdad: el recuadro del hallazgo coincide con una persona, esa persona tiene la falta del tipo del hallazgo y su cabeza está oculta en la miniatura (grupo v).
 
+12. Segunda cámara: la PTZ (2026-12-15). El punto real `P-11` tiene la panorámica y una PTZ. `hss-edge` informa las 2 cámaras: estado, hallazgos con foto y episodios, snapshots, video en vivo, observaciones y grilla de ocupación.
+    - El banco monta la API de la PTZ en `/ptz/api/...` (la panorámica sigue en `/api/...`). La anonimización y la salud son globales: `/api/anonimizacion` y `/api/health` (`camaras.panorama` y `camaras.ptz`). `/ptz/api/anonimizacion` no existe.
+    - Cada regla de falla cerrada se aplica **por cámara**: la anonimización de su rol en `/api/health` y sus dibujos en su propio `/api/status` (cada cámara tiene su interruptor). Una foto de un evento de la PTZ nunca se apoya en la prueba de la panorámica, ni al revés.
+    - Una cámara cuyo `/ptz/api/status` no responde queda fuera de línea sola. Un banco que no responde deja las 2 fuera de línea.
+    - Cada cámara tiene su propio observador, sus episodios (`episodes.json` y `episodes-ptz.json`), sus recuadros y su tamaño de cuadro (la PTZ es de 2592 × 1944 y no está rotada). Los números de seguimiento de las 2 cámaras son espacios distintos y nada se une entre ellas: no hay identidad entre cámaras (regla de privacidad del ADR 0034). Una zona que incluye las 2 cámaras la observa solo la primera, para no enviar 2 mensajes del mismo período.
+    - Las personas de la PTZ vienen de la IA de la propia cámara (`camara-epp`). La telemetría de carga (CPU, GPU, cuadros) sigue siendo la de la panorámica.
+    - El `inventory` declara `P-11-PTZ-1` (rol `ptz`, con su bloque `ptz`) y 1 zona `monitoring` propia con `no_helmet` y `no_vest` (`Z-P11-PTZ`, `zonesVersion` 3). Los valores de pose son los de la PTZ del simulador: no son coordenadas reales.
+
 ## Alternativas descartadas
 
 - `camera-lab` como submódulo de git: ver los motivos arriba.
@@ -190,7 +198,7 @@ Pendiente de la etapa 3 (2026-12-11):
 - Confirmar el marco de coordenadas.
 - Definir la licencia de `camera-lab` y su rama base.
 - Proponer a `camera-lab` estos cambios: evento con recuadro, confianza, id de zona y fin del evento; salida RTSP anonimizada para el video en vivo.
-- El punto real tiene 2 panorámicas y 2 a 3 PTZ (ADR 0024). `camera-lab` asume 1 panorámica y, como máximo, 1 PTZ.
+- El punto real tiene 2 panorámicas y 2 a 3 PTZ (ADR 0024). `camera-lab` asume 1 panorámica y, como máximo, 1 PTZ. `hss-edge` mapea estas 2 (decisión 12).
 - La nube trata a `P-11` como un punto del simulador: muestra "tope 10" con 11 puntos y marca su origen como `simulated_edge`. Falta decidir el tope y la etiqueta de origen para un borde real.
 - La nube envía el comando `snapshot` a `P-11` cada 30 s. `hss-edge` no responde comandos hasta la etapa 4: cada comando vence (`edge_command_timeout` en el log de `web`).
 - La aplicación muestra el mismo motivo, "conexión perdida", para una detención ordenada de `hss-edge` y para una caída. El contrato no tiene un motivo de detención ordenada (`apps/web/layers/tower/server/edge/map.ts`).

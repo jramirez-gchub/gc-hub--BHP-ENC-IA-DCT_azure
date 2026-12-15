@@ -20,13 +20,22 @@ const id = computed(() => String(route.params.id))
 const { data, status, error, refresh } = useApi<PointDetail>(() => `/api/tower/points/${id.value}`)
 const { data: telemetry, refresh: refreshTelemetry } = useApi<TelemetryResponse>(() => `/api/tower/points/${id.value}/telemetry`, { query: { hours: 24 } })
 // Occupancy map (ADR 0034): anonymous counts per cell, summed over the range, on the latest snapshot of the camera.
+// Each camera has its own grid and frame: with 2 cameras or more the card offers a choice (the panoramic one by default).
 const OCCUPANCY_RANGES = [{ value: '1', label: 'Última hora' }, { value: '24', label: 'Últimas 24 h' }] as const
 const occupancyRange = ref<string>('1')
-const { data: occupancy, refresh: refreshOccupancy } = useApi<OccupancyResponse>(() => `/api/tower/points/${id.value}/occupancy?hours=${occupancyRange.value}`)
+const occupancyCameraId = ref<string | null>(null)
+const { data: occupancy, refresh: refreshOccupancy } = useApi<OccupancyResponse>(() => `/api/tower/points/${id.value}/occupancy?hours=${occupancyRange.value}${occupancyCameraId.value ? `&cameraId=${occupancyCameraId.value}` : ''}`)
 const occupancyCamera = computed(() => {
   const cameras = data.value?.cameras ?? []
   return cameras.find(c => c.id === occupancy.value?.cameraId) ?? cameras.find(c => c.role === 'panoramic' && c.snapshot) ?? null
 })
+/** Cameras of the point with a grid in the range, in the order of the camera grid (panoramic first). */
+const occupancyChoices = computed(() => {
+  const withGrid = new Set(occupancy.value?.cameraIds ?? [])
+  return (data.value?.cameras ?? []).filter(c => withGrid.has(c.id))
+})
+// A point change starts again from the default camera.
+watch(id, () => { occupancyCameraId.value = null })
 const { stale } = useStaleData(computed(() => data.value))
 
 // Point selector: P-11 (real) and the simulated points are reachable without editing the URL.
@@ -378,11 +387,18 @@ const incidentOpen = ref(false)
           <CardTitle class="text-base">
             Mapa de calor
           </CardTitle>
-          <ToggleGroup :model-value="occupancyRange" type="single" variant="outline" size="sm" aria-label="Rango del mapa de calor" data-testid="occupancy-range" @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) occupancyRange = v }">
-            <ToggleGroupItem v-for="r in OCCUPANCY_RANGES" :key="r.value" :value="r.value">
-              {{ r.label }}
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <div class="flex flex-wrap items-center gap-2">
+            <ToggleGroup v-if="occupancyChoices.length > 1" :model-value="occupancy?.cameraId ?? undefined" type="single" variant="outline" size="sm" aria-label="Cámara del mapa de calor" data-testid="occupancy-camera" @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) occupancyCameraId = v }">
+              <ToggleGroupItem v-for="c in occupancyChoices" :key="c.id" :value="c.id" :aria-label="`Mapa de calor de ${c.label}`">
+                {{ c.code }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <ToggleGroup :model-value="occupancyRange" type="single" variant="outline" size="sm" aria-label="Rango del mapa de calor" data-testid="occupancy-range" @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) occupancyRange = v }">
+              <ToggleGroupItem v-for="r in OCCUPANCY_RANGES" :key="r.value" :value="r.value">
+                {{ r.label }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </CardHeader>
         <CardContent>
           <TowerOccupancyMap

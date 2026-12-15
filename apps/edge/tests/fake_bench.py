@@ -86,6 +86,16 @@ class FakeBench:
         self.port = self.server.server_address[1]
         self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
+    def enable_ptz(self) -> None:
+        """The PTZ of the bench: its app is mounted at `/ptz`, with its own status (2592 x 1944, not rotated, drawings
+        off), people and frame. `/ptz/api/anonimizacion` does not exist: the global `/api/health` has both cameras."""
+        self.set_json("/ptz/api/status", {**fixture("status"), "resolution": [2592, 1944]})
+        self.set_json("/ptz/api/observations", {"timestamp": 0, "rotated": False, "people": []})
+        health = fixture("health")
+        health["camaras"]["ptz"] = {**health["camaras"]["panorama"], "resolucion": [2592, 1944]}
+        self.set_json("/api/health", health)
+        self.replies["/ptz/api/frame.jpg"] = Reply(body=FAKE_JPEG, content_type="image/jpeg")
+
     def set_json(self, path: str, data: Any, status: int = 200) -> None:
         self.replies[path] = Reply(status=status, body=json.dumps(data).encode("utf-8"))
 

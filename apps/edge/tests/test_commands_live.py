@@ -28,9 +28,10 @@ from hss_edge.contract.envelope import iso_to_epoch_ms
 from hss_edge.live import LiveConfig, LiveSessions, publisher_args
 from hss_edge.log import Logger
 from hss_edge.snapshots import Snapshots
+from hss_edge.sources.base import CameraStatus
 from hss_edge.sources.fake import FakeSource
 
-from conftest import Harness
+from conftest import Harness, with_ptz
 
 VECTOR = json.loads((Path(__file__).parent / "fixtures" / "commands" / "signed_live_start.json").read_text("utf-8"))
 NOW_MS = iso_to_epoch_ms("2026-12-15T15:00:05.000Z")
@@ -303,6 +304,39 @@ def test_live_start_fails_when_ffmpeg_ends_at_once(inventory: dict[str, Any], lo
     assert sessions.active() == 0
 
 
+class TwoCameras:
+    """A source with the panorama and the PTZ, each with its own online flag."""
+
+    def __init__(self, panorama: bool = True, ptz: bool = True) -> None:
+        self.online = {"P-11-PAN-1": panorama, "P-11-PTZ-1": ptz}
+
+    def cameras(self) -> list[CameraStatus]:
+        return [CameraStatus(camera_id, online) for camera_id, online in self.online.items()]
+
+
+def test_a_ptz_session_publishes_the_preview_of_the_ptz_mount(inventory: dict[str, Any], log: Logger) -> None:
+    spawner = Spawner()
+    sessions, _ = _sessions(with_ptz(inventory), log, spawner, TwoCameras())  # type: ignore[arg-type]
+    assert sessions.start(_request(cameraId="P-11-PTZ-1")).status == "ok"
+    assert "http://127.0.0.1:8765/ptz/api/preview.mjpg" in spawner.calls[0]
+    other = _request(cameraId="P-11-PAN-1", sessionId="1c7f4d2f-3e5b-4f9c-8d8e-2b3c4d5e6f70")
+    assert sessions.start(other).status == "ok"
+    assert "http://127.0.0.1:8765/api/preview.mjpg" in spawner.calls[1]
+
+
+def test_a_ptz_session_needs_the_ptz_online_not_the_panorama(inventory: dict[str, Any], log: Logger) -> None:
+    source = TwoCameras(panorama=True, ptz=False)
+    sessions, _ = _sessions(with_ptz(inventory), log, Spawner(), source)  # type: ignore[arg-type]
+    assert sessions.start(_request(cameraId="P-11-PTZ-1")) == Outcome.rejected("camera_offline")
+    source.online = {"P-11-PAN-1": False, "P-11-PTZ-1": True}
+    assert sessions.start(_request(cameraId="P-11-PTZ-1")).status == "ok"
+
+
+def test_a_ptz_session_of_a_point_without_a_ptz_is_an_unknown_camera(inventory: dict[str, Any], log: Logger) -> None:
+    sessions, _ = _sessions(inventory, log, Spawner(), FakeSource("P-11"))
+    assert sessions.start(_request(cameraId="P-11-PTZ-1")) == Outcome.rejected("unknown_camera")
+
+
 def test_the_edge_ends_a_session_at_its_expiry_by_itself(inventory: dict[str, Any], log: Logger) -> None:
     spawner = Spawner()
     sessions, clock = _sessions(inventory, log, spawner, FakeSource("P-11"))
@@ -322,6 +356,9 @@ def test_the_publisher_reads_the_bench_and_pushes_to_the_configured_relay_only()
     assert "http://127.0.0.1:8765/api/preview.mjpg" in args
     assert args[-1] == "rtsp://P-11:tok_en-123@relay.example:8554/live/0b6f3c1e-2d4a-4e8b-9c7d-1a2b3c4d5e6f"
     assert args[args.index("-profile:v") + 1] == "baseline"
+    ptz = publisher_args(CONFIG, "P-11", "tok_en-123", "live/0b6f3c1e-2d4a-4e8b-9c7d-1a2b3c4d5e6f", "ptz")
+    assert "http://127.0.0.1:8765/ptz/api/preview.mjpg" in ptz
+    assert "tok_en-123" not in " ".join(arg for arg in ptz if arg.startswith("http://"))
 
 
 # ------------------------------------------------------------------ snapshots
@@ -332,16 +369,30 @@ JPEG = b"\xff\xd8\xff\xe0" + b"frame" * 100
 class FakeBench:
     def __init__(self) -> None:
         self.anonymization: dict[str, Any] = {"source": "visionkit", "state": "activa", "camera_mosaic": None}
-        self.health: dict[str, Any] = {"camaras": {"panorama": {"anonimizada": True, "error_anonimizacion": None}}}
+        self.health: dict[str, Any] = {
+            "camaras": {
+                "panorama": {"anonimizada": True, "error_anonimizacion": None},
+                "ptz": {"anonimizada": True, "error_anonimizacion": None},
+            }
+        }
         self.status: dict[str, Any] = {"state": "live", "overlays": False}
+        # The PTZ app is mounted at `/ptz`: its own status, with its own drawings switch.
+        self.ptz_status: dict[str, Any] = {"state": "live", "overlays": False}
         self.frames = 0
+        self.frame_roles: list[str] = []
         self.on_frame: Callable[[], None] | None = None
 
     def get_json(self, path: str) -> object:
-        return {"/api/anonimizacion": self.anonymization, "/api/health": self.health, "/api/status": self.status}[path]
+        return {
+            "/api/anonimizacion": self.anonymization,
+            "/api/health": self.health,
+            "/api/status": self.status,
+            "/ptz/api/status": self.ptz_status,
+        }[path]
 
-    def get_frame(self) -> bytes:
+    def get_frame(self, role: str) -> bytes:
         self.frames += 1
+        self.frame_roles.append(role)
         if self.on_frame is not None:
             self.on_frame()
         return JPEG
@@ -415,6 +466,56 @@ def test_a_snapshot_is_dropped_when_the_anonymization_stops_during_the_read(
     bench.on_frame = lambda: bench.anonymization.update(state="Error en panorama")
     outcome = _snapshots(inventory, log, bench, Puts([])).take({"cameraId": "P-11-PAN-1"}, "r")
     assert outcome == Outcome.rejected("camera_offline")
+
+
+def test_a_ptz_snapshot_is_the_frame_of_the_ptz_and_needs_its_own_proof(inventory: dict[str, Any], log: Logger) -> None:
+    two = with_ptz(inventory)
+    bench = FakeBench()
+    puts = Puts([])
+    outcome = _snapshots(two, log, bench, puts).take({"cameraId": "P-11-PTZ-1"}, "req-ptz")
+    assert outcome.status == "ok" and bench.frame_roles == ["ptz"]
+    assert outcome.after is not None
+    outcome.after()
+    assert [call[0] for call in puts.calls] == ["/api/edge/v1/snapshots/req-ptz"]
+    # The panorama snapshot still reads the panorama.
+    _snapshots(two, log, bench, puts).take({"cameraId": "P-11-PAN-1"}, "req-pan")
+    assert bench.frame_roles == ["ptz", "panorama"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda b: b.ptz_status.update(overlays=True),
+        lambda b: b.ptz_status.pop("overlays"),
+        lambda b: b.ptz_status.update(state="no_signal"),
+        lambda b: b.health["camaras"]["ptz"].update(anonimizada=False),
+        lambda b: b.health["camaras"].pop("ptz"),
+    ],
+)
+def test_no_ptz_snapshot_without_the_proof_of_the_ptz(
+    inventory: dict[str, Any], log: Logger, change: Callable[[FakeBench], None]
+) -> None:
+    bench = FakeBench()
+    change(bench)
+    snapshots = _snapshots(with_ptz(inventory), log, bench, Puts([]))
+    assert snapshots.take({"cameraId": "P-11-PTZ-1"}, "r") == Outcome.rejected("camera_offline")
+    assert bench.frames == 0
+    # The panorama is not affected by the PTZ: it has its own proof.
+    assert snapshots.take({"cameraId": "P-11-PAN-1"}, "r").status == "ok"
+
+
+def test_the_drawings_of_the_panorama_do_not_hold_back_the_ptz_snapshot(inventory: dict[str, Any], log: Logger) -> None:
+    bench = FakeBench()
+    bench.status.update(overlays=True)
+    snapshots = _snapshots(with_ptz(inventory), log, bench, Puts([]))
+    assert snapshots.take({"cameraId": "P-11-PAN-1"}, "r") == Outcome.rejected("camera_offline")
+    assert snapshots.take({"cameraId": "P-11-PTZ-1"}, "r").status == "ok"
+
+
+def test_a_ptz_snapshot_of_a_point_without_a_ptz_is_an_unknown_camera(inventory: dict[str, Any], log: Logger) -> None:
+    assert _snapshots(inventory, log, FakeBench(), Puts([])).take({"cameraId": "P-11-PTZ-1"}, "r") == Outcome.rejected(
+        "unknown_camera"
+    )
 
 
 def test_the_agent_uploads_a_snapshot_only_after_publishing_the_response(harness: Harness, log: Logger) -> None:
