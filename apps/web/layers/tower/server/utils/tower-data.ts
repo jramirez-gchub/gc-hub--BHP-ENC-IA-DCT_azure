@@ -28,6 +28,7 @@ import { DEFAULT_REPORT_SCHEDULES } from '../../shared/tower-reports'
 import { EVENT_TYPE_CATALOG } from '../../shared/tower-catalog'
 import { edgeModeActive } from '../edge/config'
 import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
+import { realPointIdsOf } from '../store/real'
 import { ensureSeedLoader } from '../store/loader'
 import type { AuditAddedChange, KnownUserNotedChange, TowerSequence, TowerStateChange } from '../persistence/port'
 import { bindDurableStateReplacer, emptyDurableState } from '../persistence/durable-state'
@@ -226,7 +227,7 @@ export async function towerData(): Promise<TowerStore> {
 export function envelope(ds: TowerStore): Envelope {
   const now = towerNow()
   const asOf = ds.dataAsOfMs ?? now
-  return { generatedAt: new Date(now).toISOString(), dataAsOf: new Date(Math.min(asOf, now)).toISOString(), simulated: ds.seed !== null || edgeModeActive() }
+  return { generatedAt: new Date(now).toISOString(), dataAsOf: new Date(Math.min(asOf, now)).toISOString(), simulated: ds.seed !== null || edgeModeActive(), realPointIds: realPointIdsOf(ds) }
 }
 
 export function userRef(auth: AuthContext): UserRef {

@@ -111,6 +111,8 @@ export function findingDetail(ds: TowerStore, f: StoredFinding): FindingDetail {
   return {
     ...listItem(ds, f),
     ...envelope(ds),
+    closedAt: f.closedAt,
+    path: f.path ?? [],
     typeRule: type?.rule ?? '',
     pointName: point?.name ?? f.pointId,
     zoneKind: zone?.kind ?? 'monitoring',

@@ -2,7 +2,7 @@
 import { cn } from 'cn'
 
 /** State badge: always text plus color (01_principios.md §4). */
-const props = defineProps<{ tone: 'ok' | 'warning' | 'critical' | 'muted' | 'simulated' | 'neutral', label: string }>()
+const props = defineProps<{ tone: 'ok' | 'warning' | 'critical' | 'muted' | 'simulated' | 'real' | 'neutral', label: string }>()
 
 const TONE: Record<typeof props.tone, string> = {
   ok: 'border-status-ok/40 bg-card text-status-ok dark:bg-status-ok/10',
@@ -10,6 +10,7 @@ const TONE: Record<typeof props.tone, string> = {
   critical: 'border-status-critical/40 bg-card text-status-critical dark:bg-status-critical/10',
   muted: 'border-border bg-muted text-muted-foreground',
   simulated: 'border-dashed border-status-warning text-status-warning',
+  real: 'border-brand-live/60 bg-card text-brand-live dark:bg-brand-live/10',
   neutral: 'border-border text-foreground',
 }
 </script>

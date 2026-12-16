@@ -9,7 +9,7 @@ import pytest
 
 from hss_edge.config import ConfigError, load_config
 
-from conftest import EXAMPLE_INVENTORY
+from conftest import EXAMPLE_INVENTORY, with_ptz
 
 
 @pytest.fixture
@@ -138,6 +138,27 @@ def test_example_inventory_has_a_zone_for_its_panoramic_camera() -> None:
     assert [camera["cameraId"] for camera in inventory["cameras"]] == ["P-11-PAN-1"]
     assert len(inventory["zones"]) >= 1
     assert "P-11-PAN-1" in inventory["zones"][0]["cameraIds"]
+
+
+def test_a_point_with_a_ptz_next_to_the_panorama_is_a_valid_inventory(env: dict[str, str], tmp_path: Path) -> None:
+    inventory = with_ptz(json.loads(EXAMPLE_INVENTORY.read_text(encoding="utf-8")))
+    env["HSS_EDGE_INVENTORY_FILE"] = _inventory_file(tmp_path, inventory)
+    config = load_config(env)
+    assert [(c["cameraId"], c["role"]) for c in config.inventory["cameras"]] == [
+        ("P-11-PAN-1", "panoramic"),
+        ("P-11-PTZ-1", "ptz"),
+    ]
+    monitoring = [z for z in config.inventory["zones"] if z["kind"] == "monitoring"]
+    assert {z["zoneId"]: z["cameraIds"] for z in monitoring} == {
+        "Z-P11-MON": ["P-11-PAN-1"],
+        "Z-P11-PTZ": ["P-11-PTZ-1"],
+    }
+    assert all(z["activeEventTypeIds"] == ["no_helmet", "no_vest"] for z in monitoring)
+    # A PTZ camera needs its `ptz` block (contract rule).
+    del inventory["cameras"][1]["ptz"]
+    env["HSS_EDGE_INVENTORY_FILE"] = _inventory_file(tmp_path, inventory)
+    with pytest.raises(ConfigError, match="ptz block is required"):
+        load_config(env)
 
 
 # Obviously fake token, created for the tests only.

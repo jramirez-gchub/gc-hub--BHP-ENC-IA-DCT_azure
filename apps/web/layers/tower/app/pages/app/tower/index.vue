@@ -15,6 +15,16 @@ const filters = useTowerFilters('current_shift')
 const { data, status, error, refresh } = useApi<SummaryResponse>('/api/tower/summary', { query: filters.apiQuery })
 const { stale } = useStaleData(computed(() => data.value))
 const sound = useAlertSound()
+const { isReal, isDimmed } = useRealPoints(computed(() => data.value))
+// A finding of the critical feed opens in a dialog: the dashboard stays in place.
+const findingOpen = ref(false)
+const findingId = ref<string | null>(null)
+const findingReal = ref(false)
+function openFinding(f: FindingListItem) {
+  findingId.value = f.id
+  findingReal.value = isReal(f.pointId)
+  findingOpen.value = true
+}
 
 // Findings that arrived by SSE in the last 60 s get a red border (P1-3).
 const newIds = ref(new Set<string>())
@@ -131,18 +141,20 @@ function openHour(bar: HourlyBar) {
           </p>
           <ul v-else class="max-h-[22rem] divide-y overflow-y-auto" data-testid="critical-feed">
             <li v-for="f in data?.feed ?? []" :key="f.id">
-              <NuxtLink
-                :to="`/app/tower/alerts/${f.id}`"
+              <button
+                type="button"
                 data-testid="critical-feed-item"
                 :data-new="isNew(f) ? 'true' : undefined"
-                class="flex items-center gap-3 border-l-4 px-4 py-2.5 hover:bg-muted/50"
-                :class="isNew(f) ? 'border-l-status-critical bg-status-critical/5' : 'border-l-transparent'"
+                class="flex w-full items-center gap-3 border-l-4 px-4 py-2.5 text-left hover:bg-muted/50"
+                :class="[isNew(f) ? 'border-l-status-critical bg-status-critical/5' : 'border-l-transparent', isDimmed(f.pointId) && 'opacity-60']"
+                :data-real="isReal(f.pointId) ? 'true' : undefined"
+                @click="openFinding(f)"
               >
                 <span class="w-12 font-mono text-sm tabular-nums">{{ fmtTime(f.capturedAt) }}</span>
                 <TowerEventTypeIcon :type-id="f.typeId" variant="tile" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium">{{ f.typeLabel }}</span>
-                  <span class="block truncate text-xs text-muted-foreground">{{ f.pointId }} · {{ f.zoneName }} · {{ f.code }}</span>
+                  <span class="block truncate text-xs text-muted-foreground">{{ f.pointId }} · {{ f.zoneName }} · {{ f.code }}<template v-if="isReal(f.pointId)"> · Datos reales · ZED Box</template><template v-else-if="isDimmed(f.pointId)"> · Datos simulados</template></span>
                 </span>
                 <span class="text-right text-xs">
                   <span :class="f.publishedOnTime === false ? 'text-status-critical' : 'text-muted-foreground'" class="block tabular-nums">
@@ -151,7 +163,7 @@ function openHour(bar: HourlyBar) {
                   <TowerStatusBadge :tone="reviewTone(f)" :label="REVIEW_LABELS[f.reviewStatus]" class="mt-0.5" />
                 </span>
                 <ChevronRight class="size-4 text-muted-foreground" />
-              </NuxtLink>
+              </button>
             </li>
           </ul>
         </CardContent>
@@ -204,5 +216,6 @@ function openHour(bar: HourlyBar) {
         </CardContent>
       </Card>
     </div>
+    <TowerFindingDialog v-model:open="findingOpen" :finding-id="findingId" :real="findingReal" @updated="refreshSoon()" />
   </div>
 </template>

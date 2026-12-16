@@ -16,7 +16,7 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 </style>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <text class="tt" x="64" y="38">Modelo de datos: esquema tower (claves y relaciones)</text>
-<text class="st" x="64" y="60">30 tablas de SQL Server · generado desde las migraciones 0001_ola1_initial a 0003_edge_release · PK clave primaria · FK clave foránea (→ tabla destino)</text>
+<text class="st" x="64" y="60">30 tablas de SQL Server · generado desde las migraciones 0001_ola1_initial a 0005_episode_path_occupancy · PK clave primaria · FK clave foránea (→ tabla destino)</text>
 <path class="ln" d="M64 265C28.833333333333336 265 28.833333333333336 155 64 155"><title>fk_camera_point: camera.point_id → point.point_id</title></path>
 <path class="ln" d="M64 375C19.66666666666667 375 19.66666666666667 155 64 155"><title>fk_zone_point: zone.point_id → point.point_id</title></path>
 <path class="ln" d="M412 173C370 173 370 155 328 155"><title>fk_finding_point: finding.point_id → point.point_id</title></path>
@@ -82,7 +82,7 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 <text class="fk" x="418" y="194">FK</text>
 <text class="cn" x="442" y="194">zone_id<tspan class="to"> → zone</tspan></text>
 <text class="ty" x="732.8" y="194">nvarchar(16)</text>
-<text class="mt" x="442" y="212">+ 34 columnas</text>
+<text class="mt" x="442" y="212">+ 35 columnas</text>
 </g>
 <g><title>tower.finding_evidence: El estado de la foto y del clip de un hallazgo (`EvidenceRecord`). Los archivos siguen en disco. La tabla guarda la ruta.</title>
 <rect class="bx" x="412" y="242" width="328.8" height="92" rx="6"/>
@@ -136,7 +136,7 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 <text class="pk" x="830.8" y="176">PK</text>
 <text class="cn" x="854.8" y="176">period_start</text>
 <text class="ty" x="1080.8" y="176">datetime2(3)</text>
-<text class="mt" x="854.8" y="194">+ 11 columnas</text>
+<text class="mt" x="854.8" y="194">+ 12 columnas</text>
 </g>
 <g><title>tower.outage: Cada corte de un punto (`StoredOutage`).</title>
 <rect class="bx" x="824.8" y="224" width="264" height="92" rx="6"/>
@@ -169,7 +169,7 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 <text class="pk" x="830.8" y="488">PK</text>
 <text class="cn" x="854.8" y="488">minute_start</text>
 <text class="ty" x="1080.8" y="488">datetime2(3)</text>
-<text class="mt" x="854.8" y="506">+ 14 columnas</text>
+<text class="mt" x="854.8" y="506">+ 19 columnas</text>
 </g>
 <g><title>tower.incident: Los incidentes técnicos (`StoredIncident` e `Incident`). Una sola tabla para los 3 orígenes.</title>
 <rect class="bx" x="1172.8" y="114" width="328.8" height="92" rx="6"/>

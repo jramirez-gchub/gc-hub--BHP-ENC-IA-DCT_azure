@@ -16,14 +16,14 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 </style>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <text class="tt" x="64" y="38">Modelo de datos: esquema tower (todas las columnas)</text>
-<text class="st" x="64" y="60">30 tablas de SQL Server · generado desde las migraciones 0001_ola1_initial a 0003_edge_release · PK clave primaria · FK clave foránea (→ tabla destino)</text>
+<text class="st" x="64" y="60">30 tablas de SQL Server · generado desde las migraciones 0001_ola1_initial a 0005_episode_path_occupancy · PK clave primaria · FK clave foránea (→ tabla destino)</text>
 <path class="ln" d="M64 481C10.833333333333329 481 10.833333333333329 155 64 155"><title>fk_camera_point: camera.point_id → point.point_id</title></path>
 <path class="ln" d="M64 663C-2 663 -2 155 64 155"><title>fk_zone_point: zone.point_id → point.point_id</title></path>
 <path class="ln" d="M462.40000000000003 227C420.40000000000003 227 420.40000000000003 155 378.40000000000003 155"><title>fk_finding_point: finding.point_id → point.point_id</title></path>
 <path class="ln" d="M462.40000000000003 245C420.40000000000003 245 420.40000000000003 645 378.40000000000003 645"><title>fk_finding_zone: finding.zone_id → zone.zone_id</title></path>
-<path class="ln" d="M462.40000000000003 877C396.40000000000003 877 396.40000000000003 155 462.40000000000003 155"><title>fk_finding_evidence_finding: finding_evidence.finding_id → finding.finding_id</title></path>
-<path class="ln" d="M462.40000000000003 1131C396.40000000000003 1131 396.40000000000003 155 462.40000000000003 155"><title>fk_finding_review_finding: finding_review.finding_id → finding.finding_id</title></path>
-<path class="ln" d="M462.40000000000003 1367C396.40000000000003 1367 396.40000000000003 155 462.40000000000003 155"><title>fk_finding_preservation_finding: finding_preservation.finding_id → finding.finding_id</title></path>
+<path class="ln" d="M462.40000000000003 895C396.40000000000003 895 396.40000000000003 155 462.40000000000003 155"><title>fk_finding_evidence_finding: finding_evidence.finding_id → finding.finding_id</title></path>
+<path class="ln" d="M462.40000000000003 1149C396.40000000000003 1149 396.40000000000003 155 462.40000000000003 155"><title>fk_finding_review_finding: finding_review.finding_id → finding.finding_id</title></path>
+<path class="ln" d="M462.40000000000003 1385C396.40000000000003 1385 396.40000000000003 155 462.40000000000003 155"><title>fk_finding_preservation_finding: finding_preservation.finding_id → finding.finding_id</title></path>
 <path class="ln" d="M875.2 173C833.2 173 833.2 155 791.2 155"><title>fk_finding_trace_finding: finding_trace.finding_id → finding.finding_id</title></path>
 <path class="ln" d="M1288 1407C1222 1407 1222 865 1288 865"><title>fk_evidence_export_audit: evidence_export.audit_id → audit_entry.audit_id</title></path>
 <path class="ln" d="M1700.8 465C1664.1333333333332 465 1664.1333333333332 337 1700.8 337"><title>fk_user_scope_point_scope: user_scope_point.sub, source → user_scope.sub, source</title></path>
@@ -120,7 +120,7 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 <text class="ty" x="370.40000000000003" y="810">nvarchar(8)</text>
 </g>
 <g><title>tower.finding: Cada hallazgo (`StoredFinding`). La decisión, la preservación y la trazabilidad están en tablas propias.</title>
-<rect class="bx" x="462.40000000000003" y="114" width="328.8" height="704" rx="6"/>
+<rect class="bx" x="462.40000000000003" y="114" width="328.8" height="722" rx="6"/>
 <path class="hd" d="M462.40000000000003 144V120a6 6 0 0 1 6 -6H785.2a6 6 0 0 1 6 6V144Z"/>
 <text class="tn" x="472.40000000000003" y="134">finding</text>
 <text class="pk" x="468.40000000000003" y="158">PK</text>
@@ -200,81 +200,83 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 <text class="ty" x="783.2" y="788">uniqueidentifier</text>
 <text class="cn" x="492.40000000000003" y="806">source</text>
 <text class="ty" x="783.2" y="806">nvarchar(8)</text>
+<text class="cn" x="492.40000000000003" y="824">path</text>
+<text class="ty" x="783.2" y="824">nvarchar(max)</text>
 </g>
 <g><title>tower.finding_evidence: El estado de la foto y del clip de un hallazgo (`EvidenceRecord`). Los archivos siguen en disco. La tabla guarda la ruta.</title>
-<rect class="bx" x="462.40000000000003" y="836" width="328.8" height="236" rx="6"/>
-<path class="hd" d="M462.40000000000003 866V842a6 6 0 0 1 6 -6H785.2a6 6 0 0 1 6 6V866Z"/>
-<text class="tn" x="472.40000000000003" y="856">finding_evidence</text>
-<text class="pk" x="468.40000000000003" y="880">PK</text>
-<text class="cn" x="492.40000000000003" y="880">finding_id<tspan class="to"> → finding</tspan></text>
-<text class="ty" x="783.2" y="880">uniqueidentifier</text>
+<rect class="bx" x="462.40000000000003" y="854" width="328.8" height="236" rx="6"/>
+<path class="hd" d="M462.40000000000003 884V860a6 6 0 0 1 6 -6H785.2a6 6 0 0 1 6 6V884Z"/>
+<text class="tn" x="472.40000000000003" y="874">finding_evidence</text>
 <text class="pk" x="468.40000000000003" y="898">PK</text>
-<text class="cn" x="492.40000000000003" y="898">kind</text>
-<text class="ty" x="783.2" y="898">nvarchar(16)</text>
-<text class="cn" x="492.40000000000003" y="916">announced</text>
-<text class="ty" x="783.2" y="916">bit</text>
-<text class="cn" x="492.40000000000003" y="934">expected_sha256</text>
-<text class="ty" x="783.2" y="934">nchar(64)</text>
-<text class="cn" x="492.40000000000003" y="952">expected_bytes</text>
-<text class="ty" x="783.2" y="952">bigint</text>
-<text class="cn" x="492.40000000000003" y="970">expected_source</text>
-<text class="ty" x="783.2" y="970">nvarchar(16)</text>
-<text class="cn" x="492.40000000000003" y="988">duration_ms</text>
-<text class="ty" x="783.2" y="988">int</text>
-<text class="cn" x="492.40000000000003" y="1006">render</text>
-<text class="ty" x="783.2" y="1006">nvarchar(max)</text>
-<text class="cn" x="492.40000000000003" y="1024">stored_path</text>
-<text class="ty" x="783.2" y="1024">nvarchar(400)</text>
-<text class="cn" x="492.40000000000003" y="1042">stored_at</text>
-<text class="ty" x="783.2" y="1042">datetime2(3)</text>
-<text class="cn" x="492.40000000000003" y="1060">source</text>
-<text class="ty" x="783.2" y="1060">nvarchar(8)</text>
+<text class="cn" x="492.40000000000003" y="898">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="783.2" y="898">uniqueidentifier</text>
+<text class="pk" x="468.40000000000003" y="916">PK</text>
+<text class="cn" x="492.40000000000003" y="916">kind</text>
+<text class="ty" x="783.2" y="916">nvarchar(16)</text>
+<text class="cn" x="492.40000000000003" y="934">announced</text>
+<text class="ty" x="783.2" y="934">bit</text>
+<text class="cn" x="492.40000000000003" y="952">expected_sha256</text>
+<text class="ty" x="783.2" y="952">nchar(64)</text>
+<text class="cn" x="492.40000000000003" y="970">expected_bytes</text>
+<text class="ty" x="783.2" y="970">bigint</text>
+<text class="cn" x="492.40000000000003" y="988">expected_source</text>
+<text class="ty" x="783.2" y="988">nvarchar(16)</text>
+<text class="cn" x="492.40000000000003" y="1006">duration_ms</text>
+<text class="ty" x="783.2" y="1006">int</text>
+<text class="cn" x="492.40000000000003" y="1024">render</text>
+<text class="ty" x="783.2" y="1024">nvarchar(max)</text>
+<text class="cn" x="492.40000000000003" y="1042">stored_path</text>
+<text class="ty" x="783.2" y="1042">nvarchar(400)</text>
+<text class="cn" x="492.40000000000003" y="1060">stored_at</text>
+<text class="ty" x="783.2" y="1060">datetime2(3)</text>
+<text class="cn" x="492.40000000000003" y="1078">source</text>
+<text class="ty" x="783.2" y="1078">nvarchar(8)</text>
 </g>
 <g><title>tower.finding_review: La decisión humana sobre un hallazgo (`FindingReview`). Una fila por hallazgo decidido. "Pendiente" es la ausencia de fila.</title>
-<rect class="bx" x="462.40000000000003" y="1090" width="328.8" height="218" rx="6"/>
-<path class="hd" d="M462.40000000000003 1120V1096a6 6 0 0 1 6 -6H785.2a6 6 0 0 1 6 6V1120Z"/>
-<text class="tn" x="472.40000000000003" y="1110">finding_review</text>
-<text class="pk" x="468.40000000000003" y="1134">PK</text>
-<text class="cn" x="492.40000000000003" y="1134">finding_id<tspan class="to"> → finding</tspan></text>
-<text class="ty" x="783.2" y="1134">uniqueidentifier</text>
-<text class="cn" x="492.40000000000003" y="1152">status</text>
-<text class="ty" x="783.2" y="1152">nvarchar(16)</text>
-<text class="cn" x="492.40000000000003" y="1170">decided_at</text>
-<text class="ty" x="783.2" y="1170">datetime2(3)</text>
-<text class="cn" x="492.40000000000003" y="1188">decided_by_sub</text>
-<text class="ty" x="783.2" y="1188">nvarchar(128)</text>
-<text class="cn" x="492.40000000000003" y="1206">decided_by_name</text>
-<text class="ty" x="783.2" y="1206">nvarchar(120)</text>
-<text class="cn" x="492.40000000000003" y="1224">decided_by_initials</text>
-<text class="ty" x="783.2" y="1224">nvarchar(4)</text>
-<text class="cn" x="492.40000000000003" y="1242">reason</text>
-<text class="ty" x="783.2" y="1242">nvarchar(16)</text>
-<text class="cn" x="492.40000000000003" y="1260">note</text>
-<text class="ty" x="783.2" y="1260">nvarchar(1000)</text>
-<text class="cn" x="492.40000000000003" y="1278">escalated_to</text>
-<text class="ty" x="783.2" y="1278">nvarchar(60)</text>
-<text class="cn" x="492.40000000000003" y="1296">source</text>
-<text class="ty" x="783.2" y="1296">nvarchar(8)</text>
+<rect class="bx" x="462.40000000000003" y="1108" width="328.8" height="218" rx="6"/>
+<path class="hd" d="M462.40000000000003 1138V1114a6 6 0 0 1 6 -6H785.2a6 6 0 0 1 6 6V1138Z"/>
+<text class="tn" x="472.40000000000003" y="1128">finding_review</text>
+<text class="pk" x="468.40000000000003" y="1152">PK</text>
+<text class="cn" x="492.40000000000003" y="1152">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="783.2" y="1152">uniqueidentifier</text>
+<text class="cn" x="492.40000000000003" y="1170">status</text>
+<text class="ty" x="783.2" y="1170">nvarchar(16)</text>
+<text class="cn" x="492.40000000000003" y="1188">decided_at</text>
+<text class="ty" x="783.2" y="1188">datetime2(3)</text>
+<text class="cn" x="492.40000000000003" y="1206">decided_by_sub</text>
+<text class="ty" x="783.2" y="1206">nvarchar(128)</text>
+<text class="cn" x="492.40000000000003" y="1224">decided_by_name</text>
+<text class="ty" x="783.2" y="1224">nvarchar(120)</text>
+<text class="cn" x="492.40000000000003" y="1242">decided_by_initials</text>
+<text class="ty" x="783.2" y="1242">nvarchar(4)</text>
+<text class="cn" x="492.40000000000003" y="1260">reason</text>
+<text class="ty" x="783.2" y="1260">nvarchar(16)</text>
+<text class="cn" x="492.40000000000003" y="1278">note</text>
+<text class="ty" x="783.2" y="1278">nvarchar(1000)</text>
+<text class="cn" x="492.40000000000003" y="1296">escalated_to</text>
+<text class="ty" x="783.2" y="1296">nvarchar(60)</text>
+<text class="cn" x="492.40000000000003" y="1314">source</text>
+<text class="ty" x="783.2" y="1314">nvarchar(8)</text>
 </g>
 <g><title>tower.finding_preservation: La preservación de la evidencia (DAT-05).</title>
-<rect class="bx" x="462.40000000000003" y="1326" width="328.8" height="164" rx="6"/>
-<path class="hd" d="M462.40000000000003 1356V1332a6 6 0 0 1 6 -6H785.2a6 6 0 0 1 6 6V1356Z"/>
-<text class="tn" x="472.40000000000003" y="1346">finding_preservation</text>
-<text class="pk" x="468.40000000000003" y="1370">PK</text>
-<text class="cn" x="492.40000000000003" y="1370">finding_id<tspan class="to"> → finding</tspan></text>
-<text class="ty" x="783.2" y="1370">uniqueidentifier</text>
-<text class="cn" x="492.40000000000003" y="1388">reason</text>
-<text class="ty" x="783.2" y="1388">nvarchar(16)</text>
-<text class="cn" x="492.40000000000003" y="1406">at</text>
-<text class="ty" x="783.2" y="1406">datetime2(3)</text>
-<text class="cn" x="492.40000000000003" y="1424">by_sub</text>
-<text class="ty" x="783.2" y="1424">nvarchar(128)</text>
-<text class="cn" x="492.40000000000003" y="1442">by_name</text>
-<text class="ty" x="783.2" y="1442">nvarchar(120)</text>
-<text class="cn" x="492.40000000000003" y="1460">by_initials</text>
-<text class="ty" x="783.2" y="1460">nvarchar(4)</text>
-<text class="cn" x="492.40000000000003" y="1478">source</text>
-<text class="ty" x="783.2" y="1478">nvarchar(8)</text>
+<rect class="bx" x="462.40000000000003" y="1344" width="328.8" height="164" rx="6"/>
+<path class="hd" d="M462.40000000000003 1374V1350a6 6 0 0 1 6 -6H785.2a6 6 0 0 1 6 6V1374Z"/>
+<text class="tn" x="472.40000000000003" y="1364">finding_preservation</text>
+<text class="pk" x="468.40000000000003" y="1388">PK</text>
+<text class="cn" x="492.40000000000003" y="1388">finding_id<tspan class="to"> → finding</tspan></text>
+<text class="ty" x="783.2" y="1388">uniqueidentifier</text>
+<text class="cn" x="492.40000000000003" y="1406">reason</text>
+<text class="ty" x="783.2" y="1406">nvarchar(16)</text>
+<text class="cn" x="492.40000000000003" y="1424">at</text>
+<text class="ty" x="783.2" y="1424">datetime2(3)</text>
+<text class="cn" x="492.40000000000003" y="1442">by_sub</text>
+<text class="ty" x="783.2" y="1442">nvarchar(128)</text>
+<text class="cn" x="492.40000000000003" y="1460">by_name</text>
+<text class="ty" x="783.2" y="1460">nvarchar(120)</text>
+<text class="cn" x="492.40000000000003" y="1478">by_initials</text>
+<text class="ty" x="783.2" y="1478">nvarchar(4)</text>
+<text class="cn" x="492.40000000000003" y="1496">source</text>
+<text class="ty" x="783.2" y="1496">nvarchar(8)</text>
 </g>
 <g><title>tower.finding_trace: Los pasos de trazabilidad que agregan las personas (`TowerState.extraTrace`): vista, nota, preservación, exportación.</title>
 <rect class="bx" x="875.2" y="114" width="328.8" height="254" rx="6"/>
@@ -308,7 +310,7 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 <text class="ty" x="1196" y="356">nvarchar(8)</text>
 </g>
 <g><title>tower.observation_period: Cada período de observaciones EPP (mensaje `observations`). El almacén suma los períodos en baldes de 1 hora. La tabla guarda los períodos, no los baldes.</title>
-<rect class="bx" x="875.2" y="408" width="328.8" height="272" rx="6"/>
+<rect class="bx" x="875.2" y="408" width="328.8" height="290" rx="6"/>
 <path class="hd" d="M875.2 438V414a6 6 0 0 1 6 -6H1198a6 6 0 0 1 6 6V438Z"/>
 <text class="tn" x="885.2" y="428">observation_period</text>
 <text class="pk" x="881.2" y="452">PK</text>
@@ -339,90 +341,102 @@ text{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-s
 <text class="ty" x="1196" y="650">bit</text>
 <text class="cn" x="905.2" y="668">source</text>
 <text class="ty" x="1196" y="668">nvarchar(8)</text>
+<text class="cn" x="905.2" y="686">occupancy</text>
+<text class="ty" x="1196" y="686">nvarchar(max)</text>
 </g>
 <g><title>tower.outage: Cada corte de un punto (`StoredOutage`).</title>
-<rect class="bx" x="875.2" y="698" width="328.8" height="164" rx="6"/>
-<path class="hd" d="M875.2 728V704a6 6 0 0 1 6 -6H1198a6 6 0 0 1 6 6V728Z"/>
-<text class="tn" x="885.2" y="718">outage</text>
-<text class="pk" x="881.2" y="742">PK</text>
-<text class="cn" x="905.2" y="742">outage_id</text>
-<text class="ty" x="1196" y="742">uniqueidentifier</text>
-<text class="fk" x="881.2" y="760">FK</text>
-<text class="cn" x="905.2" y="760">point_id<tspan class="to"> → point</tspan></text>
-<text class="ty" x="1196" y="760">nvarchar(8)</text>
-<text class="cn" x="905.2" y="778">start_at</text>
-<text class="ty" x="1196" y="778">datetime2(3)</text>
-<text class="cn" x="905.2" y="796">end_at</text>
+<rect class="bx" x="875.2" y="716" width="328.8" height="164" rx="6"/>
+<path class="hd" d="M875.2 746V722a6 6 0 0 1 6 -6H1198a6 6 0 0 1 6 6V746Z"/>
+<text class="tn" x="885.2" y="736">outage</text>
+<text class="pk" x="881.2" y="760">PK</text>
+<text class="cn" x="905.2" y="760">outage_id</text>
+<text class="ty" x="1196" y="760">uniqueidentifier</text>
+<text class="fk" x="881.2" y="778">FK</text>
+<text class="cn" x="905.2" y="778">point_id<tspan class="to"> → point</tspan></text>
+<text class="ty" x="1196" y="778">nvarchar(8)</text>
+<text class="cn" x="905.2" y="796">start_at</text>
 <text class="ty" x="1196" y="796">datetime2(3)</text>
-<text class="cn" x="905.2" y="814">cause</text>
-<text class="ty" x="1196" y="814">nvarchar(16)</text>
-<text class="cn" x="905.2" y="832">note</text>
-<text class="ty" x="1196" y="832">nvarchar(500)</text>
-<text class="cn" x="905.2" y="850">source</text>
-<text class="ty" x="1196" y="850">nvarchar(8)</text>
+<text class="cn" x="905.2" y="814">end_at</text>
+<text class="ty" x="1196" y="814">datetime2(3)</text>
+<text class="cn" x="905.2" y="832">cause</text>
+<text class="ty" x="1196" y="832">nvarchar(16)</text>
+<text class="cn" x="905.2" y="850">note</text>
+<text class="ty" x="1196" y="850">nvarchar(500)</text>
+<text class="cn" x="905.2" y="868">source</text>
+<text class="ty" x="1196" y="868">nvarchar(8)</text>
 </g>
 <g><title>tower.health_event: Cada cambio de salud de un componente (`StoredHealth`).</title>
-<rect class="bx" x="875.2" y="880" width="328.8" height="200" rx="6"/>
-<path class="hd" d="M875.2 910V886a6 6 0 0 1 6 -6H1198a6 6 0 0 1 6 6V910Z"/>
-<text class="tn" x="885.2" y="900">health_event</text>
-<text class="pk" x="881.2" y="924">PK</text>
-<text class="cn" x="905.2" y="924">health_id</text>
-<text class="ty" x="1196" y="924">bigint</text>
-<text class="cn" x="905.2" y="942">event_id</text>
-<text class="ty" x="1196" y="942">uniqueidentifier</text>
-<text class="cn" x="905.2" y="960">point_id</text>
-<text class="ty" x="1196" y="960">nvarchar(8)</text>
-<text class="cn" x="905.2" y="978">component</text>
-<text class="ty" x="1196" y="978">nvarchar(16)</text>
-<text class="cn" x="905.2" y="996">camera_id</text>
+<rect class="bx" x="875.2" y="898" width="328.8" height="200" rx="6"/>
+<path class="hd" d="M875.2 928V904a6 6 0 0 1 6 -6H1198a6 6 0 0 1 6 6V928Z"/>
+<text class="tn" x="885.2" y="918">health_event</text>
+<text class="pk" x="881.2" y="942">PK</text>
+<text class="cn" x="905.2" y="942">health_id</text>
+<text class="ty" x="1196" y="942">bigint</text>
+<text class="cn" x="905.2" y="960">event_id</text>
+<text class="ty" x="1196" y="960">uniqueidentifier</text>
+<text class="cn" x="905.2" y="978">point_id</text>
+<text class="ty" x="1196" y="978">nvarchar(8)</text>
+<text class="cn" x="905.2" y="996">component</text>
 <text class="ty" x="1196" y="996">nvarchar(16)</text>
-<text class="cn" x="905.2" y="1014">status</text>
+<text class="cn" x="905.2" y="1014">camera_id</text>
 <text class="ty" x="1196" y="1014">nvarchar(16)</text>
-<text class="cn" x="905.2" y="1032">reason</text>
-<text class="ty" x="1196" y="1032">nvarchar(32)</text>
-<text class="cn" x="905.2" y="1050">observed_at</text>
-<text class="ty" x="1196" y="1050">datetime2(3)</text>
-<text class="cn" x="905.2" y="1068">source</text>
-<text class="ty" x="1196" y="1068">nvarchar(8)</text>
+<text class="cn" x="905.2" y="1032">status</text>
+<text class="ty" x="1196" y="1032">nvarchar(16)</text>
+<text class="cn" x="905.2" y="1050">reason</text>
+<text class="ty" x="1196" y="1050">nvarchar(32)</text>
+<text class="cn" x="905.2" y="1068">observed_at</text>
+<text class="ty" x="1196" y="1068">datetime2(3)</text>
+<text class="cn" x="905.2" y="1086">source</text>
+<text class="ty" x="1196" y="1086">nvarchar(8)</text>
 </g>
 <g><title>tower.telemetry_sample: La muestra de telemetría de cada minuto (`TelemetrySample`).</title>
-<rect class="bx" x="875.2" y="1098" width="328.8" height="326" rx="6"/>
-<path class="hd" d="M875.2 1128V1104a6 6 0 0 1 6 -6H1198a6 6 0 0 1 6 6V1128Z"/>
-<text class="tn" x="885.2" y="1118">telemetry_sample</text>
-<text class="pk" x="881.2" y="1142">PK</text>
-<text class="cn" x="905.2" y="1142">point_id</text>
-<text class="ty" x="1196" y="1142">nvarchar(8)</text>
+<rect class="bx" x="875.2" y="1116" width="328.8" height="416" rx="6"/>
+<path class="hd" d="M875.2 1146V1122a6 6 0 0 1 6 -6H1198a6 6 0 0 1 6 6V1146Z"/>
+<text class="tn" x="885.2" y="1136">telemetry_sample</text>
 <text class="pk" x="881.2" y="1160">PK</text>
-<text class="cn" x="905.2" y="1160">minute_start</text>
-<text class="ty" x="1196" y="1160">datetime2(3)</text>
-<text class="cn" x="905.2" y="1178">at</text>
+<text class="cn" x="905.2" y="1160">point_id</text>
+<text class="ty" x="1196" y="1160">nvarchar(8)</text>
+<text class="pk" x="881.2" y="1178">PK</text>
+<text class="cn" x="905.2" y="1178">minute_start</text>
 <text class="ty" x="1196" y="1178">datetime2(3)</text>
-<text class="cn" x="905.2" y="1196">no_data</text>
-<text class="ty" x="1196" y="1196">bit</text>
-<text class="cn" x="905.2" y="1214">reason</text>
-<text class="ty" x="1196" y="1214">nvarchar(200)</text>
-<text class="cn" x="905.2" y="1232">battery_soc_pct</text>
-<text class="ty" x="1196" y="1232">float</text>
-<text class="cn" x="905.2" y="1250">solar_w</text>
+<text class="cn" x="905.2" y="1196">at</text>
+<text class="ty" x="1196" y="1196">datetime2(3)</text>
+<text class="cn" x="905.2" y="1214">no_data</text>
+<text class="ty" x="1196" y="1214">bit</text>
+<text class="cn" x="905.2" y="1232">reason</text>
+<text class="ty" x="1196" y="1232">nvarchar(200)</text>
+<text class="cn" x="905.2" y="1250">battery_soc_pct</text>
 <text class="ty" x="1196" y="1250">float</text>
-<text class="cn" x="905.2" y="1268">load_w</text>
+<text class="cn" x="905.2" y="1268">solar_w</text>
 <text class="ty" x="1196" y="1268">float</text>
-<text class="cn" x="905.2" y="1286">link_type</text>
-<text class="ty" x="1196" y="1286">nvarchar(16)</text>
-<text class="cn" x="905.2" y="1304">link_latency_ms</text>
-<text class="ty" x="1196" y="1304">float</text>
-<text class="cn" x="905.2" y="1322">edge_temp_c</text>
+<text class="cn" x="905.2" y="1286">load_w</text>
+<text class="ty" x="1196" y="1286">float</text>
+<text class="cn" x="905.2" y="1304">link_type</text>
+<text class="ty" x="1196" y="1304">nvarchar(16)</text>
+<text class="cn" x="905.2" y="1322">link_latency_ms</text>
 <text class="ty" x="1196" y="1322">float</text>
-<text class="cn" x="905.2" y="1340">inference_fps</text>
+<text class="cn" x="905.2" y="1340">edge_temp_c</text>
 <text class="ty" x="1196" y="1340">float</text>
-<text class="cn" x="905.2" y="1358">cameras_online</text>
-<text class="ty" x="1196" y="1358">tinyint</text>
-<text class="cn" x="905.2" y="1376">link_tx_kb</text>
-<text class="ty" x="1196" y="1376">float</text>
-<text class="cn" x="905.2" y="1394">storage_used_pct</text>
+<text class="cn" x="905.2" y="1358">inference_fps</text>
+<text class="ty" x="1196" y="1358">float</text>
+<text class="cn" x="905.2" y="1376">cameras_online</text>
+<text class="ty" x="1196" y="1376">tinyint</text>
+<text class="cn" x="905.2" y="1394">link_tx_kb</text>
 <text class="ty" x="1196" y="1394">float</text>
-<text class="cn" x="905.2" y="1412">source</text>
-<text class="ty" x="1196" y="1412">nvarchar(8)</text>
+<text class="cn" x="905.2" y="1412">storage_used_pct</text>
+<text class="ty" x="1196" y="1412">float</text>
+<text class="cn" x="905.2" y="1430">source</text>
+<text class="ty" x="1196" y="1430">nvarchar(8)</text>
+<text class="cn" x="905.2" y="1448">cpu_pct</text>
+<text class="ty" x="1196" y="1448">float</text>
+<text class="cn" x="905.2" y="1466">gpu_pct</text>
+<text class="ty" x="1196" y="1466">float</text>
+<text class="cn" x="905.2" y="1484">frames_video</text>
+<text class="ty" x="1196" y="1484">int</text>
+<text class="cn" x="905.2" y="1502">frames_analyzed</text>
+<text class="ty" x="1196" y="1502">int</text>
+<text class="cn" x="905.2" y="1520">inference_ms</text>
+<text class="ty" x="1196" y="1520">float</text>
 </g>
 <g><title>tower.incident: Los incidentes técnicos (`StoredIncident` e `Incident`). Una sola tabla para los 3 orígenes.</title>
 <rect class="bx" x="1288" y="114" width="328.8" height="416" rx="6"/>

@@ -44,8 +44,8 @@ TOPIC_SPECS: dict[str, TopicSpec] = {
 
 _SUFFIX_KINDS = {spec.suffix: kind for kind, spec in TOPIC_SPECS.items() if "{name}" not in spec.suffix}
 
-# Kinds this edge sends in stage 2 and 3 of ADR 0033. Commands, acks and updates come later.
-SENDABLE_KINDS = ("state", "inventory", "obs", "finding", "evidence", "health", "tel")
+# Kinds this edge sends: stage 2 and 3 of ADR 0033 and the command responses (live video). Acks and updates come later.
+SENDABLE_KINDS = ("state", "inventory", "obs", "finding", "evidence", "health", "tel", "cmd_res")
 
 
 @dataclass(frozen=True)

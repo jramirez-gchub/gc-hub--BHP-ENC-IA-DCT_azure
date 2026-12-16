@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-12-14. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-15. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -431,7 +431,7 @@ abbr.sigla { text-decoration: none; }
         <li>Propuesta (ADR 0033): el borde real <code>hss-edge</code> es un paquete Python propio en <code>apps/edge</code>. No sale del simulador. Usa <code>camera-lab</code>, otro repositorio, para las cámaras y la detección.</li>
         <li>Etapa 3 hecha en desarrollo: cámara virtual <code>p01-pan1</code> → <code>camera-lab</code> con el doble de <code>visionkit</code> → <code>hss-edge</code> → MQTT y HTTPS → aplicación. Piezas solo de desarrollo: la imagen <code>gchub-camera-lab:dev</code> (desde un clon local, nunca en el repositorio), el punto TLS <code>edge-upload</code> y el observador MQTT de la prueba.</li>
 <li>El doble de <code>visionkit</code> (<code>apps/edge/dev/visionkit_standin</code>) tiene solo las llamadas que <code>camera-lab</code> usa. No ejecuta modelos: lee el código de cuadro del flujo <code>lab-p01-pan1</code> y toma del simulador las personas, el casco, el chaleco, el celular y la cabeza de ese cuadro. Oculta cada cabeza con un parche plano. Sin código o sin verdad, entrega un cuadro negro. No es un anonimizador. Exige <code>VISIONKIT_STANDIN_SIMULATED_ONLY=1</code> y estampa un aviso al pie de cada cuadro. No entra en ninguna imagen ni en el CI.</li>
-<li><code>hss-edge</code> no importa <code>camera-lab</code> ni <code>visionkit</code>: lee la API local del banco. Una foto sale del borde solo si el banco informa la anonimización activa y sus dibujos apagados.</li>
+<li><code>hss-edge</code> no importa <code>camera-lab</code> ni <code>visionkit</code>: lee la API local del banco. Una foto sale del borde solo si el banco informa la anonimización activa y los dibujos apagados de la cámara del evento. El borde informa las 2 cámaras del punto de prueba (panorámica y PTZ), cada una con su propio estado, sus episodios y su ocupación.</li>
         <li>Por confirmar: la licencia de <code>camera-lab</code> y la propiedad y la licencia de <code>visionkit</code>, el paquete de modelos que <code>camera-lab</code> necesita.</li>
         <li>El contrato es abierto (MQTT 5, CloudEvents, JSON Schema): BHP puede usar otro borde. Eso responde a ARQ-16.</li>
       </ul></div>
@@ -1241,8 +1241,8 @@ make dev
 <tbody>
 <tr><td><code>state</code></td><td><code>…/state</code></td><td>QoS 1, retenido</td><td>Al conectar, cada 60 s, al cambiar cámaras o inventario. <code>online: false</code> al apagar limpio.</td></tr>
 <tr><td><code>inventory</code> (rev. 0.2)</td><td><code>…/inventory</code></td><td>QoS 1, retenido</td><td>Al conectar y al cambiar cámaras o zonas. Debe caber en 64 KiB; el caso máximo realista mide 32,7 KiB.</td></tr>
-<tr><td><code>observations</code> (rev. 0.2)</td><td><code>…/obs</code></td><td>QoS 1, no retenido</td><td>Al cerrar cada período por zona EPP (300 s por defecto). Sin identificadores de persona: el esquema rechaza <code>personId</code> y <code>trackId</code>.</td></tr>
-<tr><td><code>finding</code></td><td><code>…/evt/finding</code></td><td>QoS 1, no retenido</td><td>Un mensaje al abrir (<code>status: "open"</code>) y otro al cerrar (<code>status: "closed"</code>, con <code>closedAt</code>), con el mismo <code>findingId</code>.</td></tr>
+<tr><td><code>observations</code> (rev. 0.2)</td><td><code>…/obs</code></td><td>QoS 1, no retenido</td><td>Al cerrar cada período por zona EPP (300 s por defecto). Sin identificadores de persona: el esquema rechaza <code>personId</code> y <code>trackId</code>. Campo opcional <code>occupancy</code> (ADR 0034): grilla anónima de conteos por celda, para el mapa de calor.</td></tr>
+<tr><td><code>finding</code></td><td><code>…/evt/finding</code></td><td>QoS 1, no retenido</td><td>Un mensaje al abrir (<code>status: "open"</code>) y otro al cerrar (<code>status: "closed"</code>, con <code>closedAt</code>), con el mismo <code>findingId</code>. Un hallazgo es un episodio de una persona sin casco o chaleco. El cierre puede llevar <code>path</code>: el recorrido anónimo de esa persona durante el episodio (ADR 0034).</td></tr>
 <tr><td><code>evidence</code> (manifiesto)</td><td><code>…/evt/evidence</code></td><td>QoS 1, no retenido</td><td>Uno por archivo, después de calcular su SHA-256 y antes de la subida. No hay manifiesto para archivos de <code>evidence.fetch</code>.</td></tr>
 <tr><td><code>health</code></td><td><code>…/evt/health</code></td><td>QoS 1, no retenido</td><td>Al cambiar el estado de una cámara, del enlace, de la energía o del borde. Umbrales con histéresis: batería &lt; 25 % (ok ≥ 30 %), enlace &gt; 1500 ms (ok &lt; 800 ms), desfase de reloj &gt; 30 000 ms, temperatura &gt; 75 °C.</td></tr>
 <tr><td><code>telemetry</code></td><td><code>…/tel</code></td><td>QoS 0, no retenido</td><td>Cada 10 s. Es lo primero que el outbox descarta si se llena. El simulador informa siempre <code>link.type: "lte"</code> e <code>inferenceFps: 5</code>.</td></tr>
@@ -1412,7 +1412,7 @@ make dev
 <li>Eventos de seguridad: <code>edge_message_spoofed</code>, <code>edge_command_refused</code>, <code>edge_evidence_rejected</code>, <code>edge_auth_failed</code>, <code>relay_auth_failed</code>, <code>request_body_rejected</code> y otros.</li>
 </ul></div>
 <div class="capa"><h3>7. Privacidad</h3><ul>
-<li><code>finding.anonymized: true</code> y <code>anonymizedAt: "edge"</code> son literales. Ningún esquema tiene campo de persona. <code>personId</code> y <code>trackId</code> se rechazan.</li>
+<li><code>finding.anonymized: true</code> y <code>anonymizedAt: "edge"</code> son literales. Ningún esquema tiene campo de persona. <code>personId</code> y <code>trackId</code> se rechazan. Las 2 únicas posiciones de personas son <code>finding.path</code> (recorrido anónimo durante el episodio) y <code>observations.occupancy</code> (conteos por celda); ambas esperan validación del dueño de la torre y del cliente (ADR 0034).</li>
 <li><code>observations</code> trae solo conteos. <code>groupSize</code> es un número. El mundo dibuja personas como cajas sin rasgos.</li>
 <li>Reglas PR-1 a PR-6 de la Torre de Control HSS. El video en vivo del simulador no pasa por un anonimizador (TBD-04 abierto).</li>
 </ul></div>
@@ -2050,7 +2050,8 @@ expiresAt: '2026-11-16T14:03:37.000Z', jti: '0d3e8a51-6c7f-4b29-8e10-5a9f3c1b7d4
 ptzRes: { requestId: '0d3e8a51-6c7f-4b29-8e10-5a9f3c1b7d42', status: 'ok', errorCode: null, completedAt: '2026-11-16T14:03:08.002Z', result: { position: { pan: 12.4, tilt: 31.0, zoom: 1.0 } } },
 zonas: { version: 2, pointId: 'P-01', publishedAt: '2026-11-16T14:00:00.000Z', zones: [{ id: 'Z-P01-ACC', kind: 'monitoring', name: 'Acceso', polygon: [[0, 0], [20, 0], [20, 15], [0, 15]] }] },
 tel: { batteryPct: 87.3, solarW: 320, loadW: 92, link: { type: 'lte', latencyMs: 38.2 }, edgeTempC: 41.5, inferenceFps: 5, camerasOnline: 5, queueLength: 0, clockOffsetMs: 3,
-observedAt: '2026-11-16T14:03:00.000Z', linkTxKb: 12.4, storageUsedPct: 31.0, uptimeSec: 3605 },
+observedAt: '2026-11-16T14:03:00.000Z', linkTxKb: 12.4, storageUsedPct: 31.0, uptimeSec: 3605,
+cpuPct: 37.5, gpuPct: 62, framesVideo: 150, framesAnalyzed: 48, inferenceMs: 83.4 },
 estado: { online: true, softwareVersion: 'sim-edge/0.1.0', modelVersion: 'sim-ground-truth-1', rulesVersion: 'builtin-1', zonesVersion: 1, bootId: '8c1b6f0a-5d2e-4c7b-b3a1-90e7d4c2f611',
 uptimeSec: 3600, cameras: [{ cameraId: 'P-01-PAN-1', online: true }, { cameraId: 'P-01-PTZ-1', online: true }], queuedEvents: 0 },
 salud: { component: 'camera', cameraId: 'P-01-PTZ-2', status: 'down', reason: 'video_loss', observedAt: '2026-11-16T14:10:00.000Z' },
@@ -2689,7 +2690,7 @@ seguridad: 'Las marcas por persona viven solo en un mapa del período y se borra
 P(['inferencia', 'agente', 'outbox'], 'El observador cierra el período', { canal: 'Llamada interna y outbox.', envia: 'Un mensaje `obs` por zona.',
 receptor: 'El agente encola el mensaje. Si el agente está detenido, el período se cuenta como descartado.', seguridad: '`dataGap` si una cámara estuvo caída, el borde no observaba o la cobertura fue menor que 50 %.', tiempos: '—' }),
 P(['outbox', 'agente', 'link', 'broker', 'mqttc'], 'El borde publica las observaciones', { canal: 'MQTT 5, QoS 1.', tema: 'gchub/v2/P-01/obs', envia: 'Conteos sin identificadores.', ejemplo: EJ.obs,
-receptor: 'La nube recibe el mensaje.', seguridad: 'El esquema rechaza `personId` y `trackId`.', tiempos: '—' }),
+receptor: 'La nube recibe el mensaje.', seguridad: 'El esquema rechaza `personId` y `trackId`. La ocupación es una grilla de conteos, sin recorridos (ADR 0034).', tiempos: '—' }),
 P(['mqttc', 'ingesta', 'almacen'], 'La nube suma los conteos', { canal: 'Llamada interna (`applyObservations`).', envia: '—',
 receptor: 'Punto activado; zona del inventario o de la versión publicada. `mergeObservations` suma al bloque zona × hora. El mismo período reemplaza al anterior solo si empezó hace menos de 2 h.',
 seguridad: 'Ventana: `periodEnd` ≤ recepción + 5 min y `periodStart` ≥ recepción − 62 días. Si no: `out_of_window`. Períodos cruzados: `observations_overlap`.', tiempos: '60 períodos por bloque y 7500 bloques por punto como máximo.' }),

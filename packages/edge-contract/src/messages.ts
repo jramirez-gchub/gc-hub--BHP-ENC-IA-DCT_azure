@@ -1,5 +1,8 @@
 // One strict schema per message of interface I2. All times are ISO 8601 with offset.
-// PRIVACY: no schema has a field for the identity of a person or a per-person tracking id.
+// PRIVACY: no schema has a field for the identity of a person or a per-person tracking id. Two things are allowed
+// (ADR 0034, pending validation with the tower owner and the client before production use):
+// - `finding.path`: the route of the ONE person of that finding, only while the finding lasts, with no id.
+// - `observations.occupancy`: anonymous counts per grid cell. No id, no route.
 import { z } from 'zod'
 import {
   cameraIdSchema,
@@ -61,6 +64,19 @@ export type EvidenceDescriptor = z.infer<typeof evidenceDescriptorSchema>
 
 const coord = z.number().min(0).max(16384)
 
+/** Most points of the path of a finding. */
+export const MAX_PATH_POINTS = 600
+
+/**
+ * One point of the path of a finding: the foot point (bottom centre of the person box), in pixels of the frame
+ * of the finding.
+ */
+export const pathPointSchema = z.strictObject({
+  at: isoTimeSchema,
+  x: z.number().int().min(0).max(16384),
+  y: z.number().int().min(0).max(16384),
+})
+
 export const boxSchema = z.strictObject({
   kind: z.enum(['person', 'vehicle']),
   /** `[x, y, width, height]` in pixels of the frame. */
@@ -92,6 +108,13 @@ export const findingSchema = z.strictObject({
   groupSize: z.number().int().min(1).max(20).optional(),
   modelVersion: versionText.optional(),
   rulesVersion: versionText.optional(),
+  /**
+   * Contract v0.2. Route of the person of this finding during the episode (foot point, in pixels of `frame`,
+   * oldest first). PRIVACY: only the person of this finding, only while the episode lasts, with no id. The edge
+   * sends it with the closed finding. It is not a history of the person: a person who leaves and comes back is a
+   * new finding with a new path (ADR 0034).
+   */
+  path: z.array(pathPointSchema).max(MAX_PATH_POINTS).optional(),
 }).superRefine((value, ctx) => {
   if (pointIdOfCamera(value.cameraId) !== value.pointId) {
     ctx.addIssue({ code: 'custom', message: 'cameraId is not in pointId', path: ['cameraId'] })
@@ -106,6 +129,11 @@ export const findingSchema = z.strictObject({
     const [x, y, w, h] = box.bbox
     if (x + w > value.frame.width || y + h > value.frame.height) {
       ctx.addIssue({ code: 'custom', message: 'bbox is outside the frame', path: ['boxes', index, 'bbox'] })
+    }
+  })
+  value.path?.forEach((point, index) => {
+    if (point.x > value.frame.width || point.y > value.frame.height) {
+      ctx.addIssue({ code: 'custom', message: 'path point is outside the frame', path: ['path', index] })
     }
   })
 })
@@ -192,6 +220,17 @@ export const telemetrySchema = z.strictObject({
   linkTxKb: z.number().min(0).max(1_000_000_000).nullable().optional(),
   storageUsedPct: z.number().min(0).max(100).nullable().optional(),
   uptimeSec: nonNegInt(315_360_000).nullable().optional(),
+  // Contract v0.2, load of the edge. Optional and nullable, so older senders still validate.
+  /** CPU busy percentage of the whole machine. */
+  cpuPct: z.number().min(0).max(100).nullable().optional(),
+  /** GPU load percentage. */
+  gpuPct: z.number().min(0).max(100).nullable().optional(),
+  /** Video frames the bench decoded, anonymized and published since the previous sample. */
+  framesVideo: nonNegInt(1_000_000_000).nullable().optional(),
+  /** Frames the analysis (person or PPE detector) processed since the previous sample. */
+  framesAnalyzed: nonNegInt(1_000_000_000).nullable().optional(),
+  /** Mean milliseconds per analysed frame of the analysis source. */
+  inferenceMs: z.number().min(0).max(60_000).nullable().optional(),
 })
 export type Telemetry = z.infer<typeof telemetrySchema>
 

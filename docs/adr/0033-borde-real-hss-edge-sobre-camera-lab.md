@@ -2,7 +2,7 @@
 
 - Estado: Propuesta. Los supuestos sobre `visionkit` esperan confirmación. Etapas 1 a 3 hechas en desarrollo, la etapa 3 con el doble de `visionkit` (2026-12-11). El doble toma sus datos del mundo simulado desde el 2026-12-12.
 - Fecha: 2026-12-11
-- Relacionado: [0016](0016-simulador-en-el-monorepositorio.md) (simulador), [0018](0018-protocolo-borde-nube.md) (protocolo borde–nube), [0019](0019-video-en-vivo-por-webrtc-y-rele.md) (video en vivo), [0020](0020-fuente-unica-de-datos-y-almacen.md) (mundo simulado), [0024](0024-camaras-por-rol.md) (cámaras por rol), [0027](0027-valkey-y-licencias-del-nucleo.md) (licencias), [0028](0028-actualizacion-del-borde.md) (actualización del borde), [0030](0030-nombres-de-bases-de-datos-y-aks.md) (ingesta de producción)
+- Relacionado: [0016](0016-simulador-en-el-monorepositorio.md) (simulador), [0018](0018-protocolo-borde-nube.md) (protocolo borde–nube), [0019](0019-video-en-vivo-por-webrtc-y-rele.md) (video en vivo), [0020](0020-fuente-unica-de-datos-y-almacen.md) (mundo simulado), [0024](0024-camaras-por-rol.md) (cámaras por rol), [0027](0027-valkey-y-licencias-del-nucleo.md) (licencias), [0028](0028-actualizacion-del-borde.md) (actualización del borde), [0030](0030-nombres-de-bases-de-datos-y-aks.md) (ingesta de producción), [0034](0034-episodios-recorrido-y-ocupacion-anonima.md) (episodios, recorrido y ocupación anónimos)
 - Detalle: [`docs/borde/`](../borde/README.md)
 
 ## Contexto
@@ -103,7 +103,7 @@ Esta parte no entra en las etapas actuales. Es el mismo marco del módulo `escen
 | 1 | Este ADR y `docs/borde/` | `docs/adr-0033-borde-real` |
 | 2 | `hss-edge` y su canal con la nube: MQTT 5 con mTLS, CloudEvents, outbox, `state`, `inventory`, `health`, `tel`. Pruebas de conformidad con el contrato | `feat/hss-edge-canal` |
 | 3 | Fuente `camera-lab` con el doble de `visionkit`: hallazgos, miniatura y `observations` de `P-11`. Hecha en desarrollo (sección siguiente) | `feat/hss-edge-camera-lab` |
-| 4 | Nube → borde: `cfg/zones`, PTZ, snapshot y video en vivo | Después |
+| 4 | Nube → borde: `cfg/zones`, PTZ, snapshot y video en vivo. Hechos: snapshot, video en vivo, evidencia bajo demanda y PTZ (decisión 13). Falta `cfg/zones` | Después |
 | 5 | `visionkit` real, GPU, ZED Box, banco de oficina y terreno | Después |
 
 ### Etapa 3 en desarrollo (2026-12-11)
@@ -135,6 +135,21 @@ Decisiones de la etapa:
     - El token de la verdad es un secreto distinto del token del video crudo (`SIM_RAW_TOKEN`). El contenedor `camera-lab` recibe solo el primero. El entrypoint lo escribe en `/run/camera-lab/truth-token` (tmpfs, modo 0600) y lo quita del entorno del banco.
     - `make edge-e2e` compara cada hallazgo nuevo con la verdad: el recuadro del hallazgo coincide con una persona, esa persona tiene la falta del tipo del hallazgo y su cabeza está oculta en la miniatura (grupo v).
 
+12. Segunda cámara: la PTZ (2026-12-15). El punto real `P-11` tiene la panorámica y una PTZ. `hss-edge` informa las 2 cámaras: estado, hallazgos con foto y episodios, snapshots, video en vivo, observaciones y grilla de ocupación.
+    - El banco monta la API de la PTZ en `/ptz/api/...` (la panorámica sigue en `/api/...`). La anonimización y la salud son globales: `/api/anonimizacion` y `/api/health` (`camaras.panorama` y `camaras.ptz`). `/ptz/api/anonimizacion` no existe.
+    - Cada regla de falla cerrada se aplica **por cámara**: la anonimización de su rol en `/api/health` y sus dibujos en su propio `/api/status` (cada cámara tiene su interruptor). Una foto de un evento de la PTZ nunca se apoya en la prueba de la panorámica, ni al revés.
+    - Una cámara cuyo `/ptz/api/status` no responde queda fuera de línea sola. Un banco que no responde deja las 2 fuera de línea.
+    - Cada cámara tiene su propio observador, sus episodios (`episodes.json` y `episodes-ptz.json`), sus recuadros y su tamaño de cuadro (la PTZ es de 2592 × 1944 y no está rotada). Los números de seguimiento de las 2 cámaras son espacios distintos y nada se une entre ellas: no hay identidad entre cámaras (regla de privacidad del ADR 0034). Una zona que incluye las 2 cámaras la observa solo la primera, para no enviar 2 mensajes del mismo período.
+    - Las personas de la PTZ vienen de la IA de la propia cámara (`camara-epp`). La telemetría de carga (CPU, GPU, cuadros) sigue siendo la de la panorámica.
+    - El `inventory` declara `P-11-PTZ-1` (rol `ptz`, con su bloque `ptz`) y 1 zona `monitoring` propia con `no_helmet` y `no_vest` (`Z-P11-PTZ`, `zonesVersion` 3). Los valores de pose son los de la PTZ del simulador: no son coordenadas reales.
+
+13. Control manual de la PTZ (2026-12-15). El comando `ptz` del contrato (`move`, `zoom`, `preset`, `home`) ya no responde `unsupported`: `hss-edge` lo verifica como los otros comandos y lo ejecuta en la PTZ del banco.
+    - `camera-lab` agrega `GET /api/ptz/position` y `POST /api/ptz/control`, en la API de la panorámica. Cada acción se convierte en 1 solo `AbsoluteMove` ONVIF, limitado al rango de la cámara, y el banco responde la posición que lee de ella, en grados (inclinación positiva hacia arriba) y con el zoom como aumento. El POST tiene la misma protección que `POST /api/overlays`: solo se acepta con un `Origin` igual a su `Host`.
+    - El `inventory` manda: un preset sale solo si el `inventory` lo declara (`P-11-PTZ-1` no declara ninguno: `rejected` / `unsupported`), y `home` va a `homePreset` si existe. Sin `homePreset`, `home` va a la posición de inicio del banco: pan 0°, inclinación 0°, zoom 1×, o la que indique `ptz-control.json` del banco.
+    - Los grados salen de una conversión lineal del rango normalizado ONVIF de la cámara a los rangos del `inventory` (pan −170° a 170°, inclinación −70° a 10°, zoom 1× a 25×). Esa conversión no está medida en la PTZ real. Hasta medirla, la posición que informa la cámara puede diferir de la física. Ver el riesgo siguiente.
+    - Prioridad: cada orden manual detiene 60 s a `cola_ptz` y a `seguir_objetivo`. El control manual no cambia el estado de esos módulos: pasados los 60 s sin órdenes, siguen solos.
+    - Plazo de 10 s por petición al banco. Un banco colgado retrasa el ciclo del agente 10 s por comando como máximo. Cada orden queda en el log con `cameraId`, `action` y resultado, sin la razón del operador.
+
 ## Alternativas descartadas
 
 - `camera-lab` como submódulo de git: ver los motivos arriba.
@@ -162,6 +177,8 @@ Riesgos declarados:
 - El borde usa 1 token HTTP compartido para subir evidencia (riesgo aceptado, ADR 0018; pendiente para producción en el ADR 0030).
 - `camera-lab` recibe la URL RTSP, con su credencial, en los argumentos del proceso (`--camera-url`). El ADR 0016 pide no usar ese patrón en un borde real. El stack de desarrollo usa el modo kit: la credencial va en un archivo aparte (etapa 3). El borde real debe usar el mismo modo.
 - El banco de `camera-lab` no tiene autenticación. Escucha solo en `127.0.0.1`. Cualquier proceso del equipo puede cambiar zonas o mover la PTZ.
+- La conversión de grados de la PTZ (decisión 13) es una suposición lineal con los rangos del `inventory`. Si el rango normalizado de la cámara no cubre esos grados, un paso de 10° puede mover otro ángulo. Pendiente de medir en la PTZ real: mover `panDelta` 10 y medir el giro, y llevar la cámara a cada tope.
+- Los presets ONVIF (`GotoPreset`) no están probados en la PTZ real. El token del preset es el número del `presetId`.
 - Desarrollo: la construcción de la imagen ejecuta el backend de construcción (`setuptools`) sobre el código del clon, que no es de confianza. Las dependencias de terceros tienen hashes (decisión 2 de la etapa 3). Un aviso nuevo de una versión fija aparece en el job OSV semanal: alguien debe generar `requirements.txt` otra vez.
 - Desarrollo: el contenedor `camera-lab` guarda el token de la verdad del simulador y alcanza el puerto 8710 del simulador. Ese puerto también entrega el video crudo de todas las cámaras, con otro token (`SIM_RAW_TOKEN`) que `camera-lab` no recibe. Con el token de la verdad, código externo puede leer las posiciones y el EPP de las personas simuladas de `p01-pan1` y las zonas de esa cámara. Solo desarrollo y datos simulados.
 - Desarrollo: el contenedor `camera-lab` comparte el espacio de red de `hss-edge` en la red `site`. Alcanza MediaMTX, `link`, `edge-upload`, la consola del simulador y la salida a internet de Docker. MediaMTX pide la credencial de lectura y `edge-upload` y `link` llevan a la aplicación, que pide token o sesión. La consola del simulador (`simulator:8700`) no pide token con el valor por defecto `SIM_CONTROL_AUTH=off` (`infra/compose.sim.yaml`): su revisión de la cabecera `Host` no detiene a un cliente que envía `Host: 127.0.0.1:8700`. Desde `camera-lab`, código externo puede mover el mundo simulado y sus fallas. Solo desarrollo y datos simulados. Propuesta: `SIM_CONTROL_AUTH=token` y una red sin salida a internet cuando se usa el perfil `camera-lab`.
@@ -190,7 +207,7 @@ Pendiente de la etapa 3 (2026-12-11):
 - Confirmar el marco de coordenadas.
 - Definir la licencia de `camera-lab` y su rama base.
 - Proponer a `camera-lab` estos cambios: evento con recuadro, confianza, id de zona y fin del evento; salida RTSP anonimizada para el video en vivo.
-- El punto real tiene 2 panorámicas y 2 a 3 PTZ (ADR 0024). `camera-lab` asume 1 panorámica y, como máximo, 1 PTZ.
+- El punto real tiene 2 panorámicas y 2 a 3 PTZ (ADR 0024). `camera-lab` asume 1 panorámica y, como máximo, 1 PTZ. `hss-edge` mapea estas 2 (decisión 12).
 - La nube trata a `P-11` como un punto del simulador: muestra "tope 10" con 11 puntos y marca su origen como `simulated_edge`. Falta decidir el tope y la etiqueta de origen para un borde real.
 - La nube envía el comando `snapshot` a `P-11` cada 30 s. `hss-edge` no responde comandos hasta la etapa 4: cada comando vence (`edge_command_timeout` en el log de `web`).
 - La aplicación muestra el mismo motivo, "conexión perdida", para una detención ordenada de `hss-edge` y para una caída. El contrato no tiene un motivo de detención ordenada (`apps/web/layers/tower/server/edge/map.ts`).

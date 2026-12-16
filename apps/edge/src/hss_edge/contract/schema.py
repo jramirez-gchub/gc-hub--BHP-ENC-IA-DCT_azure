@@ -85,3 +85,20 @@ def schema_pattern(*path: str | int) -> str:
     if not isinstance(node, str):
         raise TypeError("schema path does not point to a pattern")
     return node
+
+
+@cache
+def command_validator(section: str, name: str) -> Any:
+    """Validator of the `data` of a command request (`commands`) or response (`responses`). `KeyError` if unknown."""
+    if section not in ("commands", "responses"):
+        raise KeyError(section)
+    return ContractValidator(contract_schema()[section][name])
+
+
+def command_issues(section: str, name: str, data: object) -> list[str]:
+    """Schema issues of the `data` of a command message, as `path: keyword`. Never quotes a value."""
+    issues: list[str] = []
+    for error in command_validator(section, name).iter_errors(data):
+        path = ".".join(str(part) for part in error.absolute_path) or "(root)"
+        issues.append(f"data.{path}: {error.validator}")
+    return sorted(issues)

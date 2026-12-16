@@ -16,6 +16,9 @@
 | `HSS_EDGE_UPLOAD_URL` | Optional. Cloud base URL for the evidence upload: `https://host[:port]` only |
 | `HSS_EDGE_UPLOAD_TOKEN` | Required with `HSS_EDGE_UPLOAD_URL`. Bearer token, 32 to 512 visible ASCII characters |
 | `HSS_EDGE_UPLOAD_CA_FILE` | Optional. PEM file of the CA that signs the upload server. Default: the system store |
+| `HSS_EDGE_LIVE_RELAY_URL` | Optional. Cloud media relay for live video: `rtsp://host:port` only. Needs `camera-lab` |
+| `HSS_EDGE_FFMPEG` | Optional. Path of the ffmpeg binary of the live publisher. Default `ffmpeg` |
+| `HSS_EDGE_CMD_SIGNING_KEY` | Optional. Ed25519 key (PEM) of the cloud commands. Default `<TLS dir>/cmd-signing.pub` |
 
 SSRF rule (`AGENTS.md` 5.8): both URLs come from configuration only. The bench URL is loopback only; the upload URL
 is HTTPS only. Neither may carry credentials, a path, a query or a fragment.
@@ -66,6 +69,14 @@ class UploadConfig:
 
 
 @dataclass(frozen=True)
+class LiveRelayConfig:
+    host: str
+    port: int
+    ffmpeg: str
+    signing_key: Path
+
+
+@dataclass(frozen=True)
 class Config:
     point_id: str
     mqtt_host: str
@@ -77,6 +88,7 @@ class Config:
     source: str
     camera_lab: CameraLabConfig | None = None
     upload: UploadConfig | None = None
+    live: LiveRelayConfig | None = None
 
     @property
     def outbox_dir(self) -> Path:
@@ -218,6 +230,20 @@ def _upload(env: Mapping[str, str]) -> UploadConfig | None:
     return UploadConfig(host, port or 443, token, ca_file)
 
 
+def _live(env: Mapping[str, str], source: str, tls_dir: Path) -> LiveRelayConfig | None:
+    url = env.get("HSS_EDGE_LIVE_RELAY_URL", "").strip()
+    if url == "":
+        return None
+    if source != "camera-lab":
+        raise ConfigError("HSS_EDGE_LIVE_RELAY_URL needs HSS_EDGE_SOURCE=camera-lab (the video comes from the bench)")
+    host, port = _url_parts("HSS_EDGE_LIVE_RELAY_URL", url, "rtsp")
+    ffmpeg = env.get("HSS_EDGE_FFMPEG", "").strip() or "ffmpeg"
+    key = Path(env.get("HSS_EDGE_CMD_SIGNING_KEY", "").strip() or tls_dir / "cmd-signing.pub")
+    if not key.is_file():
+        raise ConfigError("HSS_EDGE_CMD_SIGNING_KEY is not a file (live video needs the command signing key)")
+    return LiveRelayConfig(host, port or 8554, ffmpeg, key)
+
+
 def load_config(env: Mapping[str, str] | None = None) -> Config:
     env = os.environ if env is None else env
     point_id = _required(env, "HSS_EDGE_POINT_ID")
@@ -236,4 +262,5 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     upload = _upload(env)
     inventory = load_inventory(Path(_required(env, "HSS_EDGE_INVENTORY_FILE")), point_id)
     data_dir = _data_dir(_required(env, "HSS_EDGE_DATA_DIR"))
-    return Config(point_id, host, port, tls_dir, data_dir, inventory, heartbeat_sec, source, camera_lab, upload)
+    live = _live(env, source, tls_dir)
+    return Config(point_id, host, port, tls_dir, data_dir, inventory, heartbeat_sec, source, camera_lab, upload, live)

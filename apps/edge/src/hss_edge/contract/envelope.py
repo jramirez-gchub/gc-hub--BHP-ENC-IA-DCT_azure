@@ -27,6 +27,15 @@ MESSAGE_TYPES: Mapping[str, str] = {
     "tel": "cl.gchub.edge.telemetry.v1",
 }
 
+
+def command_type(name: str, direction: str) -> str:
+    """CloudEvents `type` of a command request (`req`, from the cloud) or response (`res`, from the edge)."""
+    if direction not in ("req", "res"):
+        raise ValueError("direction must be req or res")
+    side = "cloud" if direction == "req" else "edge"
+    return f"cl.gchub.{side}.cmd.{name}.{direction}.v1"
+
+
 ENVELOPE_KEYS = frozenset({"specversion", "id", "source", "type", "time", "datacontenttype", "seq", "sentat", "data"})
 SOURCE = js_pattern(r"^gchub\/(?:edge\/P-\d{2}|cloud)$")
 # The same regexes as the `data` schemas (Zod `z.uuid()` and `z.iso.datetime({ offset: true })`).

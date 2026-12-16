@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Radio, TriangleAlert } from '@lucide/vue'
+import { Loader2, Radio, TriangleAlert } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import type { CameraDetail, LiveSession, PointDetail, PointStatus, TelemetryResponse } from '../../../../../shared/tower'
+import type { CameraDetail, LiveSession, OccupancyResponse, PointDetail, PointsResponse, PointStatus, TelemetryResponse } from '../../../../../shared/tower'
 import { POINT_STATUS_LABELS, REVIEW_LABELS, ZONE_KIND_LABELS } from '../../../../../shared/tower'
 import { fmtDateTime, fmtLatency, fmtPct, fmtTime } from '../../../../utils/tower-format'
 
@@ -18,7 +19,42 @@ const id = computed(() => String(route.params.id))
 
 const { data, status, error, refresh } = useApi<PointDetail>(() => `/api/tower/points/${id.value}`)
 const { data: telemetry, refresh: refreshTelemetry } = useApi<TelemetryResponse>(() => `/api/tower/points/${id.value}/telemetry`, { query: { hours: 24 } })
+// Occupancy map (ADR 0034): anonymous counts per cell, summed over the range, on the latest snapshot of the camera.
+// Each camera has its own grid and frame: with 2 cameras or more the card offers a choice (the panoramic one by default).
+const OCCUPANCY_RANGES = [{ value: '1', label: 'Última hora' }, { value: '24', label: 'Últimas 24 h' }] as const
+const occupancyRange = ref<string>('1')
+const occupancyCameraId = ref<string | null>(null)
+const { data: occupancy, refresh: refreshOccupancy } = useApi<OccupancyResponse>(() => `/api/tower/points/${id.value}/occupancy?hours=${occupancyRange.value}${occupancyCameraId.value ? `&cameraId=${occupancyCameraId.value}` : ''}`)
+const occupancyCamera = computed(() => {
+  const cameras = data.value?.cameras ?? []
+  return cameras.find(c => c.id === occupancy.value?.cameraId) ?? cameras.find(c => c.role === 'panoramic' && c.snapshot) ?? null
+})
+/** Cameras of the point with a grid in the range, in the order of the camera grid (panoramic first). */
+const occupancyChoices = computed(() => {
+  const withGrid = new Set(occupancy.value?.cameraIds ?? [])
+  return (data.value?.cameras ?? []).filter(c => withGrid.has(c.id))
+})
+// A point change starts again from the default camera.
+watch(id, () => { occupancyCameraId.value = null })
 const { stale } = useStaleData(computed(() => data.value))
+
+// Point selector: P-11 (real) and the simulated points are reachable without editing the URL.
+const { data: fleet } = useApi<PointsResponse>('/api/tower/points')
+const { isReal, isDimmed } = useRealPoints(computed(() => fleet.value ?? data.value))
+const selectablePoints = computed(() => (fleet.value?.items ?? [])
+  .filter(p => p.status !== 'not_activated')
+  .sort((a, b) => Number(isReal(b.id)) - Number(isReal(a.id)) || a.id.localeCompare(b.id)))
+const goToPoint = (value: unknown) => {
+  if (typeof value === 'string' && value && value !== id.value) void navigateTo(`/app/tower/points/${value}`)
+}
+
+// Finding dialog: a recent finding opens here instead of leaving the point page.
+const findingOpen = ref(false)
+const findingId = ref<string | null>(null)
+function openFinding(findingIdValue: string) {
+  findingId.value = findingIdValue
+  findingOpen.value = true
+}
 
 // Snapshots every 30 s (DIF-02). The query parameter avoids the browser cache.
 const snapshotTick = ref(0)
@@ -30,7 +66,10 @@ onMounted(() => {
     // The snapshot time and the camera state change with the live data of the edge (sim mode).
     void refresh()
   }, 30_000)
-  teleTimer = setInterval(() => void refreshTelemetry(), 5 * 60_000)
+  teleTimer = setInterval(() => {
+    void refreshTelemetry()
+    void refreshOccupancy()
+  }, 5 * 60_000)
 })
 onBeforeUnmount(() => {
   clearInterval(snapTimer)
@@ -71,17 +110,46 @@ function focus(camera: CameraDetail) {
 
 const live = ref<Record<string, LiveSession>>({})
 const liveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+/** Cameras with a live session request in flight: their button is disabled and a second click does nothing. */
+const connecting = ref<Set<string>>(new Set())
+/** The edge answers or fails in time, or the user waits at most this long (the edge timeout is 10 s plus network). */
+const LIVE_REQUEST_TIMEOUT_MS = 15_000
+const setConnecting = (cameraId: string, on: boolean) => {
+  const next = new Set(connecting.value)
+  if (on) next.add(cameraId)
+  else next.delete(cameraId)
+  connecting.value = next
+}
 async function startLive(camera: CameraDetail) {
+  if (connecting.value.has(camera.id) || live.value[camera.id]) return
+  setConnecting(camera.id, true)
+  const controller = new AbortController()
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, LIVE_REQUEST_TIMEOUT_MS)
   try {
-    const session = await $api<LiveSession>(`/api/tower/cameras/${camera.id}/live-session`, { method: 'POST' })
+    const session = await $api<LiveSession>(`/api/tower/cameras/${camera.id}/live-session`, { method: 'POST', signal: controller.signal })
     live.value = { ...live.value, [camera.id]: session }
     liveTimers.set(camera.id, setTimeout(() => void stopLive(camera.id, true), Date.parse(session.expiresAt) - Date.now()))
     toast.success(`Video en vivo de ${camera.code} por ${Math.round(camera.live.maxSessionSeconds / 60)} min`)
   }
   catch (error) {
-    const reason = (error as { data?: { data?: { reason?: unknown } } })?.data?.data?.reason
-    toast.error(typeof reason === 'string' && reason ? `No se pudo abrir el video en vivo: ${reason}.` : 'No se pudo abrir el video en vivo.')
+    if (timedOut) {
+      // The server may still open the session after the timeout: close it, so it does not stay reserved.
+      void $api(`/api/tower/cameras/${camera.id}/live-session`, { method: 'DELETE' }).catch(() => {})
+      toast.error('No se pudo abrir el video en vivo: el borde no respondió a tiempo.')
+    }
+    else {
+      const reason = (error as { data?: { data?: { reason?: unknown } } })?.data?.data?.reason
+      toast.error(typeof reason === 'string' && reason ? `No se pudo abrir el video en vivo: ${reason}.` : 'No se pudo abrir el video en vivo.')
+    }
     void refresh()
+  }
+  finally {
+    clearTimeout(timeout)
+    setConnecting(camera.id, false)
   }
 }
 async function stopLive(cameraId: string, expired: boolean) {
@@ -106,8 +174,14 @@ const series = computed(() => {
     solar: s.map(x => ({ at: x.at, value: x.solarW })),
     latency: s.map(x => ({ at: x.at, value: x.linkLatencyMs })),
     temp: s.map(x => ({ at: x.at, value: x.edgeTempC })),
+    cpu: s.map(x => ({ at: x.at, value: x.cpuPct })),
+    gpu: s.map(x => ({ at: x.at, value: x.gpuPct })),
+    framesVideo: s.map(x => ({ at: x.at, value: x.framesVideo })),
+    framesAnalyzed: s.map(x => ({ at: x.at, value: x.framesAnalyzed })),
   }
 })
+/** Mean ms per analysed frame of the newest sample that has it. */
+const inferenceNow = computed(() => [...(telemetry.value?.samples ?? [])].reverse().find(x => x.inferenceMs !== null)?.inferenceMs ?? null)
 
 const tone = (s: PointStatus) => ({ operating: 'ok', attention: 'warning', offline: 'critical', maintenance: 'warning', relocating: 'muted', not_activated: 'muted' } as const)[s]
 /** The PTZ control moves the chosen PTZ only: show its live video, so the user sees the movement. */
@@ -136,7 +210,21 @@ const incidentOpen = ref(false)
 
 <template>
   <div class="flex flex-col gap-4">
-    <TowerTopBar :page="`Punto ${id}`" :envelope="data" :periods="[]" :show-shift="false" :stale="stale" :loading="status === 'pending'" @refresh="refresh(); refreshTelemetry()" />
+    <TowerTopBar :page="`Punto ${id}`" :envelope="data" :point-real="data?.real" :periods="[]" :show-shift="false" :stale="stale" :loading="status === 'pending'" @refresh="refresh(); refreshTelemetry()" />
+
+    <div v-if="selectablePoints.length" class="flex flex-wrap items-center gap-2" data-testid="point-selector">
+      <span id="point-selector-label" class="text-sm text-muted-foreground">Punto</span>
+      <Select :model-value="id" @update:model-value="goToPoint">
+        <SelectTrigger size="sm" class="w-80" aria-labelledby="point-selector-label">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="p in selectablePoints" :key="p.id" :value="p.id" :class="isDimmed(p.id) && 'opacity-60'">
+            {{ p.id }} · {{ p.name }} · {{ isReal(p.id) ? 'Datos reales · ZED Box' : 'Datos simulados' }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
 
     <TowerLoadError v-if="error && error.statusCode !== 404" :error="error" :loading="status === 'pending'" @retry="refresh()" />
     <p v-else-if="error" class="py-10 text-center text-sm text-muted-foreground">
@@ -157,7 +245,8 @@ const incidentOpen = ref(false)
                 {{ data.id }} · {{ data.name }}
               </h2>
               <TowerStatusBadge :tone="tone(data.status)" :label="POINT_STATUS_LABELS[data.status]" />
-              <TowerStatusBadge v-if="data.liveSource === 'simulated_edge'" tone="simulated" label="Reporta desde el borde simulado" data-testid="live-source-badge" />
+              <TowerRealBadge v-if="data.real" />
+              <TowerStatusBadge v-else-if="data.liveSource === 'simulated_edge'" tone="simulated" label="Reporta desde el borde simulado" data-testid="live-source-badge" />
             </div>
             <p v-if="data.statusReason" class="text-sm text-muted-foreground">
               {{ data.statusReason }}
@@ -220,8 +309,10 @@ const incidentOpen = ref(false)
                       <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
                         Volver a snapshot
                       </Button>
-                      <Button v-else size="xs" variant="outline" :disabled="!c.live.available" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" @click="startLive(c)">
-                        <Radio class="size-3 text-brand-live" /> En vivo
+                      <Button v-else size="xs" variant="outline" :disabled="!c.live.available || connecting.has(c.id)" :aria-busy="connecting.has(c.id)" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" :data-testid="`camera-${c.code}-live`" @click="startLive(c)">
+                        <Loader2 v-if="connecting.has(c.id)" class="size-3 animate-spin" />
+                        <Radio v-else class="size-3 text-brand-live" />
+                        {{ connecting.has(c.id) ? 'Conectando…' : 'En vivo' }}
                       </Button>
                     </template>
                   </div>
@@ -276,19 +367,52 @@ const incidentOpen = ref(false)
             <CardContent class="px-0">
               <ul class="divide-y">
                 <li v-for="f in data.recentFindings" :key="f.id">
-                  <NuxtLink :to="`/app/tower/alerts/${f.id}`" class="flex items-center gap-3 px-4 py-2 text-sm hover:bg-muted/50">
+                  <button type="button" class="flex w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-muted/50" :class="isDimmed(data.id) && 'opacity-60'" data-testid="recent-finding" @click="openFinding(f.id)">
                     <span class="w-24 font-mono text-xs tabular-nums">{{ fmtDateTime(f.capturedAt) }}</span>
                     <TowerEventTypeIcon :type-id="f.typeId" />
                     <span class="min-w-0 flex-1 truncate">{{ f.typeLabel }} · {{ f.zoneName }}</span>
                     <span class="text-xs text-muted-foreground tabular-nums">{{ fmtLatency(f.latencySeconds) }}</span>
                     <TowerStatusBadge :tone="f.reviewStatus === 'pending' ? 'warning' : f.reviewStatus === 'dismissed' ? 'muted' : 'ok'" :label="REVIEW_LABELS[f.reviewStatus]" />
-                  </NuxtLink>
+                  </button>
                 </li>
               </ul>
             </CardContent>
           </Card>
         </div>
       </div>
+
+      <!-- Occupancy map: anonymous heat map of where people stood (ADR 0034) -->
+      <Card class="gap-3 shadow-none" data-testid="occupancy-card">
+        <CardHeader class="flex flex-row items-center justify-between gap-2">
+          <CardTitle class="text-base">
+            Mapa de calor
+          </CardTitle>
+          <div class="flex flex-wrap items-center gap-2">
+            <ToggleGroup v-if="occupancyChoices.length > 1" :model-value="occupancy?.cameraId ?? undefined" type="single" variant="outline" size="sm" aria-label="Cámara del mapa de calor" data-testid="occupancy-camera" @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) occupancyCameraId = v }">
+              <ToggleGroupItem v-for="c in occupancyChoices" :key="c.id" :value="c.id" :aria-label="`Mapa de calor de ${c.label}`">
+                {{ c.code }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <ToggleGroup :model-value="occupancyRange" type="single" variant="outline" size="sm" aria-label="Rango del mapa de calor" data-testid="occupancy-range" @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) occupancyRange = v }">
+              <ToggleGroupItem v-for="r in OCCUPANCY_RANGES" :key="r.value" :value="r.value">
+                {{ r.label }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <TowerOccupancyMap
+            v-if="occupancy"
+            :occupancy="occupancy"
+            :image-url="occupancyCamera?.snapshot ? `${occupancyCamera.snapshot.url}?t=${snapshotTick}` : null"
+            :alt="`Snapshot anonimizado de ${occupancyCamera?.label ?? 'la cámara'}`"
+          />
+          <Skeleton v-else class="aspect-[21/9] w-full" />
+          <p class="mt-2 text-xs text-muted-foreground">
+            Cuenta anónima de presencias por celda. No identifica a nadie ni guarda recorridos.
+          </p>
+        </CardContent>
+      </Card>
 
       <!-- P5-4 telemetry -->
       <Card class="gap-3 shadow-none">
@@ -303,6 +427,11 @@ const incidentOpen = ref(false)
           <TowerLineChart title="Generación solar" unit="W" :points="series.solar" :min="0" />
           <TowerLineChart title="Latencia del enlace" unit="ms" :points="series.latency" :min="0" />
           <TowerLineChart title="Temperatura del borde" unit="°C" :points="series.temp" :limit="{ value: telemetry.limits.edgeTempMaxC, label: `Máx. ${telemetry.limits.edgeTempMaxC} °C` }" />
+          <TowerLineChart title="CPU y GPU del borde" unit="%" :points="series.cpu" label="CPU" :second="{ label: 'GPU', points: series.gpu }" :min="0" :max="100" />
+          <TowerLineChart
+            title="Cuadros procesados" unit="cuadros" :points="series.framesVideo" label="Video" :second="{ label: 'Analizados', points: series.framesAnalyzed }" :min="0"
+            :current="inferenceNow === null ? 'sin datos' : `${inferenceNow} ms por cuadro`"
+          />
         </CardContent>
         <CardContent v-else>
           <Skeleton class="h-56 w-full" />
@@ -323,6 +452,7 @@ const incidentOpen = ref(false)
         </CardContent>
       </Card>
 
+      <TowerFindingDialog v-model:open="findingOpen" :finding-id="findingId" :real="data.real" @updated="refresh()" />
       <TowerIncidentDialog v-model:open="incidentOpen" :points="[{ id: data.id, name: data.name }]" :point-id="data.id" />
     </template>
     <Skeleton v-else class="h-96 w-full" />

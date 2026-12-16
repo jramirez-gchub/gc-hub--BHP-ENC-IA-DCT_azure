@@ -50,6 +50,52 @@ def test_issues_name_the_path_and_never_the_value() -> None:
     assert schema_issues == ["data.eventTypeId: enum"]
 
 
+def test_path_points_on_the_frame_edge_are_inside_and_one_pixel_more_is_outside() -> None:
+    finding = _finding()
+    finding["path"] = [{"at": T0, "x": 0, "y": 0}, {"at": T0, "x": 100, "y": 50}]
+    assert data_check("finding", finding) == []
+    finding["path"] = [{"at": T0, "x": 101, "y": 50}, {"at": T0, "x": 5, "y": 51}, {"at": T0, "x": 5, "y": 5}]
+    assert data_check("finding", finding) == [
+        "data.path.0: path point is outside the frame",
+        "data.path.1: path point is outside the frame",
+    ]
+
+
+def _observations() -> dict[str, Any]:
+    return {
+        "pointId": "P-11",
+        "zoneId": "Z-P11-MON",
+        "periodStart": "2026-12-11T09:00:00-03:00",
+        "periodEnd": "2026-12-11T09:15:00-03:00",
+        "condition": "normal",
+        "observations": 2,
+        "compliant": 1,
+        "noHelmet": 1,
+        "noVest": 0,
+        "dataGap": False,
+        "occupancy": {
+            "cameraId": "P-11-PAN-1",
+            "cols": 2,
+            "rows": 2,
+            "frame": {"width": 100, "height": 50},
+            "cells": [0, 1, 2, 3],
+        },
+    }
+
+
+def test_occupancy_rules() -> None:
+    assert data_check("obs", _observations()) == []
+    wrong_length = _observations()
+    wrong_length["occupancy"]["cells"] = [1, 2, 3]
+    assert data_check("obs", wrong_length) == ["data.occupancy.cells: cells length is not cols x rows"]
+    other_point = _observations()
+    other_point["occupancy"]["cameraId"] = "P-12-PAN-1"
+    assert data_check("obs", other_point) == ["data.occupancy.cameraId: cameraId is not in pointId"]
+    with_id = _observations()
+    with_id["occupancy"]["trackId"] = 3
+    assert data_check("obs", with_id) != []
+
+
 def test_box_on_the_frame_edge_is_inside_and_one_pixel_more_is_outside() -> None:
     finding = _finding()
     assert rule_issues("finding", finding) == []

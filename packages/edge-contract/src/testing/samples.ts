@@ -51,6 +51,35 @@ export const findingV2Sample: z.input<typeof findingSchema> = {
   groupSize: 2,
   modelVersion: 'ppe-2026.11',
   rulesVersion: 'r-7',
+  path: [
+    { at: '2026-11-12T09:59:30-03:00', x: 140, y: 360 },
+    { at: '2026-11-12T10:00:00-03:00', x: 150, y: 372 },
+  ],
+}
+
+export const observationsSample: z.input<typeof observationsSchema> = {
+  pointId: 'P-01',
+  zoneId: 'Z-P01-ACC',
+  periodStart: '2026-11-12T09:00:00-03:00',
+  periodEnd: '2026-11-12T10:00:00-03:00',
+  condition: 'normal',
+  observations: 40,
+  compliant: 35,
+  noHelmet: 3,
+  noVest: 2,
+  dataGap: false,
+}
+
+/** An observations message with the anonymous occupancy of the camera (contract v0.2). */
+export const observationsOccupancySample: z.input<typeof observationsSchema> = {
+  ...observationsSample,
+  occupancy: {
+    cameraId: 'P-01-PAN-1',
+    cols: 4,
+    rows: 2,
+    frame: { width: 1920, height: 1080 },
+    cells: [0, 3, 1, 0, 0, 12, 40, 2],
+  },
 }
 
 export const inventorySample: z.input<typeof inventorySchema> = {
@@ -118,19 +147,6 @@ export const inventorySample: z.input<typeof inventorySchema> = {
     extent: { minX: -50, minY: -50, maxX: 50, maxY: 50 },
     features: [{ kind: 'road', label: 'Camino', shape: 'polyline', points: [[-50, 0], [50, 0]] }],
   },
-}
-
-export const observationsSample: z.input<typeof observationsSchema> = {
-  pointId: 'P-01',
-  zoneId: 'Z-P01-ACC',
-  periodStart: '2026-11-12T09:00:00-03:00',
-  periodEnd: '2026-11-12T10:00:00-03:00',
-  condition: 'normal',
-  observations: 40,
-  compliant: 35,
-  noHelmet: 3,
-  noVest: 2,
-  dataGap: false,
 }
 
 export const evidenceSample = {

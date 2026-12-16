@@ -8,7 +8,7 @@ Regla: cada valor que `camera-lab` no entrega tiene un valor provisional declara
 
 ## 2.1 Evento → `finding`
 
-Fuente: `GET /api/epp/eventos`, más `GET /api/observations` para el recuadro y `GET /api/status` para la resolución.
+Fuente: `GET /api/epp/eventos`, más `GET /api/observations` para el recuadro y `GET /api/status` para la resolución. Para un evento de la PTZ, `hss-edge` lee las mismas rutas de la cámara con el prefijo `/ptz` (`/ptz/api/observations`, `/ptz/api/status`): cada cámara tiene su cuadro, sus personas y su interruptor de dibujos.
 
 | Campo de `finding` | Origen en `camera-lab` | Brecha y valor provisional |
 | --- | --- | --- |
@@ -16,15 +16,15 @@ Fuente: `GET /api/epp/eventos`, más `GET /api/observations` para el recuadro y 
 | `eventTypeId` | `kind`, por la tabla 2.2 | `vehiculo` no tiene tipo en el contrato |
 | `severity` | No existe en el evento | Provisional: tabla fija. En producción viene de `cfg/rules` |
 | `pointId` | No existe | Configuración de `hss-edge` (`P-11` en desarrollo) |
-| `cameraId` | `camera` es el rol local (`panorama`, `ptz`) | `hss-edge` traduce el rol: `P-11-PAN-1`, `P-11-PTZ-1` |
+| `cameraId` | `camera` es el rol local (`panorama`, `ptz`) | `hss-edge` traduce el rol con el `inventory`: `P-11-PAN-1`, `P-11-PTZ-1`. Un rol sin cámara en el `inventory` no sale |
 | `zoneId` | `zone` es el nombre de la zona, o `null` | Implementación: `hss-edge` no escribe en el banco. Una zona del banco corresponde a una zona del `inventory` si su nombre es igual al `zoneId` o al nombre de esa zona. En desarrollo, el contenedor de `camera-lab` crea al iniciar las zonas `Z-P11-EXC` y `Z-P11-CEL` (zonas del simulador proyectadas a la imagen) y `Z-P11-MON` (cuadro completo, sin marcas) |
 | `capturedAt` | `t` (segundos de reloj) | Sin brecha |
 | `confidence` | No existe. La fuente `visionkit` informa 1.0 siempre y el banco lo anula | Provisional: 0.5. Decisión abierta en el ADR 0033 |
 | `condition` | No existe | Provisional: `normal` |
-| `frame` | `resolution` de `GET /api/status` | Sin brecha |
-| `boxes` | El evento no trae recuadro | `hss-edge` une el evento con la persona de `GET /api/observations` que tiene el mismo número de seguimiento. Si la persona ya no está, la lista va vacía |
+| `frame` | `resolution` del estado de la cámara del evento | Sin brecha. La panorámica es de 5120 × 1520 y está rotada; la PTZ es de 2592 × 1944 y no está rotada. Los recuadros salen en el cuadro mostrado |
+| `boxes` | El evento no trae recuadro | `hss-edge` une el evento con la persona de `GET /api/observations` de la misma cámara que tiene el mismo número de seguimiento. Los números de 2 cámaras no se comparan. Si la persona ya no está, la lista va vacía |
 | `anonymized`, `anonymizedAt` | El banco publica solo cuadros que pasaron el filtro | Verdadero solo con el anonimizador real. Ver 2.6 |
-| `evidence.thumbnail` | `GET /api/epp/eventos/{id}.jpg`: SHA-256 y tamaño | La foto trae los dibujos del banco (recuadros, estado de EPP y número de seguimiento) si nadie los apagó. `hss-edge` sube la foto solo si `/api/status` informa `overlays` en `false` desde antes del evento (ADR 0033) |
+| `evidence.thumbnail` | `GET /api/epp/eventos/{id}.jpg`: SHA-256 y tamaño | La foto trae los dibujos del banco (recuadros, estado de EPP y número de seguimiento) si nadie los apagó. `hss-edge` sube la foto solo si el estado de la cámara del evento (`/api/status` o `/ptz/api/status`) informa `overlays` en `false` desde antes del evento (ADR 0033) |
 | `evidence.clip` | No existe | `null` |
 | `status`, `closedAt` | El evento no tiene fin | Provisional: 1 solo mensaje, `closed`, con `closedAt` igual a `capturedAt` |
 | `modelVersion` | No existe | Versión de la fuente. Con el doble: `visionkit-standin-0.2.0` |
@@ -49,7 +49,7 @@ La nube crea el hallazgo solo si el punto tiene una zona para la cámara. El `in
 
 `observations` es el denominador del cumplimiento EPP. `camera-lab` no lo calcula.
 
-- Fuente: `GET /api/observations`, leído a intervalos fijos.
+- Fuente: `GET /api/observations` de cada cámara (`/ptz/api/observations` para la PTZ), leído a intervalos fijos. Cada cámara se cuenta aparte y envía su propia grilla de ocupación.
 - Por cada zona y cada período, `hss-edge` cuenta: personas con los pies dentro de la zona, personas con casco y chaleco, sin casco y sin chaleco.
 - Implementación: las zonas observadas son las zonas `monitoring` del `inventory` que activan `no_helmet` o `no_vest`. Cada una cubre el cuadro completo: falta la proyección de metros a la imagen (brecha 9).
 - El punto de prueba es el centro del borde inferior del recuadro, igual que en `camera-lab`.
@@ -91,7 +91,7 @@ No hay clip. Diseño: el comando `evidence.fetch` de tipo `clip` responde `not_f
 | `cfg/zones` (polígonos en metros) | `PUT /api/epp/zonas` (polígonos normalizados sobre la imagen) | Proyección de metros a imagen. Necesita el marco de coordenadas y la calibración |
 | `cfg/rules` | Ajustes de `epp_zonas` | Sin mapa definido |
 | `cmd/snapshot` | `GET /api/frame.jpg` | Ninguna conocida |
-| `cmd/ptz` (grados, presets) | `POST /api/mapping/goto` (espacio normalizado, sin presets) | Conversión de grados; los presets no existen |
+| `cmd/ptz` (grados, presets) | `POST /api/ptz/control` (grados; `GotoPreset` ONVIF). Hecho en la rama `feat/ptz-control-manual` de `camera-lab` y en `apps/edge/src/hss_edge/ptz.py` (ADR 0033, decisión 13) | La conversión de grados no está medida en la PTZ real; los presets ONVIF no están probados |
 | `cmd/live.start` | Solo MJPEG local | Falta una salida RTSP anonimizada |
 | `cfg/release` | Instalador manual | Sin actualización remota |
 
@@ -107,7 +107,7 @@ No hay clip. Diseño: el comando `evidence.fetch` de tipo `clip` responde `not_f
 8. Observaciones fuera de zona y estado `unknown`.
 9. Proyección de zonas de metros a imagen.
 10. Video en vivo anonimizado.
-11. PTZ en grados y presets.
+11. PTZ en grados y presets (resuelta en desarrollo; falta medir la conversión de grados y probar los presets en la PTZ real).
 12. 2 panorámicas y 2 a 3 PTZ por punto.
 
 Las brechas 3, 4, 5 y 10 se resuelven mejor dentro de `camera-lab`. Van como propuestas a su mantenedor.

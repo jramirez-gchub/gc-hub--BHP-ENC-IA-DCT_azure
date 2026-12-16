@@ -133,7 +133,7 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 
 - Mensajes nuevos: `inventory`, `observations`. Comando nuevo: `evidence.fetch`.
 - `finding`: campos opcionales `location`, `groupSize`, `modelVersion`, `rulesVersion`.
-- `telemetry`: campos opcionales `linkTxKb`, `storageUsedPct`, `uptimeSec`.
+- `telemetry`: campos opcionales `linkTxKb`, `storageUsedPct`, `uptimeSec`, `cpuPct`, `gpuPct`, `framesVideo`, `framesAnalyzed`, `inferenceMs`.
 - `health`: sin cambios. Los componentes `link`, `energy` y `edge` ya llevan los motivos `link_degraded`, `battery_low`, `edge_overheat` y `edge_restart`.
 - Compatibilidad de tipos: `COMMAND_NAMES` y `CommandName` siguen con los 5 comandos de la revisión 0.1. `ALL_COMMAND_NAMES` y `AnyCommandName` incluyen `evidence.fetch`. `parseTopic` entrega `command` en todo tema de comando. Entrega `name` solo para los 5 comandos antiguos.
 - La ACL del broker (`infra/sim/mosquitto.acl`) debe permitir al borde publicar en `…/inventory` y `…/obs`.
@@ -146,6 +146,9 @@ La latencia de KPI-15 es `receivedAt − capturedAt`. La nube marca un desfase d
 - Una prueba comprueba que `personId` y `trackId` se rechazan.
 - `observations` lleva solo conteos. No tiene campo para un identificador y rechaza `personId`, `trackId` e `ids`.
 - `finding.groupSize` es un número anónimo de personas, no una lista.
+- Excepciones acotadas (ADR 0034). Siguen sin ID de persona ni de seguimiento, y esperan validación con el dueño de la torre y el cliente antes de producción:
+  - `finding.path` (opcional): recorrido de la única persona del hallazgo, solo durante el episodio, en píxeles de `frame`. Hasta 600 puntos `{ at, x, y }`. El borde lo envía con el hallazgo cerrado.
+  - `observations.occupancy` (opcional): conteos anónimos por celda de una grilla de hasta 64 x 64 sobre el cuadro de una cámara. Sin ID, sin recorrido y sin tiempo dentro del período.
 
 ## Semilla de desarrollo (`seed`)
 

@@ -200,6 +200,10 @@ export const evidenceParamsSchema = z.strictObject({ id: z.uuid(), kind: z.enum(
 export const pointIdParamsSchema = z.strictObject({ id: z.string().regex(POINT_ID) })
 export const cameraIdParamsSchema = z.strictObject({ id: z.string().regex(CAMERA_ID) })
 export const telemetryQuerySchema = z.strictObject({ hours: z.coerce.number().int().min(1).max(24).default(24) })
+/** Longest range of the occupancy map: the store keeps this many hours of grids (ADR 0034). */
+export const OCCUPANCY_MAX_HOURS = 48
+/** `cameraId` picks the camera of the grid: each camera of a point has its own grid. Without it, the newest one. */
+export const occupancyQuerySchema = z.strictObject({ hours: z.coerce.number().int().min(1).max(OCCUPANCY_MAX_HOURS).default(1), cameraId: z.string().regex(CAMERA_ID).optional() })
 export const pointsQuerySchema = z.strictObject({})
 
 const note = z.string().trim().min(1).max(1000)
@@ -259,6 +263,8 @@ export interface Envelope {
   dataAsOf: string
   /** True while the data come from the development seed or the simulated edges (ADR 0020). The UI shows "Datos simulados". */
   simulated: boolean
+  /** Activated points that a real device feeds (not the simulator). Empty or missing: every point is simulated. */
+  realPointIds?: string[]
 }
 
 export interface Page<T> extends Envelope {
@@ -336,7 +342,18 @@ export interface TraceEntry {
   detail?: Record<string, unknown>
 }
 
+/**
+ * A point of the path of a finding: where the person stood, as fractions (0 to 1) of the frame of the finding, at
+ * `at`. Normalized once, on the server, like the boxes. PRIVACY (ADR 0034): the path is the route of the one person of
+ * this finding, only while the episode lasted. It has no id and it is never linked to another finding.
+ */
+export interface FindingPathPoint { at: string, x: number, y: number }
+
 export interface FindingDetail extends FindingListItem, Envelope {
+  /** End of the event, reported by the edge. Null while the episode of the person goes on. */
+  closedAt: string | null
+  /** Route of the person during the episode, oldest first. Empty when the edge sent none. */
+  path: FindingPathPoint[]
   typeRule: string
   pointName: string
   zoneKind: ZoneKind
@@ -466,7 +483,9 @@ export interface PointRow {
   lastSnapshot?: { cameraId: string, at: string, url: string, stale: boolean, hasFinding: boolean }
   mapPosition: { x: number, y: number }
   location?: { lat: number, lon: number }
-  /** The point sent a live message since the server started (simulated edge). */
+  /** True when a real device feeds the point (ZED Box `hss-edge`). Decided by the server, never by the point. */
+  real?: boolean
+  /** The point sent a live message since the server started (simulated edge). Never set on a real point. */
   liveSource?: 'simulated_edge'
 }
 
@@ -536,6 +555,37 @@ export interface TelemetrySample {
   /** Contract v0.2 extras. Null when the edge does not send them. */
   linkTxKb: number | null
   storageUsedPct: number | null
+  /** Load of the edge (contract v0.2). Null when the edge does not send it. */
+  cpuPct: number | null
+  gpuPct: number | null
+  /** Frames since the previous sample. The store adds them up inside one minute: a sample is one minute. */
+  framesVideo: number | null
+  framesAnalyzed: number | null
+  /** Mean ms per analysed frame. */
+  inferenceMs: number | null
+}
+
+/**
+ * Anonymous occupancy of one camera of a point over a range (`GET /points/:id/occupancy?cameraId=`): person-samples per
+ * cell of a `cols` x `rows` grid over the frame, summed over the periods of the range (ADR 0034). Counts only: no id, no
+ * path. `cells` is empty (and `cols`, `rows` are 0) when no period has occupancy.
+ */
+export interface OccupancyResponse extends Envelope {
+  pointId: string
+  /** The camera of the grid. The one asked for (`cameraId`), else the camera of the newest period. */
+  cameraId: string | null
+  /** Cameras of the point with a grid in the range, by id. The card offers a choice when there is more than one. */
+  cameraIds: string[]
+  hours: number
+  from: string
+  to: string
+  cols: number
+  rows: number
+  frame: { width: number, height: number } | null
+  /** Row by row from the top left: `cells[row * cols + col]`. */
+  cells: number[]
+  /** Periods summed. */
+  periods: number
 }
 
 export interface TelemetryResponse extends Envelope {

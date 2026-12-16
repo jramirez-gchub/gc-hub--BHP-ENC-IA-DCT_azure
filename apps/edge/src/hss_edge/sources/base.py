@@ -38,6 +38,12 @@ class SourceMetrics:
 
     inference_fps: float | None = None
     edge_temp_c: float | None = None
+    # Load of the machine and work of the bench. Frame counts are deltas since the previous `metrics()` call.
+    cpu_pct: float | None = None
+    gpu_pct: float | None = None
+    frames_video: int | None = None
+    frames_analyzed: int | None = None
+    inference_ms: float | None = None
 
 
 class Source(Protocol):

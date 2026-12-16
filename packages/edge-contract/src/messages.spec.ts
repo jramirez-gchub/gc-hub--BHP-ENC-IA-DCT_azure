@@ -29,7 +29,7 @@ const cases: Case[] = [
   { name: 'liveStopResponse', schema: m.liveStopResponseSchema, sample: s.liveStopResponseSample },
   { name: 'snapshotResponse', schema: m.snapshotResponseSchema, sample: s.snapshotResponseSample },
   { name: 'configApplyResponse', schema: m.configApplyResponseSchema, sample: s.configApplyResponseSample },
-  { name: 'findingV2', schema: m.findingSchema, sample: s.findingV2Sample as Record<string, unknown>, optionalKeys: ['location', 'groupSize', 'modelVersion', 'rulesVersion'] },
+  { name: 'findingV2', schema: m.findingSchema, sample: s.findingV2Sample as Record<string, unknown>, optionalKeys: ['location', 'groupSize', 'modelVersion', 'rulesVersion', 'path'] },
   { name: 'inventory', schema: inv.inventorySchema, sample: s.inventorySample as Record<string, unknown>, optionalKeys: ['plan'] },
   { name: 'observations', schema: inv.observationsSchema, sample: s.observationsSample as Record<string, unknown> },
   { name: 'evidenceFetchRequest', schema: m.evidenceFetchRequestSchema, sample: s.evidenceFetchSample },
@@ -272,6 +272,43 @@ describe('health and telemetry v0.2 additions', () => {
     expect(bad(m.telemetrySchema, s.telemetrySample, { linkTxKb: -1 })).toBe(false)
     expect(bad(m.telemetrySchema, s.telemetrySample, { storageUsedPct: 101 })).toBe(false)
     expect(bad(m.telemetrySchema, s.telemetrySample, { uptimeSec: 1.5 })).toBe(false)
+  })
+
+  it('accepts the load fields of the edge, as optional or null, and bounds them', () => {
+    const load = { cpuPct: 37.5, gpuPct: 62, framesVideo: 150, framesAnalyzed: 48, inferenceMs: 83.4 }
+    expect(bad(m.telemetrySchema, s.telemetrySample, load)).toBe(true)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { cpuPct: null, gpuPct: null, framesVideo: null, framesAnalyzed: null, inferenceMs: null })).toBe(true)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { cpuPct: 100.1 })).toBe(false)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { gpuPct: -1 })).toBe(false)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { framesVideo: -1 })).toBe(false)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { framesAnalyzed: 1.5 })).toBe(false)
+    expect(bad(m.telemetrySchema, s.telemetrySample, { inferenceMs: 60_001 })).toBe(false)
+  })
+})
+
+describe('finding path (ADR 0034)', () => {
+  const point = (x: number, y: number) => ({ at: '2026-11-12T10:00:00-03:00', x, y })
+
+  it('accepts a path of foot points inside the frame, and a finding without path', () => {
+    expect(bad(m.findingSchema, s.findingSample, { path: [point(0, 0), point(1920, 1080)] })).toBe(true)
+    expect(bad(m.findingSchema, s.findingSample, { path: [] })).toBe(true)
+    expect(m.findingSchema.safeParse(s.findingSample).success).toBe(true)
+  })
+
+  it('refuses a point outside the frame, a fraction, a missing field and an id', () => {
+    expect(bad(m.findingSchema, s.findingSample, { path: [point(1921, 10)] })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { path: [point(10, 1081)] })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { path: [point(-1, 10)] })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { path: [point(1.5, 10)] })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { path: [{ at: '2026-11-12T10:00:00-03:00', x: 1 }] })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { path: [{ ...point(1, 1), at: '2026-11-12T10:00:00' }] })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { path: [{ ...point(1, 1), trackId: 4 }] })).toBe(false)
+    expect(bad(m.findingSchema, s.findingSample, { path: [{ ...point(1, 1), personId: 'x' }] })).toBe(false)
+  })
+
+  it('bounds the path to 600 points', () => {
+    expect(bad(m.findingSchema, s.findingSample, { path: Array.from({ length: 600 }, () => point(5, 5)) })).toBe(true)
+    expect(bad(m.findingSchema, s.findingSample, { path: Array.from({ length: 601 }, () => point(5, 5)) })).toBe(false)
   })
 })
 

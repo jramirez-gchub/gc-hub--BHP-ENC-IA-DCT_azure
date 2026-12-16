@@ -21,9 +21,10 @@ import uuid
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from . import __version__
+from .commands import Commands
 from .contract import (
     MESSAGE_TYPES,
     TOPIC_SPECS,
@@ -34,6 +35,7 @@ from .contract import (
     make_event,
     require_valid,
 )
+from .contract.envelope import command_type
 from .link import Link, LinkError
 from .log import Logger
 from .outbox import Outbox
@@ -52,8 +54,15 @@ OUTBOX_CLASS_OF_KIND: Mapping[str, str] = {
     "evidence": "evidence",
     "health": "health",
     "tel": "telemetry",
+    "cmd_res": "response",
 }
 RETAINED_CLASSES = ("state", "inventory")
+
+
+class LiveLike(Protocol):
+    def reap(self) -> None: ...
+
+    def stop_all(self) -> None: ...
 
 
 class Agent:
@@ -70,6 +79,8 @@ class Agent:
         storage_dir: Path | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         monotonic: Callable[[], float] = time.monotonic,
+        commands: Commands | None = None,
+        live: LiveLike | None = None,
     ) -> None:
         self._point_id = point_id
         self._inventory = dict(inventory)
@@ -89,6 +100,8 @@ class Agent:
         self._cameras: dict[str, bool] = {}
         self._tx_bytes = 0
         self._stopping = False
+        self._commands = commands
+        self._live = live
         link.on_connect(self._just_connected.set)
 
     # ------------------------------------------------------------------ lifecycle
@@ -115,6 +128,8 @@ class Agent:
             return
         self.publish_state(online=False)
         self.drain(deadline=self._monotonic() + timeout_sec)
+        if self._live is not None:
+            self._live.stop_all()
         self._stopping = True
         self._link.stop()
         self._source.stop()
@@ -126,6 +141,18 @@ class Agent:
             self._just_connected.clear()
             self.publish_state(online=True)
             self.publish_inventory()
+        if self._commands is not None:
+            for response in self._commands.process():
+                self.emit("cmd_res", response.data, response.data["completedAt"], name=response.name)
+                # The cloud waits for each response (10 s for live video): send it now, not at the end of the tick.
+                self.drain()
+                if response.after is not None:
+                    try:
+                        response.after()
+                    except Exception as error:  # the follow-up work of a command never stops the agent
+                        self._log.error("command follow-up failed", command=response.name, error=type(error).__name__)
+        if self._live is not None:
+            self._live.reap()
         now = self._monotonic()
         for event in self._source.poll(self._now_iso()):
             self.emit(event.kind, event.data, event.time)
@@ -185,16 +212,24 @@ class Agent:
             "linkTxKb": tx_kb,
             "storageUsedPct": self._storage_used_pct(),
             "uptimeSec": self._uptime_sec(),
+            "cpuPct": metrics.cpu_pct,
+            "gpuPct": metrics.gpu_pct,
+            "framesVideo": metrics.frames_video,
+            "framesAnalyzed": metrics.frames_analyzed,
+            "inferenceMs": metrics.inference_ms,
         }
         self.emit("tel", telemetry, observed_at)
 
-    def emit(self, kind: str, data: Mapping[str, Any], at: str) -> bool:
-        """Validate one event and queue it. Returns `False` when the contract refuses it."""
+    def emit(self, kind: str, data: Mapping[str, Any], at: str, *, name: str | None = None) -> bool:
+        """Validate one event and queue it. Returns `False` when the contract refuses it.
+
+        `name` is the command name of a response (`cmd_res`), `None` for every other kind."""
         if self._stopping:
             return False
-        topic = build_topic(self._point_id, kind)
+        topic = build_topic(self._point_id, kind, name)
+        message_type = command_type(name, "res") if name is not None else MESSAGE_TYPES[kind]
         candidate = make_event(
-            type=MESSAGE_TYPES[kind],
+            type=message_type,
             source=edge_source(self._point_id),
             data=data,
             seq=self._outbox.last_seq + 1,
@@ -213,7 +248,7 @@ class Agent:
                     self._outbox.ack(item.seq)
         spec = TOPIC_SPECS[kind]
         _, dropped = self._outbox.enqueue(
-            cls=cls, topic=topic, qos=spec.qos, retain=spec.retain, type=MESSAGE_TYPES[kind], time=at, data=data
+            cls=cls, topic=topic, qos=spec.qos, retain=spec.retain, type=message_type, time=at, data=data
         )
         if dropped:
             self._log.warn("outbox bound dropped events", count=len(dropped))

@@ -114,6 +114,12 @@ def observations_issues(data: Data) -> list[str]:
         issues.append("compliant: compliant is greater than observations")
     if data["noHelmet"] + data["noVest"] > data["observations"] * 2:
         issues.append("noVest: noHelmet + noVest is greater than observations x 2")
+    occupancy = data.get("occupancy")
+    if occupancy is not None:
+        if point_id_of_camera(occupancy["cameraId"]) != data["pointId"]:
+            issues.append("occupancy.cameraId: cameraId is not in pointId")
+        if len(occupancy["cells"]) != occupancy["cols"] * occupancy["rows"]:
+            issues.append("occupancy.cells: cells length is not cols x rows")
     return issues
 
 
@@ -130,6 +136,9 @@ def finding_issues(data: Data) -> list[str]:
         x, y, width, height = box["bbox"]
         if x + width > frame["width"] or y + height > frame["height"]:
             issues.append(f"boxes.{index}.bbox: bbox is outside the frame")
+    for index, point in enumerate(data.get("path", [])):
+        if point["x"] > frame["width"] or point["y"] > frame["height"]:
+            issues.append(f"path.{index}: path point is outside the frame")
     return issues
 
 

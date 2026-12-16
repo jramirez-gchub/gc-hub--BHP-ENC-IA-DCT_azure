@@ -88,10 +88,53 @@ class FakeClock:
         return self.mono
 
 
+def with_ptz(inventory: dict[str, Any]) -> dict[str, Any]:
+    """The inventory of a point with a PTZ next to the panorama: the camera `P-11-PTZ-1` and its own monitoring zone
+    for no_helmet and no_vest. The values are the ones of the simulator PTZ (no real coordinates, no customer data)."""
+    two: dict[str, Any] = json.loads(json.dumps(inventory))
+    two["cameras"].append(
+        {
+            "cameraId": "P-11-PTZ-1",
+            "code": "PTZ-1",
+            "role": "ptz",
+            "label": "PTZ 1",
+            "position": {"x": 0, "y": 0, "heightM": 6},
+            "panDeg": 0,
+            "tiltDeg": -11,
+            "hfovDeg": 62,
+            "rangeM": 60,
+            "ptz": {
+                "panRange": {"min": -170, "max": 170},
+                "tiltRange": {"min": -70, "max": 10},
+                "zoomRange": {"min": 1, "max": 16},
+                "presets": [],
+                "homePreset": None,
+            },
+        }
+    )
+    two["zones"].append(
+        {
+            "zoneId": "Z-P11-PTZ",
+            "kind": "monitoring",
+            "name": "Cuadro completo de la PTZ",
+            "polygon": [[-120, 0], [120, 0], [120, 120], [-120, 120]],
+            "cameraIds": ["P-11-PTZ-1"],
+            "activeEventTypeIds": ["no_helmet", "no_vest"],
+        }
+    )
+    two["zonesVersion"] += 1
+    return two
+
+
 @pytest.fixture
 def inventory() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(EXAMPLE_INVENTORY.read_text(encoding="utf-8"))
     return loaded
+
+
+@pytest.fixture
+def inventory_ptz(inventory: dict[str, Any]) -> dict[str, Any]:
+    return with_ptz(inventory)
 
 
 @pytest.fixture

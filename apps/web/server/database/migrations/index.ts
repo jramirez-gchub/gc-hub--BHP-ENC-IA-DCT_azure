@@ -7,6 +7,8 @@ import type { Kysely } from 'kysely'
 import * as m0001 from './0001_ola1_initial.ts'
 import * as m0002 from './0002_tower_schema.ts'
 import * as m0003 from './0003_edge_release.ts'
+import * as m0004 from './0004_telemetry_load.ts'
+import * as m0005 from './0005_episode_path_occupancy.ts'
 
 /** Schema of the tables of the migrator (`kysely_migration`, `kysely_migration_lock`). The app role has no rights on it. */
 export const MIGRATION_TABLE_SCHEMA = 'migration'
@@ -15,6 +17,8 @@ export const MIGRATIONS: Readonly<Record<string, Migration>> = Object.freeze({
   '0001_ola1_initial': { up: m0001.up, down: m0001.down },
   '0002_tower_schema': { up: m0002.up, down: m0002.down },
   '0003_edge_release': { up: m0003.up, down: m0003.down },
+  '0004_telemetry_load': { up: m0004.up, down: m0004.down },
+  '0005_episode_path_occupancy': { up: m0005.up, down: m0005.down },
 })
 
 /** Name of the newest migration. The app compares it with the newest applied one at startup (ADR 0025 section 9). */
