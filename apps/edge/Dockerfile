@@ -30,13 +30,14 @@ ARG EDGE_UID=10001
 # Take the fixed system packages of the Debian security repository: the image scan fails on a high advisory that has a
 # fix. Temporary: remove each package from the list when the base image digest has glibc (libc6, libc-bin)
 # 2.36-9+deb12u15, util-linux (bsdutils, libblkid1, libmount1, libsmartcols1, libuuid1, mount, util-linux,
-# util-linux-extra) 2.38.1-5+deb12u4, PAM (libpam0g, libpam-modules, libpam-modules-bin, libpam-runtime) 1.5.2-6+deb12u3
-# and zlib1g 1:1.2.13.dfsg-1+deb12u1, or later. Same rule as the `apk add --upgrade` of apps/web/Dockerfile (ADR 0004).
+# util-linux-extra) 2.38.1-5+deb12u4, PAM (libpam0g, libpam-modules, libpam-modules-bin, libpam-runtime) 1.5.2-6+deb12u3,
+# zlib1g 1:1.2.13.dfsg-1+deb12u1 and shadow (login, passwd) 1:4.13.1+dfsg1-0+deb12u1 (CVE-2026-150246), or later. Same
+# rule as the `apk add --upgrade` of apps/web/Dockerfile (ADR 0004).
 # --only-upgrade: the step installs no new package.
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends --only-upgrade \
     libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
-    libpam0g libpam-modules libpam-modules-bin libpam-runtime zlib1g \
+    libpam0g libpam-modules libpam-modules-bin libpam-runtime zlib1g login passwd \
   && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 # Remove pip and ensurepip (which carries a pip wheel): the runtime installs nothing.
 RUN python -m pip uninstall --yes --no-input pip \
