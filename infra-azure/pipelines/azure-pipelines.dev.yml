@@ -136,6 +136,18 @@ stages:
             fetchDepth: 1
             persistCredentials: false
 
+          # The Microsoft image has less than 5% free on / for the web image (target dev) and its scan archive.
+          # It removes preinstalled toolchains that the job does not use. Only on the Microsoft agent: a self-hosted
+          # agent (parameter agentPool with name) keeps its files.
+          - ${{ if eq(parameters.agentPool.vmImage, 'ubuntu-24.04') }}:
+              - bash: |
+                  set -euo pipefail
+                  df -h / | tail -n 1
+                  sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+                  docker image prune --all --force > /dev/null
+                  df -h / | tail -n 1
+                displayName: Free disk space on the agent
+
           # Build, scan, then push: an image with a critical advisory never reaches the registry.
           # Development images: the scan fails on a critical advisory with a fix. The report is in the log.
           # Grype reads the image from a local archive: it needs no registry credential.
@@ -214,6 +226,9 @@ stages:
                     digest=$(sed -n 's/^.*digest: \(sha256:[a-f0-9]\{64\}\) size: [0-9]*$/\1/p' "$scan_dir/push.log" | tail -n 1)
                     [[ "$digest" =~ $digest_pattern ]] || { echo "no digest for $ref" >&2; exit 1; }
                     PUBLISHED="$login_server/$repository@$digest"
+                    # The next image needs the disk: the local copy and the build cache are no longer used.
+                    docker image rm "$ref" > /dev/null
+                    docker builder prune --all --force > /dev/null
                   }
                   publish gchub/web apps/web/Dockerfile dev
                   web=$PUBLISHED
