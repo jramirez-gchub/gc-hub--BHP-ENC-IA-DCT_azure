@@ -16,7 +16,9 @@ def create_source(config: Config, log: Logger) -> Source:
     if config.source == "camera-lab" and config.camera_lab is not None:
         uploader = None
         if config.upload is not None:
-            target = UploadTarget(config.upload.host, config.upload.port, config.upload.token, config.upload.ca_file)
+            target = UploadTarget(
+                config.upload.host, config.upload.port, config.upload.token, config.upload.ca_file, config.tls_dir
+            )
             folder = config.data_dir / "uploads"
             uploader = Uploader(folder, config.point_id, target.token, https_sender(target), log)
         return CameraLabSource(

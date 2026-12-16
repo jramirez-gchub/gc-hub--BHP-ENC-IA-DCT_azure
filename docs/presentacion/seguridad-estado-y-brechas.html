@@ -493,7 +493,8 @@ abbr.sigla { text-decoration: none; }
 <tr><td class="nw">Roles</td><td>El mismo <code>admin</code> asigna alcances y lee su propia auditoría.</td><td>Rol <code>auditor</code> de solo lectura. Doble aprobación para preservar evidencia.</td><td><span class="etiqueta warn">Media</span></td></tr>
 <tr><td class="nw">MediaMTX</td><td>Avisos críticos publicados en 2026.</td><td>Fijar la versión corregida y reducir la superficie expuesta.</td><td><span class="etiqueta warn">Media</span></td></tr>
 <tr><td class="nw">Contenedores</td><td><code>mssql</code> corre como <code>user: '0:0'</code> en Compose. En el ambiente DEV en AKS corre como uid 10001, con NetworkPolicy y PodSecurity <code>baseline</code>.</td><td>Quitar <code>0:0</code> de Compose.</td><td><span class="etiqueta warn">Media</span></td></tr>
-<tr><td class="nw">Ambiente DEV en AKS</td><td>Expone por Internet el IdP de prueba y <code>nuxt dev</code>, con un certificado autofirmado. Una lista de IP mal escrita abre el acceso.</td><td>Mantener la lista de IP corta (<code>render.py</code> rechaza rangos más amplios que /16). Checks "Branch control" en Azure DevOps. Nunca datos reales (<span class="ref adr" data-ref="ADR 0032">ADR 0032</span>).</td><td><span class="etiqueta warn">Media</span></td></tr>
+<tr><td class="nw">Ambiente DEV en AKS</td><td>Expone por Internet el IdP de prueba y <code>nuxt dev</code>, con un certificado autofirmado. Una lista de IP mal escrita abre el acceso. La API del clúster es pública, sin lista de IP, y el clúster no usa Entra ID.</td><td>Mantener la lista de IP corta (<code>render.py</code> rechaza rangos más amplios que /16 y una lista con solo comas). Checks "Branch control" en Azure DevOps. Nunca datos reales (<span class="ref adr" data-ref="ADR 0032">ADR 0032</span>). Limitar la API con IP autorizadas y activar Entra ID.</td><td><span class="etiqueta warn">Media</span></td></tr>
+<tr><td class="nw">Puertos del borde en DEV</td><td>MQTT 8883, subida 8443 y RTSP 8554 en Internet, solo desde la IP de la oficina. El RTSP no tiene TLS: el video y el token de la sesión pasan en claro, y se pueden cambiar en la ruta. <code>hss-edge</code> exige un interruptor explícito para publicar fuera de la red local. La PKI no tiene revocación. La imagen de NGINX del gateway no se escanea en el pipeline.</td><td>Solo video simulado. RTSPS antes de cualquier video real. Un comando para renovar la PKI a pedido. Escanear la imagen del gateway con Grype (<span class="ref adr" data-ref="ADR 0035">ADR 0035</span>).</td><td><span class="etiqueta warn">Media</span></td></tr>
 </tbody></table></div>
 <p class="fuente">Fuente: informe §3.1, §3.2 y §3.4; <code>server/middleware/00.rate-limit.ts</code>, <code>tower-export-code.ts</code>, <code>infra/compose.yaml</code>.</p>
 </section>
@@ -719,6 +720,10 @@ const REFS = {
 "ADR 0032": [
 "Decisión del proyecto · docs/adr · Aceptada para DEV",
 "Ambiente DEV con el mundo simulado en un AKS propio, desplegado por un pipeline de Azure DevOps. Solo desarrollo."
+],
+"ADR 0035": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Puertos del borde en el ambiente DEV de AKS (MQTT 8883, subida 8443, RTSP 8554), solo desde la IP de la oficina. Solo video simulado."
 ],
 "ADR 0002": [
 "Decisión del proyecto · docs/adr · Aceptada",

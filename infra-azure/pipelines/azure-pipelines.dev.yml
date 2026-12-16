@@ -12,6 +12,7 @@
 # Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
 #   ACR_NAME, AKS_RESOURCE_GROUP, AKS_NAME, KEYVAULT_NAME, TENANT_ID, WORKLOAD_CLIENT_ID
 #   APP_HOST, IDP_HOST, TLS_CERT_URI, ALLOWED_CIDRS
+#   EDGE_HOST, EDGE_TLS_CERT_NAME, EDGE_ALLOWED_CIDRS (edge ports, ADR 0035)
 # No variable of the group is a secret. The secrets of the environment stay in Key Vault.
 # Azure DevOps tasks cannot be pinned by SHA: they are pinned by major version (ADR 0032).
 
@@ -114,6 +115,9 @@ stages:
               RELAY_PUBLIC_IP: 20.30.40.50
               ALLOWED_CIDRS: 203.0.113.0/24
               CLUSTER_CIDRS: 20.1.2.3/32,10.224.0.0/16
+              EDGE_HOST: edge.gchub-dev.example.com
+              EDGE_TLS_CERT_NAME: gchub-dev-edge-tls
+              EDGE_ALLOWED_CIDRS: 20.30.40.70/32
 
   - stage: Build
     displayName: Build images
@@ -241,6 +245,7 @@ stages:
                         command -v "$tool" > /dev/null || { echo "the agent needs $tool (infra-azure/README.md)" >&2; exit 1; }
                       done
                       # Only the 2 named values are taken. render.py checks both before they reach a manifest.
+                      # cluster-context.sh also checks that the IP of the edge ports exists (ADR 0035).
                       context=$(infra-azure/scripts/cluster-context.sh)
                       CLUSTER_CIDRS=$(sed -n 's/^CLUSTER_CIDRS=//p' <<<"$context")
                       RELAY_PUBLIC_IP=$(sed -n 's/^RELAY_PUBLIC_IP=//p' <<<"$context")

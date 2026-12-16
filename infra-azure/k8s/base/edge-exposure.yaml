@@ -1,0 +1,151 @@
+# Edge ports for a real edge outside the cluster (ADR 0035). Development only, simulated video only.
+# One static public IP, `gchub-dev-edge-pip` (bootstrap-keyvault.sh), with the DNS name EDGE_HOST:
+#   TCP 8883  MQTT 5 with mutual TLS -> the broker (the ACL limits each point certificate to its topics)
+#   TCP 8443  evidence and snapshot upload -> edge-gateway (TLS, point certificate, CN = X-Point-Id) -> web
+#   TCP 8554  RTSP publish of the live video -> media-relay (the token of live.start, checked by web). No TLS:
+#             accepted risk for simulated video only (ADR 0035). Real video needs RTSPS (ADR 0030).
+# Only EDGE_ALLOWED_CIDRS reach the ports: loadBalancerSourceRanges here and an ipBlock in networkpolicies.yaml.
+# externalTrafficPolicy Local keeps the source IP, so the NetworkPolicy sees the address of the office.
+# The edges of the simulated world keep using `link` (link.yaml). Nothing here changes their path.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-mqtt
+  labels:
+    app.kubernetes.io/name: mqtt
+    gchub.cl/phase: foundation
+  annotations:
+    service.beta.kubernetes.io/azure-pip-name: gchub-dev-edge-pip
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  loadBalancerSourceRanges:
+    - __EDGE_ALLOWED_CIDRS_LIST__
+  selector:
+    app.kubernetes.io/name: mqtt
+  ports:
+    - { name: mqtts, port: 8883, targetPort: mqtts, protocol: TCP }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-upload
+  labels:
+    app.kubernetes.io/name: edge-gateway
+    gchub.cl/phase: foundation
+  annotations:
+    service.beta.kubernetes.io/azure-pip-name: gchub-dev-edge-pip
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  loadBalancerSourceRanges:
+    - __EDGE_ALLOWED_CIDRS_LIST__
+  selector:
+    app.kubernetes.io/name: edge-gateway
+  ports:
+    - { name: https, port: 8443, targetPort: https, protocol: TCP }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-rtsp
+  labels:
+    app.kubernetes.io/name: media-relay
+    gchub.cl/phase: foundation
+  annotations:
+    service.beta.kubernetes.io/azure-pip-name: gchub-dev-edge-pip
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  loadBalancerSourceRanges:
+    - __EDGE_ALLOWED_CIDRS_LIST__
+  selector:
+    app.kubernetes.io/name: media-relay
+  ports:
+    - { name: rtsp, port: 8554, targetPort: rtsp, protocol: TCP }
+---
+# TLS certificate of the gateway. A certificate read as a secret gives its key and its chain in one PEM, because the
+# certificate policy has the content type application/x-pem-file (bootstrap-keyvault.sh, step 5b).
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: edge-gateway-kv
+  labels:
+    gchub.cl/phase: foundation
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: 'false'
+    clientID: __WORKLOAD_CLIENT_ID__
+    keyvaultName: __KEYVAULT_NAME__
+    tenantId: __TENANT_ID__
+    objects: |
+      array:
+        - |
+          objectName: __EDGE_TLS_CERT_NAME__
+          objectType: secret
+          objectAlias: edge-tls.pem
+---
+# NGINX 1.30 (stable), unprivileged image (uid 101), tag and digest pinned. Configuration: config/edge-gateway.conf.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-gateway
+  labels:
+    app.kubernetes.io/name: edge-gateway
+    gchub.cl/phase: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: edge-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: edge-gateway
+    spec:
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: edge-gateway
+          image: nginxinc/nginx-unprivileged:1.30.6-alpine-slim@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6
+          command: ['nginx', '-c', '/etc/nginx/edge-gateway.conf', '-g', 'daemon off;']
+          ports:
+            - { name: https, containerPort: 8443 }
+          readinessProbe:
+            tcpSocket: { port: https }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: https }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/nginx/edge-gateway.conf, subPath: edge-gateway.conf, readOnly: true }
+            # Public certificate of the edge PKI CA only. A new PKI restarts this pod (deploy.sh).
+            - { name: shared, mountPath: /pki/ca.crt, subPath: sim-pki/broker/ca.crt, readOnly: true }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: edge-gateway-config }
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: edge-gateway-kv }
+        # NGINX writes request bodies of up to 1 MiB here. The limit keeps the node disk safe.
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }

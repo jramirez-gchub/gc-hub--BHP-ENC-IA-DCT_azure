@@ -530,7 +530,8 @@ abbr.sigla { text-decoration: none; }
     <li><code>infra-azure/</code> despliega en un AKS propio el mismo stack que <code>make dev</code>: modo <code>sim</code>, mundo simulado, SQL Server, Valkey e IdP de prueba.</li>
     <li>Pipeline de Azure DevOps: <code>Validate</code> en cada pull request; <code>Build</code> (Grype antes del push al ACR) y <code>Deploy</code> solo en <code>main</code>.</li>
     <li>Secretos solo en Key Vault, leídos con Workload Identity. Entrada por App Routing con TLS y lista de IP.</li>
-  </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span></p></div>
+    <li>Borde de la oficina (<code>P-11</code>): 3 puertos en 1 IP propia, solo desde la IP de la oficina. MQTT 8883 con mTLS, subida 8443 por un gateway NGINX con mTLS y RTSP 8554 sin TLS, solo con video simulado.</li>
+  </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0035">ADR 0035</span></p></div>
   <p class="small"><a href="../propuesta-despliegue-pov/index.html">Abrir el reporte para BHP</a>: diagrama con la descripción de cada parte, tamaño propuesto del AKS, reglas de red y temas por resolver.</p>
   <p class="fuente">Fuente: diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment» (2026-11-06), <code>docs/adr/0030-nombres-de-bases-de-datos-y-aks.md</code>, <a href="../propuesta-despliegue-pov/index.html"><code>docs/propuesta-despliegue-pov/index.html</code></a>.</p>
 </section>
@@ -2083,6 +2084,10 @@ const REFS = {
 "ADR 0032": [
 "Decisión del proyecto · docs/adr · Aceptada para DEV",
 "Ambiente DEV con el mundo simulado en un AKS propio, desplegado por un pipeline de Azure DevOps. Solo desarrollo."
+],
+"ADR 0035": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Puertos del borde en el ambiente DEV de AKS (MQTT 8883, subida 8443, RTSP 8554), solo desde la IP de la oficina. Solo video simulado."
 ],
 "ADR 0030": [
 "Decisión del proyecto · docs/adr · Propuesta",

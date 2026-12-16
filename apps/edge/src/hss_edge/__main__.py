@@ -48,7 +48,9 @@ def build_commands(
             log.error("command signing key cannot be loaded", error=type(error).__name__)
             raise
         if config.upload is not None:
-            target = UploadTarget(config.upload.host, config.upload.port, config.upload.token, config.upload.ca_file)
+            target = UploadTarget(
+                config.upload.host, config.upload.port, config.upload.token, config.upload.ca_file, config.tls_dir
+            )
             snapshots = Snapshots(
                 point_id=config.point_id,
                 inventory=config.inventory,
