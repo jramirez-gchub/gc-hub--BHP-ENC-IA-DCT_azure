@@ -102,13 +102,14 @@ run_job db-migrate migrate 15m
 
 apply_phase app
 if [[ "$pki_renewed" == true ]]; then
-  log "new edge PKI: restart the broker, the simulator and web"
-  kubectl -n "$NS" rollout restart statefulset/mqtt statefulset/simulator deployment/web
+  log "new edge PKI: restart the broker, the simulator, web and the edge gateway"
+  kubectl -n "$NS" rollout restart statefulset/mqtt statefulset/simulator deployment/web deployment/edge-gateway
   rollout statefulset mqtt
 fi
 rollout deployment link
 rollout deployment mediamtx
 rollout deployment media-relay
+rollout deployment edge-gateway
 rollout statefulset simulator 10m
 # The first start of `nuxt dev` compiles the app.
 rollout deployment web 15m

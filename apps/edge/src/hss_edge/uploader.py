@@ -58,19 +58,29 @@ class UploadTarget:
     port: int
     token: str = field(repr=False)
     ca_file: Path | None = None
+    # Folder with `client.crt` and `client.key` of the point (the MQTT identity). The upload gateway of AKS asks for it
+    # (ADR 0035). A server that does not ask for a client certificate ignores it.
+    client_dir: Path | None = None
 
 
-def tls_context(ca_file: Path | None) -> ssl.SSLContext:
-    """Verifies the certificate chain and the host name. TLS 1.2 at least."""
+def tls_context(ca_file: Path | None, client_dir: Path | None = None) -> ssl.SSLContext:
+    """Verifies the certificate chain and the host name. TLS 1.2 at least. Presents the point certificate if given."""
     context = ssl.create_default_context(cafile=None if ca_file is None else str(ca_file))
     context.minimum_version = ssl.TLSVersion.TLSv1_2
+    if client_dir is not None:
+        context.load_cert_chain(certfile=str(client_dir / "client.crt"), keyfile=str(client_dir / "client.key"))
     return context
 
 
 def https_sender(target: UploadTarget, timeout_sec: float = 30.0) -> Sender:
-    context = tls_context(target.ca_file)
+    # Built on the first send and kept. The MQTT link loads the same point certificate at start, so a wrong file
+    # already stops the agent there. A context that fails to load is built again on the next send.
+    contexts: list[ssl.SSLContext] = []
 
     def send(path: str, headers: Mapping[str, str], body: bytes) -> int:
+        if not contexts:
+            contexts.append(tls_context(target.ca_file, target.client_dir))
+        context = contexts[0]
         connection = http.client.HTTPSConnection(target.host, target.port, timeout=timeout_sec, context=context)
         try:
             connection.request("PUT", path, body=body, headers=dict(headers))

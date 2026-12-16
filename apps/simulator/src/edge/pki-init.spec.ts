@@ -63,6 +63,28 @@ describe.skipIf(!hasOpenssl)('ensurePki', () => {
   it('rejects an invalid point id before it runs openssl', () => {
     expect(() => ensurePki({ dir: tempDir(), points: ['P-1; rm'] })).toThrow(RangeError)
   })
+
+  it('adds the public name of the edge ports to the broker certificate and renews a set without it (ADR 0035)', () => {
+    const dir = tempDir()
+    dirs.push(dir)
+    const san = (): string => openssl(['x509', '-in', join(dir, 'broker/server.crt'), '-noout', '-ext', 'subjectAltName'])
+    expect(ensurePki({ dir, points: ['P-11'], days: 30 })).toBe('created')
+    expect(san()).not.toContain('gchub-dev-edge.example.com')
+    // The same set without the name is not kept: the edge outside the cluster checks the broker against it.
+    expect(ensurePki({ dir, points: ['P-11'], days: 30, brokerDnsNames: ['gchub-dev-edge.example.com'] })).toBe('renewed')
+    expect(san()).toContain('DNS:gchub-dev-edge.example.com')
+    expect(san()).toContain('DNS:mqtt')
+    expect(san()).toContain('DNS:cloud-mqtt')
+    expect(ensurePki({ dir, points: ['P-11'], days: 30, brokerDnsNames: ['gchub-dev-edge.example.com'] })).toBe('kept')
+    // A repeated name adds nothing.
+    expect(ensurePki({ dir, points: ['P-11'], days: 30, brokerDnsNames: ['gchub-dev-edge.example.com', 'gchub-dev-edge.example.com'] })).toBe('kept')
+  })
+
+  it('rejects an invalid broker DNS name before it runs openssl', () => {
+    for (const name of ['a.example.com,DNS:evil.com', 'UPPER.example.com', 'localhost2', 'a.example.com\nextra', '*.example.com']) {
+      expect(() => ensurePki({ dir: tempDir(), points: ['P-01'], brokerDnsNames: [name] })).toThrow(RangeError)
+    }
+  })
 })
 
 describe.skipIf(!hasOpenssl)('ensurePki test identities (Fase 7)', () => {

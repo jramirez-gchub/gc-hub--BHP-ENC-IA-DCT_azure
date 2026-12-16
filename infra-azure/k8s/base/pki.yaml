@@ -47,7 +47,10 @@ spec:
           command: ['node', 'src/edge/pki-init.ts']
           env:
             - { name: PKI_DIR, value: /pki }
-            - { name: PKI_POINTS, value: 'P-01,P-02,P-03,P-04,P-05,P-06,P-07,P-08,P-09,P-10' }
+            # P-11: the real edge `hss-edge` outside the cluster (ADR 0033, ADR 0035). A person copies its folder to it.
+            - { name: PKI_POINTS, value: 'P-01,P-02,P-03,P-04,P-05,P-06,P-07,P-08,P-09,P-10,P-11' }
+            # Public name of the edge ports: the edge outside the cluster checks the broker against it (ADR 0035).
+            - { name: PKI_BROKER_EXTRA_DNS, value: __EDGE_HOST__ }
             - { name: PKI_BROKER_UID, value: '1883' }
             - { name: PKI_APP_UID, value: '1000' }
             # Test identities of the identity faults (expired, other point, unknown CA). Development only.

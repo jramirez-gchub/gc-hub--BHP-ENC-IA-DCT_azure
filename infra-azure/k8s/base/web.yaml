@@ -114,6 +114,9 @@ spec:
             # Test users of the development IdP without a stored scope get every point. Never in production.
             - { name: NUXT_TOWER_DEFAULT_SCOPE, value: all }
             - { name: NUXT_TOWER_EDGE_ENABLED, value: 'true' }
+            # P-11 is the real edge `hss-edge` outside the cluster (ADR 0033, ADR 0035): the UI marks it "Datos reales".
+            # Server side only: a device cannot claim to be real. Its video stays simulated (no real data in DEV).
+            - { name: NUXT_TOWER_REAL_POINT_IDS, value: 'P-11' }
             # Vite accepts only these Host names: the edges (through link), the relay hook and the Ingress host.
             - { name: NUXT_DEV_ALLOWED_HOSTS, value: 'web,cloud-web,__APP_HOST__' }
             # The app is on the cloud side: it reaches the broker directly, not through `link`.

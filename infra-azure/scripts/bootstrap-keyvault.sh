@@ -8,6 +8,8 @@
 #   2. The random secrets of the environment in Key Vault (same rules as scripts/generate-dev-env.mjs).
 #      An existing secret is never changed. Values never go to argv, to the terminal or to a log.
 #   3. The static public IP `gchub-dev-relay-pip` of the WebRTC load balancer, in the node resource group.
+#      3b. The static public IP `gchub-dev-edge-pip` of the edge ports (MQTT 8883, upload 8443, RTSP 8554, ADR 0035),
+#      with the Azure DNS label EDGE_DNS_LABEL (default gchub-dev-edge). Its DNS name is EDGE_HOST.
 #   4. The cluster resources of infra-azure/k8s/cluster: the namespace gchub-dev, the StorageClass gchub-dev-nfs and
 #      the NGINX controllers. The pipeline does not create them, so its identity needs rights in the namespace only.
 #   5. The self-signed TLS certificate `gchub-dev-tls` of the Ingress (APP_HOST and IDP_HOST, 12 months), created by
@@ -15,6 +17,8 @@
 #      it (ADR 0032). Its public part goes to the secret `ingress-ca-cert`, so that web
 #      trusts the IdP issuer (NODE_EXTRA_CA_CERTS). A new certificate version is made when the hosts change.
 #      Needs the "Key Vault Certificates Officer" role. Test environment only: browsers warn (infra-azure/README.md).
+#      5b. The self-signed TLS certificate `gchub-dev-edge-tls` of the edge upload gateway (EDGE_HOST, 12 months), in
+#      PEM: NGINX reads the certificate and the key from one PEM secret (ADR 0035).
 # At the end it prints the values for the variable group `gchub-aks-dev` (no secret among them).
 # Usage: AKS_RESOURCE_GROUP=... AKS_NAME=... KEYVAULT_NAME=... APP_HOST=... IDP_HOST=... \
 #          infra-azure/scripts/bootstrap-keyvault.sh
@@ -27,6 +31,8 @@ for host in "$APP_HOST" "$IDP_HOST"; do
   [[ ${#host} -le 63 && "$host" =~ $host_pattern ]] || { echo "bootstrap: invalid host: $host" >&2; exit 1; }
 done
 IDENTITY_NAME=${IDENTITY_NAME:-gchub-dev-secrets}
+EDGE_DNS_LABEL=${EDGE_DNS_LABEL:-gchub-dev-edge}
+[[ "$EDGE_DNS_LABEL" =~ ^[a-z][a-z0-9-]{1,61}[a-z0-9]$ ]] || { echo "bootstrap: invalid EDGE_DNS_LABEL" >&2; exit 1; }
 NS=gchub-dev
 SA=gchub-dev-secrets
 
@@ -112,6 +118,13 @@ if ! az network public-ip show --resource-group "$node_rg" --name gchub-dev-rela
   az network public-ip create --resource-group "$node_rg" --name gchub-dev-relay-pip --location "$location" \
     --sku Standard --allocation-method Static --output none
 fi
+# 3b. Static public IP of the edge ports (Services edge-mqtt, edge-upload and edge-rtsp), with a DNS label.
+if ! az network public-ip show --resource-group "$node_rg" --name gchub-dev-edge-pip --output none 2>/dev/null; then
+  az network public-ip create --resource-group "$node_rg" --name gchub-dev-edge-pip --location "$location" \
+    --sku Standard --allocation-method Static --dns-name "$EDGE_DNS_LABEL" --output none
+fi
+EDGE_HOST=$(az network public-ip show --resource-group "$node_rg" --name gchub-dev-edge-pip --query dnsSettings.fqdn --output tsv)
+[[ ${#EDGE_HOST} -le 63 && "$EDGE_HOST" =~ $host_pattern ]] || { echo "bootstrap: gchub-dev-edge-pip has no valid DNS name" >&2; exit 1; }
 
 # 4. Cluster resources (needs cluster rights: run it with your own user, not with the pipeline identity).
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -167,9 +180,46 @@ if [[ "$stored" != "$(cat "$work/ingress-ca.pem")" ]]; then
   echo "bootstrap: secret ingress-ca-cert updated. If web runs: kubectl -n $NS rollout restart deployment/web"
 fi
 
+# 5b. Self-signed TLS certificate of the edge upload gateway, in PEM (certificate and key in one secret).
+edge_cert=gchub-dev-edge-tls
+python3 -I - "$EDGE_HOST" > "$work/edge-policy.json" <<'PY'
+import json, sys
+host = sys.argv[1]
+json.dump({
+    "issuerParameters": {"name": "Self"},
+    "keyProperties": {"exportable": True, "keyType": "RSA", "keySize": 2048, "reuseKey": False},
+    "secretProperties": {"contentType": "application/x-pem-file"},
+    "x509CertificateProperties": {
+        "subject": f"CN={host}",
+        "subjectAlternativeNames": {"dnsNames": [host]},
+        "keyUsage": ["digitalSignature", "keyEncipherment"],
+        "ekus": ["1.3.6.1.5.5.7.3.1"],
+        "validityInMonths": 12,
+    },
+    "lifetimeActions": [{"trigger": {"daysBeforeExpiry": 30}, "action": {"actionType": "EmailContacts"}}],
+}, sys.stdout)
+PY
+current_edge=$(az keyvault certificate show --vault-name "$KEYVAULT_NAME" --name "$edge_cert" \
+  --query 'policy.x509CertificateProperties.subjectAlternativeNames.dnsNames' --output tsv 2>/dev/null || true)
+if [[ "$current_edge" != "$EDGE_HOST" ]]; then
+  az keyvault certificate create --vault-name "$KEYVAULT_NAME" --name "$edge_cert" --policy "@$work/edge-policy.json" --output none
+  for _ in $(seq 1 30); do
+    status=$(az keyvault certificate pending show --vault-name "$KEYVAULT_NAME" --name "$edge_cert" --query status --output tsv 2>/dev/null || echo completed)
+    [[ "$status" == completed ]] && break
+    sleep 5
+  done
+  [[ "$status" == completed ]] || { echo "bootstrap: certificate $edge_cert not ready ($status)" >&2; exit 1; }
+  echo "bootstrap: certificate $edge_cert created for $EDGE_HOST. If edge-gateway runs: kubectl -n $NS rollout restart deployment/edge-gateway"
+else
+  echo "bootstrap: certificate $edge_cert exists for $EDGE_HOST, kept"
+fi
+
 echo
 echo "Values for the variable group gchub-aks-dev (not secret):"
 echo "  KEYVAULT_NAME=$KEYVAULT_NAME"
 echo "  TENANT_ID=$tenant_id"
 echo "  WORKLOAD_CLIENT_ID=$client_id"
 echo "  TLS_CERT_URI=https://$KEYVAULT_NAME.vault.azure.net/certificates/$cert"
+echo "  EDGE_HOST=$EDGE_HOST"
+echo "  EDGE_TLS_CERT_NAME=$edge_cert"
+echo "  EDGE_ALLOWED_CIDRS=<public IP of the office of the edge, as /32>"
