@@ -63,7 +63,7 @@ Toda la configuración viene de variables de entorno. Si una variable es inváli
 | `HSS_EDGE_UPLOAD_TOKEN` | Con `HSS_EDGE_UPLOAD_URL` | Token Bearer de subida: de 32 a 512 caracteres ASCII visibles. Es un secreto: viene solo de una variable de entorno y nunca va a un log |
 | `HSS_EDGE_UPLOAD_CA_FILE` | No | Archivo PEM de la CA que firma el servidor de subida. Sin la variable, el proceso usa el almacén del sistema |
 
-`HSS_EDGE_ALLOW_PLAIN_RTSP` debe valer `test-bench-video` si `HSS_EDGE_LIVE_RELAY_URL` apunta fuera de la red local (un nombre con punto o una IP pública). RTSP no tiene TLS: el video y el token de la sesión pasan en claro. Úsalo solo con video de banco de prueba: el video simulado, o una cámara del banco que nunca muestra personas reales (ADR 0035, decisión 7).
+`HSS_EDGE_ALLOW_PLAIN_RTSP` debe valer `test-bench-video` si `HSS_EDGE_LIVE_RELAY_URL` apunta fuera de la red local (un nombre con punto, un número sin puntos o una IP pública). RTSP no tiene TLS: el video y el token de la sesión pasan en claro. Úsalo solo con video de banco de prueba: el video simulado, o una cámara del banco que nunca muestra personas reales (ADR 0035, decisión 7).
 
 La subida HTTPS presenta el certificado del punto (`client.crt` y `client.key` de `HSS_EDGE_TLS_DIR`), el mismo de MQTT. El gateway de subida del ambiente DEV de AKS lo exige (ADR 0035). Un servidor que no pide certificado de cliente lo ignora.
 

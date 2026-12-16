@@ -176,11 +176,18 @@ def test_plain_rtsp_outside_the_local_network_needs_the_switch(lab_env: dict[str
     key = tmp_path / "tls" / "cmd-signing.pub"
     key.write_text("placeholder", encoding="utf-8")
     # Local network: a service name or a private address. No switch needed.
-    for url in ["rtsp://media-relay:8554", "rtsp://10.0.0.5:8554", "rtsp://127.0.0.1:8554"]:
+    local = ["rtsp://media-relay:8554", "rtsp://10.0.0.5:8554", "rtsp://127.0.0.1:8554", "rtsp://relay2:8554"]
+    local += ["rtsp://[fd00::5]:8554", "rtsp://[fe80::1]:8554", "rtsp://[::1]:8554", "rtsp://[::ffff:10.0.0.1]:8554"]
+    for url in local:
         config = load_config({**lab_env, "HSS_EDGE_LIVE_RELAY_URL": url})
         assert config.live is not None
     # Over the internet (the edge port 8554 of the AKS DEV environment, ADR 0035): only with the explicit switch.
-    for url in ["rtsp://gchub-dev-edge.westus2.cloudapp.azure.com:8554", "rtsp://20.30.40.60:8554"]:
+    # A number without dots is not a service name: the C library reads `336294972` and `0x140b845c` as IPv4 addresses.
+    # 6to4 (`2002::/16`) and NAT64 (`64:ff9b::/96`) carry a public IPv4.
+    remote = ["rtsp://gchub-dev-edge.westus2.cloudapp.azure.com:8554", "rtsp://20.30.40.60:8554"]
+    remote += ["rtsp://336294972:8554", "rtsp://0x140b845c:8554", "rtsp://relay-:8554", "rtsp://med\u0131a:8554"]
+    remote += ["rtsp://[2002:1401:203::1]:8554", "rtsp://[64:ff9b::1401:203]:8554", "rtsp://[::ffff:20.1.2.3]:8554"]
+    for url in remote:
         # The old value `simulated-video-only` no longer counts: an old configuration fails closed.
         for value in [None, "1", "yes", "test-bench-video ", "simulated-video-only"]:
             env = {**lab_env, "HSS_EDGE_LIVE_RELAY_URL": url}

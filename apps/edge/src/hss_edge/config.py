@@ -292,12 +292,25 @@ def _upload(env: Mapping[str, str]) -> UploadConfig | None:
 PLAIN_RTSP_ACK = "test-bench-video"
 
 
+# A single DNS label that starts with a letter. A label of digits (`336294972`) or a hex number (`0x140b845c`) is not a
+# name: the C library reads it as an IPv4 address, which can be public.
+# `urlsplit` gives the host in lower case. ASCII only, and no hyphen at the end (RFC 1123).
+_SERVICE_NAME = re.compile(r"[a-z]([a-z0-9-]{0,61}[a-z0-9])?", re.ASCII)
+# IPv6 ranges that are local. `ipaddress` also counts 6to4 (`2002::/16`) as private, but it carries a public IPv4.
+_LOCAL_IPV6 = (ipaddress.IPv6Network("fc00::/7"), ipaddress.IPv6Network("fe80::/10"))
+
+
 def _local_network_host(host: str) -> bool:
     """A single-label name (a Compose or Kubernetes service, `media-relay`) or a private, loopback or link-local IP."""
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        return "." not in host
+        return _SERVICE_NAME.fullmatch(host) is not None
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+        else:
+            return address.is_loopback or address.is_unspecified or any(address in net for net in _LOCAL_IPV6)
     return address.is_private or address.is_loopback or address.is_link_local
 
 
