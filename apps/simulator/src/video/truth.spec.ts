@@ -109,6 +109,7 @@ describe('truth routes: feature switch and access', () => {
     const { server: s, ctx } = await setup(null)
     expect((await get(s.port, '/truth/fix?tick=1', TRUTH)).statusCode).toBe(404)
     expect((await get(s.port, '/truth/fix/zones', TRUTH)).statusCode).toBe(404)
+    expect((await get(s.port, '/truth/fix/latest', TRUTH)).statusCode).toBe(404)
     expect((await get(s.port, '/raw/fix?code=1', RAW)).statusCode).toBe(404)
     expect(ctx.feeds.subscriberCount('fix')).toBe(0)
     // The plain stream still works.
@@ -117,7 +118,7 @@ describe('truth routes: feature switch and access', () => {
 
   it('answers 401 without a token, with a wrong token, with the raw token on /truth and with the truth token on /raw', async () => {
     const { server: s, ctx } = await setup()
-    for (const path of ['/truth/fix?tick=1', '/truth/fix/zones']) {
+    for (const path of ['/truth/fix?tick=1', '/truth/fix/zones', '/truth/fix/latest']) {
       expect((await get(s.port, path, null)).statusCode).toBe(401)
       expect((await get(s.port, path, 'wrong')).statusCode).toBe(401)
       expect((await get(s.port, path, RAW)).statusCode).toBe(401)
@@ -138,6 +139,9 @@ describe('truth routes: feature switch and access', () => {
       expect((await get(s.port, `/truth/fix${q}`, TRUTH)).statusCode, q).toBe(400)
     }
     expect((await get(s.port, '/truth/fix/zones?x=1', TRUTH)).statusCode).toBe(400)
+    expect((await get(s.port, '/truth/fix/latest?x=1', TRUTH)).statusCode).toBe(400)
+    expect((await get(s.port, '/truth/fix/latest?tick=1', TRUTH)).statusCode).toBe(400)
+    expect((await get(s.port, '/truth/p99-none/latest', TRUTH)).statusCode).toBe(404)
     expect((await get(s.port, '/raw/fix?code=2', RAW)).statusCode).toBe(400)
     expect((await get(s.port, '/raw/fix?code=1&code=1', RAW)).statusCode).toBe(400)
   })
@@ -171,6 +175,11 @@ describe('coded stream and truth', () => {
       const person = world.persons.find(q => q.id === ACTOR)
       expect({ helmet: p.helmet, vest: p.vest, phone: p.phone }).toEqual({ helmet: person?.helmet, vest: person?.vest, phone: person?.phone })
       expect(p.visiblePx).toBeGreaterThan(50)
+      // Ground position: the person of the world, rounded to 0.1 m.
+      // The world moved on after the render: compare with a tolerance of the step of the person.
+      expect(Math.abs(p.ground[0] - (person?.x ?? NaN))).toBeLessThan(0.3)
+      expect(Math.abs(p.ground[1] - (person?.y ?? NaN))).toBeLessThan(0.3)
+      expect(p.ground.every(v => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9)).toBe(true)
       const [x, y, w, h] = p.box
       expect(x).toBeGreaterThanOrEqual(0)
       expect(y).toBeGreaterThanOrEqual(0)
@@ -280,6 +289,77 @@ describe('coded stream and truth', () => {
     await codedStream(ctx, s.port)
     for (let i = 1; i < 20; i++) expect((await get(s.port, '/raw/fix', RAW)).statusCode).toBe(200)
     expect((await get(s.port, '/raw/fix?code=1', RAW)).statusCode).toBe(503)
+  })
+})
+
+describe('latest route', () => {
+  it('answers 204 until a frame is rendered, then 200 with the newest frame (no actor id)', async () => {
+    const { server: s, ctx } = await setup()
+    const first = await get(s.port, '/truth/fix/latest', TRUTH)
+    expect(first.statusCode).toBe(204)
+    expect(first.headers['cache-control']).toBe('no-store')
+    expect(await body(first)).toBe('')
+    // The first call started the recording: the camera is rendered now.
+    await until(() => ctx.feeds.subscriberCount('fix') === 1)
+    ctx.simulation.stepOnce()
+    ctx.simulation.stepOnce()
+    const r = await getJson(s.port, '/truth/fix/latest')
+    expect(r.status).toBe(200)
+    expect(r.headers['content-type']).toBe('application/json')
+    const t = JSON.parse(r.text) as TruthFrame
+    expect(t.cameraId).toBe('fix')
+    expect(t.tick).toBe(2)
+    expect(t.persons).toHaveLength(1)
+    expect(t.persons[0]?.ground).toHaveLength(2)
+    expect(r.text).not.toContain(String(ACTOR))
+    ctx.simulation.stepOnce()
+    expect((JSON.parse((await getJson(s.port, '/truth/fix/latest')).text) as TruthFrame).tick).toBe(3)
+    expect((await get(s.port, '/truth/fix/latest', TRUTH)).statusCode).toBe(200)
+  })
+
+  it('the lease keeps the camera subscribed, is renewed by each call and ends after the lease time', async () => {
+    const recorder = new TruthRecorder({ latestLeaseMs: 300, graceMs: 20 })
+    const { server: s, ctx } = await setup(TRUTH, recorder)
+    await get(s.port, '/truth/fix/latest', TRUTH)
+    expect(ctx.feeds.subscriberCount('fix')).toBe(1)
+    // Renew twice, each time before the lease ends: the total time is over the lease time.
+    for (let i = 0; i < 2; i++) {
+      await new Promise(r => setTimeout(r, 200))
+      expect(ctx.feeds.subscriberCount('fix')).toBe(1)
+      await get(s.port, '/truth/fix/latest', TRUTH)
+    }
+    expect(ctx.feeds.subscriberCount('fix')).toBe(1)
+    await until(() => ctx.feeds.subscriberCount('fix') === 0)
+    await until(() => recorder.latest('fix') === undefined)
+    // A new call starts it again.
+    await get(s.port, '/truth/fix/latest', TRUTH)
+    expect(ctx.feeds.subscriberCount('fix')).toBe(1)
+  })
+
+  it('a coded stream and a lease on the same camera do not break each other', async () => {
+    const recorder = new TruthRecorder({ latestLeaseMs: 300, graceMs: 20 })
+    const { server: s, ctx } = await setup(TRUTH, recorder)
+    await get(s.port, '/truth/fix/latest', TRUTH)
+    const { res, frames } = await codedStream(ctx, s.port)
+    // The coded stream closes first: the lease still records.
+    res.destroy()
+    await until(() => ctx.feeds.subscriberCount('fix') === 1)
+    await new Promise(r => setTimeout(r, 60))
+    ctx.simulation.stepOnce()
+    expect(recorder.latest('fix')?.tick).toBe(1)
+    expect(frames.length).toBeLessThanOrEqual(1)
+    await new Promise(r => setTimeout(r, 400))
+    expect(ctx.feeds.subscriberCount('fix')).toBe(0)
+    // The lease ends first while a coded stream is open: the stream still records.
+    const second = await codedStream(ctx, s.port)
+    await get(s.port, '/truth/fix/latest', TRUTH)
+    await new Promise(r => setTimeout(r, 400))
+    expect(ctx.feeds.subscriberCount('fix')).toBe(2)
+    ctx.simulation.stepOnce()
+    await until(() => second.frames.length >= 1)
+    expect(recorder.latest('fix')?.tick).toBe(2)
+    second.res.destroy()
+    await until(() => ctx.feeds.subscriberCount('fix') === 0)
   })
 })
 

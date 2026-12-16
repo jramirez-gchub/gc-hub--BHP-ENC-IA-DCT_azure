@@ -114,10 +114,11 @@ Estas reglas agregan detalle a `../../AGENTS.md`. Las reglas de la raíz tambié
 2. `GET /raw/<cámara>?code=1` (token de video crudo) entrega los mismos cuadros con un código de cuadro. El código va solo en la copia que se envía, nunca en el búfer compartido. `/raw/<cámara>` sin `?code=1` no cambia.
 3. El código de cuadro (`src/video/frame-code.ts`) tiene 28 celdas: `1010`, 16 bits de `tick mod 65536` y un CRC-8 (polinomio 0x07, inicio 0x00). Indica el tick del dibujo: en `freeze` y `slow` el cuadro repetido conserva su tick.
 4. La geometría compartida con Python está en `apps/edge/dev/visionkit_standin/tests/frame_code_vectors.json`. `frame-code.spec.ts` compara el codificador con ese archivo. Si cambias la geometría, cambia los 2 lados.
-5. `GET /truth/<cámara>?tick=<0..65535>` y `GET /truth/<cámara>/zones` usan `Authorization: Bearer <SIM_TRUTH_TOKEN>`. El token de video crudo no abre `/truth/*` y el token de verdad no abre `/raw`.
+5. `GET /truth/<cámara>?tick=<0..65535>`, `GET /truth/<cámara>/zones` y `GET /truth/<cámara>/latest` usan `Authorization: Bearer <SIM_TRUTH_TOKEN>`. El token de video crudo no abre `/truth/*` y el token de verdad no abre `/raw`.
 6. El historial de verdad (`src/video/truth.ts`) guarda como máximo 4500 cuadros (5 min) por cámara. Un reinicio de la simulación lo borra. Se borra también 30 s después de cerrar el último flujo con código.
 7. Privacidad: el id del actor nunca sale de `truth.ts`. La respuesta usa `track`, un número pequeño que se asigna al ver a la persona por primera vez. Un reinicio de la simulación borra los `track`.
 8. MediaMTX publica el flujo con código en la ruta `lab-<cámara>` (`infra/sim/mediamtx.yml`, grupo `$G1`).
+9. `GET /truth/<cámara>/latest` (sin query) responde el cuadro más nuevo (200) o 204 si aún no hay cuadro. Cada llamada renueva un arriendo de 10 s que mantiene grabada la cámara, sin flujo con código. Cada persona trae `ground`: posición `[x, y]` en metros, redondeada a 0,1 m.
 
 ## 4. Determinismo
 

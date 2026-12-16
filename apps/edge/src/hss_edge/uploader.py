@@ -170,6 +170,12 @@ class Uploader:
         with self._lock:
             return sum(job.size for job in self._jobs.values())
 
+    def queued(self, finding_id: str) -> tuple[str, int] | None:
+        """SHA-256 and size of the file of this finding that waits for its upload, or `None`."""
+        with self._lock:
+            job = self._jobs.get(finding_id)
+        return None if job is None else (job.sha256, job.size)
+
     def enqueue(self, finding_id: str, content: bytes) -> tuple[str, int] | None:
         """Store the file and its job. Returns the SHA-256 and the size of the stored bytes, or `None` when the queue
         is full (the file is not stored)."""

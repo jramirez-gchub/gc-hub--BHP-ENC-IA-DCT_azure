@@ -17,6 +17,7 @@ import os
 import re
 import stat
 import uuid
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,8 @@ class Outbox:
         self._max = max_items
         self._log = log
         self._items: dict[int, OutboxItem] = {}
+        # Class -> pending items. Kept next to `_items`, so `count` needs no walk over a dict that changes.
+        self._counts: Counter[str] = Counter()
         self._last_seq = 0
         self.dropped = 0
         self._dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -85,6 +88,10 @@ class Outbox:
 
     def __len__(self) -> int:
         return len(self._items)
+
+    def count(self, cls: str) -> int:
+        """Pending items of one class. One read of a number: safe from a thread other than the one of the agent."""
+        return self._counts[cls] if cls in OUTBOX_CLASSES else 0
 
     @property
     def last_seq(self) -> int:
@@ -112,6 +119,7 @@ class Outbox:
         item = OutboxItem(seq, str(uuid.uuid4()), cls, topic, qos, retain, type, time, data)
         self._write_atomic(self._name(seq), json.dumps(asdict(item), ensure_ascii=False, allow_nan=False))
         self._items[seq] = item
+        self._counts[cls] += 1
         return item, dropped
 
     def peek(self) -> OutboxItem | None:
@@ -138,7 +146,9 @@ class Outbox:
         return f"{seq:012d}.json"
 
     def _remove(self, seq: int) -> None:
-        if self._items.pop(seq, None) is not None:
+        item = self._items.pop(seq, None)
+        if item is not None:
+            self._counts[item.cls] -= 1
             (self._dir / self._name(seq)).unlink(missing_ok=True)
 
     def _write_atomic(self, name: str, content: str) -> None:
@@ -187,5 +197,6 @@ class Outbox:
                 path.rename(path.with_name(f"{path.name}.corrupt"))
                 continue
             self._items[item.seq] = item
+            self._counts[item.cls] += 1
             last = max(last, item.seq)
         self._last_seq = last

@@ -1,6 +1,8 @@
 /**
  * Ground truth of the coded streams (`/raw/<camera>?code=1`), for the test double of the real edge. While a coded
  * stream of a camera is open, the truth of every rendered frame of that camera is kept, by tick, for 5 min at most.
+ * A polling client (`GET /truth/<camera>/latest`) keeps the camera recorded on a lease of 10 s and reads the newest
+ * frame, with no coded stream.
  *
  * Privacy: the actor id of the world never leaves this module. A person gets a `track`, a small integer given on
  * first sight, stable for the run of the simulation and cleared on a reset. The output has no other identifier.
@@ -17,6 +19,8 @@ import type { World } from '../world/world.ts'
 export const TRUTH_MAX_FRAMES = 4500
 /** The history of a camera stays this long after its last coded stream closes (the encoder can reconnect). */
 export const TRUTH_GRACE_MS = 30_000
+/** `GET /truth/<camera>/latest` keeps the camera recorded this long after its last call. */
+export const TRUTH_LATEST_LEASE_MS = 10_000
 /** Height of the head center above the ground (meters) and radius that holds the head and the helmet (see `people.ts`). */
 const HEAD_CENTER_M = 1.66
 const HEAD_RADIUS_M = 0.2
@@ -36,6 +40,8 @@ export interface TruthPerson {
   box: Box
   /** Normalized box of the head, or null when it does not project or is almost hidden. */
   head: Box | null
+  /** Position on the ground in the local frame of the world, meters [x, y], rounded to 0.1 m. */
+  ground: [number, number]
   helmet: boolean
   vest: boolean
   phone: boolean
@@ -49,6 +55,7 @@ export interface TruthFrame {
   persons: TruthPerson[]
 }
 
+const r1 = (v: number): number => Math.round(v * 10) / 10
 const r5 = (v: number): number => Math.round(v * 1e5) / 1e5
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 
@@ -90,6 +97,7 @@ export function frameTruth(target: RenderTarget, world: World, cameraId: string,
       track: trackOf(a.id),
       box: normalize(a.bbox, width, height),
       head: head === null ? null : normalize(head, width, height),
+      ground: [r1(p.x), r1(p.y)],
       helmet: p.helmet,
       vest: p.vest,
       phone: p.phone,
@@ -107,6 +115,8 @@ interface CameraState {
   history: Map<number, TruthFrame>
   tracks: Map<number, number>
   nextTrack: number
+  /** Newest frame recorded. */
+  newest: TruthFrame | null
   unsubscribe: (() => void) | null
   grace: ReturnType<typeof setTimeout> | null
 }
@@ -114,18 +124,22 @@ interface CameraState {
 export interface TruthRecorderOptions {
   maxFrames?: number
   graceMs?: number
+  latestLeaseMs?: number
 }
 
 /** Keeps the truth of the cameras that have a coded stream open. Bounded: `maxFrames` per camera. */
 export class TruthRecorder {
   readonly #maxFrames: number
   readonly #graceMs: number
+  readonly #leaseMs: number
+  readonly #leases = new Map<string, { release: () => void, timer: ReturnType<typeof setTimeout> }>()
   readonly #cameras = new Map<string, CameraState>()
   readonly #offResets = new Map<CameraFeeds, () => void>()
 
   constructor(options: TruthRecorderOptions = {}) {
     this.#maxFrames = options.maxFrames ?? TRUTH_MAX_FRAMES
     this.#graceMs = options.graceMs ?? TRUTH_GRACE_MS
+    this.#leaseMs = options.latestLeaseMs ?? TRUTH_LATEST_LEASE_MS
   }
 
   /** Starts (or joins) the recording of a camera. Returns the function that leaves it. */
@@ -134,7 +148,7 @@ export class TruthRecorder {
     if (state === undefined || state.feeds !== feeds) {
       state?.unsubscribe?.()
       if (state?.grace) clearTimeout(state.grace)
-      state = { feeds, refs: 0, history: new Map(), tracks: new Map(), nextTrack: 1, unsubscribe: null, grace: null }
+      state = { feeds, refs: 0, history: new Map(), tracks: new Map(), nextTrack: 1, newest: null, unsubscribe: null, grace: null }
       this.#cameras.set(cameraId, state)
     }
     if (!this.#offResets.has(feeds)) this.#offResets.set(feeds, feeds.onReset(() => this.#onReset(feeds)))
@@ -155,10 +169,42 @@ export class TruthRecorder {
       s.unsubscribe = null
       s.grace = setTimeout(() => {
         s.grace = null
-        if (s.refs === 0) s.history.clear()
+        if (s.refs === 0) {
+          s.history.clear()
+          s.newest = null
+        }
       }, this.#graceMs)
       s.grace.unref()
     }
+  }
+
+  /**
+   * Keeps a camera recorded on a lease: each call joins (or renews) the recording, and the lease ends when no call
+   * arrived for `latestLeaseMs`. It counts as 1 reference, next to the coded streams.
+   */
+  lease(cameraId: string, feeds: CameraFeeds): void {
+    const old = this.#leases.get(cameraId)
+    if (old !== undefined) {
+      clearTimeout(old.timer)
+      // A new world (feeds) needs a new recording.
+      if (this.#cameras.get(cameraId)?.feeds !== feeds) {
+        old.release()
+        this.#leases.delete(cameraId)
+      }
+    }
+    const current = this.#leases.get(cameraId)
+    const release = current?.release ?? this.acquire(cameraId, feeds)
+    const timer = setTimeout(() => {
+      this.#leases.delete(cameraId)
+      release()
+    }, this.#leaseMs)
+    timer.unref()
+    this.#leases.set(cameraId, { release, timer })
+  }
+
+  /** The newest frame recorded for a camera, or undefined when none was rendered yet. */
+  latest(cameraId: string): TruthFrame | undefined {
+    return this.#cameras.get(cameraId)?.newest ?? undefined
   }
 
   /** The truth of the frame coded with `tick16` (tick mod 65536), or undefined. */
@@ -177,6 +223,8 @@ export class TruthRecorder {
   }
 
   close(): void {
+    for (const l of this.#leases.values()) clearTimeout(l.timer)
+    this.#leases.clear()
     for (const s of this.#cameras.values()) {
       s.unsubscribe?.()
       if (s.grace) clearTimeout(s.grace)
@@ -202,7 +250,9 @@ export class TruthRecorder {
       return track
     }
     s.history.delete(key)
-    s.history.set(key, frameTruth(target, world, cameraId, trackOf))
+    const truth = frameTruth(target, world, cameraId, trackOf)
+    s.history.set(key, truth)
+    s.newest = truth
     for (const [k, frame] of s.history) {
       if (s.history.size <= this.#maxFrames && frame.tick > renderedTick - this.#maxFrames) break
       s.history.delete(k)
@@ -213,6 +263,7 @@ export class TruthRecorder {
     for (const s of this.#cameras.values()) {
       if (s.feeds !== feeds) continue
       s.history.clear()
+      s.newest = null
       s.tracks.clear()
       s.nextTrack = 1
     }

@@ -82,3 +82,47 @@ def test_main_without_configuration_exits_with_a_clear_error(
     record = json.loads(capsys.readouterr().err.strip())
     assert record["msg"] == "invalid configuration"
     assert record["error"] == "HSS_EDGE_POINT_ID is required"
+
+
+def test_main_gives_the_source_the_backlog_of_the_outbox(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import hss_edge.__main__ as entry
+    from hss_edge.outbox import Outbox
+
+    from conftest import EXAMPLE_INVENTORY
+
+    tls = tmp_path / "tls"
+    tls.mkdir()
+    for name in ("ca.crt", "client.crt", "client.key"):
+        (tls / name).write_text("placeholder", encoding="utf-8")
+    (tls / "client.key").chmod(0o600)
+    env = {
+        "HSS_EDGE_POINT_ID": "P-11",
+        "HSS_EDGE_MQTT_URL": "mqtts://mqtt:8883",
+        "HSS_EDGE_TLS_DIR": str(tls),
+        "HSS_EDGE_DATA_DIR": str(tmp_path / "data"),
+        "HSS_EDGE_INVENTORY_FILE": str(EXAMPLE_INVENTORY),
+        "HSS_EDGE_SOURCE": "fake",
+        "HSS_EDGE_ALLOW_FAKE_SOURCE": "1",
+    }
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    # 2 findings and 3 telemetry messages wait in the outbox from an earlier run. Only the findings count: the
+    # outbox drops telemetry when it is full, and telemetry must not stop new events during a long link outage.
+    waiting = Outbox(tmp_path / "data" / "outbox", Logger(io.StringIO()))
+    for cls in ("finding", "telemetry", "telemetry", "finding", "telemetry"):
+        waiting.enqueue(cls=cls, topic="t", qos=0, retain=False, type="x", time="2026-01-01T00:00:00Z", data={})
+    seen: list[int] = []
+
+    def create_source(config: object, log: object, backlog: object = None) -> None:
+        assert callable(backlog)
+        seen.append(backlog())
+        raise OSError("stop the entry point here")
+
+    # No broker and no real certificate: the link is not built, and the entry point stops when it makes the source.
+    monkeypatch.setattr(entry, "MqttLink", lambda **options: object())
+    monkeypatch.setattr(entry, "create_source", create_source)
+    assert entry.main() == EXIT_CONFIG
+    assert seen == [2]
+    assert "source cannot be created" in capsys.readouterr().err

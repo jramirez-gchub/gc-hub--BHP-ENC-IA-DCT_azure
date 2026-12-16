@@ -43,6 +43,7 @@ check 'checks of the real edge' false,false,false,true scripts/edge-test.sh
 check 'development tools of the real edge (stand-in, TLS endpoint)' false,false,false,true apps/edge/dev/upload_tls_proxy.py
 check 'development image of camera-lab (no job builds it)' false,false,false,false infra/camera-lab/Dockerfile.dev infra/camera-lab/entrypoint.py
 check 'compose file of camera-lab (make reset reads it)' false,true,true,false infra/compose.camera-lab.yaml
+check 'compose file of the input API of the edge (make reset reads it)' false,true,true,false infra/compose.edge-api.yaml
 check 'end-to-end test of camera-lab (local only)' false,false,false,false scripts/edge-e2e.sh
 check 'image build of camera-lab (local only)' false,false,false,false scripts/camera-lab-image.sh
 check 'image tests of the visionkit stand-in (local only)' false,false,false,false scripts/standin-test.sh

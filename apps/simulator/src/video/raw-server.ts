@@ -7,6 +7,8 @@
  * - `GET /raw/<cameraId>?code=1` (raw token): the same frames with a frame code (`frame-code.ts`) on the copy sent.
  * - `GET /truth/<cameraId>?tick=<0..65535>` (truth token): the truth of the frame coded with that tick (`truth.ts`).
  * - `GET /truth/<cameraId>/zones` (truth token): `exclusion` and `no_phone` zones in the image of a fixed camera.
+ * - `GET /truth/<cameraId>/latest` (truth token): the newest truth frame (200), or 204 when none was rendered yet.
+ *   Each call keeps the camera recorded on a lease of 10 s, with no coded stream. No query string.
  */
 import { timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -26,7 +28,7 @@ export interface RawSource {
   allFeeds(): readonly CameraFeeds[]
 }
 const CAMERA_PATH = /^\/raw\/([a-z0-9-]{1,64})$/
-const TRUTH_PATH = /^\/truth\/([a-z0-9-]{1,64})(\/zones)?$/
+const TRUTH_PATH = /^\/truth\/([a-z0-9-]{1,64})(\/zones|\/latest)?$/
 const TICK = /^(?:0|[1-9][0-9]{0,4})$/
 
 export interface RawServer {
@@ -94,11 +96,22 @@ export function startRawServer(ctx: SimContext, source?: RawSource, recorder?: T
     for (const [res, id] of cameraOf) if (id === cameraId) res.destroy()
   }))
 
-  const serveTruth = (req: IncomingMessage, res: ServerResponse, recorder: TruthRecorder, token: string, cameraId: string, zones: boolean, query: URLSearchParams): void => {
+  const serveTruth = (req: IncomingMessage, res: ServerResponse, recorder: TruthRecorder, token: string, cameraId: string, sub: string | undefined, query: URLSearchParams): void => {
     if (!tokenMatches(req.headers.authorization, token)) return reply(res, 401)
     const feeds = frames.feedsFor(cameraId)
     if (feeds === undefined) return reply(res, 404)
-    if (zones) {
+    if (sub === '/latest') {
+      if ([...query.keys()].length > 0) return reply(res, 400)
+      recorder.lease(cameraId, feeds)
+      const newest = recorder.latest(cameraId)
+      if (newest === undefined) {
+        res.writeHead(204, { 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      return replyJson(res, newest)
+    }
+    if (sub === '/zones') {
       if ([...query.keys()].length > 0) return reply(res, 400)
       const camera = feeds.world.getCamera(cameraId)
       if (camera === undefined || !isFixedCamera(camera)) return reply(res, 404)
@@ -121,7 +134,7 @@ export function startRawServer(ctx: SimContext, source?: RawSource, recorder?: T
     const truthMatch = TRUTH_PATH.exec(path)
     if (truthMatch) {
       if (truth === null || truthToken === null) return reply(res, 404)
-      return serveTruth(req, res, truth, truthToken, truthMatch[1] ?? '', truthMatch[2] !== undefined, query)
+      return serveTruth(req, res, truth, truthToken, truthMatch[1] ?? '', truthMatch[2], query)
     }
     const match = CAMERA_PATH.exec(path)
     if (!match) return reply(res, 404)

@@ -1,0 +1,2247 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "API de entrada del borde (hss-edge)",
+    "version": "1.0.0-draft",
+    "summary": "API HTTP local donde un proceso de percepción entrega sus datos a hss-edge.",
+    "description": "Borrador v1. Un proceso de percepción externo, en el mismo equipo, envía aquí sus datos. `hss-edge` los valida, los convierte al contrato borde–nube y los envía a la nube.\n\nReglas generales:\n\n- Red: la API escucha solo en `127.0.0.1` (variable `HSS_EDGE_API_LISTEN`). No usa TLS: no sale del equipo.\n- Autenticación: toda operación exige `Authorization: Bearer <token>`. El token es el valor de `HSS_EDGE_API_TOKEN`. Una respuesta 401 cierra la conexión.\n- Cuerpos JSON: `Content-Type: application/json`, UTF-8, 256 KiB como máximo y `Content-Length` obligatorio. El borde rechaza `Transfer-Encoding` y los campos desconocidos. Un número que no cabe en un número de 64 bits, por ejemplo `1e999`, responde 422 `invalid_json`.\n- Cabeceras: la línea de petición y las cabeceras tienen 16 KiB en total y 2 s para llegar. Sobre el límite de bytes, el borde responde 431 `headers_too_large` (414 `uri_too_long` si es la línea de petición) y cierra la conexión.\n- Plazo: cada petición tiene 5 s para llegar completa. Una conexión nueva tiene 2 s para enviar su primer byte. Una conexión puede esperar 15 s entre 2 peticiones solo después de una petición con el token. El borde acepta 8 conexiones a la vez. Con las 8 ocupadas, una conexión nueva toma el lugar de la conexión más antigua que no mostró el token. Si todas mostraron el token, la conexión nueva recibe 503 `busy`.\n- Límites de frecuencia: 10 cuadros por segundo por cámara, 1 evento nuevo por segundo por cámara (ráfaga de 20) y 1 cambio de estado por cámara cada 5 s (ráfaga de 10). Sobre un límite, el borde responde 429 con `Retry-After`.\n- Errores: el cuerpo lleva un código y una lista de rutas con su regla. Nunca lleva el valor recibido.\n- Un error 422 rechaza la petición completa. El borde no aplica nada.\n- Privacidad: ningún campo lleva la identidad de una persona. El número de seguimiento (`track`) vive solo en la memoria del borde.\n- Los esquemas de `components.schemas` son la fuente única: el servidor valida cada cuerpo con este documento."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8780",
+      "description": "Interfaz de loopback del equipo del borde (valor por defecto de `HSS_EDGE_API_LISTEN`)."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "Estado de la API y del borde",
+        "description": "Úsala para comprobar la conexión y el token. No cambia nada.",
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                },
+                "example": {
+                  "apiVersion": "1.0.0-draft",
+                  "pointId": "P-11",
+                  "softwareVersion": "hss-edge/0.1.0",
+                  "observationPeriodSec": 300,
+                  "movementCellM": 1,
+                  "uploadConfigured": true,
+                  "cameras": [
+                    {
+                      "cameraId": "P-11-PAN-1",
+                      "online": true,
+                      "anonymization": "active"
+                    }
+                  ],
+                  "pending": {
+                    "events": 0,
+                    "uploads": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/point": {
+      "get": {
+        "operationId": "getPoint",
+        "summary": "Cámaras, zonas y listas de valores del punto",
+        "description": "Sale del inventario del borde. El emisor usa estos ID en las otras operaciones.",
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Point"
+                },
+                "example": {
+                  "pointId": "P-11",
+                  "cameras": [
+                    {
+                      "cameraId": "P-11-PAN-1",
+                      "role": "panoramic",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "heightM": 9
+                      },
+                      "panDeg": 0,
+                      "tiltDeg": -10,
+                      "hfovDeg": 180
+                    }
+                  ],
+                  "zones": [
+                    {
+                      "zoneId": "Z-P11-MON",
+                      "kind": "monitoring",
+                      "name": "Cuadro completo de la panorámica",
+                      "polygon": [
+                        [
+                          -120,
+                          0
+                        ],
+                        [
+                          120,
+                          0
+                        ],
+                        [
+                          120,
+                          120
+                        ],
+                        [
+                          -120,
+                          120
+                        ]
+                      ],
+                      "cameraIds": [
+                        "P-11-PAN-1"
+                      ],
+                      "activeEventTypeIds": [
+                        "no_helmet",
+                        "no_vest"
+                      ]
+                    }
+                  ],
+                  "eventTypes": [
+                    "no_helmet",
+                    "no_vest",
+                    "restricted_zone_entry",
+                    "person_vehicle_proximity",
+                    "phone_in_prohibited_zone",
+                    "phone_use"
+                  ],
+                  "conditions": [
+                    "normal",
+                    "backlight",
+                    "dust",
+                    "night"
+                  ],
+                  "healthReasons": [
+                    "video_loss",
+                    "tamper",
+                    "image_too_dark",
+                    "image_too_blurry",
+                    "low_fps"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "post": {
+        "operationId": "postEvents",
+        "summary": "Envía eventos de seguridad",
+        "description": "Cada evento produce un `finding` del contrato borde–nube. El borde lo envía de inmediato. El `finding` anuncia la foto solo si el evento la trae, el borde puede subir fotos y la anonimización de la cámara está activa sin cortes desde antes de `capturedAt`.\n\n- Idempotencia: `eventId` es la llave. Una repetición de un `eventId` con un `status` ya aceptado responde `duplicate` y no envía nada.\n- Cierre: un evento `open` seguido del mismo `eventId` con `closed` produce un segundo `finding` con `status: closed`. El cierre debe repetir `eventType` y `cameraId` (409 `event_conflict` en otro caso).\n- Foto: el evento la anuncia en `thumbnail`. El archivo llega después con `PUT /v1/events/{eventId}/thumbnail`. El cierre puede anunciar la foto si la apertura no la anunció.\n- Foto sin anonimización confirmada: el borde acepta el evento igual y envía el `finding` sin foto. Después rechaza la foto de ese evento con 409 `anonymization_not_active`. Envía el informe de la cámara (`POST /v1/cameras`) antes del primer evento. Un evento con `capturedAt` más de 2 s después del reloj del borde tampoco recibe foto.\n- Límite de eventos nuevos: 1 por segundo por cámara, con una ráfaga de 20. Un cierre y una repetición no cuentan. Sobre el límite: 429 `rate_limited`.\n- Cola de salida: si la cola hacia la nube tiene 4000 hallazgos o más (enlace caído), el borde rechaza los eventos nuevos con 429 `queue_full`. Los cierres y las repeticiones pasan.\n- El borde rechaza la petición completa si un evento es inválido.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventsRequest"
+              },
+              "example": {
+                "events": [
+                  {
+                    "eventId": "evt-000123",
+                    "eventType": "no_helmet",
+                    "cameraId": "P-11-PAN-1",
+                    "zoneId": "Z-P11-MON",
+                    "capturedAt": "2026-12-14T15:04:05.000Z",
+                    "status": "open",
+                    "confidence": 0.91,
+                    "condition": "normal",
+                    "frame": {
+                      "width": 1920,
+                      "height": 1080
+                    },
+                    "boxes": [
+                      {
+                        "kind": "person",
+                        "bbox": [
+                          812,
+                          340,
+                          64,
+                          180
+                        ]
+                      }
+                    ],
+                    "ground": {
+                      "x": 12.4,
+                      "y": 48.1
+                    },
+                    "groupSize": 1,
+                    "modelVersion": "ppe-2.3.1",
+                    "thumbnail": {
+                      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                      "bytes": 48213
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsResponse"
+                },
+                "example": {
+                  "results": [
+                    {
+                      "eventId": "evt-000123",
+                      "result": "accepted",
+                      "findingId": "0b1f4a0e-6c0f-5d0c-9f6e-0d5b8f3a2c11"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "description": "El cierre de un evento no coincide con su apertura (`event_conflict`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "event_conflict",
+                    "issues": [
+                      {
+                        "path": "/events/0/eventType",
+                        "code": "event_conflict"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/events/{eventId}/thumbnail": {
+      "put": {
+        "operationId": "putEventThumbnail",
+        "summary": "Envía la foto anonimizada de un evento",
+        "description": "El cuerpo es el archivo JPEG, de 1 byte a 1 MiB. Debe coincidir con el `sha256` y los `bytes` del anuncio.\n\nADVERTENCIA: falla cerrada. El borde acepta la foto solo si los informes de la cámara del evento (`POST /v1/cameras`) dicen `anonymization: active` sin cortes desde antes del `capturedAt` del evento hasta la llegada de la foto. Un corte es un informe sin `active`, un informe con `observedAt` de más de 30 s, más de 30 s sin informe o un reinicio del borde. El borde toma esta prueba cuando acepta el evento que anuncia la foto: un informe `active` posterior al evento no habilita su foto. Sin la prueba, la respuesta es 409 `anonymization_not_active` y es definitiva para ese evento: no repitas la petición. El borde revisa esta regla antes de leer el cuerpo.\n\nCon la foto aceptada, el borde la pone en su cola de subida y envía el manifiesto de evidencia a la nube. Una repetición de una foto ya aceptada responde `duplicate`.",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EventId"
+            },
+            "description": "El `eventId` que el emisor envió en `POST /v1/events`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "maxLength": 1048576
+              },
+              "example": "(bytes del archivo JPEG)"
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThumbnailResponse"
+                },
+                "example": {
+                  "eventId": "evt-000123",
+                  "result": "accepted",
+                  "findingId": "0b1f4a0e-6c0f-5d0c-9f6e-0d5b8f3a2c11"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Ruta desconocida (`not_found`) o evento desconocido (`event_not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "event_not_found",
+                    "issues": []
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "description": "El evento no anunció una foto (`thumbnail_not_declared`) o la anonimización de su cámara no está confirmada sin cortes desde antes del evento (`anonymization_not_active`). Las 2 respuestas son definitivas para ese evento.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "anonymization_not_active",
+                    "issues": []
+                  }
+                }
+              }
+            }
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "El archivo no coincide con el anuncio (`hash_mismatch`), no es un JPEG (`not_jpeg`) o está vacío (`empty_body`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "hash_mismatch",
+                    "issues": [
+                      {
+                        "path": "/sha256",
+                        "code": "hash_mismatch"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "El borde no tiene la subida configurada (`upload_not_configured`), no puede guardar el archivo (`storage_error`), tiene demasiadas conexiones (`busy`) o se detiene (`stopping`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "upload_not_configured",
+                    "issues": []
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/{eventId}/clip": {
+      "put": {
+        "operationId": "putEventClip",
+        "summary": "Envía el clip de un evento (planificado)",
+        "description": "Operación planificada. Hoy responde siempre 501 `not_implemented` y no lee el cuerpo.",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EventId"
+            },
+            "description": "El `eventId` que el emisor envió en `POST /v1/events`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "video/mp4": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              },
+              "example": "(bytes del archivo MP4)"
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "501": {
+            "description": "Operación no implementada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "not_implemented",
+                    "issues": []
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/cameras": {
+      "post": {
+        "operationId": "postCameras",
+        "summary": "Informa el estado de las cámaras",
+        "description": "Envía el informe de cada cámara cada 10 s, y de inmediato si un estado cambia.\n\n- El borde informa una cámara en línea solo si su último informe dice `online: true` y tiene menos de 30 s. Un emisor en silencio deja la cámara fuera de línea, con el motivo `video_loss`.\n- La edad de un informe se cuenta desde su `observedAt`, no desde su llegada. Un informe que esperó en una cola de reintentos del emisor no cuenta como vigente. Envía los informes en orden de tiempo y sin retraso.\n- Antes del primer informe, todas las cámaras están fuera de línea.\n- Cada cambio produce un mensaje `health` del contrato: `ok` (en línea, sin motivo), `degraded` (en línea, con motivo) o `down` (fuera de línea).\n- `anonymization` decide si el borde acepta fotos de la cámara. La foto de un evento necesita informes `active` sin cortes desde antes del evento: envía el primer informe antes del primer evento.\n- Un informe sin `active` cuenta siempre, también dentro de una petición que el borde rechaza.\n- Límite de cambios: 1 cambio de estado por cámara cada 5 s, con una ráfaga de 10. Un cambio es otro `online`, otro `reason` u otra `anonymization`. Un informe sin cambio no cuenta. Sobre el límite: 429 `rate_limited`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CamerasRequest"
+              },
+              "example": {
+                "cameras": [
+                  {
+                    "cameraId": "P-11-PAN-1",
+                    "online": true,
+                    "reason": null,
+                    "anonymization": "active",
+                    "observedAt": "2026-12-14T15:04:05.000Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                },
+                "example": {
+                  "accepted": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/frames": {
+      "post": {
+        "operationId": "postFrames",
+        "summary": "Envía las detecciones de personas por cuadro",
+        "description": "El borde usa las personas para 2 cálculos. Ningún dato por persona sale del borde.\n\n1. `observations` del contrato: conteo de cumplimiento de EPP por zona y período. Cuenta solo las personas con `track`. Si el emisor no envía cuadros de la cámara durante más de 10 s, el período sale con `dataGap: true`.\n2. Movimiento agregado por celda (`GET /v1/movement`).\n\n- Límite: 10 cuadros por segundo por cámara. Sobre el límite, el borde rechaza la petición completa con 429 `rate_limited`.\n- `vehicles` y `phone`: el borde los valida y los acepta. Hoy no los usa.\n- Envía los cuadros de una cámara en orden de tiempo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FramesRequest"
+              },
+              "example": {
+                "frames": [
+                  {
+                    "cameraId": "P-11-PAN-1",
+                    "capturedAt": "2026-12-14T15:04:05.000Z",
+                    "frame": {
+                      "width": 1920,
+                      "height": 1080
+                    },
+                    "people": [
+                      {
+                        "bbox": [
+                          812,
+                          340,
+                          64,
+                          180
+                        ],
+                        "helmet": "yes",
+                        "vest": "no",
+                        "phone": "unknown",
+                        "ground": {
+                          "x": 12.4,
+                          "y": 48.1
+                        },
+                        "track": 17
+                      }
+                    ],
+                    "vehicles": [
+                      {
+                        "bbox": [
+                          1200,
+                          500,
+                          320,
+                          210
+                        ],
+                        "ground": {
+                          "x": 30.2,
+                          "y": 61.0
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto. `accepted` es la cantidad de cuadros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                },
+                "example": {
+                  "accepted": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/metrics": {
+      "post": {
+        "operationId": "postMetrics",
+        "summary": "Informa las medidas del proceso de percepción",
+        "description": "El borde las pone en la telemetría del contrato mientras tienen menos de 60 s. Después envía `null`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricsRequest"
+              },
+              "example": {
+                "inferenceFps": 9.6,
+                "edgeTempC": 61.5,
+                "observedAt": "2026-12-14T15:04:05.000Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                },
+                "example": {
+                  "accepted": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/movement": {
+      "get": {
+        "operationId": "getMovement",
+        "summary": "Movimiento agregado por celda",
+        "description": "Propuesta. El dato vive solo en la memoria del borde: no va a la nube y no va a un archivo.\n\n- Por cámara y período (el período de `observations`), con las personas de `POST /v1/frames`.\n- Privacidad: la respuesta no lleva números de seguimiento. El estado por `track` vive solo durante el período en curso.\n- Límites: 5000 celdas y 1000 números de seguimiento por cámara y período.\n- Sin `cameraId`, la respuesta trae por cámara los últimos 2 períodos cerrados y el período en curso. Con `cameraId`, trae los últimos 12 períodos cerrados y el período en curso de esa cámara.",
+        "parameters": [
+          {
+            "name": "cameraId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CameraId"
+            },
+            "description": "Entrega solo los períodos de esta cámara: los últimos 12 cerrados y el período en curso. Sin el parámetro, la respuesta trae menos períodos por cámara (los últimos 2 cerrados y el período en curso)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                },
+                "example": {
+                  "cellM": 1,
+                  "imageGrid": {
+                    "columns": 32,
+                    "rows": 18
+                  },
+                  "periodSec": 300,
+                  "periods": [
+                    {
+                      "cameraId": "P-11-PAN-1",
+                      "grid": "ground",
+                      "periodStart": "2026-12-14T15:00:00.000Z",
+                      "periodEnd": "2026-12-14T15:05:00.000Z",
+                      "open": true,
+                      "samples": 245,
+                      "cells": [
+                        {
+                          "x": 12,
+                          "y": 48,
+                          "presenceSec": 21.4,
+                          "entries": 3
+                        }
+                      ],
+                      "droppedCells": 0
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "414": {
+            "$ref": "#/components/responses/UriTooLong"
+          },
+          "422": {
+            "description": "Query inválida (`validation_failed`) o cámara desconocida (`unknown_camera`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "unknown_camera",
+                    "issues": [
+                      {
+                        "path": "/cameraId",
+                        "code": "unknown_camera"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token de `HSS_EDGE_API_TOKEN`: de 32 a 512 caracteres ASCII visibles."
+      }
+    },
+    "schemas": {
+      "Timestamp": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+        "description": "Hora ISO 8601 con desfase (`Z` o `+hh:mm`). Máximo 40 caracteres. Es el mismo formato del contrato borde–nube.",
+        "examples": [
+          "2026-12-14T15:04:05.000Z",
+          "2026-12-14T12:04:05-03:00"
+        ]
+      },
+      "PointId": {
+        "type": "string",
+        "maxLength": 8,
+        "pattern": "^P-\\d{2}$",
+        "description": "ID del punto.",
+        "examples": [
+          "P-11"
+        ]
+      },
+      "CameraId": {
+        "type": "string",
+        "maxLength": 16,
+        "pattern": "^P-\\d{2}-(?:PAN|PTZ)-[1-8]$",
+        "description": "ID de una cámara del punto. `GET /v1/point` entrega la lista.",
+        "examples": [
+          "P-11-PAN-1"
+        ]
+      },
+      "ZoneId": {
+        "type": "string",
+        "maxLength": 16,
+        "pattern": "^Z-P\\d{2}-[A-Z]{2,4}$",
+        "description": "ID de una zona del punto. `GET /v1/point` entrega la lista.",
+        "examples": [
+          "Z-P11-MON"
+        ]
+      },
+      "EventId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+        "description": "ID propio del emisor para el evento. Es la llave de idempotencia. El mismo ID sirve para el cierre (`closed`) y para la foto.",
+        "examples": [
+          "evt-000123"
+        ]
+      },
+      "EventType": {
+        "type": "string",
+        "enum": [
+          "no_helmet",
+          "no_vest",
+          "restricted_zone_entry",
+          "person_vehicle_proximity",
+          "phone_in_prohibited_zone",
+          "phone_use"
+        ],
+        "description": "Tipo de evento del contrato borde–nube."
+      },
+      "Condition": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "backlight",
+          "dust",
+          "night"
+        ],
+        "description": "Condición de la imagen."
+      },
+      "CameraReason": {
+        "type": "string",
+        "enum": [
+          "video_loss",
+          "tamper",
+          "image_too_dark",
+          "image_too_blurry",
+          "low_fps"
+        ],
+        "description": "Motivo de una cámara degradada o caída (motivos de cámara de `HEALTH_REASONS` del contrato)."
+      },
+      "PpeState": {
+        "type": "string",
+        "enum": [
+          "yes",
+          "no",
+          "unknown"
+        ],
+        "description": "`yes`: el elemento se ve. `no`: el elemento falta. `unknown`: el modelo no decide."
+      },
+      "FrameSize": {
+        "type": "object",
+        "description": "Tamaño del cuadro, en píxeles.",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      },
+      "PixelBox": {
+        "type": "array",
+        "description": "Recuadro `[x, y, ancho, alto]` en píxeles del cuadro. El origen es la esquina superior izquierda. El recuadro debe quedar dentro del cuadro.",
+        "prefixItems": [
+          {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 16384
+          },
+          {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 16384
+          },
+          {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 16384
+          },
+          {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 16384
+          }
+        ],
+        "items": false,
+        "minItems": 4,
+        "maxItems": 4,
+        "examples": [
+          [
+            812,
+            340,
+            64,
+            180
+          ]
+        ]
+      },
+      "GroundPoint": {
+        "type": "object",
+        "description": "Posición en el marco local del punto, en metros. `x` crece al este e `y` crece al norte.",
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": -10000,
+            "maximum": 10000
+          },
+          "y": {
+            "type": "number",
+            "minimum": -10000,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      },
+      "ThumbnailDescriptor": {
+        "type": "object",
+        "description": "Anuncio de la foto del evento. La foto llega después con `PUT /v1/events/{eventId}/thumbnail`.",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 del archivo JPEG, en hexadecimal con minúsculas."
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576,
+            "description": "Tamaño del archivo JPEG, en bytes."
+          }
+        },
+        "required": [
+          "sha256",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "EventBox": {
+        "type": "object",
+        "description": "Recuadro de una persona o de un equipo móvil del evento.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "vehicle"
+            ]
+          },
+          "bbox": {
+            "$ref": "#/components/schemas/PixelBox"
+          }
+        },
+        "required": [
+          "kind",
+          "bbox"
+        ],
+        "additionalProperties": false
+      },
+      "Event": {
+        "type": "object",
+        "description": "Un evento de seguridad. El borde lo convierte en un `finding` del contrato borde–nube. No lleva datos de una persona.",
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/EventId"
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/EventType"
+          },
+          "cameraId": {
+            "$ref": "#/components/schemas/CameraId"
+          },
+          "zoneId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZoneId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zona del evento. Con `null`, la nube elige la zona de la cámara."
+          },
+          "capturedAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Hora de captura. En un evento nuevo debe estar entre 3600 s antes y 300 s después de la hora del borde."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "description": "`open`: el evento sigue. `closed`: el evento terminó."
+          },
+          "closedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hora del cierre. Obligatoria con `closed`, igual o posterior a `capturedAt`. Con `open` debe faltar o ser `null`."
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Confianza del modelo."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/Condition",
+            "description": "Condición de la imagen. Por defecto: `normal`."
+          },
+          "frame": {
+            "$ref": "#/components/schemas/FrameSize"
+          },
+          "boxes": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/EventBox"
+            }
+          },
+          "ground": {
+            "$ref": "#/components/schemas/GroundPoint",
+            "description": "Posición del evento en el terreno. El borde la redondea a 0,01 m."
+          },
+          "groupSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Cantidad anónima de personas del evento."
+          },
+          "modelVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:+/-]{1,40}$",
+            "description": "Versión del modelo. Por defecto: `modelVersion` del inventario del punto."
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThumbnailDescriptor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Anuncio de la foto, o `null` si el evento no tiene foto. El borde acepta la foto solo con la anonimización de la cámara activa sin cortes desde antes de `capturedAt`."
+          }
+        },
+        "required": [
+          "eventId",
+          "eventType",
+          "cameraId",
+          "zoneId",
+          "capturedAt",
+          "status",
+          "confidence",
+          "frame",
+          "boxes"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "status": {
+              "const": "closed"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        },
+        "then": {
+          "properties": {
+            "closedAt": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          "required": [
+            "closedAt"
+          ]
+        },
+        "else": {
+          "properties": {
+            "closedAt": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "EventsRequest": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "additionalProperties": false
+      },
+      "CameraReport": {
+        "type": "object",
+        "description": "Estado de una cámara.",
+        "properties": {
+          "cameraId": {
+            "$ref": "#/components/schemas/CameraId"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "`true` si el emisor recibe video de la cámara."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CameraReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Motivo. Con `online: true` y un motivo, la cámara queda degradada. Con `online: false` y `null`, el borde usa `video_loss`."
+          },
+          "anonymization": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "description": "Estado de la anonimización de la cámara. Sin `active`, el borde rechaza la foto de un evento de esa cámara."
+          },
+          "observedAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Hora de la observación. Debe estar entre 3600 s antes y 300 s después de la hora del borde. El borde cuenta la edad del informe desde esta hora: con más de 30 s, el informe no deja la cámara en línea y no confirma la anonimización."
+          }
+        },
+        "required": [
+          "cameraId",
+          "online",
+          "reason",
+          "anonymization",
+          "observedAt"
+        ],
+        "additionalProperties": false
+      },
+      "CamerasRequest": {
+        "type": "object",
+        "properties": {
+          "cameras": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/CameraReport"
+            }
+          }
+        },
+        "required": [
+          "cameras"
+        ],
+        "additionalProperties": false
+      },
+      "Person": {
+        "type": "object",
+        "description": "Una persona detectada en el cuadro. No lleva identidad.",
+        "properties": {
+          "bbox": {
+            "$ref": "#/components/schemas/PixelBox"
+          },
+          "helmet": {
+            "$ref": "#/components/schemas/PpeState"
+          },
+          "vest": {
+            "$ref": "#/components/schemas/PpeState"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/PpeState",
+            "description": "Uso de celular. El borde lo valida y lo acepta. Hoy no lo usa."
+          },
+          "ground": {
+            "$ref": "#/components/schemas/GroundPoint"
+          },
+          "track": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Número de seguimiento del emisor. Vive solo en la memoria del borde, durante el período en curso. No sale en ningún mensaje, log, archivo ni respuesta."
+          }
+        },
+        "required": [
+          "bbox",
+          "helmet",
+          "vest"
+        ],
+        "additionalProperties": false
+      },
+      "Vehicle": {
+        "type": "object",
+        "description": "Un equipo móvil detectado en el cuadro.",
+        "properties": {
+          "bbox": {
+            "$ref": "#/components/schemas/PixelBox"
+          },
+          "ground": {
+            "$ref": "#/components/schemas/GroundPoint"
+          }
+        },
+        "required": [
+          "bbox"
+        ],
+        "additionalProperties": false
+      },
+      "Frame": {
+        "type": "object",
+        "description": "Las detecciones de un cuadro de una cámara.",
+        "properties": {
+          "cameraId": {
+            "$ref": "#/components/schemas/CameraId"
+          },
+          "capturedAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Hora de captura del cuadro. Debe estar entre 60 s antes y 300 s después de la hora del borde."
+          },
+          "frame": {
+            "$ref": "#/components/schemas/FrameSize"
+          },
+          "people": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
+          "vehicles": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Vehicle"
+            },
+            "description": "El borde los valida y los acepta. Hoy no los usa."
+          }
+        },
+        "required": [
+          "cameraId",
+          "capturedAt",
+          "frame",
+          "people"
+        ],
+        "additionalProperties": false
+      },
+      "FramesRequest": {
+        "type": "object",
+        "properties": {
+          "frames": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/Frame"
+            }
+          }
+        },
+        "required": [
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "MetricsRequest": {
+        "type": "object",
+        "properties": {
+          "inferenceFps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Cuadros por segundo de la inferencia, o `null` sin medida."
+          },
+          "edgeTempC": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -60,
+            "maximum": 150,
+            "description": "Temperatura del equipo en grados Celsius, o `null` sin medida."
+          },
+          "observedAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Hora de la medida. Debe estar entre 3600 s antes y 300 s después de la hora del borde."
+          }
+        },
+        "required": [
+          "inferenceFps",
+          "edgeTempC",
+          "observedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Issue": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Puntero JSON al campo con el problema, por ejemplo `/events/0/confidence`."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z_]{1,40}$",
+            "description": "Regla que falló: una palabra clave de JSON Schema (`maximum`, `required`) o un código del borde (`unknown_camera`)."
+          }
+        },
+        "required": [
+          "path",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "description": "Cuerpo de todo error. Lleva solo códigos y rutas. Nunca lleva el valor recibido.",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,40}$",
+                "description": "Código del error."
+              },
+              "issues": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "$ref": "#/components/schemas/Issue"
+                },
+                "description": "Problemas de validación. Lista vacía en los otros errores."
+              }
+            },
+            "required": [
+              "code",
+              "issues"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "apiVersion": {
+            "type": "string",
+            "const": "1.0.0-draft"
+          },
+          "pointId": {
+            "$ref": "#/components/schemas/PointId"
+          },
+          "softwareVersion": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "observationPeriodSec": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600,
+            "description": "Período de `observations` y del movimiento, en segundos."
+          },
+          "movementCellM": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 10,
+            "description": "Lado de una celda de la cuadrícula `ground`, en metros."
+          },
+          "uploadConfigured": {
+            "type": "boolean",
+            "description": "`true` si el borde puede subir fotos a la nube. Con `false`, `PUT .../thumbnail` responde 503."
+          },
+          "cameras": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "properties": {
+                "cameraId": {
+                  "$ref": "#/components/schemas/CameraId"
+                },
+                "online": {
+                  "type": "boolean",
+                  "description": "`true` solo con un informe `online: true` de los últimos 30 s."
+                },
+                "anonymization": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "inactive",
+                    "unknown"
+                  ],
+                  "description": "`unknown`: sin informe en los últimos 30 s."
+                }
+              },
+              "required": [
+                "cameraId",
+                "online",
+                "anonymization"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "pending": {
+            "type": "object",
+            "properties": {
+              "events": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Mensajes que el agente aún no toma."
+              },
+              "uploads": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Fotos en la cola de subida."
+              }
+            },
+            "required": [
+              "events",
+              "uploads"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "apiVersion",
+          "pointId",
+          "softwareVersion",
+          "observationPeriodSec",
+          "movementCellM",
+          "uploadConfigured",
+          "cameras",
+          "pending"
+        ],
+        "additionalProperties": false
+      },
+      "Point": {
+        "type": "object",
+        "description": "Lo que el emisor necesita saber del punto. Sale del inventario del borde. Coordenadas: marco local del punto, en metros, `x` al este e `y` al norte.",
+        "properties": {
+          "pointId": {
+            "$ref": "#/components/schemas/PointId"
+          },
+          "cameras": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "properties": {
+                "cameraId": {
+                  "$ref": "#/components/schemas/CameraId"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "panoramic",
+                    "ptz"
+                  ]
+                },
+                "position": {
+                  "type": "object",
+                  "description": "Posición de la cámara en el marco local, en metros.",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "heightM": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "heightM"
+                  ],
+                  "additionalProperties": false
+                },
+                "panDeg": {
+                  "type": "number"
+                },
+                "tiltDeg": {
+                  "type": "number"
+                },
+                "hfovDeg": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "cameraId",
+                "role",
+                "position",
+                "panDeg",
+                "tiltDeg",
+                "hfovDeg"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "zones": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "object",
+              "properties": {
+                "zoneId": {
+                  "$ref": "#/components/schemas/ZoneId"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "monitoring",
+                    "restricted",
+                    "exclusion",
+                    "operational_limit"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "polygon": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2
+                  },
+                  "description": "Vértices `[x, y]` en metros, en el marco local del punto."
+                },
+                "cameraIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraId"
+                  }
+                },
+                "activeEventTypeIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventType"
+                  }
+                }
+              },
+              "required": [
+                "zoneId",
+                "kind",
+                "name",
+                "polygon",
+                "cameraIds",
+                "activeEventTypeIds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventType"
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            }
+          },
+          "healthReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameraReason"
+            }
+          }
+        },
+        "required": [
+          "pointId",
+          "cameras",
+          "zones",
+          "eventTypes",
+          "conditions",
+          "healthReasons"
+        ],
+        "additionalProperties": false
+      },
+      "EventResult": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/EventId"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "closed",
+              "duplicate"
+            ],
+            "description": "`accepted`: evento nuevo. `closed`: cierre de un evento abierto. `duplicate`: el borde ya aceptó ese `eventId` con ese `status`; no envía nada."
+          },
+          "findingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ID del hallazgo en la nube. Es un UUID versión 5 del punto y del `eventId`."
+          }
+        },
+        "required": [
+          "eventId",
+          "result",
+          "findingId"
+        ],
+        "additionalProperties": false
+      },
+      "EventsResponse": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/EventResult"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "additionalProperties": false
+      },
+      "ThumbnailResponse": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/EventId"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "duplicate"
+            ],
+            "description": "`accepted`: la foto entró en la cola de subida. `duplicate`: el borde ya tiene la foto de ese evento."
+          },
+          "findingId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "eventId",
+          "result",
+          "findingId"
+        ],
+        "additionalProperties": false
+      },
+      "Accepted": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Cantidad de elementos aceptados."
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "additionalProperties": false
+      },
+      "MovementCell": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "Cuadrícula `ground`: esquina inferior izquierda de la celda, en metros. Cuadrícula `image`: columna, de 0 a 31."
+          },
+          "y": {
+            "type": "number",
+            "description": "Cuadrícula `ground`: esquina inferior izquierda de la celda, en metros. Cuadrícula `image`: fila, de 0 a 17 (0 es la fila superior)."
+          },
+          "presenceSec": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Segundos de presencia de personas en la celda. Cada muestra suma el tiempo desde la muestra anterior de la cámara, con un máximo de 2 s, por cada persona de la celda."
+          },
+          "entries": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Entradas a la celda. Una persona con `track` entra si su muestra anterior estaba en otra celda o si es nueva en el período. Una persona sin `track` suma solo presencia."
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "presenceSec",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "MovementPeriod": {
+        "type": "object",
+        "properties": {
+          "cameraId": {
+            "$ref": "#/components/schemas/CameraId"
+          },
+          "grid": {
+            "type": "string",
+            "enum": [
+              "ground",
+              "image"
+            ],
+            "description": "`ground`: personas con `ground`, en celdas cuadradas de `cellM` metros alineadas al origen del marco local. `image`: personas sin `ground`, en una cuadrícula fija de 32 × 18 sobre el cuadro, con el punto de los pies (centro del borde inferior del recuadro)."
+          },
+          "periodStart": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "periodEnd": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "`true`: el período sigue en curso."
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cuadros de la cámara en el período."
+          },
+          "cells": {
+            "type": "array",
+            "maxItems": 5000,
+            "items": {
+              "$ref": "#/components/schemas/MovementCell"
+            }
+          },
+          "droppedCells": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Muestras de personas en celdas sobre el límite de 5000 celdas por cámara y período. El borde no las suma."
+          }
+        },
+        "required": [
+          "cameraId",
+          "grid",
+          "periodStart",
+          "periodEnd",
+          "open",
+          "samples",
+          "cells",
+          "droppedCells"
+        ],
+        "additionalProperties": false
+      },
+      "Movement": {
+        "type": "object",
+        "description": "Movimiento agregado por celda. Es una propuesta: el dato no sale del borde. No lleva números de seguimiento.",
+        "properties": {
+          "cellM": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 10
+          },
+          "imageGrid": {
+            "type": "object",
+            "properties": {
+              "columns": {
+                "type": "integer",
+                "const": 32
+              },
+              "rows": {
+                "type": "integer",
+                "const": 18
+              }
+            },
+            "required": [
+              "columns",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          "periodSec": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementPeriod"
+            },
+            "description": "Por cámara: el período en curso y los últimos períodos cerrados (2 sin `cameraId`, 12 con `cameraId`), del más antiguo al más nuevo. Un período informa cada cuadrícula por separado. Un período sin personas informa la cuadrícula `image` sin celdas."
+          }
+        },
+        "required": [
+          "cellM",
+          "imageGrid",
+          "periodSec",
+          "periods"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Petición HTTP mal formada: `Content-Length` inválido o cuerpo incompleto (`bad_request`, `incomplete_body`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "bad_request",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Falta el token o el token es incorrecto. El cuerpo es el mismo en los 2 casos. El borde cierra la conexión después de esta respuesta.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "unauthorized",
+                "issues": []
+              }
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Ruta desconocida.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "not_found",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "La ruta existe, pero no acepta el método.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "method_not_allowed",
+                "issues": []
+              }
+            }
+          }
+        },
+        "headers": {
+          "Allow": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LengthRequired": {
+        "description": "Falta `Content-Length`, o la petición usa `Transfer-Encoding`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "length_required",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "El cuerpo supera el límite de la operación.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "payload_too_large",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "UriTooLong": {
+        "description": "La línea de petición supera 16 KiB. El borde cierra la conexión.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "uri_too_long",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`Content-Type` incorrecto.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "unsupported_media_type",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "El cuerpo no cumple el esquema (`invalid_json`, `validation_failed`) o una regla del borde (`time_out_of_range`, `unknown_camera`, `unknown_zone`, `box_outside_frame`, `closed_before_captured`, `duplicate_camera`). El borde rechaza la petición completa y no aplica nada.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "validation_failed",
+                "issues": [
+                  {
+                    "path": "/events/0/confidence",
+                    "code": "maximum"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Una cola del borde está llena (`queue_full`, `upload_queue_full`) o el emisor supera un límite de frecuencia (`rate_limited`): 10 cuadros por segundo por cámara, 1 evento nuevo por segundo por cámara (ráfaga de 20) o 1 cambio de estado por cámara cada 5 s (ráfaga de 10). `queue_full` en `POST /v1/events` significa también que la cola de salida hacia la nube tiene 4000 hallazgos o más: el borde no acepta eventos nuevos hasta que la cola baja. El borde rechaza la petición completa. Repite la petición después de los segundos de `Retry-After`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "queue_full",
+                "issues": []
+              }
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Segundos de espera sugeridos, de 1 a 60."
+          }
+        }
+      },
+      "HeadersTooLarge": {
+        "description": "La línea de petición y las cabeceras superan 16 KiB en total, o la petición tiene más de 100 cabeceras. El borde cierra la conexión.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "headers_too_large",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "El borde no puede atender: demasiadas conexiones (`busy`) o el borde se detiene (`stopping`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "busy",
+                "issues": []
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Error interno del borde.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "internal_error",
+                "issues": []
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

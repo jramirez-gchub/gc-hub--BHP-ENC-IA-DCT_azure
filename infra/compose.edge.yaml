@@ -58,7 +58,48 @@ services:
     restart: unless-stopped
     # No healthcheck: the agent has no endpoint or status file. `make edge` waits for the log line `mqtt connected`.
 
+  # TLS endpoint of development in front of the app, for the evidence upload of hss-edge (apps/edge/dev/upload_tls_proxy.py).
+  # Only the sources that upload photos start it: `camera-lab` (infra/compose.camera-lab.yaml) and `api`
+  # (infra/compose.edge-api.yaml). `make edge` with the source `fake` removes it.
+  edge-upload:
+    image: gchub-edge:dev
+    profiles: [camera-lab, edge-api]
+    entrypoint: ['python', '/opt/gchub-dev/upload_tls_proxy.py']
+    environment:
+      UPLOAD_PROXY_LISTEN_PORT: '8443'
+      # `web` on the `site` network is the `link` container: the upload crosses the link like the simulated edge.
+      UPLOAD_PROXY_UPSTREAM_HOST: web
+      UPLOAD_PROXY_UPSTREAM_PORT: '3100'
+      UPLOAD_PROXY_TLS_DIR: /var/lib/hss-edge
+      # hss-edge calls https://web:8443 (extra_hosts below): the app dev server accepts the host name `web`.
+      UPLOAD_PROXY_CERT_NAME: web
+    networks:
+      site:
+        # Fixed: hss-edge maps the name `web` to this address. High in the fixed /24 of `site`, far from the dynamic ones.
+        ipv4_address: 10.231.77.250
+    volumes:
+      - ../apps/edge/dev/upload_tls_proxy.py:/opt/gchub-dev/upload_tls_proxy.py:ro
+      # The server key (key/) and the CA certificate (ca/). Mounted at the home of the `edge` user of the image, so a
+      # new volume belongs to that user (mode 0700). Only this container mounts key/.
+      - edge-upload-tls:/var/lib/hss-edge
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    pids_limit: 32
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import socket; socket.create_connection(('127.0.0.1', 8443), 3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 5s
+
 # Declared in infra/compose.sim.yaml. Declared here too, so this file validates with any order of the files.
 volumes:
+  # Server key and CA certificate of edge-upload. `make reset` removes it (a new CA at the next start).
+  edge-upload-tls:
   sim-pki:
   edge-data:

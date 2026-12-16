@@ -32,6 +32,12 @@ COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose
 # endpoint of the upload and the MQTT observer of the test, and switches hss-edge to the source `camera-lab`. Only
 # `make edge CAMERA_LAB_DIR=<path>`, `make edge-e2e`, `make down` and `make reset` use it. Development only.
 LAB_COMPOSE := $(COMPOSE) -f infra/compose.camera-lab.yaml --profile edge --profile camera-lab --profile edge-e2e
+# ADR 0036: infra/compose.edge-api.yaml switches hss-edge to the source `api` (the input API of the edge), publishes
+# its port on 127.0.0.1:8780 and adds the example sender. Only `make edge SOURCE=api` starts it. Development only.
+API_COMPOSE := $(COMPOSE) -f infra/compose.edge-api.yaml --profile edge --profile edge-api --profile edge-sender
+# Every file and profile: only to stop and remove the containers (`make down`, `make reset`) and to remove the
+# containers of another source in `make edge`. Never to start hss-edge: 2 files set its source.
+ALL_COMPOSE := $(LAB_COMPOSE) -f infra/compose.edge-api.yaml --profile edge-api --profile edge-sender
 # The simulated world alone, for work on the simulator.
 SIM_COMPOSE := docker compose --env-file .env -f infra/compose.sim.yaml
 # Removes the untagged development images of this project (label set in the Dockerfiles). Prints the reclaimed space.
@@ -60,6 +66,7 @@ help:
 	@echo "make scan-images  Construye las imágenes runtime, migrate y edge y las escanea con Grype, igual que el CI (unos 4 min; no necesita el stack)"
 	@echo "make edge     Construye y levanta el borde real hss-edge como punto P-11 (necesita make up). Espera la conexión MQTT"
 	@echo "make edge CAMERA_LAB_DIR=<ruta>  Lo mismo con la fuente camera-lab: construye gchub-camera-lab:dev desde ese clon y levanta el banco con el doble de visionkit (solo video simulado)"
+	@echo "make edge SOURCE=api  Lo mismo con la API de entrada del borde (ADR 0036): hss-edge escucha en http://127.0.0.1:8780 y un emisor de ejemplo le envía los datos de la cámara virtual p01-pan1. Con SENDER=0, sin el emisor"
 	@echo "make edge-e2e  Prueba de extremo a extremo: cámara virtual, camera-lab, hss-edge y nube (necesita make up OBSERVATION_PERIOD=60 HEARTBEAT=15 y make edge CAMERA_LAB_DIR=<ruta>; unos 3 min)"
 	@echo "make edge-test  Verificaciones de apps/edge en contenedores: uv lock, ruff, mypy y pytest en Python 3.10 y 3.12, y vectores del contrato"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
@@ -90,11 +97,11 @@ up: .env sim-env
 	@$(PRUNE_DEV_IMAGES)
 
 down:
-	$(LAB_COMPOSE) down
+	$(ALL_COMPOSE) down
 	@$(PRUNE_DEV_IMAGES)
 
 reset:
-	$(LAB_COMPOSE) down --volumes
+	$(ALL_COMPOSE) down --volumes
 	@$(PRUNE_DEV_IMAGES)
 
 # Removes the untagged development images of this project only: the label is set in apps/web/Dockerfile (stage `dev`)
@@ -161,15 +168,52 @@ ifneq ($(findstring $$,$(value CAMERA_LAB_DIR)),)
 $(error CAMERA_LAB_DIR must be a plain folder path, without $$)
 endif
 export CAMERA_LAB_DIR
+# SOURCE=api: the input API of the edge (ADR 0036, docs/borde/07_api-de-entrada.md). It starts edge-upload, hss-edge
+# with the source `api` (port 127.0.0.1:8780 of the host) and the example sender, which reads the truth route
+# /truth/p01-pan1/latest of the simulator (SIM_TRUTH_TOKEN) and sends it to the API. It waits up to EDGE_API_WAIT s for
+# the log line `api camera state` with the status `ok` (the sender reported the camera). SENDER=0 starts no sender and does not wait for
+# the camera: another process sends the data. The source changes: the containers of another source are removed first.
+# The simulator is not built here, so the simulated world does not start again. A simulator started before this change
+# has no route /truth/<camera>/latest: the target checks the route and asks for `make up`.
+SOURCE ?=
+SENDER ?= 1
+EDGE_API_WAIT ?= 90
+ifneq ($(filter-out api,$(SOURCE)),)
+$(error SOURCE must be empty or api)
+endif
+ifneq ($(filter-out 0 1,$(SENDER)),)
+$(error SENDER must be 0 or 1)
+endif
+ifeq ($(SOURCE),api)
+ifneq ($(strip $(value CAMERA_LAB_DIR)),)
+$(error Use SOURCE=api or CAMERA_LAB_DIR, not both)
+endif
+endif
 # The edge follows the periods of the running stack (`make up OBSERVATION_PERIOD=60 HEARTBEAT=15`) unless this call
 # gives its own: the observation period of the simulator and the heartbeat of the app. Empty: the defaults (300 s, 30 s).
 edge: export SIM_OBSERVATION_PERIOD_SEC ?= $(shell $(COMPOSE) exec -T simulator printenv SIM_OBSERVATION_PERIOD_SEC 2>/dev/null)
 edge: export SIM_EDGE_HEARTBEAT_SEC ?= $(shell $(COMPOSE) exec -T web printenv NUXT_TOWER_EDGE_HEARTBEAT_SECONDS 2>/dev/null)
 edge: .env sim-env
 	@$(COMPOSE) ps --status running --services | grep -qx mqtt || { echo "El stack no está en marcha: ejecuta make up primero"; exit 1; }
-ifeq ($(strip $(value CAMERA_LAB_DIR)),)
+ifeq ($(SOURCE),api)
+	$(COMPOSE) up --no-build --detach --no-deps --wait --wait-timeout 300 simulator
+	@$(COMPOSE) exec -T simulator sh -c 'test -n "$$SIM_TRUTH_TOKEN"' || { echo "El simulador corre sin SIM_TRUTH_TOKEN: ejecuta make up y otra vez make edge SOURCE=api"; exit 1; }
+	@$(COMPOSE) exec -T simulator node -e "fetch('http://127.0.0.1:8710/truth/p01-pan1/latest', { headers: { authorization: 'Bearer ' + process.env.SIM_TRUTH_TOKEN } }).then(r => process.exit(r.status === 200 || r.status === 204 ? 0 : 1), () => process.exit(1))" || { echo "El simulador en marcha no tiene la ruta /truth/<cámara>/latest (imagen anterior): ejecuta make up y otra vez make edge SOURCE=api"; exit 1; }
 	$(COMPOSE) --profile edge build hss-edge
-	$(LAB_COMPOSE) rm --stop --force camera-lab edge-upload
+	$(ALL_COMPOSE) rm --stop --force camera-lab edge-sender
+	$(API_COMPOSE) up --detach --no-deps --wait --wait-timeout 60 edge-upload
+	@since=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \
+	$(API_COMPOSE) up --detach --no-deps --force-recreate hss-edge || exit 1; \
+	if [ "$(SENDER)" = 0 ]; then echo "hss-edge (P-11) escucha la API de entrada en http://127.0.0.1:8780 (sin el emisor de ejemplo)"; exit 0; fi; \
+	$(API_COMPOSE) up --detach --no-deps --force-recreate edge-sender || exit 1; \
+	for i in $$(seq 1 $(EDGE_API_WAIT)); do \
+		if $(API_COMPOSE) logs --since "$$since" --no-log-prefix hss-edge 2>/dev/null | grep '"api camera state"' | grep -q '"status":"ok"'; then echo "hss-edge (P-11) recibe los datos del emisor de ejemplo: cámara en línea"; break; fi; \
+		if [ "$$i" = $(EDGE_API_WAIT) ]; then echo "El emisor no informó la cámara en $(EDGE_API_WAIT) s. Revisa: $(API_COMPOSE) logs edge-sender hss-edge"; exit 1; fi; \
+		sleep 1; \
+	done
+else ifeq ($(strip $(value CAMERA_LAB_DIR)),)
+	$(COMPOSE) --profile edge build hss-edge
+	$(ALL_COMPOSE) rm --stop --force camera-lab edge-upload edge-sender
 	$(COMPOSE) --profile edge up --detach --no-deps hss-edge
 else
 	./scripts/camera-lab-image.sh "$$CAMERA_LAB_DIR"
@@ -177,7 +221,7 @@ else
 	@$(COMPOSE) exec -T simulator sh -c 'test -n "$$SIM_TRUTH_TOKEN"' || { echo "El simulador corre sin SIM_TRUTH_TOKEN: ejecuta make up y otra vez make edge CAMERA_LAB_DIR=<ruta>"; exit 1; }
 	@$(COMPOSE) exec -T mediamtx wget -q -O - http://127.0.0.1:9997/v3/config/paths/list | grep -q '"name":"~^lab-' || $(COMPOSE) up --detach --no-deps --wait --wait-timeout 120 --force-recreate mediamtx
 	$(COMPOSE) --profile edge build hss-edge
-	$(LAB_COMPOSE) rm --stop --force camera-lab
+	$(ALL_COMPOSE) rm --stop --force camera-lab edge-sender
 	$(LAB_COMPOSE) up --detach --no-deps --wait --wait-timeout 60 edge-upload
 	$(LAB_COMPOSE) up --detach --no-deps hss-edge
 	@since=$$(date -u +%Y-%m-%dT%H:%M:%SZ); \

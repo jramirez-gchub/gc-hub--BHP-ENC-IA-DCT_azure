@@ -3,7 +3,8 @@
 # the observer of scripts/edge-e2e.sh): `make up` and `make dev` never start these services.
 # `make edge CAMERA_LAB_DIR=<path>` adds this file to the files of the `make` project (see Makefile), builds
 # gchub-camera-lab:dev from the clone in <path> (infra/camera-lab/Dockerfile.dev) and starts, in this order:
-#   edge-upload  TLS endpoint of development in front of the app (apps/edge/dev/upload_tls_proxy.py)
+#   edge-upload  TLS endpoint of development in front of the app (apps/edge/dev/upload_tls_proxy.py). The service is
+#                declared in infra/compose.edge.yaml (profile `camera-lab`): the input API of the edge uses it too
 #   hss-edge     this file changes the service of infra/compose.edge.yaml: source camera-lab and evidence upload
 #   camera-lab   the bench, inside the network namespace of hss-edge
 # `make down` and `make reset` add this file too: they remove these containers and (reset) the volume edge-upload-tls.
@@ -23,42 +24,6 @@
 # accepted risk of development (ADR 0033).
 
 services:
-  edge-upload:
-    image: gchub-edge:dev
-    profiles: [camera-lab]
-    entrypoint: ['python', '/opt/gchub-dev/upload_tls_proxy.py']
-    environment:
-      UPLOAD_PROXY_LISTEN_PORT: '8443'
-      # `web` on the `site` network is the `link` container: the upload crosses the link like the simulated edge.
-      UPLOAD_PROXY_UPSTREAM_HOST: web
-      UPLOAD_PROXY_UPSTREAM_PORT: '3100'
-      UPLOAD_PROXY_TLS_DIR: /var/lib/hss-edge
-      # hss-edge calls https://web:8443 (extra_hosts below): the app dev server accepts the host name `web`.
-      UPLOAD_PROXY_CERT_NAME: web
-    networks:
-      site:
-        # Fixed: hss-edge maps the name `web` to this address. High in the fixed /24 of `site`, far from the dynamic ones.
-        ipv4_address: 10.231.77.250
-    volumes:
-      - ../apps/edge/dev/upload_tls_proxy.py:/opt/gchub-dev/upload_tls_proxy.py:ro
-      # The server key (key/) and the CA certificate (ca/). Mounted at the home of the `edge` user of the image, so a
-      # new volume belongs to that user (mode 0700). Only this container mounts key/.
-      - edge-upload-tls:/var/lib/hss-edge
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop: [ALL]
-    security_opt: ['no-new-privileges:true']
-    mem_limit: 128m
-    pids_limit: 32
-    restart: unless-stopped
-    healthcheck:
-      test: ['CMD', 'python', '-c', "import socket; socket.create_connection(('127.0.0.1', 8443), 3).close()"]
-      interval: 5s
-      timeout: 4s
-      retries: 10
-      start_period: 5s
-
   hss-edge:
     environment:
       HSS_EDGE_SOURCE: camera-lab
