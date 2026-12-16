@@ -4,7 +4,7 @@
 
 Project gchub {
   database_type: 'SQL Server'
-  Note: 'Esquema tower de la Torre de Control HSS. Migraciones: 0001_ola1_initial, 0002_tower_schema, 0003_edge_release. Descripciones: docs/dashboards/tower/09_modelo_de_datos.md. El esquema migration tiene las tablas del migrador de Kysely.'
+  Note: 'Esquema tower de la Torre de Control HSS. Migraciones: 0001_ola1_initial, 0002_tower_schema, 0003_edge_release, 0004_telemetry_load, 0005_episode_path_occupancy. Descripciones: docs/dashboards/tower/09_modelo_de_datos.md. El esquema migration tiene las tablas del migrador de Kysely.'
 }
 
 // ---- Inventario ----
@@ -92,13 +92,14 @@ Table tower.finding {
   boxes nvarchar(max) [not null, note: 'Recuadros en fracciones del cuadro, con `label` y `kind`. `ISJSON`. Máximo 20.']
   frame_width int [null, note: 'Cuadro de los recuadros. Nulo hasta conocerlo.']
   frame_height int [null, note: 'Cuadro de los recuadros. Nulo hasta conocerlo.']
-  closed_at datetime2(3) [null, note: 'Fin del evento informado por el borde.']
+  closed_at datetime2(3) [null, note: 'Fin del evento informado por el borde. En un episodio, el fin del episodio.']
   live_received_at datetime2(3) [null, note: 'Solo `live`: hora de recepción.']
   live_captured_at_edge datetime2(3) [null, note: 'Solo `live`: hora original del borde si hubo desfase.']
   live_clock_skew_seconds int [null, note: 'Solo `live`: desfase del reloj.']
   live_zone_source nvarchar(16) [null, note: 'Solo `live`: `event`, `default` o `unknown_zone`. Intercalación BIN2.']
   event_id uniqueidentifier [null, note: 'ID del CloudEvent que creó el hallazgo. Un hallazgo en vivo lo guarda. Un hallazgo de la semilla guarda NULL.']
   source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+  path nvarchar(max) [null, note: 'Recorrido anónimo de la persona durante el episodio (ADR 0034): hasta 600 puntos `{at, x, y}` con `x` e `y` en fracciones del cuadro. Sin identificador de persona. `ISJSON`. Nulo en un hallazgo sin recorrido. Migración 0005.']
 
   indexes {
     (point_id, captured_at) [name: 'cx_finding_point_captured', note: 'Índice clustered.']
@@ -195,6 +196,7 @@ Table tower.observation_period {
   no_vest int [not null, note: 'Conteos anónimos (hasta 1.000.000).']
   data_gap bit [not null, note: 'El borde no pudo observar parte del período.']
   source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+  occupancy nvarchar(max) [null, note: 'Ocupación anónima del período (ADR 0034): grilla de conteos por celda de una cámara (`cameraId`, `cols`, `rows`, `frame`, `cells`). Sin identificadores ni recorridos. `ISJSON`. Nulo sin datos. Migración 0005.']
 
   indexes {
     (zone_id, period_start) [pk, name: 'pk_observation_period']
@@ -257,6 +259,11 @@ Table tower.telemetry_sample {
   link_tx_kb float [null, note: 'Campos v0.2.']
   storage_used_pct float [null, note: 'Campos v0.2.']
   source nvarchar(8) [not null, note: '`seed` o `live`. Intercalación BIN2.']
+  cpu_pct float [null, note: 'Carga de la CPU y de la GPU del borde, en %. Migración 0004.']
+  gpu_pct float [null, note: 'Carga de la CPU y de la GPU del borde, en %. Migración 0004.']
+  frames_video int [null, note: 'Cuadros de video publicados y cuadros analizados en el minuto. El almacén suma las muestras de 10 s del minuto. Migración 0004.']
+  frames_analyzed int [null, note: 'Cuadros de video publicados y cuadros analizados en el minuto. El almacén suma las muestras de 10 s del minuto. Migración 0004.']
+  inference_ms float [null, note: 'Milisegundos promedio por cuadro analizado. Migración 0004.']
 
   indexes {
     (point_id, minute_start) [pk, name: 'pk_telemetry_sample']

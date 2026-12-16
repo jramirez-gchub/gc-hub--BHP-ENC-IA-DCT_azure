@@ -12,7 +12,7 @@ import { DURABLE_STATE_FIELDS } from '../utils/tower-data'
 export const COMPARED_STORE_FIELDS = [
   'inventory', 'zonesById', 'zones', 'points', 'findings', 'findingsById', 'evidence', 'buckets', 'outages', 'healthLog',
   'samples', 'incidents', 'maintenance', 'seedAudit', 'seedScopes', 'knownUsers', 'snapshots', 'snapshotReceipts', 'seed',
-  'eventTypes', 'dataAsOfMs',
+  'eventTypes', 'dataAsOfMs', 'occupancy',
   // Ephemeral, but its rebuilt part is compared (open outage, last signal, health and cameras, automatic incidents).
   'presence',
 ] as const
@@ -90,6 +90,7 @@ export function storeSnapshot(ds: TowerStore, options: { lastSignal?: boolean } 
     seed: canonical(ds.seed),
     eventTypes: canonical(ds.eventTypes),
     dataAsOfMs: ds.dataAsOfMs,
+    occupancy: canonical(ds.occupancy),
     presence: canonical(presence),
   }
 }

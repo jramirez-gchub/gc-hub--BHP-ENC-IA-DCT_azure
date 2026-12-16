@@ -1,0 +1,29 @@
+{
+  "comment": "Generated with signCommand of packages/edge-contract (TypeScript). Test key only.",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAyXRqHp7eSR3Mcqd8Qi+Amy6Q2pgaeq+jVxawRzzRet0=\n-----END PUBLIC KEY-----\n",
+  "event": {
+    "specversion": "1.0",
+    "id": "3f0c8a52-8f8e-4a57-9d43-0d1c1b8b6c11",
+    "source": "gchub/cloud",
+    "type": "cl.gchub.cloud.cmd.live.start.req.v1",
+    "time": "2026-12-15T15:00:00.000Z",
+    "datacontenttype": "application/json",
+    "seq": 7,
+    "sentat": "2026-12-15T15:00:00.000Z",
+    "data": {
+      "cameraId": "P-11-PAN-1",
+      "sessionId": "0b6f3c1e-2d4a-4e8b-9c7d-1a2b3c4d5e6f",
+      "publishPath": "live/0b6f3c1e-2d4a-4e8b-9c7d-1a2b3c4d5e6f",
+      "publishToken": "test_token_not_a_secret_0123456789abcdef",
+      "sessionExpiresAt": "2026-12-15T15:05:00.000Z",
+      "issuedBy": {
+        "sub": "ana",
+        "name": "Ana Admin ñ"
+      },
+      "reason": null,
+      "expiresAt": "2026-12-15T15:00:30.000Z",
+      "jti": "6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    }
+  },
+  "jws": "eyJhbGciOiJFZERTQSIsInR5cCI6ImdjaHViLWNtZCtqd3MifQ..yEZ7T7awDTcIRorr4mnjpdUOW5rWaFL5smBoBiw4gGiHydc3eN_UJqLl8-VsrodqYNkxemWOTG5dk3-ijTxhDw"
+}

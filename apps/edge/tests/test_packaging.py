@@ -67,7 +67,7 @@ def test_the_openapi_document_ships_inside_the_package() -> None:
 
 
 def test_the_input_api_uses_the_standard_library_server_only() -> None:
-    # ADR 0034: no web framework. The only imports outside the standard library are the ones of the package.
+    # ADR 0035: no web framework. The only imports outside the standard library are the ones of the package.
     allowed = {"jsonschema"}
     for path in (EDGE_DIR / "src" / "hss_edge" / "api").glob("*.py"):
         text = path.read_text(encoding="utf-8")

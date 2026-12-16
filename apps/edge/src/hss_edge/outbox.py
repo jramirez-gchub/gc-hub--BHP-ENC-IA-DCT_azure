@@ -25,7 +25,7 @@ from typing import Any
 from .contract.envelope import UUID
 from .log import Logger
 
-OUTBOX_CLASSES = ("finding", "evidence", "health", "telemetry", "state", "inventory", "observations")
+OUTBOX_CLASSES = ("finding", "evidence", "health", "telemetry", "state", "inventory", "observations", "response")
 SEQ_FILE = "seq"
 ITEM_FILE = re.compile(r"\d{12}\.json", re.ASCII)
 DEFAULT_MAX_ITEMS = 5000

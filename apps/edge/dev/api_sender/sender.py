@@ -1,4 +1,4 @@
-"""Example sender of the input API of `hss-edge` (ADR 0034). Development only, simulated data only.
+"""Example sender of the input API of `hss-edge` (ADR 0035). Development only, simulated data only.
 
 It stands in the place of the real perception process. It reads the truth of the current frame of one virtual camera
 of the simulator (`GET /truth/<camera>/latest`: boxes, PPE, phone and ground position of the simulated persons) and

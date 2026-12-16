@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Crosshair, RotateCcw, ZoomIn, ZoomOut } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import type { FindingDetail } from '../../shared/tower'
+import type { FindingDetail, FindingPathPoint } from '../../shared/tower'
 import type { ZoomState } from '../../shared/tower-evidence-zoom'
 import { CLICK_FACTOR, focusOn, panBy, ZOOM_MAX, ZOOM_MIN, ZOOM_RESET, ZOOM_STEP, zoomAt, zoomPercent } from '../../shared/tower-evidence-zoom'
 
@@ -15,6 +15,9 @@ const props = defineProps<{
   alt: string
   boxes: FindingDetail['evidence']['boxes']
   showBoxes: boolean
+  /** The path of the person during the episode (ADR 0034), drawn when `showPath` is on. */
+  path?: FindingPathPoint[]
+  showPath?: boolean
 }>()
 
 const viewport = ref<HTMLElement | null>(null)
@@ -139,6 +142,7 @@ function onKeydown(event: KeyboardEvent) {
       <div class="absolute" :style="imageStyle">
         <img :src="props.url" :alt="props.alt" class="size-full" draggable="false" @load="onImageLoad">
         <TowerEvidenceBoxes v-if="props.showBoxes" :boxes="props.boxes" />
+        <TowerEvidencePath v-if="props.showPath && props.path" :path="props.path" />
         <!-- Marks the box that "Acercar al hallazgo" shows. It has no size of its own on the screen. -->
         <span v-if="target" class="pointer-events-none absolute" :style="targetStyle" data-testid="evidence-zoom-target" aria-hidden="true" />
       </div>

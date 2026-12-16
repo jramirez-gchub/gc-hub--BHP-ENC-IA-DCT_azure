@@ -1,4 +1,4 @@
-# The input API of the real edge `hss-edge` (ADR 0034, draft v1) on the test point P-11. Development only.
+# The input API of the real edge `hss-edge` (ADR 0035, draft v1) on the test point P-11. Development only.
 # `make edge SOURCE=api` adds this file to the `make` Compose project (see Makefile). It switches hss-edge to the source
 # `api`: hss-edge listens for the data of a perception process (events, photos, people samples, camera status and
 # metrics) and sends it to the cloud through the edge-cloud contract. docs/borde/06_api-de-entrada.md has the draft.

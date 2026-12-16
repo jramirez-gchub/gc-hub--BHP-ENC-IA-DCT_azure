@@ -102,6 +102,8 @@ class MqttLink:
         self._client.on_connect = self._handle_connect
         self._client.on_disconnect = self._handle_disconnect
         self._client.on_connect_fail = self._handle_connect_fail
+        self._command_filter: str | None = None
+        self._command_handler: Callable[[str, bytes, object], None] | None = None
 
     @property
     def connected(self) -> bool:
@@ -109,6 +111,13 @@ class MqttLink:
 
     def on_connect(self, handler: Callable[[], None]) -> None:
         self._handlers.append(handler)
+
+    def subscribe_commands(self, topic_filter: str, handler: Callable[[str, bytes, object], None]) -> None:
+        """Subscribe to the command requests of the point on every connect. `handler(topic, payload, jws)` runs on
+        the network thread: it must only queue the message. `jws` is the user property `jws`, or `None`."""
+        self._command_filter = topic_filter
+        self._command_handler = handler
+        self._client.message_callback_add(topic_filter, self._handle_command)
 
     def start(self) -> None:
         properties = Properties(PacketTypes.CONNECT)  # type: ignore[no-untyped-call]
@@ -148,6 +157,8 @@ class MqttLink:
             self._log.warn("mqtt connect refused", reason=str(reason))
             return
         self._log.info("mqtt connected", host=self._host, port=self._port)
+        if self._command_filter is not None:
+            self._client.subscribe(self._command_filter, qos=1)
         for handler in self._handlers:
             handler()
 
@@ -157,3 +168,15 @@ class MqttLink:
     def _handle_connect_fail(self, client: Any, userdata: Any) -> None:
         # The TLS or network error names no secret. Paho retries with the backoff.
         self._log.warn("mqtt connect failed", host=self._host, port=self._port)
+
+    def _handle_command(self, client: Any, userdata: Any, message: Any) -> None:
+        handler = self._command_handler
+        if handler is None:
+            return
+        jws: object = None
+        properties = getattr(message, "properties", None)
+        for key, value in getattr(properties, "UserProperty", None) or []:
+            if key == "jws":
+                jws = value
+                break
+        handler(str(message.topic), bytes(message.payload), jws)

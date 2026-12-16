@@ -385,7 +385,7 @@ async function writeFindings(ctx: Context, added: readonly FindingAddedChange[])
 
 async function writeFindingUpdates(ctx: Context, plan: Plan): Promise<void> {
   for (const change of plan.closed) {
-    await ctx.db.updateTable('tower.finding').set({ closed_at: instant(change.closedAt) }).where('finding_id', '=', change.findingId).where('closed_at', 'is', null).execute(ctx.query)
+    await ctx.db.updateTable('tower.finding').set({ closed_at: instant(change.closedAt), path: change.path && change.path.length > 0 ? JSON.stringify(change.path) : null }).where('finding_id', '=', change.findingId).where('closed_at', 'is', null).execute(ctx.query)
   }
   for (const change of plan.findingEvidence) {
     await ctx.db.updateTable('tower.finding').set({

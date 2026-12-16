@@ -90,6 +90,9 @@ export default defineNuxtConfig({
       // Point scope of a user without a stored scope: 'all' or '' (no points, deny by default). Only `make dev` and
       // the dev .env set 'all'. NUXT_TOWER_MOCK_DEFAULT_SCOPE (old name) still works.
       defaultScope: '',
+      // Points fed by a real device, not by the simulator (comma separated ids). The UI marks them "Datos reales" and
+      // dims the simulated ones next to them. Server side only: a device cannot claim to be real. NUXT_TOWER_REAL_POINT_IDS.
+      realPointIds: 'P-11',
       mockDefaultScope: '',
       // Deprecated since ADR 0020: no effect. Kept so the guard still refuses NUXT_TOWER_MOCK=true in production.
       mock: false,

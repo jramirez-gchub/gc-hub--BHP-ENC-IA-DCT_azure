@@ -643,6 +643,64 @@
         },
         "dataGap": {
           "type": "boolean"
+        },
+        "occupancy": {
+          "type": "object",
+          "properties": {
+            "cameraId": {
+              "type": "string",
+              "maxLength": 16,
+              "pattern": "^P-\\d{2}-(?:PAN|PTZ)-[1-8]$"
+            },
+            "cols": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "rows": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16384
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16384
+                }
+              },
+              "required": [
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            },
+            "cells": {
+              "minItems": 1,
+              "maxItems": 4096,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000
+              }
+            }
+          },
+          "required": [
+            "cameraId",
+            "cols",
+            "rows",
+            "frame",
+            "cells"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -927,6 +985,37 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 40
+        },
+        "path": {
+          "maxItems": 600,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "maxLength": 40,
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16384
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16384
+              }
+            },
+            "required": [
+              "at",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -1249,6 +1338,66 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 315360000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpuPct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gpuPct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "framesVideo": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "framesAnalyzed": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inferenceMs": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60000
             },
             {
               "type": "null"

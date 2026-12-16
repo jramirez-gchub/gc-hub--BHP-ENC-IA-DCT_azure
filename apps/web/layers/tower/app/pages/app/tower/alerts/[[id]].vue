@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Condition, EventTypeId, FindingDetail, FindingListItem, FindingSort, FindingsPage, PointsResponse, ReviewStatus, Severity } from '../../../../../shared/tower'
 import { CONDITION_LABELS, EVENT_TYPE_IDS, EVENT_TYPE_LABELS, REVIEW_LABELS, REVIEW_STATUSES, SEVERITY_LABELS, SHIFT_LABELS, ZONE_KIND_LABELS } from '../../../../../shared/tower'
+import { episodeText } from '../../../../../shared/tower-episode'
 import { fmtDateTime, fmtLatency, fmtTime, fmtTimeSeconds } from '../../../../utils/tower-format'
 
 definePageMeta({ title: 'Alertas y revisión', permission: 'tower:read' })
@@ -67,6 +68,7 @@ const { data, status, error, refresh } = useApi<FindingsPage>('/api/tower/findin
 const { data: fleet } = useApi<PointsResponse>('/api/tower/points')
 const activePoints = computed(() => (fleet.value?.items ?? []).filter(p => p.status !== 'not_activated'))
 const { stale } = useStaleData(computed(() => data.value))
+const { isReal, isDimmed } = useRealPoints(computed(() => data.value))
 const pages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / PAGE_SIZE)))
 
 // ---- detail
@@ -258,6 +260,8 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
                 :key="f.id"
                 data-testid="finding-row"
                 class="cursor-pointer"
+                :class="isDimmed(f.pointId) && f.id !== selectedId && 'opacity-60'"
+                :data-real="isReal(f.pointId) ? 'true' : undefined"
                 :data-state="f.id === selectedId ? 'selected' : undefined"
                 @click="select(f)"
               >
@@ -271,6 +275,8 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
                   <span class="flex items-center gap-1.5">
                     <TowerEventTypeIcon :type-id="f.typeId" />
                     <span>{{ f.typeLabel }}</span>
+                    <TowerRealBadge v-if="isReal(f.pointId)" label="Real · ZED Box" />
+                    <TowerStatusBadge v-else-if="isDimmed(f.pointId)" tone="simulated" label="Datos simulados" />
                   </span>
                   <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <TowerStatusBadge :tone="f.severity === 'critical' ? 'critical' : 'warning'" :label="SEVERITY_LABELS[f.severity]" />
@@ -331,6 +337,8 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
           </p>
           <Skeleton v-else-if="detailLoading && !detail" class="aspect-video w-full" />
           <template v-else-if="detail">
+            <TowerRealBadge v-if="isReal(detail.pointId)" class="self-start" />
+            <TowerStatusBadge v-else-if="isDimmed(detail.pointId)" class="self-start" tone="simulated" label="Datos simulados" />
             <TowerEvidenceViewer :finding="detail" />
 
             <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm" data-testid="finding-metadata">
@@ -344,6 +352,11 @@ const goPage = (n: number) => filters.update({ page: n === 1 ? undefined : Strin
                 Captura
               </dt><dd class="tabular-nums">
                 {{ fmtDateTime(detail.capturedAt) }} ({{ fmtTimeSeconds(detail.capturedAt) }}) · turno {{ SHIFT_LABELS[detail.shift].toLowerCase() }}
+              </dd>
+              <dt class="text-muted-foreground">
+                Duración
+              </dt><dd class="tabular-nums" data-testid="finding-duration">
+                {{ episodeText(detail).text }}
               </dd>
               <dt class="text-muted-foreground">
                 Publicación

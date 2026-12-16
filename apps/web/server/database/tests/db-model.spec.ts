@@ -141,7 +141,13 @@ function buildTables(statements: string[]): Table[] {
       continue
     }
     match = /^ALTER SCHEMA (\w+) TRANSFER \w+\.(\w+)$/.exec(statement)
-    if (match) tables.get(match[2]!)!.schema = match[1]!
+    if (match) {
+      tables.get(match[2]!)!.schema = match[1]!
+      continue
+    }
+    // ALTER TABLE ... ADD <columns>: the new columns go after the existing ones, as in the database.
+    match = /^ALTER TABLE \w+\.(\w+) ADD (.*)$/.exec(statement)
+    if (match) tables.get(match[1]!)!.columns.push(...parseCreateTable(SCHEMA, match[1]!, match[2]!).columns)
   }
   return [...tables.values()].filter(table => table.schema === SCHEMA)
 }

@@ -9,6 +9,9 @@ info:
     El código fuente de los esquemas es `src/messages.ts`. Este archivo lo describe.
     Cada mensaje usa un sobre CloudEvents 1.0 en JSON, de máximo 64 KiB.
     Regla de privacidad: ningún mensaje tiene datos de una persona ni un ID de seguimiento por persona.
+    Excepciones acotadas (ADR 0034, pendientes de validar con el dueño de la torre y el cliente antes de producción):
+    `finding.path` lleva el recorrido de la única persona del hallazgo, solo durante el episodio y sin ID, y
+    `observations.occupancy` lleva conteos anónimos por celda de una grilla, sin ID ni recorrido.
 defaultContentType: application/json
 
 servers:
@@ -495,6 +498,7 @@ components:
       additionalProperties: false
       description: |
         Hallazgo. No tiene campos de identidad de una persona ni de seguimiento por persona.
+        `path` (opcional) es el recorrido de la única persona del hallazgo, solo durante el episodio, sin ID (ADR 0034).
         Condiciones: `cameraId` y `zoneId` pertenecen a `pointId`; `closedAt` existe solo si `status` es `closed`.
       required: [findingId, eventTypeId, severity, pointId, cameraId, zoneId, capturedAt, confidence, condition, frame, boxes, anonymized, anonymizedAt, evidence, status, closedAt]
       properties:
@@ -563,6 +567,22 @@ components:
         groupSize: { type: integer, minimum: 1, maximum: 20, description: Opcional (0.2). Número anónimo de personas del hallazgo. }
         modelVersion: { type: string, maxLength: 40, description: Opcional (0.2). }
         rulesVersion: { type: string, maxLength: 40, description: Opcional (0.2). }
+        path:
+          type: array
+          maxItems: 600
+          description: |
+            Opcional (0.2). Recorrido de la persona del hallazgo durante el episodio, del más antiguo al más nuevo.
+            Cada punto es el pie de la persona (centro del borde inferior del recuadro), en píxeles de `frame`,
+            y debe quedar dentro de `frame`. PRIVACIDAD: solo la persona de este hallazgo, solo durante el episodio,
+            sin ID. El borde lo envía con el hallazgo cerrado (ADR 0034).
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, x, y]
+            properties:
+              at: { $ref: '#/components/schemas/isoTime' }
+              x: { type: integer, minimum: 0, maximum: 16384 }
+              y: { type: integer, minimum: 0, maximum: 16384 }
     evidenceManifest:
       type: object
       additionalProperties: false
@@ -627,6 +647,11 @@ components:
         linkTxKb: { type: [number, 'null'], minimum: 0, maximum: 1000000000, description: Opcional (0.2). Kilobytes enviados desde la muestra anterior. }
         storageUsedPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: Opcional (0.2). }
         uptimeSec: { type: [integer, 'null'], minimum: 0, description: Opcional (0.2). }
+        cpuPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: Opcional (0.2). CPU ocupada de todo el equipo, en %. }
+        gpuPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: Opcional (0.2). Carga de la GPU, en %. }
+        framesVideo: { type: [integer, 'null'], minimum: 0, maximum: 1000000000, description: Opcional (0.2). Cuadros de video que el banco decodificó, anonimizó y publicó desde la muestra anterior. }
+        framesAnalyzed: { type: [integer, 'null'], minimum: 0, maximum: 1000000000, description: Opcional (0.2). Cuadros que el análisis (detector de personas o EPP) procesó desde la muestra anterior. }
+        inferenceMs: { type: [number, 'null'], minimum: 0, maximum: 60000, description: Opcional (0.2). Milisegundos promedio por cuadro analizado. }
 
     # ---- inventario y observaciones (0.2)
     point2d: { type: array, minItems: 2, maxItems: 2, items: { type: number, minimum: -10000, maximum: 10000 }, description: Vértice [x, y] en metros. }
@@ -748,6 +773,7 @@ components:
         Conteos agregados de una zona en un período cerrado de 1 a 60 min (`periodEnd` > `periodStart`).
         `compliant` <= `observations`. `noHelmet` + `noVest` <= `observations` x 2.
         PRIVACIDAD: solo conteos. No hay campo para un identificador de persona ni de seguimiento.
+        `occupancy` (opcional) también es un conteo anónimo: personas por celda de una grilla. Sin ID ni recorrido (ADR 0034).
       required: [pointId, zoneId, periodStart, periodEnd, condition, observations, compliant, noHelmet, noVest, dataGap]
       properties:
         pointId: { $ref: '#/components/schemas/pointId' }
@@ -760,6 +786,26 @@ components:
         noHelmet: { type: integer, minimum: 0, maximum: 1000000 }
         noVest: { type: integer, minimum: 0, maximum: 1000000 }
         dataGap: { type: boolean }
+        occupancy:
+          type: object
+          additionalProperties: false
+          required: [cameraId, cols, rows, frame, cells]
+          description: |
+            Opcional (0.2). Ocupación anónima de la cámara en el período: muestras de persona (el pie) por celda de una
+            grilla `cols` x `rows` sobre el cuadro. `cells` va fila por fila desde arriba a la izquierda y su largo es
+            `cols` x `rows`. `cameraId` pertenece a `pointId`. El borde la adjunta solo a la primera zona de la cámara.
+          properties:
+            cameraId: { $ref: '#/components/schemas/cameraId' }
+            cols: { type: integer, minimum: 1, maximum: 64 }
+            rows: { type: integer, minimum: 1, maximum: 64 }
+            frame:
+              type: object
+              additionalProperties: false
+              required: [width, height]
+              properties:
+                width: { type: integer, minimum: 1, maximum: 16384 }
+                height: { type: integer, minimum: 1, maximum: 16384 }
+            cells: { type: array, minItems: 1, maxItems: 4096, items: { type: integer, minimum: 0, maximum: 10000000 } }
 
     # ---- comandos
     commandBase:

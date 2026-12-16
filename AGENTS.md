@@ -82,8 +82,8 @@ En la respuesta, escribe la verificación en texto corto: el comando y su result
 | Contrato borde–nube | Mensajes entre el borde y la nube. Está en `packages/edge-contract` (borrador v0). |
 | `hss-edge` | Borde real, en Python (`apps/edge`, ADR 0033). Habla con la nube por el contrato borde–nube. En desarrollo es el punto de prueba `P-11`. |
 | `camera-lab` | Banco local de cámaras en Python, en otro repositorio. Es la base oficial del borde real. No entra en este repositorio (ADR 0033). |
-| API de entrada del borde | Entrada HTTP local de `hss-edge` (fuente `api`, ADR 0034, borrador v1). La percepción envía eventos, fotos, muestras de personas, estado de cámaras y métricas. `hss-edge` los convierte al contrato borde–nube. |
-| Emisor de ejemplo | Reemplazo de prueba de la percepción (`apps/edge/dev/api_sender`). Toma del simulador las personas de la cámara virtual y las envía a la API de entrada. Su foto es una carta de ajuste sintética. Solo desarrollo (ADR 0034). |
+| API de entrada del borde | Entrada HTTP local de `hss-edge` (fuente `api`, ADR 0035, borrador v1). La percepción envía eventos, fotos, muestras de personas, estado de cámaras y métricas. `hss-edge` los convierte al contrato borde–nube. |
+| Emisor de ejemplo | Reemplazo de prueba de la percepción (`apps/edge/dev/api_sender`). Toma del simulador las personas de la cámara virtual y las envía a la API de entrada. Su foto es una carta de ajuste sintética. Solo desarrollo (ADR 0035). |
 | Doble de `visionkit` | Reemplazo de prueba del SDK privado `visionkit` en `camera-lab` (`apps/edge/dev/visionkit_standin`). No ejecuta modelos: lee el código de cuadro del flujo `lab-<cámara>` y toma del simulador las personas, el EPP, el celular y la cabeza de ese cuadro. Oculta las cabezas. Sin código o sin verdad, entrega un cuadro negro. Solo desarrollo (ADR 0033). |
 
 ---
@@ -101,7 +101,7 @@ GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS 
 | Semilla congelada de tests | Historial de fecha fija que usan los tests de la aplicación | `fixtures/seed` |
 | Simulador de cámaras y borde (solo desarrollo) | TypeScript, rasterizador propio, MediaMTX (ADR 0016, ADR 0017) | `apps/simulator`, `packages/edge-contract`, `infra/compose.sim.yaml` |
 | Borde real `hss-edge` | Python 3.10 o superior, uv 0.13.12, `paho-mqtt` (MQTT 5 con mTLS), `jsonschema` (ADR 0033). Imagen `gchub-edge:dev` | `apps/edge`, `infra/compose.edge.yaml` |
-| Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/tower/server/persistence` |
+| Base de datos | SQL Server 2025 en Docker (desarrollo y CI) y Azure SQL Database (producción). Acceso con Kysely 0.29.9, `tedious` 20.4.4 y `tarn` 3.1.2 (ADR 0025) | `apps/web/server/database`, `apps/web/layers/tower/server/persistence` |
 | Sesiones | Valkey 9.1 | `infra/compose.yaml` |
 | Identidad | OIDC. En desarrollo: mock-oauth2-server | `infra/idp` |
 
@@ -145,7 +145,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 | Lint, type check o tests del contrato borde–nube | `pnpm --filter @gchub/edge-contract <lint\|typecheck\|test>` |
 | Levantar el borde real `hss-edge` como punto `P-11` (stack en marcha con `make up` o `make dev`) | `make edge` (fuente `fake`) |
 | Levantar `hss-edge` con la fuente `camera-lab`: el banco de `camera-lab` con el doble de `visionkit`, sobre la cámara virtual `p01-pan1` (solo video simulado; `docs/borde/05_integracion-camera-lab-con-doble.md`) | `make edge CAMERA_LAB_DIR=<ruta de un clon de camera-lab>` |
-| Levantar `hss-edge` con la fuente `api`: la API de entrada del borde en `http://127.0.0.1:8780` y un emisor de ejemplo con los datos de la cámara virtual `p01-pan1` (ADR 0034; `docs/borde/06_api-de-entrada.md`) | `make edge SOURCE=api` (`SENDER=0` para no levantar el emisor) |
+| Levantar `hss-edge` con la fuente `api`: la API de entrada del borde en `http://127.0.0.1:8780` y un emisor de ejemplo con los datos de la cámara virtual `p01-pan1` (ADR 0035; `docs/borde/06_api-de-entrada.md`) | `make edge SOURCE=api` (`SENDER=0` para no levantar el emisor) |
 | Prueba de extremo a extremo de cámara virtual, `camera-lab`, `hss-edge` y nube (necesita `make up OBSERVATION_PERIOD=60 HEARTBEAT=15` y `make edge CAMERA_LAB_DIR=<ruta>`; unos 3 min; solo en el equipo) | `make edge-e2e` |
 | Lockfile, lint, type check y tests del borde real en Python 3.10 y 3.12, y vectores del contrato (en contenedores; no necesita Python ni Node) | `make edge-test` (`PYTHON=3.10` para 1 versión) |
 | Todos los tests del doble de `visionkit`, también los que usan numpy y OpenCV, en la imagen `gchub-camera-lab:dev` (la crea `make edge CAMERA_LAB_DIR=<ruta>`) | `./scripts/standin-test.sh` |

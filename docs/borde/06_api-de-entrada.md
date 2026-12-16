@@ -1,6 +1,6 @@
 # 6. API de entrada del borde (borrador v1)
 
-Este documento es el borrador de la API que `hss-edge` ofrece a la percepción. La decisión está en el [ADR 0034](../adr/0034-api-de-entrada-del-borde.md).
+Este documento es el borrador de la API que `hss-edge` ofrece a la percepción. La decisión está en el [ADR 0035](../adr/0035-api-de-entrada-del-borde.md).
 
 - Estado: borrador v1 (`1.0.0-draft`), del 2026-12-15. Los nombres y los formatos pueden cambiar con la respuesta del equipo de percepción.
 - Especificación completa: [`apps/edge/src/hss_edge/api/openapi.json`](../../apps/edge/src/hss_edge/api/openapi.json) (OpenAPI 3.1). El servidor valida cada cuerpo con ese archivo.
@@ -352,11 +352,13 @@ La cuadrícula `ground` permite dibujar el mapa sobre el plano del punto y sumar
 
 ### Qué falta para verlo en la Torre de Control HSS
 
-Nada de esto está implementado:
+Nada de esto está implementado para la fuente `api`:
 
 1. Un mensaje nuevo del contrato borde–nube (`obs/movement`), con las celdas por período.
 2. Una tabla en SQL Server y su ingesta.
 3. Una capa nueva en el mapa de P3, sobre el plano del punto. La vista satelital necesita además la posición geográfica y la orientación del marco local de cada punto.
+
+Relación con el [ADR 0034](../adr/0034-episodios-recorrido-y-ocupacion-anonima.md): la fuente `camera-lab` ya envía a la nube `observations.occupancy`, una grilla de conteos por celda del cuadro de 1 cámara. P5 la muestra como mapa de calor. La fuente `api` no envía ese campo. Una opción más corta que el mensaje nuevo es llenar `occupancy` con las muestras de `POST /v1/frames` (cuadrícula `image`). El movimiento en metros (cuadrícula `ground`) no cabe en ese campo.
 
 Decisiones que el equipo debe tomar antes:
 

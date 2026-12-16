@@ -2,7 +2,7 @@
 
 `hss-edge` es el borde real de la Torre de Control HSS (ADR 0033). Es un paquete Python en `apps/edge`.
 
-Hoy cubre la etapa 2 del ADR 0033 (el canal con la nube), la fuente `camera-lab` de la etapa 3 y la fuente `api` (API de entrada del borde, ADR 0034, borrador v1).
+Hoy cubre la etapa 2 del ADR 0033 (el canal con la nube), la fuente `camera-lab` de la etapa 3 y la fuente `api` (API de entrada del borde, ADR 0035, borrador v1).
 
 - Habla MQTT 5 con TLS mutuo (TLS 1.3 como mínimo) con el broker de la nube.
 - Envía mensajes del contrato borde–nube (`packages/edge-contract`, versión 2, revisión 2.1): `state`, `inventory`, `evt/health`, `tel`, `evt/finding`, `evt/evidence` y `obs`.
@@ -21,11 +21,12 @@ No tiene los comandos ni la configuración que envía la nube (etapa 4).
 | `src/hss_edge/link.py` | Conexión MQTT 5 con mTLS, sesión persistente, Will y reconexión de 1 s a 30 s |
 | `src/hss_edge/outbox.py` | Outbox en disco: un archivo por evento, `id` y `seq` asignados 1 sola vez |
 | `src/hss_edge/agent.py` | Agente: `state` e `inventory` al conectar, latido, telemetría, salud y parada limpia |
-| `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`), la fuente `api` (`api.py`) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
-| `src/hss_edge/api/` | API de entrada del borde (ADR 0034): especificación `openapi.json`, validación con sus esquemas (`schema.py`), servidor HTTP (`server.py`), mapa al contrato (`mapping.py`) y movimiento por celda (`movement.py`) |
+| `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`, la panorámica y la PTZ), la fuente `api` (`api.py`) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
+| `src/hss_edge/api/` | API de entrada del borde (ADR 0035): especificación `openapi.json`, validación con sus esquemas (`schema.py`), servidor HTTP (`server.py`), mapa al contrato (`mapping.py`) y movimiento por celda (`movement.py`) |
 | `src/hss_edge/mapping.py` | Evento del banco → `finding` y `evidence`. Valida cada valor del banco |
 | `src/hss_edge/observer.py` | Conteo de `observations` por zona y período |
 | `src/hss_edge/uploader.py` | Subida de la miniatura: trabajos en disco, reintentos y HTTPS verificado |
+| `src/hss_edge/evidence_fetch.py` | Comando `evidence.fetch`: foto aprobada bajo demanda, tamaño del cuadro desde el JPEG |
 | `src/hss_edge/storage.py` | Archivos privados de la carpeta de datos: escritura atómica, lectura sin enlaces simbólicos |
 | `src/hss_edge/config.py` | Configuración desde variables de entorno |
 | `src/hss_edge/log.py` | Logs JSON, una línea por evento |
@@ -77,17 +78,22 @@ Notas:
 - La fuente solo lee (`GET`). No cambia el banco: no necesita la cabecera `Origin` de las escrituras del banco.
 - Un hilo propio lee el banco cada `HSS_EDGE_CAMERA_LAB_POLL_SEC`. Un banco lento o caído no bloquea el agente.
 - Si el hilo no termina una lectura en 3 períodos (30 s como mínimo), `state` informa la cámara fuera de línea.
+- Cámaras: la panorámica y, si el `inventory` la declara, la PTZ. El banco monta la API de la panorámica en `/api/...` y la de la PTZ en `/ptz/api/...`. El `inventory` une cada rol del banco con su cámara: `panorama` con la cámara de rol `panoramic` y `ptz` con la de rol `ptz` (`P-11-PTZ-1`). Cada cámara tiene su propio estado: video, anonimización, interruptor de dibujos, tamaño de cuadro, personas, recuadros, episodios y observaciones. Un `inventory` sin cámara `ptz` se comporta como antes (solo la panorámica).
+- Privacidad: el número de seguimiento de la panorámica y el de la PTZ son espacios distintos. La fuente no une personas entre cámaras: no hay identidad entre cámaras. Un episodio, un recorrido y una grilla de ocupación pertenecen a 1 sola cámara.
 
-Rutas que lee la fuente:
+Rutas que lee la fuente. Las de la PTZ llevan el prefijo `/ptz`:
 
 | Ruta | Uso |
 | --- | --- |
-| `/api/status` | Estado del video (`live`), resolución del cuadro y dibujos del banco (`overlays`) |
-| `/api/anonimizacion` | Estado de la anonimización (`activa`), fuente (`visionkit`) y mosaico de la cámara (`camera_mosaic`) |
-| `/api/health` | Anonimización por cámara (`camaras.panorama.anonimizada` y `error_anonimizacion`) y estado de la licencia (solo al log, como código) |
-| `/api/observations` | Personas de ahora: recuadro y estado de casco y chaleco |
-| `/api/epp/eventos?limit=100` | Últimos eventos, el más nuevo primero |
-| `/api/epp/eventos/{id}.jpg` | Foto de un evento. El `id` debe cumplir `^[0-9a-f]{12}$` antes de entrar en la ruta |
+| `/api/status`, `/ptz/api/status` | Estado del video (`live`), resolución del cuadro y dibujos de esa cámara (`overlays`). Cada cámara tiene su propio interruptor |
+| `/api/anonimizacion` | Estado de la anonimización (`activa`), fuente (`visionkit`) y mosaico de la cámara (`camera_mosaic`). Es global: la PTZ no tiene `/ptz/api/anonimizacion` |
+| `/api/health` | Anonimización por cámara (`camaras.panorama` y `camaras.ptz`: `anonimizada` y `error_anonimizacion`) y estado de la licencia (solo al log, como código). Es global |
+| `/api/observations`, `/ptz/api/observations` | Personas de ahora de esa cámara: recuadro y estado de casco y chaleco |
+| `/api/epp/eventos?limit=100` | Últimos eventos de las 2 cámaras, el más nuevo primero. Cada evento trae `camera` (`panorama` o `ptz`) |
+| `/api/epp/eventos/{id}.jpg` | Foto de un evento de cualquier cámara. El `id` debe cumplir `^[0-9a-f]{12}$` antes de entrar en la ruta |
+| `/api/frame.jpg`, `/ptz/api/frame.jpg` | Cuadro actual de esa cámara, para el snapshot (`snapshots.py`) |
+| `/api/preview.mjpg`, `/ptz/api/preview.mjpg` | Video MJPEG de esa cámara, que ffmpeg lee para el video en vivo (`live.py`) |
+| `POST /api/ptz/control` | Mueve la PTZ (comando `ptz`, `ptz.py`). Es la única petición POST de `hss-edge` al banco. La sirve la API de la panorámica y mueve la PTZ del banco |
 
 Reglas:
 
@@ -100,40 +106,47 @@ Reglas:
 5. La fuente no envía un evento de más de 1 h de antigüedad.
 6. El recuadro: la fuente une el evento con la persona de `/api/observations` que tiene el mismo número de seguimiento. El número vive solo en memoria, 30 s como máximo (reloj monotónico) y 400 números como máximo. Ningún mensaje ni log lo lleva. Si la persona ya no está, `boxes` va vacía.
 7. La zona del hallazgo: si el nombre de la zona del banco es un `zoneId` o un nombre de zona del `inventory`, la fuente envía ese `zoneId`. Si no, envía `null` y la nube elige la zona de la cámara.
-8. Un evento sin tipo del contrato (`vehiculo`) o de una cámara sin `cameraId` en el `inventory` no sale. La fuente lo cuenta.
+8. Un evento sin tipo del contrato (`vehiculo`) o de una cámara sin `cameraId` en el `inventory` no sale. La fuente lo cuenta. Un evento de la PTZ en un `inventory` sin cámara `ptz` entra en este caso.
+9. Episodios (`src/hss_edge/episodes.py`, ADR 0034). El banco vuelve a armar la alarma de casco o de chaleco cada ~1 s y el seguidor renumera a las personas. Para los tipos `no_helmet` y `no_vest` con número de seguimiento, la fuente envía **un hallazgo por episodio**: `finding` con `status: "open"` al empezar y el mismo `findingId` con `status: "closed"`, `closedAt` y `path` al terminar. Los demás tipos y los eventos sin número siguen como antes (un hallazgo cerrado por evento).
+   - Una alarma de la misma persona se une al episodio si llega a menos de 8 s de la última vez que se vio. Una persona renumerada se une si su recuadro se solapa (IoU ≥ 0,3) o si sus pies están a menos de 0,6 alturas del último punto.
+   - El episodio termina cuando la persona está en regla 5 s seguidos (`closedAt` = primera lectura en regla), cuando no se ve durante 15 s (`closedAt` = última vez vista) o a las 4 h (se cierra y empieza otro).
+   - `path`: los pies de la persona durante el episodio, hasta 600 puntos (se afina a la mitad al llenarse; el último punto es siempre la última posición). Sin número de persona. Hasta 100 episodios abiertos; sobre el tope, el modo antiguo.
+   - Cada cámara tiene sus propios episodios. El estado de la panorámica se guarda en `<HSS_EDGE_DATA_DIR>/camera-lab/episodes.json` y el de la PTZ en `episodes-ptz.json` (8 MiB como máximo cada uno, sin números de seguimiento) cada 10 s y al parar. Tras un reinicio, los episodios que llevan más de 15 s sin verse se cierran; los demás se retoman. Un cierre que el agente no tomó queda en el archivo y sale otra vez (la nube responde `repeated`).
 
-Cámara en línea: el banco informa video `live` y anonimización activa. La anonimización está activa si se cumplen las 2 condiciones:
+Cámara en línea: el banco informa video `live` y anonimización activa, para esa cámara. La anonimización está activa si se cumplen las 2 condiciones:
 
 - `/api/anonimizacion` informa el estado `activa`, la fuente `visionkit` y `camera_mosaic` nulo. La fuente `camara` (el mosaico de la propia cámara) no cuenta: el banco la marca como no verificada.
-- `/api/health` informa `camaras.<rol>.anonimizada` verdadero y `error_anonimizacion` nulo. Un campo que falta no cuenta.
+- `/api/health` informa `camaras.<rol>.anonimizada` verdadero y `error_anonimizacion` nulo, con el rol de la cámara (`panorama` o `ptz`). Un campo que falta no cuenta.
 
-En otro caso la cámara queda fuera de línea en `state` y la fuente envía `evt/health` con `down` y `video_loss`. Un banco que no responde es el mismo caso: el proceso sigue en marcha y lee otra vez en el período siguiente.
+En otro caso la cámara queda fuera de línea en `state` y la fuente envía `evt/health` con `down` y `video_loss` para esa cámara. Un banco que no responde deja las 2 cámaras fuera de línea. Si solo falla `/ptz/api/status`, solo la PTZ queda fuera de línea. En los dos casos el proceso sigue en marcha y lee otra vez en el período siguiente.
 
-ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una foto solo si vio estas 2 condiciones sin cortes desde antes de la hora del evento:
+ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una foto solo si vio estas 2 condiciones sin cortes desde antes de la hora del evento. Las dos se leen para la cámara del evento:
 
 1. La anonimización activa para la cámara del evento (reglas de arriba).
-2. Los dibujos del banco apagados: `/api/status` informa `overlays` en `false`. Con los dibujos encendidos, la foto lleva los recuadros y el número de seguimiento de cada persona (`#4 C- V-`). Un valor que falta o que no es booleano cuenta como encendido. Solo la panorámica informa `overlays`: otra cámara nunca recibe foto.
+2. Los dibujos de esa cámara apagados: el `/api/status` de la panorámica o el `/ptz/api/status` de la PTZ informa `overlays` en `false`. Cada cámara tiene su propio interruptor de dibujos. Con los dibujos encendidos, la foto lleva los recuadros y el número de seguimiento de cada persona (`#4 C- V-`). Un valor que falta o que no es booleano cuenta como encendido.
 
-- Orden de cada ciclo: primero la lista de eventos, después las 3 lecturas de estado. La foto de un evento listado es anterior a la lectura de la lista: el banco la toma al registrar el evento.
-- El inicio de una prueba se toma después de la última de las 3 lecturas. Un banco que no responde es un corte de las 2 condiciones.
+- Orden de cada ciclo: primero la lista de eventos, después las lecturas de estado (las globales y el estado de cada cámara). La foto de un evento listado es anterior a la lectura de la lista: el banco la toma al registrar el evento.
+- El inicio de una prueba se toma después de la última de las lecturas de estado. Un banco que no responde es un corte de las 2 condiciones de las 2 cámaras. Un `/ptz/api/status` que no responde es un corte de las 2 condiciones de la PTZ solamente.
 - Un evento con una hora posterior al inicio de las lecturas de estado del mismo ciclo no se confirma: sale sin foto. El hallazgo sale con su propio `capturedAt`. Si esa hora es futura, la nube la marca como desfase de reloj del borde y usa su hora de recepción (`apps/web/layers/tower/server/edge/map.ts`).
 - Límite: la fuente lee el banco cada `HSS_EDGE_CAMERA_LAB_POLL_SEC`. Un cambio que se deshace entre 2 lecturas (dibujos encendidos y apagados otra vez) no se ve. `camera-lab` no ofrece un contador de cambios (ADR 0033, riesgo aceptado).
 - En otro caso el hallazgo sale sin miniatura y sin manifiesto. El log dice el motivo con un código: `anonymization_not_confirmed`, `drawings_not_confirmed_off`, `event_after_the_proof` o `upload_queue_full`.
 - Al iniciar, los eventos anteriores a la primera lectura salen sin foto.
-- El banco de `camera-lab` enciende sus dibujos en cada inicio y no los guarda. En desarrollo, `infra/camera-lab/entrypoint.py` los apaga con `POST /api/overlays`. En un punto real, alguien debe apagarlos: `hss-edge` solo lee el banco.
+- El banco de `camera-lab` enciende sus dibujos en cada inicio y no los guarda. En desarrollo, `infra/camera-lab/entrypoint.py` los apaga con `POST /api/overlays`. En un punto real, alguien debe apagarlos, en cada cámara (`POST /api/overlays` y `POST /ptz/api/overlays`): `hss-edge` solo lee el banco.
 
 `observations` (`src/hss_edge/observer.py`):
 
 - Períodos alineados a múltiplos de `HSS_EDGE_OBSERVATION_PERIOD_SEC`. El primer período, incompleto, no sale.
 - Zonas: las zonas `monitoring` del `inventory` que incluyen la cámara y activan `no_helmet` o `no_vest`. Hoy cada zona cubre el cuadro completo: el borde no tiene la proyección de metros a imagen.
+- Cada cámara tiene su propio observador. Una zona que incluye las 2 cámaras la observa solo la primera (la panorámica): la nube nunca recibe 2 mensajes para la misma zona y el mismo período. Declara 1 zona `monitoring` por cámara (ejemplo: `Z-P11-MON` para la panorámica y `Z-P11-PTZ` para la PTZ).
 - Una persona con los pies dentro de la zona al menos 1 vez en el período es 1 observación. Es `noHelmet` o `noVest` si una lectura vio el elemento faltante. Es `compliant` si ninguna lectura vio un faltante y al menos 1 lectura vio casco y chaleco.
 - Una persona solo con estados desconocidos cuenta como observación, sin cumplimiento ni incumplimiento. Una persona sin número de seguimiento no cuenta.
 - `dataGap` es `true` si una lectura no tuvo datos (banco caído, sin video o sin anonimización) o si las lecturas cubren menos de la mitad del período.
+- `occupancy` (ADR 0034): en la primera zona de cada cámara el borde agrega una grilla de 32 × 10 celdas sobre el cuadro con los pies de todas las personas del período (también las sin número de seguimiento y las en regla). Solo conteos: sin números de persona ni recorridos. Sale una vez por período y cámara.
 - Límite de memoria: cada zona guarda 1000 números de seguimiento por período como máximo. Un número nuevo sobre el límite no cuenta, el período sale con `dataGap` en `true` y el log registra la cantidad descartada (`camera-lab observations capped`).
 
 ## Fuente `api` (API de entrada del borde)
 
-Borrador v1 (ADR 0034). La percepción envía sus datos a `hss-edge` por HTTP local. La guía para quien envía está en `docs/borde/06_api-de-entrada.md`. La especificación es `src/hss_edge/api/openapi.json`.
+Borrador v1 (ADR 0035). La percepción envía sus datos a `hss-edge` por HTTP local. La guía para quien envía está en `docs/borde/06_api-de-entrada.md`. La especificación es `src/hss_edge/api/openapi.json`.
 
 - El servidor usa `http.server` de la librería estándar y `jsonschema`. No agrega dependencias.
 - El servidor valida cada cuerpo con los esquemas de `openapi.json`. Un cambio de la API empieza en ese archivo.
@@ -150,6 +163,7 @@ Borrador v1 (ADR 0034). La percepción envía sus datos a `hss-edge` por HTTP lo
 - `hss-edge` no comprueba la imagen. Confía en la declaración de la percepción.
 - Una cámara está en línea solo con un informe `online: true` de los últimos 30 s. Un emisor que calla produce `down` con `video_loss`.
 - El número de seguimiento (`track`) vive solo en memoria, dentro del período en curso. No sale en un mensaje, un log, un archivo ni una respuesta.
+- La fuente `api` no envía `finding.path` ni `observations.occupancy` (ADR 0034). No recibe comandos de la nube: el video en vivo, los snapshots, la evidencia bajo demanda y la PTZ necesitan la fuente `camera-lab`. `HSS_EDGE_LIVE_RELAY_URL` con la fuente `api` detiene el inicio.
 - Movimiento: el borde agrega las muestras por celda y por período. Guarda en memoria los últimos 12 períodos por cámara. El dato no sale del borde (`GET /v1/movement`). Sin `cameraId`, la respuesta trae el período en curso y los 2 últimos cerrados por cámara.
 
 ### Emisor de ejemplo
@@ -183,6 +197,49 @@ Content-Length: <bytes>                          X-Content-SHA256: <hex>    X-Po
 - Al iniciar, el proceso borra cada archivo de `uploads/files` sin trabajo (una caída entre las 2 escrituras) y cada archivo `.tmp`.
 - TLS 1.2 como mínimo, con verificación de la cadena y del nombre del servidor. `http.client` no sigue redirecciones: el token nunca sale hacia otro host.
 - El token nunca va a un log ni a la representación de la configuración.
+
+### Evidencia bajo demanda (`evidence.fetch`)
+
+La nube pide la foto de un hallazgo antiguo con el comando firmado `evidence.fetch` (contrato v0.2, `src/hss_edge/evidence_fetch.py`). Se habilita junto con la subida de evidencia (`HSS_EDGE_UPLOAD_URL`).
+
+- Una foto sale solo si pasó la prueba de anonimización y de dibujos apagados cuando salió su hallazgo. Al enviar un hallazgo con miniatura, la fuente guarda `findingId → evento, SHA-256 y tamaño` en `<HSS_EDGE_DATA_DIR>/camera-lab/cleared.json` (los 2000 más recientes, sin fotos). Un hallazgo cuya foto se retuvo no figura ahí.
+- Al llegar el comando, la fuente lee la foto otra vez del banco y la usa solo si el SHA-256 y el tamaño son los de la foto aprobada. Si cambió o ya no existe, la respuesta es `rejected` / `not_found`.
+- `kind: clip` → `rejected` / `unsupported` (este borde no tiene clips). Banco caído o sin respuesta → `failed` / `camera_offline`.
+- Respuesta `ok`: `{kind, sha256, bytes, frame}`. `frame` sale del propio JPEG (marcador SOF0, SOF1 o SOF2). No lleva `boxes`: el hallazgo ya los tiene.
+- La respuesta hace de manifiesto. El archivo entra en la misma cola de subida que la evidencia en vivo (`Uploader.enqueue`) solo después de publicar la respuesta. Con la cola llena, el log registra `evidence not queued: upload queue full`.
+- Ningún log lleva la foto: solo el `findingId` y el resultado.
+
+### Control de la PTZ (`ptz`)
+
+La Torre de Control mueve la PTZ real con el comando firmado `ptz` (contrato v0.2, `src/hss_edge/ptz.py`). Se habilita junto con los otros comandos: con `HSS_EDGE_CAMERA_LAB_PORT` y la llave de firma. Sin esa llave, el borde no recibe comandos.
+
+Acciones del contrato y orden que `hss-edge` envía al banco (`POST /api/ptz/control`):
+
+| Acción | Orden al banco | Resultado |
+| --- | --- | --- |
+| `move` (`panDelta` −45 a 45°, `tiltDelta` −30 a 30°; la inclinación positiva mira hacia arriba) | `{"action": "move", "pan_delta": …, "tilt_delta": …}` | El banco suma los grados a la pose de ahora y limita el resultado al rango de la cámara |
+| `zoom` (`zoomDelta` −10 a 10 pasos) | `{"action": "zoom", "zoom_delta": …}` | Cada paso multiplica el aumento por 1,25, como el simulador. Límite: 1× a 25× |
+| `preset` (`presetId` 1 a 32) | `{"action": "preset", "preset_id": …}` | Solo si el `inventory` declara el preset. Si no, `rejected` / `unsupported` sin tocar la cámara |
+| `home` | `{"action": "home"}` | Si el `inventory` tiene `homePreset`, va a ese preset. Si no, el banco va a su posición de inicio: pan 0°, inclinación 0°, zoom 1×, salvo que `ptz-control.json` del banco indique otra |
+
+- La cámara debe ser la PTZ del `inventory` y la que sirve el banco (`PointMap.role_of_camera`). La panorámica responde `unsupported`. Un `cameraId` desconocido responde `unknown_camera`.
+- El banco espera a que la PTZ se detenga y responde la posición que lee de la cámara: `pan` y `tilt` en grados, `zoom` como aumento. `hss-edge` la revisa (`pan` −180 a 180, `tilt` −90 a 90, `zoom` 1 a 40) y la entrega en `result.position`. Una posición fuera de rango o con otro tipo responde `failed` / `internal`.
+- Plazo total de 10 s para la petición al banco (la aplicación espera 15 s). Un banco que no responde detiene el ciclo del agente 10 s como máximo por comando.
+- La petición lleva `Origin: http://127.0.0.1:<puerto>`: el banco rechaza un POST sin esa cabecera (misma regla que `POST /api/overlays`).
+- Código de error del banco → respuesta del borde:
+
+| Banco | Respuesta |
+| --- | --- |
+| `busy` (la PTZ ocupada con otra orden o con una tarea larga) | `rejected` / `busy` |
+| `not_connected` (la PTZ no está conectada en el banco) | `rejected` / `camera_offline` |
+| `unsupported` (la PTZ no expone zoom) o `preset_not_found` | `rejected` / `unsupported` |
+| `camera_error` (la cámara no aceptó la orden ONVIF), `invalid`, 403 o un código nuevo | `failed` / `internal` |
+| Banco caído | `failed` / `camera_offline` |
+| Plazo vencido, respuesta que no es JSON o demasiado grande | `failed` / `internal` |
+
+- Prioridad del control manual: cada orden manual detiene por 60 s a los módulos automáticos del banco (`cola_ptz` y `seguir_objetivo`). Pasados los 60 s sin órdenes, el módulo sigue.
+- Auditoría: el log tiene `cameraId`, `action`, `status` y `errorCode`. El comando entero lo registra `commands.py` con el `sub` de quien lo emitió. Ningún log lleva la razón del operador ni la respuesta del banco.
+- Requiere la versión de `camera-lab` con `POST /api/ptz/control` (rama `feat/ptz-control-manual`). Con un banco anterior, el banco responde 404 y el comando termina en `failed` / `internal`.
 
 ## Doble de `visionkit`
 
@@ -272,7 +329,7 @@ ADVERTENCIA: el doble de `visionkit` no es un anonimizador. Usa esta forma solo 
 - `make reset` borra también el volumen `edge-upload-tls` (llave y CA de `edge-upload`).
 - Detalle, decisiones y límites: `docs/borde/05_integracion-camera-lab-con-doble.md`.
 
-### Con la fuente `api` (ADR 0034)
+### Con la fuente `api` (ADR 0035)
 
 ADVERTENCIA: usa esta forma solo con datos simulados.
 
@@ -297,7 +354,7 @@ docker build --target runtime -t gchub-edge:dev apps/edge
 - uv construye el paquete con su backend propio (`uv_build`, construcción directa), con `--offline`. Si el paso necesita una descarga, falla.
 - `tests/test_packaging.py` comprueba que la versión de la imagen de uv está dentro del rango `uv_build` de `pyproject.toml`.
 - La etapa `runtime` tiene Python y el entorno virtual. No tiene `pip`, `ensurepip` ni `uv`.
-- La etapa `runtime` actualiza 15 paquetes de Debian (glibc, util-linux, PAM y zlib) con `apt-get install --only-upgrade`. Motivo: la imagen base fijada tiene avisos altos con corrección y el escaneo de la imagen falla. Es temporal: quita cada paquete de la lista cuando el digest de la imagen base lo traiga corregido.
+- La etapa `runtime` actualiza 17 paquetes de Debian (glibc, util-linux, PAM, zlib y shadow) con `apt-get install --only-upgrade`. Motivo: la imagen base fijada tiene avisos altos con corrección y el escaneo de la imagen falla. Es temporal: quita cada paquete de la lista cuando el digest de la imagen base lo traiga corregido.
 - El proceso corre con el usuario `edge` (uid 10001). `ENTRYPOINT ["python", "-m", "hss_edge"]`.
 - El stack de desarrollo construye la imagen con `EDGE_UID=1000`. Motivo: la PKI de desarrollo entrega cada llave del borde al uid 1000, con modo 0600.
 - El inventario de ejemplo queda en `/etc/hss-edge/inventory.P-11.json`.

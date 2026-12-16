@@ -103,6 +103,7 @@ export interface FindingTable {
   boxes: string
   frame_width: number | null
   frame_height: number | null
+  path: string | null
   closed_at: NullableInstant
   live_received_at: NullableInstant
   live_captured_at_edge: NullableInstant
@@ -180,6 +181,7 @@ export interface ObservationPeriodTable {
   no_helmet: number
   no_vest: number
   data_gap: boolean
+  occupancy: string | null
   source: DataSourceValue
 }
 
@@ -222,6 +224,12 @@ export interface TelemetrySampleTable {
   link_tx_kb: number | null
   storage_used_pct: number | null
   source: DataSourceValue
+  // Migration 0004 (contract 2.1): the load of the edge. Columns added after `source`.
+  cpu_pct: number | null
+  gpu_pct: number | null
+  frames_video: number | null
+  frames_analyzed: number | null
+  inference_ms: number | null
 }
 
 // ---- Incidents and maintenance ----
@@ -511,15 +519,15 @@ export const TABLE_COLUMNS = {
   'tower.point': ['point_id', 'name', 'front', 'activation', 'activated_at', 'lat', 'lon', 'software_version', 'model_version', 'rules_version', 'zones_version', 'inventory_doc', 'received_at', 'source'],
   'tower.camera': ['camera_id', 'point_id', 'code', 'role', 'label', 'in_inventory', 'source'],
   'tower.zone': ['zone_id', 'point_id', 'name', 'kind', 'polygon', 'camera_ids', 'active_event_type_ids', 'published_version', 'in_inventory', 'source'],
-  'tower.finding': ['finding_id', 'code', 'event_type_id', 'severity', 'point_id', 'zone_id', 'camera_id', 'captured_at', 'detected_at', 'published_at', 'latency_seconds', 'published_on_time', 'queued_locally', 'shift', 'local_date', 'condition', 'confidence', 'model_version', 'rules_version', 'location_x', 'location_y', 'location_lat', 'location_lon', 'location_estimated', 'group_size', 'clip_seconds', 'evidence_complete', 'boxes', 'frame_width', 'frame_height', 'closed_at', 'live_received_at', 'live_captured_at_edge', 'live_clock_skew_seconds', 'live_zone_source', 'event_id', 'source'],
+  'tower.finding': ['finding_id', 'code', 'event_type_id', 'severity', 'point_id', 'zone_id', 'camera_id', 'captured_at', 'detected_at', 'published_at', 'latency_seconds', 'published_on_time', 'queued_locally', 'shift', 'local_date', 'condition', 'confidence', 'model_version', 'rules_version', 'location_x', 'location_y', 'location_lat', 'location_lon', 'location_estimated', 'group_size', 'clip_seconds', 'evidence_complete', 'boxes', 'frame_width', 'frame_height', 'closed_at', 'live_received_at', 'live_captured_at_edge', 'live_clock_skew_seconds', 'live_zone_source', 'event_id', 'source', 'path'],
   'tower.finding_evidence': ['finding_id', 'kind', 'announced', 'expected_sha256', 'expected_bytes', 'expected_source', 'duration_ms', 'render', 'stored_path', 'stored_at', 'source'],
   'tower.finding_review': ['finding_id', 'status', 'decided_at', 'decided_by_sub', 'decided_by_name', 'decided_by_initials', 'reason', 'note', 'escalated_to', 'source'],
   'tower.finding_preservation': ['finding_id', 'reason', 'at', 'by_sub', 'by_name', 'by_initials', 'source'],
   'tower.finding_trace': ['trace_id', 'finding_id', 'step', 'label', 'at', 'actor_kind', 'actor_id', 'actor_sub', 'actor_name', 'actor_initials', 'detail', 'source'],
-  'tower.observation_period': ['zone_id', 'period_start', 'period_end', 'point_id', 'hour_start', 'shift', 'condition', 'observations', 'compliant', 'no_helmet', 'no_vest', 'data_gap', 'source'],
+  'tower.observation_period': ['zone_id', 'period_start', 'period_end', 'point_id', 'hour_start', 'shift', 'condition', 'observations', 'compliant', 'no_helmet', 'no_vest', 'data_gap', 'source', 'occupancy'],
   'tower.outage': ['outage_id', 'point_id', 'start_at', 'end_at', 'cause', 'note', 'source'],
   'tower.health_event': ['health_id', 'event_id', 'point_id', 'component', 'camera_id', 'status', 'reason', 'observed_at', 'source'],
-  'tower.telemetry_sample': ['point_id', 'minute_start', 'at', 'no_data', 'reason', 'battery_soc_pct', 'solar_w', 'load_w', 'link_type', 'link_latency_ms', 'edge_temp_c', 'inference_fps', 'cameras_online', 'link_tx_kb', 'storage_used_pct', 'source'],
+  'tower.telemetry_sample': ['point_id', 'minute_start', 'at', 'no_data', 'reason', 'battery_soc_pct', 'solar_w', 'load_w', 'link_type', 'link_latency_ms', 'edge_temp_c', 'inference_fps', 'cameras_online', 'link_tx_kb', 'storage_used_pct', 'source', 'cpu_pct', 'gpu_pct', 'frames_video', 'frames_analyzed', 'inference_ms'],
   'tower.incident': ['incident_id', 'point_id', 'component', 'title', 'note', 'opened_at', 'status', 'resolved_at', 'root_cause', 'corrective_action', 'assignee_sub', 'assignee_name', 'assignee_initials', 'sla_response_minutes', 'sla_resolution_minutes', 'response_due_at', 'resolution_due_at', 'sla_proposal', 'sla_tbd_id', 'health_key', 'source'],
   'tower.maintenance': ['maintenance_id', 'point_id', 'kind', 'title', 'start_at', 'end_at', 'impact', 'status', 'excluded_from_availability', 'source'],
   'tower.audit_entry': ['audit_seq', 'audit_id', 'at', 'action', 'user_sub', 'user_name', 'user_initials', 'role', 'target_kind', 'target_id', 'target_code', 'target_version', 'export_id', 'verification_code', 'reason', 'result', 'source'],

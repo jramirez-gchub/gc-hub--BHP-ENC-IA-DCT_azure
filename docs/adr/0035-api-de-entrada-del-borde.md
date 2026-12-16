@@ -1,4 +1,4 @@
-# 0034. API de entrada del borde: `hss-edge` recibe los datos de la percepción por HTTP local
+# 0035. API de entrada del borde: `hss-edge` recibe los datos de la percepción por HTTP local
 
 - Estado: Propuesta (borrador v1). Implementada en desarrollo con el mundo simulado (2026-12-15). Falta la respuesta del equipo de percepción y la prueba con cámaras reales.
 - Fecha: 2026-12-14
@@ -67,6 +67,7 @@ BHP pidió además un mapa de calor del movimiento de personas. El dato de orige
 - Respuesta del equipo de percepción al borrador: formatos, frecuencia de las muestras y qué posición puede entregar.
 - Clip de evidencia: la ruta responde 501. `hss-edge` aún no sube clips.
 - Movimiento hacia la nube: mensaje nuevo del contrato, tabla y capa de P3. Necesita un ADR de privacidad: el principio PR-1 dice "No muestres, cuentes ni ordenes personas". Falta definir el umbral mínimo para no mostrar la ruta de 1 sola persona.
+- Relación con el ADR 0034: la fuente `camera-lab` ya envía a la nube `observations.occupancy`, una grilla de conteos por celda del cuadro, y P5 la muestra como mapa de calor. La fuente `api` no envía ese campo: su movimiento sigue en el borde. Falta decidir si la fuente `api` llena `occupancy` con sus muestras, o si el movimiento en metros es un mensaje aparte. La decisión de privacidad del ADR 0034 está pendiente y aplica a las 2 opciones.
 - Equipo real: decidir entre `127.0.0.1` con token y socket Unix; un usuario del sistema por proceso; cómo se entrega y se rota el token.
 - Proyección de la imagen al suelo: la API acepta metros, pero alguien debe calibrar cada cámara.
 - Vehículos: la API recibe sus recuadros y aún no los usa.

@@ -90,7 +90,7 @@ Reglas de estructura:
 
 ## 7. Base de datos
 
-- El motor es SQL Server y el acceso es Kysely 0.29.9 con `tedious` 20.3.10 y `tarn` 3.1.2 (ADR 0025). Aplica las reglas de la sección 5.4 de `../../AGENTS.md`.
+- El motor es SQL Server y el acceso es Kysely 0.29.9 con `tedious` 20.4.4 y `tarn` 3.1.2 (ADR 0025). Aplica las reglas de la sección 5.4 de `../../AGENTS.md`.
 - No agregues otro driver ni otro ORM sin un ADR nuevo.
 - Obtén la conexión con `db()` (`server/utils/db.ts`). Los handlers no consultan la base de datos de forma directa: usan el puerto de persistencia del layer (`layers/<dominio>/server/persistence/`).
 - La conexión usa las variables `NUXT_DATABASE_*` del `runtimeConfig` privado y el login `gchub_app` (sin DDL). El login `gchub_owner` es solo de las migraciones.

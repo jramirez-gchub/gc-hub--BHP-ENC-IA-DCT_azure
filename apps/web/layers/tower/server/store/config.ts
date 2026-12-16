@@ -15,10 +15,15 @@ export interface SourceConfig {
   defaultScope: 'all' | ''
   /** Deprecated. `NUXT_TOWER_MOCK` has no effect since ADR 0020. The guard still refuses it in production. */
   legacyMock: boolean
+  /** Ids of the points that a real device feeds (`NUXT_TOWER_REAL_POINT_IDS`, comma separated). Default: `P-11`. */
+  realPointIds: string[]
 }
 
+/** The real point of development: the `hss-edge` of a ZED Box (ADR 0033). */
+export const DEFAULT_REAL_POINT_IDS: readonly string[] = ['P-11']
+
 interface RawConfig {
-  tower?: { seedDir?: unknown, seedWaitSeconds?: unknown, defaultScope?: unknown, mockDefaultScope?: unknown, mock?: unknown }
+  tower?: { seedDir?: unknown, seedWaitSeconds?: unknown, defaultScope?: unknown, mockDefaultScope?: unknown, mock?: unknown, realPointIds?: unknown }
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
@@ -26,6 +31,12 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const flag = (value: unknown) => value === true || value === 'true'
 
 export const DEFAULT_SEED_WAIT_SECONDS = 60
+
+/** `P-11, P-12` -> `['P-11', 'P-12']`. Only well formed point ids count. An unset value gives the default. */
+export function parseRealPointIds(value: unknown): string[] {
+  if (typeof value !== 'string') return [...DEFAULT_REAL_POINT_IDS]
+  return [...new Set(value.split(',').map(s => s.trim().toUpperCase()).filter(s => /^P-\d{2}$/.test(s)))]
+}
 
 /** Typed copy of `runtimeConfig.tower` (data source part), with defaults. */
 export function sourceConfig(): SourceConfig {
@@ -38,6 +49,7 @@ export function sourceConfig(): SourceConfig {
     seedWaitSeconds: Number.isInteger(wait) && wait >= 0 && wait <= 3600 ? wait : DEFAULT_SEED_WAIT_SECONDS,
     defaultScope: scope === 'all' ? 'all' : '',
     legacyMock: flag(raw.mock),
+    realPointIds: parseRealPointIds(raw.realPointIds),
   }
 }
 

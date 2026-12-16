@@ -10,6 +10,7 @@ classifiers = ["Private :: Do Not Upload"]
 dependencies = [
   "paho-mqtt>=2.1,<3",
   "jsonschema>=4.23,<5",
+  "cryptography>=50,<51",
 ]
 
 [project.scripts]
@@ -41,7 +42,7 @@ line-length = 120
 target-version = "py310"
 # dev/visionkit_standin: the visionkit stand-in (development image of camera-lab only, never packaged). ruff lints it;
 # mypy does not check it, because it imports numpy and OpenCV, which uv.lock does not have.
-# dev/api_sender: the example sender of the input API (ADR 0034, development only, never packaged). Standard library only.
+# dev/api_sender: the example sender of the input API (ADR 0035, development only, never packaged). Standard library only.
 src = ["src", "tests", "dev/visionkit_standin", "dev/api_sender"]
 
 [tool.ruff.lint]

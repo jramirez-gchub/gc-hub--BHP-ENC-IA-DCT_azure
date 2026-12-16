@@ -4,7 +4,7 @@
 import type { Finding, Health, Telemetry } from '@gchub/edge-contract'
 import type { DatasetFinding, DatasetZone } from '../../shared/tower-compute'
 import { shiftOf } from '../../shared/tower-compute'
-import type { IncidentComponent, PointStatus, TelemetrySample } from '../../shared/tower'
+import type { FindingPathPoint, IncidentComponent, PointStatus, TelemetrySample } from '../../shared/tower'
 import { INCIDENT_COMPONENT_LABELS, PUBLISH_DEADLINE_SECONDS } from '../../shared/tower'
 import type { StoredFinding } from '../store/store'
 
@@ -86,6 +86,17 @@ export function normalizeBoxes(f: Pick<Finding, 'boxes' | 'frame'>, typeLabel: s
     kind: box.kind,
     bbox: [round3(box.bbox[0] / width), round3(box.bbox[1] / height), round3(box.bbox[2] / width), round3(box.bbox[3] / height)],
   }))
+}
+
+/**
+ * Path in pixels of `frame` -> points as fractions of the frame (0 to 1), 4 decimals. The only place that normalizes the
+ * path, as `normalizeBoxes` does for the boxes: the browser draws the fractions as they are. A message without path
+ * gives an empty list.
+ */
+export function normalizePath(f: Pick<Finding, 'path' | 'frame'>): FindingPathPoint[] {
+  const { width, height } = f.frame
+  const round4 = (n: number) => Math.round(n * 10_000) / 10_000
+  return (f.path ?? []).map(point => ({ at: new Date(Date.parse(point.at)).toISOString(), x: round4(point.x / width), y: round4(point.y / height) }))
 }
 
 export function zoneCenter(zone: DatasetZone | undefined): { x: number, y: number } {
@@ -170,6 +181,8 @@ export function mapFinding(f: Finding, ctx: FindingContext): MappedFinding {
     locationEstimated: f.location === undefined,
     frame: f.frame,
   }
+  const path = normalizePath(f)
+  if (path.length) finding.path = path
   return { finding, timing }
 }
 
@@ -188,6 +201,11 @@ export function telemetrySample(t: Telemetry, atMs: number): TelemetrySample {
     camerasOnline: t.camerasOnline,
     linkTxKb: t.linkTxKb ?? null,
     storageUsedPct: t.storageUsedPct ?? null,
+    cpuPct: t.cpuPct ?? null,
+    gpuPct: t.gpuPct ?? null,
+    framesVideo: t.framesVideo ?? null,
+    framesAnalyzed: t.framesAnalyzed ?? null,
+    inferenceMs: t.inferenceMs ?? null,
   }
 }
 

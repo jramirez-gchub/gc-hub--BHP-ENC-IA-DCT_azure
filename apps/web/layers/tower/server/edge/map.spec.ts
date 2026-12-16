@@ -11,6 +11,7 @@ import {
   highestCodeNumber,
   mapFinding,
   normalizeBoxes,
+  normalizePath,
   publicationTiming,
 } from './map'
 import { backoffDelay } from './mqtt'
@@ -56,6 +57,20 @@ describe('codes and zones', () => {
       { label: 'Sin casco', kind: 'person', bbox: [0.1, 0.1, 0.2, 0.5] },
       { label: 'Equipo móvil', kind: 'vehicle', bbox: [0, 0, 0.5, 1] },
     ])
+  })
+})
+
+describe('normalizePath (ADR 0034)', () => {
+  const frame = { width: 1280, height: 720 }
+  it('turns pixels into fractions of the frame with 4 decimals and a canonical time', () => {
+    const path = [{ at: '2026-11-12T13:00:00Z', x: 640, y: 360 }, { at: '2026-11-12T13:00:01.500Z', x: 1000, y: 100 }]
+    expect(normalizePath({ frame, path })).toEqual([
+      { at: '2026-11-12T13:00:00.000Z', x: 0.5, y: 0.5 },
+      { at: '2026-11-12T13:00:01.500Z', x: 0.7813, y: 0.1389 },
+    ])
+  })
+  it('gives an empty path for a finding without one', () => {
+    expect(normalizePath({ frame, path: undefined })).toEqual([])
   })
 })
 
