@@ -42,13 +42,14 @@ test.describe('P5 Punto', { tag: '@p5' }, () => {
 
   test('la cuadrícula agrupa 2 panorámicas y 3 PTZ y una cámara se puede ampliar', { annotation: req('VIS-02', 'HW-02', 'DIF-02') }, async ({ page }) => {
     await openPoint(page, 'P-02')
-    await expect(page.getByTestId('cameras-row-panoramic').locator('[data-testid^="camera-PAN-"]')).toHaveCount(2)
-    await expect(page.getByTestId('cameras-row-ptz').locator('[data-testid^="camera-PTZ-"]')).toHaveCount(3)
+    // The whole test id of a camera card: the buttons inside a card have ids with the same prefix (`camera-PAN-1-live`).
+    await expect(page.getByTestId('cameras-row-panoramic').getByTestId(/^camera-PAN-\d+$/)).toHaveCount(2)
+    await expect(page.getByTestId('cameras-row-ptz').getByTestId(/^camera-PTZ-\d+$/)).toHaveCount(3)
 
     const pan = camera(page, 'PAN-1')
     await expect(pan.getByRole('img', { name: /^Snapshot anonimizado de / })).toBeVisible()
     await pan.getByRole('button', { name: /^Ampliar / }).click()
-    await expect(page.getByTestId('cameras-row-focus').locator('[data-testid^="camera-"]')).toHaveCount(1)
+    await expect(page.getByTestId('cameras-row-focus').getByTestId(/^camera-(PAN|PTZ)-\d+$/)).toHaveCount(1)
     await expect(page.getByTestId('cameras-row-panoramic')).toHaveCount(0)
     await page.getByTestId('cameras-show-all').click()
     await expect(page.getByTestId('cameras-row-panoramic')).toBeVisible()
@@ -68,7 +69,7 @@ test.describe('P5 Punto', { tag: '@p5' }, () => {
     await expect(page.getByRole('img', { name: 'Batería' })).toBeVisible()
   })
 
-  test('Ver en Alertas abre P2 filtrado por el punto y un hallazgo reciente abre su detalle', { annotation: req('PUB-08', 'ALC-03') }, async ({ page }) => {
+  test('Ver en Alertas abre P2 filtrado por el punto y un hallazgo reciente abre su diálogo y su detalle', { annotation: req('PUB-08', 'ALC-03') }, async ({ page }) => {
     await openPoint(page, 'P-03')
     await page.getByRole('link', { name: 'Ver en Alertas' }).click()
     await expect(page).toHaveURL(/\/app\/tower\/alerts\?pointIds=P-03$/)
@@ -76,12 +77,16 @@ test.describe('P5 Punto', { tag: '@p5' }, () => {
     for (const text of await page.getByTestId('finding-row').allTextContents()) expect(text).toContain('P-03')
 
     await openPoint(page, 'P-03')
-    // The labels of REVIEW_LABELS (shared/tower.ts). With the masculine forms, only a pending finding matched: the test
-    // failed when every recent finding of the point had a decision.
-    const recent = page.getByRole('link', { name: /^\d.*(Pendiente|Confirmada|Descartada|Escalada a HSS)$/ }).first()
+    // A recent finding opens in a dialog, with any review status: the point page stays in place behind it.
+    const recent = page.getByTestId('recent-finding').first()
     await expect(recent).toBeVisible()
     await recent.click()
+    const dialog = page.getByTestId('finding-dialog')
+    await expect(dialog.getByTestId('finding-dialog-fields')).toContainText('P-03')
+    await expect(page).toHaveURL(/\/app\/tower\/points\/P-03$/)
+    await dialog.getByTestId('finding-dialog-detail-link').click()
     await expect(page).toHaveURL(/\/app\/tower\/alerts\/[0-9a-f-]{36}$/)
+    await expect(page.getByTestId('finding-metadata')).toContainText('P-03')
   })
 
   test('un punto sin activar muestra el mensaje y vuelve a la flota', { annotation: req('ALC-03', 'ALC-04') }, async ({ page }) => {

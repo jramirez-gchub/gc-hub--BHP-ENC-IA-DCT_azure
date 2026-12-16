@@ -25,9 +25,11 @@ describe('selectAreas', () => {
     [['docs/adr/0031.md', 'README.md'], 'areas=none'],
     [['apps/web/server/tests/api.spec.ts'], 'areas=none'],
     [['scripts/sim-e2e.sh', '.github/workflows/ci.yml'], 'areas=none'],
-    [[`${T}/app/components/TowerDecisionBar.vue`], 'areas=@p2'],
+    [[`${T}/app/components/TowerTrace.vue`], 'areas=@p2'],
+    // The finding dialog of P1 and P5 uses the decision bar of P2.
+    [[`${T}/app/components/TowerDecisionBar.vue`], 'areas=@p1 @p2 @p5'],
     [[`${T}/app/pages/app/tower/points/[id].vue`, `${T}/app/pages/app/tower/reports.vue`], 'areas=@p5 @p8'],
-    [[`${T}/server/api/tower/findings/[id]/decision.post.ts`], 'areas=@live @p2 @p5'],
+    [[`${T}/server/api/tower/findings/[id]/decision.post.ts`], 'areas=@live @p1 @p2 @p5'],
     [[`${T}/app/components/TowerIncidentDialog.vue`], 'areas=@p4 @p5'],
     [['e2e/tests/p3-spatial.e2e.ts'], 'areas=@p3'],
     [['apps/simulator/src/world/types.ts'], 'areas=@live'],
