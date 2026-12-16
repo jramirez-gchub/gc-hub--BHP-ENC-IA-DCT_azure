@@ -8,7 +8,7 @@ Este documento es el borrador de la API que `hss-edge` ofrece a la percepción. 
 
 ADVERTENCIA: en desarrollo usa la API solo con datos simulados. `make edge SOURCE=api` crea hallazgos del punto de prueba `P-11` en la base de desarrollo.
 
-## 6.1 Qué resuelve
+## 7.1 Qué resuelve
 
 El borde tiene 2 partes:
 
@@ -32,7 +32,7 @@ percepción (cámaras, anonimización, modelos)
 | Muestras de personas por cuadro | `POST /v1/frames` | Observaciones EPP (`obs`). El movimiento queda en el borde |
 | FPS de inferencia y temperatura | `POST /v1/metrics` | Telemetría (`tel`) |
 
-## 6.2 Cómo probarla con el mundo simulado
+## 7.2 Cómo probarla con el mundo simulado
 
 Requisitos: Docker con Compose y GNU Make. No necesitas Python ni Node en el equipo.
 
@@ -64,7 +64,7 @@ Un contenedor propio alcanza la API de 2 formas:
 
 PRECAUCIÓN: el puerto está publicado solo en `127.0.0.1` del equipo. Otro equipo de la red no lo alcanza. Es intencional.
 
-## 6.3 Reglas generales
+## 7.3 Reglas generales
 
 | Tema | Regla |
 | --- | --- |
@@ -107,7 +107,7 @@ Todo error tiene el mismo cuerpo. Lleva códigos y rutas. Nunca lleva el valor r
 
 Regla de reintento: reintenta con el mismo cuerpo en 429, en 503 (salvo `upload_not_configured`) y en un corte de conexión. El `eventId` hace el reintento seguro.
 
-## 6.4 Operaciones
+## 7.4 Operaciones
 
 Los ejemplos funcionan en orden, desde la raíz del repositorio, con `make edge SOURCE=api SENDER=0` en marcha. Necesitan `curl`.
 
@@ -269,7 +269,7 @@ curl -sS -X POST http://127.0.0.1:8780/v1/frames \
 Uso en el borde:
 
 - **Observaciones EPP**: por zona y por período, cuántas muestras de personas con y sin casco y chaleco. Es el denominador del cumplimiento en la Torre de Control HSS.
-- **Movimiento**: ver 6.5.
+- **Movimiento**: ver 7.5.
 
 ### `POST /v1/metrics`
 
@@ -302,7 +302,7 @@ curl -sS -X POST http://127.0.0.1:8780/v1/events \
     "frame":{"width":1920,"height":1080},"boxes":[]}]}'
 ```
 
-## 6.5 Propuesta: mapa de calor de movimiento
+## 7.5 Propuesta: mapa de calor de movimiento
 
 BHP pidió ver por dónde se mueven las personas en el frente de trabajo. Esta sección es una propuesta. En esta entrega **el dato llega hasta el borde y no sale de él**.
 
@@ -367,7 +367,7 @@ Decisiones que el equipo debe tomar antes:
 - **Origen de la posición**: quién proyecta la imagen al suelo (la percepción o `hss-edge`) y quién calibra cada cámara.
 - **Seguimiento entre cámaras**: `entries` cuenta 2 veces a una persona que 2 cámaras ven a la vez. `presenceSec` también. Falta definir una regla.
 
-## 6.6 Límites de la API
+## 7.6 Límites de la API
 
 | Límite | Valor |
 | --- | --- |
@@ -385,7 +385,7 @@ Decisiones que el equipo debe tomar antes:
 | Hallazgos pendientes de envío a la nube | 4000: sobre ese valor, 429 a los eventos nuevos. 4500: sobre ese valor, 429 también a los cierres |
 | Eventos que el borde recuerda (idempotencia) | 2000 |
 
-## 6.7 Preguntas abiertas para el equipo de percepción
+## 7.7 Preguntas abiertas para el equipo de percepción
 
 1. ¿La percepción puede entregar la posición en el suelo en metros, o solo el recuadro en la imagen?
 2. ¿Tiene un número de seguimiento por persona dentro de 1 cámara? ¿Cuánto dura?
@@ -398,9 +398,10 @@ Decisiones que el equipo debe tomar antes:
 9. ¿Qué condición de imagen distingue (polvo, noche, niebla)?
 10. ¿Detecta equipos móviles (vehículos) con recuadro y posición?
 
-## 6.8 Qué no demuestra esta entrega
+## 7.8 Qué no demuestra esta entrega
 
 - La API con el sistema real de percepción y con cámaras reales: SIN VERIFICAR.
+- La fuente `api` contra el ambiente DEV de AKS ([ADR 0035](../adr/0035-exposicion-del-borde-en-aks-dev.md)): SIN VERIFICAR. ADVERTENCIA: ese ambiente acepta solo datos simulados o video de banco de prueba, sin personas reales. Con la fuente `api`, usa ahí solo el emisor de ejemplo.
 - La anonimización: el emisor de ejemplo no tiene video. Su foto es sintética.
 - El movimiento en la nube: no existe.
 - El clip de evidencia: no existe.

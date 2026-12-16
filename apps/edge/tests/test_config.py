@@ -409,6 +409,36 @@ def test_create_source_builds_the_api_source(api_env: dict[str, str], tmp_path: 
     assert API_TOKEN not in stream.getvalue() and FAKE_TOKEN not in stream.getvalue()
 
 
+def test_the_upload_presents_the_point_certificate_with_every_source(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The upload gateway of AKS DEV asks for the point certificate (ADR 0035): a target without it gets a final 400."""
+    from hss_edge import sources
+    from hss_edge.log import Logger
+
+    targets: list[Any] = []
+
+    def capture(target: Any) -> Any:
+        targets.append(target)
+        return lambda path, headers, body: 201
+
+    monkeypatch.setattr(sources, "https_sender", capture)
+    upload = {"HSS_EDGE_UPLOAD_URL": "https://web", "HSS_EDGE_UPLOAD_TOKEN": FAKE_TOKEN}
+    with socket.socket() as probe:  # a free port, chosen by the system
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    del env["HSS_EDGE_ALLOW_FAKE_SOURCE"]
+    lab = {"HSS_EDGE_SOURCE": "camera-lab", "HSS_EDGE_CAMERA_LAB_URL": "http://127.0.0.1:8765"}
+    api = {"HSS_EDGE_SOURCE": "api", "HSS_EDGE_API_TOKEN": API_TOKEN, "HSS_EDGE_API_LISTEN": f"127.0.0.1:{port}"}
+    for source_env in (lab, api):
+        config = load_config({**env, **source_env, **upload})
+        source = sources.create_source(config, Logger(io.StringIO()))
+        if isinstance(source, sources.ApiSource):
+            source.stop()
+        assert targets.pop().client_dir == config.tls_dir
+    assert targets == []
+
+
 def test_the_live_relay_is_refused_with_the_api_source(api_env: dict[str, str]) -> None:
     # The live video comes from the bench of `camera-lab`: the source `api` has none.
     with pytest.raises(ConfigError, match="needs HSS_EDGE_SOURCE=camera-lab"):
