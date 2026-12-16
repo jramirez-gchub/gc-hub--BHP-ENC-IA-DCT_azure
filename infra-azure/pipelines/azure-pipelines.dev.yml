@@ -6,7 +6,8 @@
 #             the manifests with example values and YAML check. Pull request code never reaches Azure.
 #   Build   only on `main`. docker build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator` on the
 #           agent, Grype scan of the local image, then docker push with a short-lived token (az acr login, role AcrPush).
-#           The tag is the commit; the deployment uses the digest.
+#           The tag is the commit; the deployment uses the digest. The base images and Grype come from the ACR copy of
+#           the same digest, not from Docker Hub (infra-azure/README.md, "Imágenes base en el ACR").
 #   Deploy  only on `main`. Environment `gchub-infra-aks` (history and optional approvals). Renders the manifests with the digests and
 #           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
 # Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
@@ -156,6 +157,32 @@ stages:
                   scan_dir="$(Agent.TempDirectory)/scan"
                   mkdir -p "$scan_dir"
                   digest_pattern='^sha256:[a-f0-9]{64}$'
+                  # Docker Hub refuses the token request of the hosted agent (401), so the build reads no image from
+                  # Docker Hub. Each Docker Hub image has a copy in the ACR with the same digest (infra-azure/README.md,
+                  # "Imágenes base en el ACR"). MIRRORED gets <login server>/<repository>@<digest>, or the step stops.
+                  hub_pattern='^([a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?):[A-Za-z0-9._-]+@(sha256:[a-f0-9]{64})$'
+                  mirror() {
+                    local image=$1
+                    # The text comes from the Dockerfile: no "##vso[" logging command reaches the log.
+                    local shown=${image//[^A-Za-z0-9._:\/@-]/?}
+                    [[ "$image" =~ $hub_pattern ]] \
+                      || { echo "base image is not a pinned Docker Hub image: $shown" >&2; exit 1; }
+                    local repository=${BASH_REMATCH[1]} digest=${BASH_REMATCH[3]} first=${BASH_REMATCH[1]%%/*}
+                    if [[ "$first" == *.* || "$first" == localhost ]]; then
+                      echo "base image has a registry host: $shown" >&2
+                      exit 1
+                    fi
+                    local source="docker.io/$repository"
+                    [[ "$repository" == */* ]] || source="docker.io/library/$repository"
+                    az acr repository show --name "$ACR_NAME" --image "$repository@$digest" --output none </dev/null 2>/dev/null || {
+                      echo "missing in the ACR: $shown. Run once: az acr import --name $ACR_NAME" \
+                        "--source $source@$digest --image ${image%@*}" >&2
+                      exit 1
+                    }
+                    MIRRORED="$login_server/$repository@$digest"
+                  }
+                  mirror "${{ variables.GRYPE_IMAGE }}"
+                  grype_image=$MIRRORED
                   # No command substitution around publish: set -e stays active, so a failed scan stops the step
                   # before docker push. The result goes to the global variable PUBLISHED.
                   publish() {
@@ -163,11 +190,22 @@ stages:
                     local ref="$login_server/$repository:$IMAGE_TAG"
                     local args=(--file "$dockerfile" --tag "$ref" --platform linux/amd64)
                     [[ -n "$target" ]] && args+=(--target "$target")
+                    # Every FROM of the Dockerfile is a pinned Docker Hub image (mirror stops on anything else).
+                    # --build-context replaces it with the ACR copy of the same digest: the Dockerfile does not change.
+                    # Docker reads FROM in any case and with indentation. No FROM found (or no file) stops the step.
+                    local base bases=0
+                    while read -r base; do
+                      mirror "$base"
+                      args+=(--build-context "$base=docker-image://$MIRRORED")
+                      bases=$((bases + 1))
+                    done < <(sed -nE 's/^[[:space:]]*[Ff][Rr][Oo][Mm][[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?([^[:space:]]+).*$/\2/p' "$dockerfile" | sort -u)
+                    (( bases > 0 )) || { echo "no base image in $dockerfile" >&2; exit 1; }
                     DOCKER_BUILDKIT=1 docker build "${args[@]}" .
                     docker save --output "$scan_dir/image.tar" "$ref"
                     echo "scan $ref"
-                    # The template expression takes the pinned image of this file: a variable group cannot replace it.
-                    docker run --rm --volume "$scan_dir:/scan:ro" "${{ variables.GRYPE_IMAGE }}" docker-archive:/scan/image.tar \
+                    # grype_image is the ACR copy of GRYPE_IMAGE, the pinned image of this file (template expression):
+                    # a variable group cannot replace it.
+                    docker run --rm --volume "$scan_dir:/scan:ro" "$grype_image" docker-archive:/scan/image.tar \
                       --only-fixed --fail-on critical --output table --quiet
                     rm -f "$scan_dir/image.tar"
                     docker push "$ref" | tee "$scan_dir/push.log"

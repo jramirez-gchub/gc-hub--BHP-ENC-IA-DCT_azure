@@ -528,7 +528,7 @@ abbr.sigla { text-decoration: none; }
   </div>
   <div class="card small"><h3>Ambiente DEV en AKS (no es el PoV)</h3><ul class="small">
     <li><code>infra-azure/</code> despliega en un AKS propio el mismo stack que <code>make dev</code>: modo <code>sim</code>, mundo simulado, SQL Server, Valkey e IdP de prueba.</li>
-    <li>Pipeline de Azure DevOps: <code>Validate</code> en cada pull request; <code>Build</code> (Grype antes del push al ACR) y <code>Deploy</code> solo en <code>main</code>.</li>
+    <li>Pipeline de Azure DevOps: <code>Validate</code> en cada pull request; <code>Build</code> (Grype antes del push al ACR) y <code>Deploy</code> solo en <code>main</code>. El build no usa Docker Hub: lee la imagen base y Grype de una copia en el ACR, con la misma digest.</li>
     <li>Secretos solo en Key Vault, leídos con Workload Identity. Entrada por App Routing con TLS y lista de IP.</li>
     <li>Borde de la oficina (<code>P-11</code>): 3 puertos en 1 IP propia, solo desde la IP de la oficina. MQTT 8883 con mTLS, subida 8443 por un gateway NGINX con mTLS y RTSP 8554 sin TLS, solo con video de banco de prueba, sin personas reales (<code>HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video</code>).</li>
   </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0035">ADR 0035</span></p></div>

@@ -128,6 +128,24 @@ PRECAUCIÓN: los certificados de la PKI del simulador duran 30 días. Cada despl
 
 PRECAUCIÓN: el despliegue no borra recursos que salen de los manifiestos. Bórralos a mano con `kubectl -n gchub-dev delete`.
 
+### Imágenes base en el ACR
+
+El stage `Build` no descarga imágenes de Docker Hub. Docker Hub rechaza el pedido de token del agente de Microsoft con `401 Unauthorized`. El build usa una copia de cada imagen en el ACR, con la misma digest:
+
+- Cada `FROM` de `apps/web/Dockerfile` y `apps/simulator/Dockerfile` recibe un `--build-context` hacia `<ACR>.azurecr.io/<repositorio>@<digest>`. Los Dockerfiles no cambian: `make dev` y el CI de GitHub siguen con Docker Hub.
+- Grype (`GRYPE_IMAGE` del pipeline) corre desde `<ACR>.azurecr.io/anchore/grype@<digest>`.
+- Si una imagen no está en el ACR, el stage se detiene antes del build y muestra el comando `az acr import` que falta.
+- Si un `FROM` no es una imagen de Docker Hub con digest, el stage se detiene.
+
+PRECAUCIÓN: Renovate cambia la digest de `node` en los Dockerfiles. Grype cambia a mano, en `GRYPE_IMAGE` del pipeline y en `scripts/scan-images.sh`. Después de cada cambio de digest, importa la digest nueva al ACR antes de fusionar el pull request. Si no lo haces, el stage `Build` de `main` falla.
+
+Importa una imagen con tu usuario de Azure (`AcrPush` no permite `az acr import`). Usa un rol personalizado con `Microsoft.ContainerRegistry/registries/importImage/action` y lectura del ACR, o `Contributor` por tiempo limitado. El ACR descarga la imagen con su propia IP:
+
+```bash
+az acr import --name <ACR> --source docker.io/library/node@<digest> --image node:24-alpine
+az acr import --name <ACR> --source docker.io/anchore/grype@<digest> --image anchore/grype:v0.122.1
+```
+
 ## Borde fuera del clúster (`P-11`)
 
 Un `hss-edge` que corre en la oficina llega al ambiente por 3 puertos de la IP `gchub-dev-edge-pip` (nombre `EDGE_HOST`). Decisión: [ADR 0035](../docs/adr/0035-exposicion-del-borde-en-aks-dev.md).
