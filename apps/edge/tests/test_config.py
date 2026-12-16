@@ -180,13 +180,14 @@ def test_plain_rtsp_outside_the_local_network_needs_the_switch(lab_env: dict[str
         assert config.live is not None
     # Over the internet (the edge port 8554 of the AKS DEV environment, ADR 0035): only with the explicit switch.
     for url in ["rtsp://gchub-dev-edge.westus2.cloudapp.azure.com:8554", "rtsp://20.30.40.60:8554"]:
-        for value in [None, "1", "yes", "simulated-video-only "]:
+        # The old value `simulated-video-only` no longer counts: an old configuration fails closed.
+        for value in [None, "1", "yes", "test-bench-video ", "simulated-video-only"]:
             env = {**lab_env, "HSS_EDGE_LIVE_RELAY_URL": url}
             if value is not None:
                 env["HSS_EDGE_ALLOW_PLAIN_RTSP"] = value
-            with pytest.raises(ConfigError, match="HSS_EDGE_ALLOW_PLAIN_RTSP=simulated-video-only"):
+            with pytest.raises(ConfigError, match="HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video"):
                 load_config(env)
-        switch = {"HSS_EDGE_LIVE_RELAY_URL": url, "HSS_EDGE_ALLOW_PLAIN_RTSP": "simulated-video-only"}
+        switch = {"HSS_EDGE_LIVE_RELAY_URL": url, "HSS_EDGE_ALLOW_PLAIN_RTSP": "test-bench-video"}
         assert load_config({**lab_env, **switch}).live is not None
 
 

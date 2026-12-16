@@ -17,7 +17,7 @@
 | `HSS_EDGE_UPLOAD_TOKEN` | Required with `HSS_EDGE_UPLOAD_URL`. Bearer token, 32 to 512 visible ASCII characters |
 | `HSS_EDGE_UPLOAD_CA_FILE` | Optional. PEM file of the CA that signs the upload server. Default: the system store |
 | `HSS_EDGE_LIVE_RELAY_URL` | Optional. Cloud media relay for live video: `rtsp://host:port` only. Needs `camera-lab` |
-| `HSS_EDGE_ALLOW_PLAIN_RTSP` | Must be `simulated-video-only` for a relay outside the local network (ADR 0035) |
+| `HSS_EDGE_ALLOW_PLAIN_RTSP` | Must be `test-bench-video` for a relay outside the local network (ADR 0035) |
 | `HSS_EDGE_FFMPEG` | Optional. Path of the ffmpeg binary of the live publisher. Default `ffmpeg` |
 | `HSS_EDGE_CMD_SIGNING_KEY` | Optional. Ed25519 key (PEM) of the cloud commands. Default `<TLS dir>/cmd-signing.pub` |
 
@@ -232,7 +232,8 @@ def _upload(env: Mapping[str, str]) -> UploadConfig | None:
     return UploadConfig(host, port or 443, token, ca_file)
 
 
-PLAIN_RTSP_ACK = "simulated-video-only"
+# Test-bench video: simulated video, or a bench camera that never shows real people (ADR 0035, decision 7).
+PLAIN_RTSP_ACK = "test-bench-video"
 
 
 def _local_network_host(host: str) -> bool:
@@ -252,11 +253,11 @@ def _live(env: Mapping[str, str], source: str, tls_dir: Path) -> LiveRelayConfig
         raise ConfigError("HSS_EDGE_LIVE_RELAY_URL needs HSS_EDGE_SOURCE=camera-lab (the video comes from the bench)")
     host, port = _url_parts("HSS_EDGE_LIVE_RELAY_URL", url, "rtsp")
     # RTSP has no TLS: the video and the session token travel in clear. Over the internet (the AKS DEV edge port 8554)
-    # that is accepted for simulated video only, and the operator says so explicitly (ADR 0035).
+    # that is accepted for test-bench video only (never real people), and the operator says so explicitly (ADR 0035).
     if not _local_network_host(host) and env.get("HSS_EDGE_ALLOW_PLAIN_RTSP", "") != PLAIN_RTSP_ACK:
         raise ConfigError(
             "HSS_EDGE_LIVE_RELAY_URL is outside the local network and RTSP has no TLS: "
-            f"set HSS_EDGE_ALLOW_PLAIN_RTSP={PLAIN_RTSP_ACK} (simulated video only, ADR 0035)"
+            f"set HSS_EDGE_ALLOW_PLAIN_RTSP={PLAIN_RTSP_ACK} (test-bench video only, never real people, ADR 0035)"
         )
     ffmpeg = env.get("HSS_EDGE_FFMPEG", "").strip() or "ffmpeg"
     key = Path(env.get("HSS_EDGE_CMD_SIGNING_KEY", "").strip() or tls_dir / "cmd-signing.pub")

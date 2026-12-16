@@ -4,7 +4,7 @@ Este documento explica cómo conectar un `hss-edge` que corre en la oficina con 
 
 Estado al 2026-12-16: Propuesta. Sin probar contra el AKS.
 
-ADVERTENCIA: el puerto 8554 del video no tiene TLS. Una persona en la ruta de red puede leer o cambiar el video. Usa solo el doble de `visionkit` con la cámara virtual del simulador. No conectes una cámara real a este ambiente: el IdP de prueba acepta cualquier usuario (ADR 0032).
+ADVERTENCIA: el puerto 8554 del video no tiene TLS. Una persona en la ruta de red puede leer o cambiar el video. Usa solo video de banco de prueba: el doble de `visionkit` con la cámara virtual del simulador, o una cámara del banco que nunca muestra personas reales (ADR 0035, decisión 7). No muestres personas reales en este ambiente: el IdP de prueba acepta cualquier usuario (ADR 0032).
 
 ## Puertos
 
@@ -14,7 +14,7 @@ Los 3 puertos están en `EDGE_HOST` (por ejemplo `gchub-dev-edge.westus2.cloudap
 | --- | --- | --- |
 | TCP 8883 | MQTT 5 con TLS mutuo | `HSS_EDGE_MQTT_URL=mqtts://<EDGE_HOST>:8883` |
 | TCP 8443 | Subida de evidencia y de snapshots | `HSS_EDGE_UPLOAD_URL=https://<EDGE_HOST>:8443` |
-| TCP 8554 | Publicación RTSP del video en vivo | `HSS_EDGE_LIVE_RELAY_URL=rtsp://<EDGE_HOST>:8554` y `HSS_EDGE_ALLOW_PLAIN_RTSP=simulated-video-only` |
+| TCP 8554 | Publicación RTSP del video en vivo | `HSS_EDGE_LIVE_RELAY_URL=rtsp://<EDGE_HOST>:8554` y `HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video` |
 
 ## Archivos del equipo
 
@@ -30,7 +30,7 @@ Los pasos para copiar esos archivos están en `infra-azure/README.md`.
 ## Modos de prueba
 
 1. Fuente `fake`: solo el canal MQTT. El punto aparece en la Torre de Control con 1 cámara en línea, sin hallazgos ni video. Variables: `HSS_EDGE_SOURCE=fake` y `HSS_EDGE_ALLOW_FAKE_SOURCE=1`. La subida y el video no se activan con esta fuente.
-2. Fuente `camera-lab` con el doble de `visionkit`: los 3 canales. El doble necesita el video y la verdad del simulador. El ambiente DEV de AKS no publica esos puertos: el banco usa el simulador del equipo de la oficina (`make up`, documento 5). Sin `HSS_EDGE_ALLOW_PLAIN_RTSP=simulated-video-only`, `hss-edge` no inicia con un relé fuera de la red local.
+2. Fuente `camera-lab` con el doble de `visionkit`: los 3 canales. El doble necesita el video y la verdad del simulador. El ambiente DEV de AKS no publica esos puertos: el banco usa el simulador del equipo de la oficina (`make up`, documento 5). Sin `HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video`, `hss-edge` no inicia con un relé fuera de la red local.
 
 ## Comprobaciones
 

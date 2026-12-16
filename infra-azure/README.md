@@ -138,7 +138,7 @@ Un `hss-edge` que corre en la oficina llega al ambiente por 3 puertos de la IP `
 | TCP 8443 | Subida de evidencia y de snapshots | TLS, certificado del punto con CN igual a `X-Point-Id`, token Bearer |
 | TCP 8554 | Publicación del video en vivo (RTSP) | Token de `live.start`. Sin TLS |
 
-ADVERTENCIA: el puerto 8554 no tiene TLS. El video y el token de la sesión pasan en claro por internet, y una persona en la ruta de red puede leer o cambiar los cuadros. Usa solo el doble de `visionkit` con la cámara virtual del simulador. `hss-edge` exige `HSS_EDGE_ALLOW_PLAIN_RTSP=simulated-video-only` para publicar en ese puerto. No conectes una cámara real a este ambiente (ADR 0032 y ADR 0035).
+ADVERTENCIA: el puerto 8554 no tiene TLS. El video y el token de la sesión pasan en claro por internet, y una persona en la ruta de red puede leer o cambiar los cuadros. Usa solo video de banco de prueba: el doble de `visionkit` con la cámara virtual del simulador, o una cámara del banco que nunca muestra personas reales. `hss-edge` exige `HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video` para publicar en ese puerto. No muestres personas reales en este ambiente (ADR 0032 y ADR 0035).
 
 Prepara el equipo de la oficina:
 
