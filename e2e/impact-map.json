@@ -186,7 +186,8 @@
         "apps/web/layers/tower/app/components/TowerPrivacyStrip.vue",
         "apps/web/layers/tower/app/components/TowerStatusBadge.vue",
         "apps/web/layers/tower/app/components/TowerEventTypeIcon.vue",
-        "apps/web/layers/tower/app/components/TowerStaleBanner.vue"
+        "apps/web/layers/tower/app/components/TowerStaleBanner.vue",
+        "apps/web/layers/tower/app/components/TowerRealBadge.vue"
       ],
       "areas": "all",
       "why": "Shared by every screen, the session, the stack or the test setup."
@@ -281,14 +282,37 @@
     },
     {
       "paths": [
-        "apps/web/layers/tower/app/pages/app/tower/alerts/**",
+        "apps/web/layers/tower/app/components/TowerFindingDialog.vue",
         "apps/web/layers/tower/app/components/TowerDecisionBar.vue",
         "apps/web/layers/tower/app/components/TowerEvidenceViewer.vue",
         "apps/web/layers/tower/app/components/TowerEvidenceBoxes.vue",
         "apps/web/layers/tower/app/components/TowerEvidenceZoom.vue",
-        "apps/web/layers/tower/app/components/TowerTrace.vue",
+        "apps/web/layers/tower/app/components/TowerEvidencePath.vue",
         "apps/web/layers/tower/app/composables/useEvidenceExport.ts",
         "apps/web/layers/tower/app/utils/tower-evidence-export.ts"
+      ],
+      "areas": [
+        "@p1",
+        "@p2",
+        "@p5"
+      ],
+      "why": "The finding dialog of P1 and P5 shows the same evidence viewer, decision bar and evidence export as the page of P2."
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/composables/useRealPoints.ts"
+      ],
+      "areas": [
+        "@p1",
+        "@p2",
+        "@p4",
+        "@p5"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/alerts/**",
+        "apps/web/layers/tower/app/components/TowerTrace.vue"
       ],
       "areas": [
         "@p2"
@@ -299,6 +323,7 @@
         "apps/web/layers/tower/server/api/tower/findings/**"
       ],
       "areas": [
+        "@p1",
         "@p2",
         "@p5",
         "@live"
@@ -352,6 +377,7 @@
         "apps/web/layers/tower/app/components/TowerPtzPad.vue",
         "apps/web/layers/tower/app/components/TowerLivePlayer.vue",
         "apps/web/layers/tower/app/components/TowerLineChart.vue",
+        "apps/web/layers/tower/app/components/TowerOccupancyMap.vue",
         "apps/web/layers/tower/app/composables/useWhepPlayer.ts",
         "apps/web/layers/tower/server/api/tower/cameras/**"
       ],

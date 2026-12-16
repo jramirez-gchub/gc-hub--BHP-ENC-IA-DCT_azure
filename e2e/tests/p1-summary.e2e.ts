@@ -53,13 +53,24 @@ test.describe('P1 Resumen', { tag: '@p1' }, () => {
     await expectEventTypeIcons(feedItems(page))
   })
 
-  test('una alerta del feed abre P2 con la alerta elegida y Ver todas abre P2 filtrado', { annotation: req('PUB-01', 'PUB-02', 'PUB-08') }, async ({ page }) => {
+  test('una alerta del feed abre su diálogo, Ver detalle abre P2 con esa alerta y Ver todas abre P2 filtrado', { annotation: req('PUB-01', 'PUB-02', 'PUB-08') }, async ({ page }) => {
     // 7 days: the current shift can start without critical findings.
     await page.goto('/app/tower?period=7d')
     await expect(feedItems(page).first()).toBeVisible()
-    const href = await feedItems(page).first().getAttribute('href')
-    expect(href).toMatch(/^\/app\/tower\/alerts\/[0-9a-f-]{36}$/)
     await feedItems(page).first().click()
+    // The finding opens in a dialog: the feed stays in place behind it.
+    const dialog = page.getByTestId('finding-dialog')
+    await expect(dialog.getByTestId('finding-dialog-fields')).toBeVisible()
+    await expect(page).toHaveURL(/\/app\/tower\?period=7d$/)
+    // The feed is live: a new finding can take the first place before the click. The dialog must show a finding of the feed.
+    const code = /^\s*(\S+) · /.exec(await dialog.getByRole('heading').innerText())?.[1]
+    expect(code).toBeTruthy()
+    await expect(page.getByTestId('critical-feed')).toContainText(code!)
+
+    const detailLink = dialog.getByTestId('finding-dialog-detail-link')
+    const href = await detailLink.getAttribute('href')
+    expect(href).toMatch(/^\/app\/tower\/alerts\/[0-9a-f-]{36}$/)
+    await detailLink.click()
     await expect(page).toHaveURL(new RegExp(`${href}$`))
     await expect(page.getByTestId('finding-metadata')).toBeVisible()
 
