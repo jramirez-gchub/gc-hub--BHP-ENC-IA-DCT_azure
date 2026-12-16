@@ -30,6 +30,7 @@ resources:
   - media-relay.yaml
   - web.yaml
   - ingress.yaml
+  - edge-exposure.yaml
 
 generatorOptions:
   disableNameSuffixHash: false
@@ -62,3 +63,7 @@ configMapGenerator:
   - name: link-config
     files:
       - toxiproxy.json=config/toxiproxy.json
+  # NGINX of the edge upload gateway (edge-exposure.yaml, ADR 0035).
+  - name: edge-gateway-config
+    files:
+      - edge-gateway.conf=config/edge-gateway.conf

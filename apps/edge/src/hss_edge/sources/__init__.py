@@ -17,7 +17,10 @@ from .fake import FakeSource
 def _uploader(config: Config, log: Logger) -> Uploader | None:
     if config.upload is None:
         return None
-    target = UploadTarget(config.upload.host, config.upload.port, config.upload.token, config.upload.ca_file)
+    # The point certificate goes along: the upload gateway of AKS DEV asks for it (ADR 0035).
+    target = UploadTarget(
+        config.upload.host, config.upload.port, config.upload.token, config.upload.ca_file, config.tls_dir
+    )
     return Uploader(config.data_dir / "uploads", config.point_id, target.token, https_sender(target), log)
 
 

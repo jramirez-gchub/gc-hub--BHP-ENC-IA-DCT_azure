@@ -27,9 +27,11 @@ ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuari
 | --- | --- | --- |
 | `web` (Nuxt, target `dev`) | Deployment, 1 réplica, `Recreate` | Ingress `https://<APP_HOST>` |
 | `idp` (mock-oauth2-server) | Deployment | Ingress `https://<IDP_HOST>` |
-| `media-relay` (MediaMTX) | Deployment | UDP 8190 por balanceador con IP pública estática |
+| `media-relay` (MediaMTX) | Deployment | UDP 8190 por balanceador con IP pública estática. TCP 8554 (RTSP del borde) por `edge-rtsp`, solo desde `EDGE_ALLOWED_CIDRS` |
+| `mqtt` (Mosquitto) | StatefulSet | Dentro del clúster. TCP 8883 por `edge-mqtt`, solo desde `EDGE_ALLOWED_CIDRS` |
+| `edge-gateway` (NGINX, subida del borde) | Deployment | TCP 8443 por `edge-upload`, solo desde `EDGE_ALLOWED_CIDRS` (ADR 0035) |
 | `simulator` (consola, 10 puntos) | StatefulSet | Solo `kubectl port-forward` |
-| `valkey`, `mssql`, `mqtt`, `link`, `mediamtx` | StatefulSet o Deployment | Solo dentro del clúster |
+| `valkey`, `mssql`, `link`, `mediamtx` | StatefulSet o Deployment | Solo dentro del clúster |
 | `mssql-tls`, `pki`, `db-init`, `db-migrate` | Job de un solo uso | Cada despliegue los ejecuta otra vez |
 
 ## Prerrequisitos
@@ -68,7 +70,7 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
      APP_HOST=<host de la aplicación> IDP_HOST=<host del IdP> infra-azure/scripts/bootstrap-keyvault.sh
    ```
 
-   El script no cambia un secreto que ya existe. Crea también el espacio de nombres `gchub-dev` y la clase de almacenamiento `gchub-dev-nfs` (`k8s/cluster/`): necesita permisos de administración del clúster. Al final muestra `TENANT_ID`, `WORKLOAD_CLIENT_ID` y `TLS_CERT_URI`.
+   El script no cambia un secreto que ya existe. Crea también el espacio de nombres `gchub-dev` y la clase de almacenamiento `gchub-dev-nfs` (`k8s/cluster/`): necesita permisos de administración del clúster. Crea la IP `gchub-dev-edge-pip` de los puertos del borde, con la etiqueta DNS `EDGE_DNS_LABEL` (por defecto `gchub-dev-edge`), y el certificado `gchub-dev-edge-tls` (ADR 0035). Al final muestra `TENANT_ID`, `WORKLOAD_CLIENT_ID`, `TLS_CERT_URI`, `EDGE_HOST` y `EDGE_TLS_CERT_NAME`.
 2. Crea el grupo de variables `gchub-aks-dev` en Azure DevOps. Ninguna variable es secreta. El nombre de la conexión de servicio no va en el grupo: Azure DevOps lo necesita al compilar el pipeline, así que está en `AZURE_SERVICE_CONNECTION` del YAML (`azure-connection`):
 
    | Variable | Ejemplo |
@@ -83,6 +85,9 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
    | `IDP_HOST` | `gchub-dev-idp.westus2.cloudapp.azure.com` |
    | `TLS_CERT_URI` | salida del paso 1 (`https://<key vault>.vault.azure.net/certificates/gchub-dev-tls`) |
    | `ALLOWED_CIDRS` | `203.0.113.0/24,198.51.100.7/32` (máximo 40 rangos, cada uno `/16` o más estrecho en IPv4 y `/48` en IPv6) |
+   | `EDGE_HOST` | salida del paso 1 (`gchub-dev-edge.westus2.cloudapp.azure.com`) |
+   | `EDGE_TLS_CERT_NAME` | salida del paso 1 (`gchub-dev-edge-tls`) |
+   | `EDGE_ALLOWED_CIDRS` | IP pública de la oficina del borde, como `/32` (máximo 4 rangos, cada uno público y `/29` o más estrecho en IPv4, `/64` en IPv6). Solo esos rangos llegan a los puertos del borde |
 
 3. Crea el pipeline en Azure DevOps desde `infra-azure/pipelines/azure-pipelines.dev.yml`.
 4. Abre un pull request a `main`. El pipeline ejecuta solo el stage `Validate`: tests de `render.py` y render de los manifiestos con valores de ejemplo.
@@ -123,11 +128,60 @@ PRECAUCIÓN: los certificados de la PKI del simulador duran 30 días. Cada despl
 
 PRECAUCIÓN: el despliegue no borra recursos que salen de los manifiestos. Bórralos a mano con `kubectl -n gchub-dev delete`.
 
+## Borde fuera del clúster (`P-11`)
+
+Un `hss-edge` que corre en la oficina llega al ambiente por 3 puertos de la IP `gchub-dev-edge-pip` (nombre `EDGE_HOST`). Decisión: [ADR 0035](../docs/adr/0035-exposicion-del-borde-en-aks-dev.md).
+
+| Puerto | Uso | Protección |
+| --- | --- | --- |
+| TCP 8883 | MQTT 5 | TLS mutuo con el certificado del punto y ACL por punto |
+| TCP 8443 | Subida de evidencia y de snapshots | TLS, certificado del punto con CN igual a `X-Point-Id`, token Bearer |
+| TCP 8554 | Publicación del video en vivo (RTSP) | Token de `live.start`. Sin TLS |
+
+ADVERTENCIA: el puerto 8554 no tiene TLS. El video y el token de la sesión pasan en claro por internet, y una persona en la ruta de red puede leer o cambiar los cuadros. Usa solo video de banco de prueba: el doble de `visionkit` con la cámara virtual del simulador, o una cámara del banco que nunca muestra personas reales. `hss-edge` exige `HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video` para publicar en ese puerto. No muestres personas reales en este ambiente (ADR 0032 y ADR 0035).
+
+Prepara el equipo de la oficina:
+
+1. Comprueba que `EDGE_ALLOWED_CIDRS` tiene la IP pública de la oficina.
+2. Crea una carpeta privada para la identidad del punto:
+
+   ```bash
+   install -d -m 700 ./P-11
+   ```
+
+3. Copia la identidad de `P-11` desde el simulador. Las llaves quedan con modo 0600:
+
+   ```bash
+   for file in ca.crt client.crt client.key cmd-signing.pub release-signing.pub; do
+     (umask 077; kubectl -n gchub-dev exec simulator-0 -c simulator -- cat "/pki/edge/P-11/$file" > "./P-11/$file")
+   done
+   ```
+
+4. Descarga la parte pública del certificado del gateway:
+
+   ```bash
+   az keyvault certificate download --vault-name <key vault> --name gchub-dev-edge-tls --encoding PEM --file ./edge-upload-ca.pem
+   ```
+
+5. Guarda el token de subida en un archivo, sin mostrarlo en la pantalla:
+
+   ```bash
+   (umask 077; az keyvault secret show --vault-name <key vault> --name sim-edge-upload-token --query value --output tsv > ./upload-token)
+   ```
+
+6. Configura `hss-edge` como indica [`docs/borde/06_hss-edge-contra-aks-dev.md`](../docs/borde/06_hss-edge-contra-aks-dev.md).
+
+PRECAUCIÓN: cada juego nuevo de la PKI cambia la CA. Después de un despliegue que renueva la PKI (log `new edge PKI` de `deploy.sh`), copia otra vez la carpeta de `P-11`.
+
+Si la carpeta de `P-11` se pierde o alguien la copia sin permiso, el certificado sirve hasta su fin (30 días como máximo). La PKI del simulador no tiene lista de revocación. Para invalidarlo, hay que crear un juego nuevo: `pki-init.ts` lo crea en el próximo despliegue si falta un archivo del juego, por ejemplo `sim-pki/ca/ca.crt` del volumen `shared`. Hoy no hay un comando del repositorio para borrarlo (pendiente del ADR 0035). Después del despliegue, copia la carpeta nueva de `P-11` al equipo autorizado.
+
+PRECAUCIÓN: si el certificado `gchub-dev-edge-tls` cambia, ejecuta `kubectl -n gchub-dev rollout restart deployment/edge-gateway` y descarga otra vez su parte pública.
+
 ## Borrar el ambiente
 
 ADVERTENCIA: estos pasos borran la base de datos, el historial y la PKI del ambiente DEV.
 
 1. Borra el espacio de nombres: `kubectl delete namespace gchub-dev`.
 2. Borra la clase de almacenamiento: `kubectl delete storageclass gchub-dev-nfs`.
-3. ADVERTENCIA: al borrar los controladores NGINX o sus IP, los nombres `gchub-dev.westus2.cloudapp.azure.com` y `gchub-dev-idp.westus2.cloudapp.azure.com` quedan libres y otra suscripción puede tomarlos. Borra los marcadores y los enlaces a esas URL, y avisa a las personas que importaron el certificado que lo quiten.
-4. Si no lo vas a usar otra vez, borra la IP `gchub-dev-relay-pip` del grupo de recursos de los nodos, la identidad `gchub-dev-secrets` y los secretos del Key Vault.
+3. ADVERTENCIA: al borrar los controladores NGINX o sus IP, o la IP `gchub-dev-edge-pip`, los nombres `gchub-dev.westus2.cloudapp.azure.com`, `gchub-dev-idp.westus2.cloudapp.azure.com` y `EDGE_HOST` quedan libres y otra suscripción puede tomarlos. Borra los marcadores y los enlaces a esas URL, y avisa a las personas que importaron el certificado que lo quiten.
+4. Si no lo vas a usar otra vez, borra las IP `gchub-dev-relay-pip` y `gchub-dev-edge-pip` del grupo de recursos de los nodos, la identidad `gchub-dev-secrets` y los secretos del Key Vault.

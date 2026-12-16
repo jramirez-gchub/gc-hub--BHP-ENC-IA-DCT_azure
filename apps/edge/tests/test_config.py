@@ -172,6 +172,26 @@ def lab_env(env: dict[str, str]) -> dict[str, str]:
     return {**env, "HSS_EDGE_SOURCE": "camera-lab", "HSS_EDGE_CAMERA_LAB_URL": "http://127.0.0.1:8765"}
 
 
+def test_plain_rtsp_outside_the_local_network_needs_the_switch(lab_env: dict[str, str], tmp_path: Path) -> None:
+    key = tmp_path / "tls" / "cmd-signing.pub"
+    key.write_text("placeholder", encoding="utf-8")
+    # Local network: a service name or a private address. No switch needed.
+    for url in ["rtsp://media-relay:8554", "rtsp://10.0.0.5:8554", "rtsp://127.0.0.1:8554"]:
+        config = load_config({**lab_env, "HSS_EDGE_LIVE_RELAY_URL": url})
+        assert config.live is not None
+    # Over the internet (the edge port 8554 of the AKS DEV environment, ADR 0035): only with the explicit switch.
+    for url in ["rtsp://gchub-dev-edge.westus2.cloudapp.azure.com:8554", "rtsp://20.30.40.60:8554"]:
+        # The old value `simulated-video-only` no longer counts: an old configuration fails closed.
+        for value in [None, "1", "yes", "test-bench-video ", "simulated-video-only"]:
+            env = {**lab_env, "HSS_EDGE_LIVE_RELAY_URL": url}
+            if value is not None:
+                env["HSS_EDGE_ALLOW_PLAIN_RTSP"] = value
+            with pytest.raises(ConfigError, match="HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video"):
+                load_config(env)
+        switch = {"HSS_EDGE_LIVE_RELAY_URL": url, "HSS_EDGE_ALLOW_PLAIN_RTSP": "test-bench-video"}
+        assert load_config({**lab_env, **switch}).live is not None
+
+
 def test_fake_source_needs_the_development_switch(env: dict[str, str]) -> None:
     del env["HSS_EDGE_ALLOW_FAKE_SOURCE"]
     with pytest.raises(ConfigError, match="test double"):

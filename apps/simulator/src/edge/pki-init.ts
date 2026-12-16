@@ -14,7 +14,8 @@
  * Two Ed25519 signing keys of the cloud: `cmd-signing` (commands) and `release-signing` (edge update, ADR 0028).
  * They are separate keys: a leak of the command key does not let anyone install software on an edge.
  * Keys are mode 0600 and owned by the user that reads them. Certificates last 30 days.
- * Idempotent: a complete set with every certificate valid for 2 more days is kept as it is.
+ * Idempotent: a complete set with every certificate valid for 2 more days, and a broker certificate with every
+ * expected DNS name, is kept as it is.
  * Otherwise the whole set is generated again (a new CA too). Restart the broker and the clients after that.
  * Every openssl call uses an argument array. There is no shell.
  */
@@ -37,6 +38,11 @@ export interface PkiOptions {
   brokerOwner?: Owner
   /** Owner of the edge and cloud files. */
   appOwner?: Owner
+  /**
+   * More DNS names in the broker certificate, besides `mqtt` and `cloud-mqtt`: the public name of the edge ports in AKS
+   * (`PKI_BROKER_EXTRA_DNS`, ADR 0035). A real edge outside the cluster checks the broker against that name.
+   */
+  brokerDnsNames?: readonly string[]
   /** Also write the test identities of the identity faults under `test/`. They are development material only. */
   testIdentities?: boolean
   openssl?: string
@@ -46,6 +52,9 @@ export interface PkiOptions {
 export type PkiOutcome = 'kept' | 'created' | 'renewed'
 
 const POINT = /^P-\d{2}$/
+// Lowercase DNS name with at least 2 labels, 63 characters at most (the same rule as infra-azure/scripts/render.py).
+const DNS_NAME = /^(?=.{1,63}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
+const BROKER_DNS = ['mqtt', 'cloud-mqtt', 'localhost']
 const CURVE = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1']
 
 export function ensurePki(options: PkiOptions): PkiOutcome {
@@ -55,6 +64,9 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   const renewSec = (options.renewBeforeDays ?? 2) * 86_400
   const log = options.log ?? (() => {})
   for (const point of points) if (!POINT.test(point)) throw new RangeError('Invalid point id')
+  const extraDns = [...new Set(options.brokerDnsNames ?? [])]
+  for (const name of extraDns) if (!DNS_NAME.test(name)) throw new RangeError('Invalid broker DNS name')
+  const brokerDns = [...BROKER_DNS, ...extraDns.filter(name => !BROKER_DNS.includes(name))]
 
   const run = (args: string[]): void => {
     const result = spawnSync(openssl, args, { encoding: 'utf8' })
@@ -63,7 +75,9 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   const files = expectedFiles(dir, points, options.testIdentities === true)
   const complete = files.every(file => existsSync(file))
   const existed = existsSync(join(dir, 'ca', 'ca.crt'))
-  if (complete && certificates(dir, points, options.testIdentities === true).every(crt => spawnSync(openssl, ['x509', '-checkend', String(renewSec), '-noout', '-in', crt]).status === 0)) {
+  const valid = (): boolean => certificates(dir, points, options.testIdentities === true)
+    .every(crt => spawnSync(openssl, ['x509', '-checkend', String(renewSec), '-noout', '-in', crt]).status === 0)
+  if (complete && valid() && hasDnsNames(openssl, join(dir, 'broker', 'server.crt'), brokerDns)) {
     log('PKI is complete and valid: nothing to do')
     return 'kept'
   }
@@ -98,7 +112,8 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   copyCa(broker)
   // `mqtt`: the name the edges use (through the link). `cloud-mqtt`: the cloud-side name of the broker in AKS, where the
   // app connects without the link (infra-azure, ADR 0032).
-  issue(broker, 'mqtt', 'serverAuth', 'DNS:mqtt,DNS:cloud-mqtt,DNS:localhost,IP:127.0.0.1', 'server.key', 'server.crt')
+  // More names: the public name of the edge ports, for a real edge outside the cluster (ADR 0035).
+  issue(broker, 'mqtt', 'serverAuth', `${brokerDns.map(name => `DNS:${name}`).join(',')},IP:127.0.0.1`, 'server.key', 'server.crt')
 
   const cloud = join(stage, 'cloud')
   copyCa(cloud)
@@ -223,6 +238,14 @@ function certificates(dir: string, points: readonly string[], testIdentities: bo
   ]
 }
 
+/** True if the subjectAltName of the certificate has every name. `DNS:a, DNS:b, IP Address:127.0.0.1` in OpenSSL 3. */
+function hasDnsNames(openssl: string, crt: string, names: readonly string[]): boolean {
+  const result = spawnSync(openssl, ['x509', '-in', crt, '-noout', '-ext', 'subjectAltName'], { encoding: 'utf8' })
+  if (result.status !== 0) return false
+  const present = new Set([...result.stdout.matchAll(/DNS:([^,\s]+)/g)].map(match => match[1]))
+  return names.every(name => present.has(name))
+}
+
 function ownerFromEnv(prefix: string, env: Record<string, string | undefined>): Owner | undefined {
   const uid = env[`${prefix}_UID`]
   if (uid === undefined) return undefined
@@ -239,6 +262,7 @@ if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.
     points: (env.PKI_POINTS ?? 'P-01').split(',').map(point => point.trim()).filter(point => point !== ''),
     brokerOwner: ownerFromEnv('PKI_BROKER', env),
     appOwner: ownerFromEnv('PKI_APP', env),
+    brokerDnsNames: (env.PKI_BROKER_EXTRA_DNS ?? '').split(',').map(name => name.trim()).filter(name => name !== ''),
     testIdentities: env.PKI_TEST_IDENTITIES === 'on',
     log: message => process.stdout.write(`${JSON.stringify({ level: 'info', time: new Date().toISOString(), message })}\n`),
   })

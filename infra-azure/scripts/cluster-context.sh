@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Reads from Azure the values of the environment that the variable group does not have. Prints 2 lines on stdout,
-# `CLUSTER_CIDRS=...` and `RELAY_PUBLIC_IP=...`. Runs inside AzureCLI@2, logged in with the service connection.
+# Reads from Azure the values of the environment that the variable group does not have. Prints 3 lines on stdout,
+# `CLUSTER_CIDRS=...`, `RELAY_PUBLIC_IP=...` and `EDGE_PUBLIC_IP=...`. Runs inside AzureCLI@2, logged in with the
+# service connection.
 #   CLUSTER_CIDRS     outbound public IPs of the cluster and the pod range (the node subnets only without a pod range).
 #                     `web` calls the IdP issuer through the Ingress: inside the cluster the source is the pod address,
 #                     outside the outbound IP.
 #   RELAY_PUBLIC_IP   static public IP of the WebRTC load balancer (bootstrap-keyvault.sh creates it).
+#   EDGE_PUBLIC_IP    static public IP of the edge ports, MQTT 8883, upload 8443 and RTSP 8554 (ADR 0035). The
+#                     Services name it (azure-pip-name): the line is a check and a log, render.py does not use it.
 # Input: AKS_RESOURCE_GROUP, AKS_NAME. No secret is read or printed.
 set -euo pipefail
 
@@ -44,7 +47,14 @@ if [[ -z "$relay_ip" ]]; then
   exit 1
 fi
 
+edge_ip=$(az network public-ip show --resource-group "$node_rg" --name gchub-dev-edge-pip --query ipAddress --output tsv)
+if [[ -z "$edge_ip" ]]; then
+  echo "cluster-context: public IP gchub-dev-edge-pip not found in the node resource group. Run bootstrap-keyvault.sh" >&2
+  exit 1
+fi
+
 cluster_cidrs=$(IFS=,; echo "${ranges[*]}")
-echo "cluster-context: CLUSTER_CIDRS=$cluster_cidrs RELAY_PUBLIC_IP=$relay_ip" >&2
+echo "cluster-context: CLUSTER_CIDRS=$cluster_cidrs RELAY_PUBLIC_IP=$relay_ip EDGE_PUBLIC_IP=$edge_ip" >&2
 echo "CLUSTER_CIDRS=$cluster_cidrs"
 echo "RELAY_PUBLIC_IP=$relay_ip"
+echo "EDGE_PUBLIC_IP=$edge_ip"

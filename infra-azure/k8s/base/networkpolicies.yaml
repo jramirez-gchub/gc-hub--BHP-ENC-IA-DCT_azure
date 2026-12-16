@@ -65,7 +65,8 @@ spec:
         - { port: 3100, protocol: TCP }
         - { port: 8090, protocol: TCP }
 ---
-# web <- link (edge uploads, through the link) and media-relay (auth hook).
+# web <- link (edge uploads, through the link), media-relay (auth hook) and edge-gateway (uploads of an edge outside
+# the cluster, ADR 0035).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -81,7 +82,7 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [link, media-relay] }
+              - { key: app.kubernetes.io/name, operator: In, values: [link, media-relay, edge-gateway] }
       ports:
         - { port: 3100, protocol: TCP }
 ---
@@ -125,7 +126,8 @@ spec:
       ports:
         - { port: 1433, protocol: TCP }
 ---
-# Broker <- web (cloud side) and link (the edges).
+# Broker <- web (cloud side), link (the edges of the simulated world) and the edge offices (EDGE_ALLOWED_CIDRS, through
+# the load balancer edge-mqtt, ADR 0035).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -142,6 +144,10 @@ spec:
         - podSelector:
             matchExpressions:
               - { key: app.kubernetes.io/name, operator: In, values: [web, link] }
+      ports:
+        - { port: 8883, protocol: TCP }
+    - from:
+        - __EDGE_ALLOWED_CIDRS_IPBLOCKS__
       ports:
         - { port: 8883, protocol: TCP }
 ---
@@ -208,7 +214,8 @@ spec:
       ports:
         - { port: 8554, protocol: TCP }
 ---
-# Media relay: RTSP <- link (edge publish), WHEP <- web, WebRTC UDP <- browsers (the load balancer limits the sources).
+# Media relay: RTSP <- link (edge publish) and the edge offices (EDGE_ALLOWED_CIDRS, load balancer edge-rtsp, ADR 0035),
+# WHEP <- web, WebRTC UDP <- browsers (the load balancer limits the sources).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -225,6 +232,10 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: link
+      ports:
+        - { port: 8554, protocol: TCP }
+    - from:
+        - __EDGE_ALLOWED_CIDRS_IPBLOCKS__
       ports:
         - { port: 8554, protocol: TCP }
     - from:
@@ -414,3 +425,41 @@ spec:
         - __ALLOWED_CIDRS_IPBLOCKS__
       ports:
         - { protocol: UDP }
+---
+# Edge upload gateway <- the edge offices only (EDGE_ALLOWED_CIDRS, load balancer edge-upload, ADR 0035).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: edge-gateway
+  labels:
+    gchub.cl/phase: foundation
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: edge-gateway
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - __EDGE_ALLOWED_CIDRS_IPBLOCKS__
+      ports:
+        - { port: 8443, protocol: TCP }
+---
+# Edge upload gateway -> web only (the upload routes). DNS comes from the policy of every pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-edge-gateway
+  labels:
+    gchub.cl/phase: foundation
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: edge-gateway
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: web
+      ports:
+        - { port: 3100, protocol: TCP }

@@ -24,6 +24,9 @@ VALID = {
     "RELAY_PUBLIC_IP": "20.30.40.50",
     "ALLOWED_CIDRS": "203.0.113.0/24, 198.51.100.7/32",
     "CLUSTER_CIDRS": "20.1.2.3/32,10.224.0.0/16",
+    "EDGE_HOST": "edge.gchub-dev.example.com",
+    "EDGE_TLS_CERT_NAME": "gchub-dev-edge-tls",
+    "EDGE_ALLOWED_CIDRS": "20.30.40.70/32",
 }
 
 TEMPLATE = """kind: Service
@@ -45,6 +48,23 @@ spec:
   ingress:
     - from:
         - __ALLOWED_CIDRS_IPBLOCKS__
+---
+kind: Service
+metadata:
+  name: edge-mqtt
+spec:
+  loadBalancerSourceRanges:
+    - __EDGE_ALLOWED_CIDRS_LIST__
+---
+kind: NetworkPolicy
+metadata:
+  name: edge
+spec:
+  ingress:
+    - from:
+        - __EDGE_ALLOWED_CIDRS_IPBLOCKS__
+  host: __EDGE_HOST__
+  cert: __EDGE_TLS_CERT_NAME__
 """
 
 
@@ -112,6 +132,46 @@ class RenderTest(unittest.TestCase):
     def test_same_host_for_app_and_idp_is_refused(self) -> None:
         with self.assertRaisesRegex(render.RenderError, "must differ"):
             run({"IDP_HOST": VALID["APP_HOST"]})
+
+    def test_edge_ranges_fill_only_the_edge_markers(self) -> None:
+        output = run({"EDGE_ALLOWED_CIDRS": "20.30.40.70/32, 20.30.40.80/29"})
+        self.assertIn("    - 20.30.40.70/32\n    - 20.30.40.80/29\n", output)
+        self.assertIn("        - ipBlock:\n            cidr: 20.30.40.70/32\n        - ipBlock:\n            cidr: 20.30.40.80/29\n", output)
+        self.assertIn("host: edge.gchub-dev.example.com", output)
+        self.assertIn("cert: gchub-dev-edge-tls", output)
+        # The ranges of people never reach the edge ports, and the reverse.
+        edge = output.split("name: edge-mqtt")[1]
+        self.assertNotIn("203.0.113.0/24", edge)
+        self.assertNotIn("20.30.40.70/32", output.split("name: edge-mqtt")[0])
+
+    def test_wide_inexact_or_many_edge_ranges_are_refused(self) -> None:
+        for cidrs, reason in [("20.30.40.64/28", "wider than /29"), ("2001:db8::/48", "wider than /64"),
+                              ("20.30.40.70/24", "invalid variable"), ("0.0.0.0/0", "/0 range"),
+                              (",".join(f"20.30.40.{n}/32" for n in range(70, 75)), "more than 4 ranges")]:
+            with self.subTest(cidrs=cidrs), self.assertRaisesRegex(render.RenderError, reason):
+                run({"EDGE_ALLOWED_CIDRS": cidrs})
+
+    def test_private_edge_ranges_are_refused(self) -> None:
+        for cidrs in ["10.244.0.0/29", "192.168.1.10/32", "127.0.0.1/32", "fd00::/64", "100.64.0.1/32"]:
+            with self.subTest(cidrs=cidrs), self.assertRaisesRegex(render.RenderError, "not a public range"):
+                run({"EDGE_ALLOWED_CIDRS": cidrs})
+
+    def test_edge_ranges_are_required(self) -> None:
+        for value in [None, "", " , "]:
+            with self.subTest(value=value), self.assertRaisesRegex(render.RenderError, "EDGE_ALLOWED_CIDRS"):
+                run({"EDGE_ALLOWED_CIDRS": value})
+
+    def test_only_commas_never_give_an_empty_list(self) -> None:
+        for name in ["ALLOWED_CIDRS", "EDGE_ALLOWED_CIDRS"]:
+            with self.subTest(name=name), self.assertRaisesRegex(render.RenderError, f"missing variable: {name}"):
+                run({name: " , ,"})
+
+    def test_edge_host_and_certificate_are_checked(self) -> None:
+        for host in ["edge.example.com\n  extra: x", "localhost", VALID["APP_HOST"], VALID["IDP_HOST"]]:
+            with self.subTest(host=host), self.assertRaisesRegex(render.RenderError, "EDGE_HOST"):
+                run({"EDGE_HOST": host})
+        with self.assertRaisesRegex(render.RenderError, "invalid variable: EDGE_TLS_CERT_NAME"):
+            run({"EDGE_TLS_CERT_NAME": "cert\n  extra: x"})
 
     def test_unknown_placeholder_is_refused(self) -> None:
         with self.assertRaisesRegex(render.RenderError, "__UNKNOWN__"):

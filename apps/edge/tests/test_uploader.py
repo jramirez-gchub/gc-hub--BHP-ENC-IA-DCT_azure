@@ -271,6 +271,78 @@ def test_https_upload_with_the_configured_ca(
     assert uploader.pending == 0
 
 
+@pytest.fixture
+def mtls_server(tmp_path: Path) -> Iterator[tuple[int, Path, Path, list[str]]]:
+    """A server that asks for a client certificate, like the upload gateway of AKS (ADR 0035)."""
+    if OPENSSL is None:
+        if os.environ.get("HSS_EDGE_REQUIRE_OPENSSL") == "1":
+            pytest.fail("openssl is not installed and HSS_EDGE_REQUIRE_OPENSSL=1")
+        pytest.skip("openssl is not installed")
+    client = tmp_path / "client"
+    client.mkdir()
+    for subject, san, folder, name in [
+        ("/CN=localhost", "DNS:localhost", tmp_path, "server"),
+        ("/CN=P-11", None, client, "client"),
+    ]:
+        args = [OPENSSL, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "1",
+                "-subj", subject, "-keyout", f"{name}.key", "-out", f"{name}.crt"]  # fmt: skip
+        if san is not None:
+            args += ["-addext", f"subjectAltName={san}"]
+        subprocess.run(args, cwd=folder, check=True, capture_output=True)  # noqa: S603 - fixed arguments
+    peers: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_PUT(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            cert = self.connection.getpeercert()  # type: ignore[attr-defined]
+            peers.append(dict(item[0] for item in cert["subject"])["commonName"])
+            self.send_response(201)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(tmp_path / "server.crt", tmp_path / "server.key")
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.load_verify_locations(client / "client.crt")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1], tmp_path / "server.crt", client, peers
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_https_upload_presents_the_point_certificate(mtls_server: tuple[int, Path, Path, list[str]]) -> None:
+    port, ca_file, client_dir, peers = mtls_server
+    sender = https_sender(UploadTarget("localhost", port, TOKEN, ca_file, client_dir), timeout_sec=5)
+    assert sender(f"/api/edge/v1/evidence/{FINDING}/thumbnail", {"Content-Length": "1"}, b"x") == 201
+    assert peers == ["P-11"]
+
+
+def test_https_upload_without_the_point_certificate_is_refused_by_a_mtls_server(
+    mtls_server: tuple[int, Path, Path, list[str]],
+) -> None:
+    port, ca_file, _, peers = mtls_server
+    sender = https_sender(UploadTarget("localhost", port, TOKEN, ca_file), timeout_sec=5)
+    # TLS 1.3: the server refuses the missing certificate after the handshake, on the first read or write.
+    with pytest.raises((ssl.SSLError, OSError)):
+        sender(f"/api/edge/v1/evidence/{FINDING}/thumbnail", {"Content-Length": "1"}, b"x")
+    assert peers == []
+
+
+def test_tls_context_refuses_a_missing_point_certificate(tmp_path: Path) -> None:
+    # A folder without the point certificate fails when the context is built (the first upload). The MQTT link loads
+    # the same files at start.
+    with pytest.raises(FileNotFoundError):
+        tls_context(None, tmp_path)
+
+
 def test_https_refuses_a_server_the_ca_does_not_sign(
     tmp_path: Path, log: Logger, https_server: tuple[int, Path, list[dict[str, Any]]]
 ) -> None:

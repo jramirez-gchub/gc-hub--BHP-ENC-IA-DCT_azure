@@ -37,6 +37,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0032](0032-ambiente-dev-con-simulacion-en-aks.md) | Ambiente DEV con el mundo simulado en AKS y despliegue con Azure DevOps | Aceptada para DEV |
 | [0033](0033-borde-real-hss-edge-sobre-camera-lab.md) | Borde real: `hss-edge` en Python sobre `camera-lab`, con un doble de `visionkit` en desarrollo | Propuesta |
 | [0034](0034-episodios-recorrido-y-ocupacion-anonima.md) | Hallazgos por episodio, recorrido anónimo del episodio y mapa de calor de ocupación | Propuesta |
+| [0035](0035-exposicion-del-borde-en-aks-dev.md) | Puertos del borde en el ambiente DEV de AKS, solo desde la oficina | Propuesta |
 | [0036](0036-api-de-entrada-del-borde.md) | API de entrada del borde: `hss-edge` recibe los datos de la percepción por HTTP local | Propuesta |
 
 Nota: los ADR 0001 a 0028 usan el nombre anterior "Ola 1" (ADR 0029).
