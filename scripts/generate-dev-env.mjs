@@ -48,7 +48,7 @@ const simVariables = () => ({
   // Bearer token of the ground-truth routes of the simulator (/truth/*) for the test double of the real edge.
   // Only the camera-lab test container uses it. Without it, the routes and the coded streams are off.
   SIM_TRUTH_TOKEN: secret(),
-  // Bearer token of the input API of the real edge hss-edge (ADR 0035, `make edge SOURCE=api`). The perception
+  // Bearer token of the input API of the real edge hss-edge (ADR 0036, `make edge SOURCE=api`). The perception
   // process and the example sender send it; hss-edge reads the same value (HSS_EDGE_API_TOKEN).
   SIM_EDGE_API_TOKEN: secret(),
 })

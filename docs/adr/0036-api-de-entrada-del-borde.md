@@ -1,9 +1,9 @@
-# 0035. API de entrada del borde: `hss-edge` recibe los datos de la percepción por HTTP local
+# 0036. API de entrada del borde: `hss-edge` recibe los datos de la percepción por HTTP local
 
 - Estado: Propuesta (borrador v1). Implementada en desarrollo con el mundo simulado (2026-12-15). Falta la respuesta del equipo de percepción y la prueba con cámaras reales.
 - Fecha: 2026-12-14
 - Relacionado: [0018](0018-protocolo-borde-nube.md) (protocolo borde–nube), [0027](0027-valkey-y-licencias-del-nucleo.md) (núcleo GC-HUB), [0028](0028-actualizacion-del-borde.md) (actualización del borde), [0033](0033-borde-real-hss-edge-sobre-camera-lab.md) (borde real).
-- Detalle: [`docs/borde/06_api-de-entrada.md`](../borde/06_api-de-entrada.md)
+- Detalle: [`docs/borde/07_api-de-entrada.md`](../borde/07_api-de-entrada.md)
 
 ## Contexto
 

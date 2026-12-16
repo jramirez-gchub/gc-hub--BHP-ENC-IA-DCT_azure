@@ -967,7 +967,7 @@ def test_frames_become_observations_of_the_period(setup: ApiSetup) -> None:
     assert "obs" not in _kinds(setup.poll())
     _run_period(setup, people[:1], range(60, 61))  # the first frame after the end closes the period
     (observations,) = _valid([m for m in setup.poll() if m.kind == "obs"])
-    # The whole message: no `occupancy` (ADR 0034). The movement of the source `api` stays at the edge (ADR 0035).
+    # The whole message: no `occupancy` (ADR 0034). The movement of the source `api` stays at the edge (ADR 0036).
     assert observations.data == {
         "pointId": "P-11",
         "zoneId": ZONE,

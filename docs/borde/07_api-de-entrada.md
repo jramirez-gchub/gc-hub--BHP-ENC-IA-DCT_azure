@@ -1,6 +1,6 @@
-# 6. API de entrada del borde (borrador v1)
+# 7. API de entrada del borde (borrador v1)
 
-Este documento es el borrador de la API que `hss-edge` ofrece a la percepción. La decisión está en el [ADR 0035](../adr/0035-api-de-entrada-del-borde.md).
+Este documento es el borrador de la API que `hss-edge` ofrece a la percepción. La decisión está en el [ADR 0036](../adr/0036-api-de-entrada-del-borde.md).
 
 - Estado: borrador v1 (`1.0.0-draft`), del 2026-12-15. Los nombres y los formatos pueden cambiar con la respuesta del equipo de percepción.
 - Especificación completa: [`apps/edge/src/hss_edge/api/openapi.json`](../../apps/edge/src/hss_edge/api/openapi.json) (OpenAPI 3.1). El servidor valida cada cuerpo con ese archivo.

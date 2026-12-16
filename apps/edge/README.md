@@ -2,7 +2,7 @@
 
 `hss-edge` es el borde real de la Torre de Control HSS (ADR 0033). Es un paquete Python en `apps/edge`.
 
-Hoy cubre la etapa 2 del ADR 0033 (el canal con la nube), la fuente `camera-lab` de la etapa 3 y la fuente `api` (API de entrada del borde, ADR 0035, borrador v1).
+Hoy cubre la etapa 2 del ADR 0033 (el canal con la nube), la fuente `camera-lab` de la etapa 3 y la fuente `api` (API de entrada del borde, ADR 0036, borrador v1).
 
 - Habla MQTT 5 con TLS mutuo (TLS 1.3 como mínimo) con el broker de la nube.
 - Envía mensajes del contrato borde–nube (`packages/edge-contract`, versión 2, revisión 2.1): `state`, `inventory`, `evt/health`, `tel`, `evt/finding`, `evt/evidence` y `obs`.
@@ -22,7 +22,7 @@ No tiene los comandos ni la configuración que envía la nube (etapa 4).
 | `src/hss_edge/outbox.py` | Outbox en disco: un archivo por evento, `id` y `seq` asignados 1 sola vez |
 | `src/hss_edge/agent.py` | Agente: `state` e `inventory` al conectar, latido, telemetría, salud y parada limpia |
 | `src/hss_edge/sources/` | Interfaz `Source`, la fuente `camera-lab` (`camera_lab.py`, la panorámica y la PTZ), la fuente `api` (`api.py`) y la fuente `fake` (1 cámara panorámica en línea, doble de prueba) |
-| `src/hss_edge/api/` | API de entrada del borde (ADR 0035): especificación `openapi.json`, validación con sus esquemas (`schema.py`), servidor HTTP (`server.py`), mapa al contrato (`mapping.py`) y movimiento por celda (`movement.py`) |
+| `src/hss_edge/api/` | API de entrada del borde (ADR 0036): especificación `openapi.json`, validación con sus esquemas (`schema.py`), servidor HTTP (`server.py`), mapa al contrato (`mapping.py`) y movimiento por celda (`movement.py`) |
 | `src/hss_edge/mapping.py` | Evento del banco → `finding` y `evidence`. Valida cada valor del banco |
 | `src/hss_edge/observer.py` | Conteo de `observations` por zona y período |
 | `src/hss_edge/uploader.py` | Subida de la miniatura: trabajos en disco, reintentos y HTTPS verificado |
@@ -146,7 +146,7 @@ ADVERTENCIA: falla cerrada de la foto. La fuente descarga, guarda y sube una fot
 
 ## Fuente `api` (API de entrada del borde)
 
-Borrador v1 (ADR 0035). La percepción envía sus datos a `hss-edge` por HTTP local. La guía para quien envía está en `docs/borde/06_api-de-entrada.md`. La especificación es `src/hss_edge/api/openapi.json`.
+Borrador v1 (ADR 0036). La percepción envía sus datos a `hss-edge` por HTTP local. La guía para quien envía está en `docs/borde/07_api-de-entrada.md`. La especificación es `src/hss_edge/api/openapi.json`.
 
 - El servidor usa `http.server` de la librería estándar y `jsonschema`. No agrega dependencias.
 - El servidor valida cada cuerpo con los esquemas de `openapi.json`. Un cambio de la API empieza en ese archivo.
@@ -329,7 +329,7 @@ ADVERTENCIA: el doble de `visionkit` no es un anonimizador. Usa esta forma solo 
 - `make reset` borra también el volumen `edge-upload-tls` (llave y CA de `edge-upload`).
 - Detalle, decisiones y límites: `docs/borde/05_integracion-camera-lab-con-doble.md`.
 
-### Con la fuente `api` (ADR 0035)
+### Con la fuente `api` (ADR 0036)
 
 ADVERTENCIA: usa esta forma solo con datos simulados.
 
@@ -342,7 +342,7 @@ ADVERTENCIA: usa esta forma solo con datos simulados.
 
 - `make edge SOURCE=api SENDER=0` no inicia el emisor: otro proceso envía los datos.
 - `SOURCE=api` y `CAMERA_LAB_DIR` no van juntos: los 2 archivos de Compose definen la fuente de `hss-edge`.
-- Guía y ejemplos `curl`: `docs/borde/06_api-de-entrada.md`.
+- Guía y ejemplos `curl`: `docs/borde/07_api-de-entrada.md`.
 
 ## Imagen
 

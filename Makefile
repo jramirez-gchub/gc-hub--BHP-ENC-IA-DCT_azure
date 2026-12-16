@@ -32,7 +32,7 @@ COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose
 # endpoint of the upload and the MQTT observer of the test, and switches hss-edge to the source `camera-lab`. Only
 # `make edge CAMERA_LAB_DIR=<path>`, `make edge-e2e`, `make down` and `make reset` use it. Development only.
 LAB_COMPOSE := $(COMPOSE) -f infra/compose.camera-lab.yaml --profile edge --profile camera-lab --profile edge-e2e
-# ADR 0035: infra/compose.edge-api.yaml switches hss-edge to the source `api` (the input API of the edge), publishes
+# ADR 0036: infra/compose.edge-api.yaml switches hss-edge to the source `api` (the input API of the edge), publishes
 # its port on 127.0.0.1:8780 and adds the example sender. Only `make edge SOURCE=api` starts it. Development only.
 API_COMPOSE := $(COMPOSE) -f infra/compose.edge-api.yaml --profile edge --profile edge-api --profile edge-sender
 # Every file and profile: only to stop and remove the containers (`make down`, `make reset`) and to remove the
@@ -66,7 +66,7 @@ help:
 	@echo "make scan-images  Construye las imágenes runtime, migrate y edge y las escanea con Grype, igual que el CI (unos 4 min; no necesita el stack)"
 	@echo "make edge     Construye y levanta el borde real hss-edge como punto P-11 (necesita make up). Espera la conexión MQTT"
 	@echo "make edge CAMERA_LAB_DIR=<ruta>  Lo mismo con la fuente camera-lab: construye gchub-camera-lab:dev desde ese clon y levanta el banco con el doble de visionkit (solo video simulado)"
-	@echo "make edge SOURCE=api  Lo mismo con la API de entrada del borde (ADR 0035): hss-edge escucha en http://127.0.0.1:8780 y un emisor de ejemplo le envía los datos de la cámara virtual p01-pan1. Con SENDER=0, sin el emisor"
+	@echo "make edge SOURCE=api  Lo mismo con la API de entrada del borde (ADR 0036): hss-edge escucha en http://127.0.0.1:8780 y un emisor de ejemplo le envía los datos de la cámara virtual p01-pan1. Con SENDER=0, sin el emisor"
 	@echo "make edge-e2e  Prueba de extremo a extremo: cámara virtual, camera-lab, hss-edge y nube (necesita make up OBSERVATION_PERIOD=60 HEARTBEAT=15 y make edge CAMERA_LAB_DIR=<ruta>; unos 3 min)"
 	@echo "make edge-test  Verificaciones de apps/edge en contenedores: uv lock, ruff, mypy y pytest en Python 3.10 y 3.12, y vectores del contrato"
 	@echo "Variable OBSERVATION_PERIOD=<s>  Período de observación EPP del simulador (60 o más; por defecto 300). Ejemplo: make up OBSERVATION_PERIOD=60"
@@ -168,7 +168,7 @@ ifneq ($(findstring $$,$(value CAMERA_LAB_DIR)),)
 $(error CAMERA_LAB_DIR must be a plain folder path, without $$)
 endif
 export CAMERA_LAB_DIR
-# SOURCE=api: the input API of the edge (ADR 0035, docs/borde/06_api-de-entrada.md). It starts edge-upload, hss-edge
+# SOURCE=api: the input API of the edge (ADR 0036, docs/borde/07_api-de-entrada.md). It starts edge-upload, hss-edge
 # with the source `api` (port 127.0.0.1:8780 of the host) and the example sender, which reads the truth route
 # /truth/p01-pan1/latest of the simulator (SIM_TRUTH_TOKEN) and sends it to the API. It waits up to EDGE_API_WAIT s for
 # the log line `api camera state` with the status `ok` (the sender reported the camera). SENDER=0 starts no sender and does not wait for
