@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { authFor, createHandlerApp, request } from '~~/server/tests/harness'
 import type { TestFetch, TestUser } from '~~/server/tests/harness'
 import { testRuntimeConfig } from '~~/server/tests/runtime-config'
-import type { LiveSession, PointDetail, PtzState } from '../../shared/tower'
+import type { LiveSession, MlacState, PointDetail, PtzState } from '../../shared/tower'
 import type { ZonesResponse } from '../../shared/tower-config'
 import type { EdgeIngestion } from '../edge/runtime'
 import { videoSessionCount } from '../edge/video'
@@ -33,7 +33,10 @@ const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array.from({ length: 300 },
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const keys = generateSigningKeyPair()
 
-const RES_TYPES: Record<CommandName, string> = {
+type Cmd = CommandName | 'mlac'
+
+const RES_TYPES: Record<Cmd, string> = {
+  'mlac': MESSAGE_TYPES.mlacRes,
   'ptz': MESSAGE_TYPES.ptzRes,
   'live.start': MESSAGE_TYPES.liveStartRes,
   'live.stop': MESSAGE_TYPES.liveStopRes,
@@ -44,7 +47,12 @@ const RES_TYPES: Record<CommandName, string> = {
 type Answer = { status: 'ok' | 'rejected' | 'failed', errorCode: string | null, result: unknown } | null
 type Behavior = (data: Record<string, unknown>) => Answer
 const ok = (result: unknown): Answer => ({ status: 'ok', errorCode: null, result })
-const DEFAULTS: Record<CommandName, Behavior> = {
+const MLAC_IDLE = {
+  state: 'idle', stage: null, stageDone: 0, stageTotal: 0, elapsedSec: 0, points: 5, message: null,
+  requirements: [{ id: 'cameras', ok: true }, { id: 'gpu_matcher', ok: true }],
+}
+const DEFAULTS: Record<Cmd, Behavior> = {
+  'mlac': () => ok(MLAC_IDLE),
   'ptz': () => ok({ position: { pan: -146, tilt: -9, zoom: 12 } }),
   'live.start': data => ok({ sessionId: data.sessionId }),
   'live.stop': data => ok({ sessionId: data.sessionId }),
@@ -57,7 +65,7 @@ let ds: TowerStore
 let broker: FakeBroker
 let ingestion: EdgeIngestion
 let evidenceDir: string
-let behavior: Partial<Record<CommandName, Behavior>>
+let behavior: Partial<Record<Cmd, Behavior>>
 let verdicts: VerifyResult[]
 let resSeq = 1000
 const relay = { calls: [] as { method: string, url: string, auth: string }[], ready: true, down: false, redirect: false }
@@ -112,17 +120,18 @@ afterEach(() => {
 /** The fake edge: verifies the command like the real edge does, then answers (or stays silent). */
 function fakeEdge(message: PublishedMessage): void {
   const topic = parseTopic(message.topic)
-  if (topic?.kind !== 'cmd_req' || !topic.name) return
+  if (topic?.kind !== 'cmd_req' || !topic.command) return
+  const name = topic.command as Cmd
   const event = JSON.parse(message.payload) as { id: string, time: string, data: Record<string, unknown> & { expiresAt: string, jti: string } }
   verdicts.push(verifyCommand(event, message.options.userProperties?.jws ?? '', keys.publicKey, { now: Date.now() }))
-  const answer = (behavior[topic.name] ?? DEFAULTS[topic.name])(event.data)
+  const answer = (behavior[name] ?? DEFAULTS[name])(event.data)
   if (!answer) return
-  const response = makeEvent({ type: RES_TYPES[topic.name], source: edgeSource(topic.pointId), seq: ++resSeq, data: { requestId: event.id, completedAt: new Date().toISOString(), ...answer } })
-  broker.handlers().onMessage(buildTopic(topic.pointId, 'cmd_res', topic.name), Buffer.from(JSON.stringify(response)))
+  const response = makeEvent({ type: RES_TYPES[name], source: edgeSource(topic.pointId), seq: ++resSeq, data: { requestId: event.id, completedAt: new Date().toISOString(), ...answer } })
+  broker.handlers().onMessage(buildTopic(topic.pointId, 'cmd_res', name), Buffer.from(JSON.stringify(response)))
 }
 
-const commands = (name: CommandName) => broker.published
-  .filter(m => parseTopic(m.topic)?.kind === 'cmd_req' && parseTopic(m.topic)?.name === name)
+const commands = (name: Cmd) => broker.published
+  .filter(m => parseTopic(m.topic)?.kind === 'cmd_req' && parseTopic(m.topic)?.command === name)
   .map(m => ({ ...m, event: JSON.parse(m.payload) as { id: string, data: Record<string, unknown> } }))
 
 /** Runs a request while fake timers move, until it ends. */
@@ -586,6 +595,60 @@ describe('PTZ in sim mode', () => {
     expect(res.status).toBe(200)
     expect(commands('ptz').map(c => c.event.data.action)).toEqual(['move', 'move', 'home'])
     expect((res.json as PtzState)).toMatchObject({ lockedBy: null, position: { panDeg: 214 } })
+  })
+})
+
+describe('calibration (MLAC) on a live edge', () => {
+  const path = '/api/tower/cameras/P-01-PTZ-1/mlac'
+  const read = () => request(fetch, { as: USERS.admin, path })
+  const act = (action: 'start' | 'cancel', cameraId = 'P-01-PTZ-1') => request(fetch, { as: USERS.admin, method: 'POST', path: `/api/tower/cameras/${cameraId}/mlac`, body: { action } })
+
+  it('answers the state of the edge (200) and serves concurrent and repeated reads with one command', async () => {
+    const [first, second] = await Promise.all([read(), read()])
+    expect([first.status, second.status]).toEqual([200, 200])
+    expect(first.json as MlacState).toMatchObject({ state: 'idle', points: 5 })
+    expect((await read()).status).toBe(200)
+    expect(commands('mlac')).toHaveLength(1)
+  })
+
+  it('starts (200) after a fresh read of the requirements, and audits it', async () => {
+    await read()
+    broker.published.length = 0
+    expect((await act('start')).status).toBe(200)
+    // The cached state does not count for a start.
+    expect(commands('mlac').map(c => c.event.data.action)).toEqual(['status', 'start'])
+    expect(towerState().audit.find(e => e.action === 'mlac_start')?.result).toBe('ok')
+    // The start dropped it: the next read asks the edge.
+    await read()
+    expect(commands('mlac')).toHaveLength(3)
+  })
+
+  it('does not start with a failed requirement (409) and names it', async () => {
+    behavior.mlac = () => ok({ ...MLAC_IDLE, requirements: [{ id: 'gpu_matcher', ok: false }] })
+    const res = await act('start')
+    expect(res.status).toBe(409)
+    expect(JSON.stringify(res.json)).toContain('No se puede calibrar')
+    expect(commands('mlac').map(c => c.event.data.action)).toEqual(['status'])
+    expect(towerState().audit.some(e => e.action === 'mlac_start' && e.result === 'denied')).toBe(true)
+  })
+
+  it('answers 409 when the edge is busy', async () => {
+    behavior.mlac = () => ({ status: 'rejected', errorCode: 'busy', result: null })
+    expect((await act('cancel')).status).toBe(409)
+  })
+
+  it('audits the refusal on a camera without PTZ', async () => {
+    expect((await act('start', 'P-01-PAN-1')).status).toBe(409)
+    expect(towerState().audit.some(e => e.action === 'mlac_start' && e.result === 'denied')).toBe(true)
+    expect(commands('mlac')).toHaveLength(0)
+  })
+
+  it('gives no PTZ control while the edge holds the camera (409, no lock)', async () => {
+    behavior.ptz = () => ({ status: 'rejected', errorCode: 'busy', result: null })
+    const res = await request(fetch, { as: USERS.analyst, method: 'POST', path: '/api/tower/cameras/P-01-PTZ-1/ptz/lock' })
+    expect(res.status).toBe(409)
+    expect(JSON.stringify(res.json)).toContain('calibración')
+    expect(towerState().ptzLocks.size).toBe(0)
   })
 })
 

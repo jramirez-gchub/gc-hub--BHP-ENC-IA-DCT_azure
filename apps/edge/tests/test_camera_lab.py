@@ -1392,7 +1392,9 @@ def test_a_bench_that_is_down_reports_both_cameras_offline(
     assert duo.source._anonymized_since == {} and duo.source._clean_since == {}
 
 
-def test_each_camera_sends_the_observations_and_the_occupancy_of_its_own_zone(duo: Setup, bench: FakeBench) -> None:
+def test_each_camera_sends_its_own_observations_and_only_the_panorama_sends_occupancy(
+    duo: Setup, bench: FakeBench
+) -> None:
     boundary = 1_797_022_320.0
     crowd(bench, {9: (0.5, 0.4, "no")}, vest="yes", path=PTZ_OBSERVATIONS)
     duo.step(BEFORE_EVENTS)
@@ -1405,12 +1407,9 @@ def test_each_camera_sends_the_observations_and_the_occupancy_of_its_own_zone(du
     pan, ptz = by_zone["Z-P11-MON"], by_zone["Z-P11-PTZ"]
     assert (pan["observations"], pan["occupancy"]["cameraId"]) == (4, "P-11-PAN-1")
     assert pan["occupancy"]["frame"] == {"width": 1280, "height": 720}
-    # The PTZ counts its own person only: nothing of the panorama enters its zone or its grid.
+    # The PTZ counts its own person only: nothing of the panorama enters its zone.
     assert (ptz["observations"], ptz["noHelmet"], ptz["compliant"], ptz["dataGap"]) == (1, 1, 0, False)
-    assert ptz["occupancy"]["cameraId"] == "P-11-PTZ-1"
-    assert ptz["occupancy"]["frame"] == {"width": 2592, "height": 1944}
-    # The feet at (0.53, 0.7): column 16, row 7. 3 samples.
-    assert sum(ptz["occupancy"]["cells"]) == 3 and ptz["occupancy"]["cells"][7 * 32 + 16] == 3
+    assert "occupancy" not in ptz  # the view of the PTZ moves: a cell of its frame is not a place
 
 
 def test_a_zone_of_both_cameras_is_observed_once(
@@ -1528,5 +1527,5 @@ def test_the_agent_publishes_both_cameras_with_valid_messages(duo: Setup, bench:
     findings = [event["data"] for topic, event, *_ in link.published if topic.endswith("/evt/finding")]
     assert {f["cameraId"] for f in findings} == {"P-11-PAN-1", "P-11-PTZ-1"}
     obs = [event["data"] for topic, event, *_ in link.published if topic.endswith("/obs")]
-    assert {o["occupancy"]["cameraId"] for o in obs if "occupancy" in o} == {"P-11-PAN-1", "P-11-PTZ-1"}
+    assert {o["occupancy"]["cameraId"] for o in obs if "occupancy" in o} == {"P-11-PAN-1"}
     assert "track" not in json.dumps([event for _, event, *_ in link.published]).lower()

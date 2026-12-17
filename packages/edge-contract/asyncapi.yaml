@@ -1,10 +1,11 @@
 asyncapi: 3.0.0
 info:
   title: GC-HUB interfaz I2 (borde y nube)
-  version: 2.1.0
+  version: 2.2.0
   description: |
     Borrador v0, contrato v2 (cámaras por rol, no compatible con v1). Ver ADR 0018, ADR 0020 y ADR 0024.
     La revisión 2.1 agrega la actualización del borde (`cfg/release` y `evt/update`, ADR 0028).
+    La revisión 2.2 agrega el comando `mlac` y la acción PTZ `aim` (ADR 0037).
     Contrato de mensajes entre el borde de un punto de monitoreo y la nube.
     El código fuente de los esquemas es `src/messages.ts`. Este archivo lo describe.
     Cada mensaje usa un sobre CloudEvents 1.0 en JSON, de máximo 64 KiB.
@@ -89,6 +90,7 @@ channels:
       snapshot: { $ref: '#/components/messages/snapshotRequest' }
       configApply: { $ref: '#/components/messages/configApplyRequest' }
       evidenceFetch: { $ref: '#/components/messages/evidenceFetchRequest' }
+      mlac: { $ref: '#/components/messages/mlacRequest' }
   commandResponse:
     address: 'gchub/v2/{pointId}/cmd/{name}/res'
     description: Respuesta del borde. QoS 1, no retenido. `data.requestId` es el `id` del evento del comando.
@@ -102,6 +104,7 @@ channels:
       snapshot: { $ref: '#/components/messages/snapshotResponse' }
       configApply: { $ref: '#/components/messages/configApplyResponse' }
       evidenceFetch: { $ref: '#/components/messages/evidenceFetchResponse' }
+      mlac: { $ref: '#/components/messages/mlacResponse' }
   cfgZones:
     address: 'gchub/v2/{pointId}/cfg/zones'
     description: Zonas deseadas, con versión. QoS 1, retenido.
@@ -213,7 +216,7 @@ components:
       examples: [P-01, P-10]
     commandName:
       description: Nombre del comando.
-      enum: [ptz, live.start, live.stop, snapshot, config.apply, evidence.fetch]
+      enum: [ptz, live.start, live.stop, snapshot, config.apply, evidence.fetch, mlac]
   messages:
     state:
       name: state
@@ -270,6 +273,14 @@ components:
     evidenceFetchResponse:
       name: evidence.fetch.res
       title: Respuesta evidence.fetch
+      payload: { $ref: '#/components/schemas/cloudEventResponse' }
+    mlacRequest:
+      name: mlac.req
+      title: Comando mlac
+      payload: { $ref: '#/components/schemas/cloudEventMlacRequest' }
+    mlacResponse:
+      name: mlac.res
+      title: Respuesta mlac
       payload: { $ref: '#/components/schemas/cloudEventResponse' }
     ptzResponse:
       name: ptz.res
@@ -377,6 +388,12 @@ components:
         - properties:
             type: { const: cl.gchub.cloud.cmd.evidence.fetch.req.v1 }
             data: { $ref: '#/components/schemas/evidenceFetchRequest' }
+    cloudEventMlacRequest:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cmd.mlac.req.v1 }
+            data: { $ref: '#/components/schemas/mlacRequest' }
     cloudEventZones:
       allOf:
         - $ref: '#/components/schemas/cloudEventBase'
@@ -442,7 +459,8 @@ components:
         Respuesta de un comando. El campo `type` es `cl.gchub.edge.cmd.{name}.res.v1`.
         Tipos: cl.gchub.edge.cmd.ptz.res.v1, cl.gchub.edge.cmd.live.start.res.v1,
         cl.gchub.edge.cmd.live.stop.res.v1, cl.gchub.edge.cmd.snapshot.res.v1,
-        cl.gchub.edge.cmd.config.apply.res.v1, cl.gchub.edge.cmd.evidence.fetch.res.v1.
+        cl.gchub.edge.cmd.config.apply.res.v1, cl.gchub.edge.cmd.evidence.fetch.res.v1,
+        cl.gchub.edge.cmd.mlac.res.v1.
       allOf:
         - $ref: '#/components/schemas/cloudEventBase'
         - properties:
@@ -831,7 +849,9 @@ components:
           required: [cameraId, action]
           properties:
             cameraId: { $ref: '#/components/schemas/cameraId' }
-            action: { type: string, enum: [move, zoom, preset, home] }
+            action: { type: string, enum: [move, zoom, preset, home, aim] }
+            x: { type: number, minimum: 0, maximum: 1, description: 'Solo aim (2.2). Punto del cuadro panorámico, desde arriba a la izquierda.' }
+            y: { type: number, minimum: 0, maximum: 1 }
             panDelta: { type: number, minimum: -45, maximum: 45, default: 0 }
             tiltDelta: { type: number, minimum: -30, maximum: 30, default: 0 }
             zoomDelta: { type: integer, minimum: -10, maximum: 10 }
@@ -887,6 +907,17 @@ components:
           properties:
             findingId: { type: string, format: uuid }
             kind: { type: string, enum: [thumbnail, clip] }
+    mlacRequest:
+      description: |
+        Calibración automática panorámica-PTZ (2.2, MLAC). Tarda minutos: `start` responde de inmediato y la nube
+        consulta con `status`. `cameraId` es la cámara PTZ.
+      allOf:
+        - $ref: '#/components/schemas/commandBase'
+        - type: object
+          required: [cameraId, action]
+          properties:
+            cameraId: { $ref: '#/components/schemas/cameraId' }
+            action: { type: string, enum: [start, status, cancel] }
     commandResponse:
       type: object
       additionalProperties: false
@@ -897,6 +928,8 @@ components:
         El de `snapshot` es `{ thumbnail: { sha256, bytes }, capturedAt, anonymized: true }`. El borde sube el JPEG después con
         `PUT /api/edge/v1/snapshots/{requestId}` (HTTP, token bearer). La nube verifica el tamaño y la suma de esta respuesta.
         El de `config.apply` es `{ kind, version }`.
+        El de `mlac` es `{ state (idle, running, done, failed, cancelled), stage (capturing, matching, checking o null), stageDone, stageTotal, elapsedSec, points, message, requirements: [{ id (cameras, panorama_stream, gpu_matcher, no_calibration, no_manual_work, not_recording o box_software), ok }] }`.
+        Con un requisito sin cumplir, el borde rechaza `start` (`busy`).
         El de `evidence.fetch` es `{ kind, sha256, bytes, durationMs (solo clip), frame: { width, height } }`.
         Códigos `not_found` (el hallazgo no existe en el borde) y `gone` (la retención venció) se agregan en 0.2.
       required: [requestId, status, errorCode, completedAt, result]

@@ -81,6 +81,12 @@ async function send(command: PtzCommand) {
     sending.value = false
   }
 }
+// A click on the panoramic image of the page (only with the control).
+defineExpose({
+  aim: (point: { x: number, y: number }) => {
+    if (mine.value && !sending.value) void send({ action: 'aim', ...point })
+  },
+})
 </script>
 
 <template>

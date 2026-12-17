@@ -1,7 +1,7 @@
 {
   "$comment": "Generated from the Zod schemas of @gchub/edge-contract (do not edit by hand). Zod refine and superRefine rules are NOT in this document: cross-field checks (for example min <= max, duplicate ids, status/errorCode/result coherence in responses, observation count limits, zone and camera ownership in inventory) exist only in TypeScript. See packages/edge-contract/README.md and the superRefine blocks of src/messages.ts and src/inventory.ts. Generated with io: input and unrepresentable: any, so schemas that JSON Schema cannot express become {}. Seed schemas (src/seed) and the CloudEvents envelope are not included.",
   "contractVersion": 2,
-  "contractRevision": "2.1",
+  "contractRevision": "2.2",
   "messages": {
     "state": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2136,6 +2136,84 @@
             "action"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "issuedBy": {
+              "type": "object",
+              "properties": {
+                "sub": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "sub",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "expiresAt": {
+              "type": "string",
+              "maxLength": 40,
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "jti": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "cameraId": {
+              "type": "string",
+              "maxLength": 16,
+              "pattern": "^P-\\d{2}-(?:PAN|PTZ)-[1-8]$"
+            },
+            "action": {
+              "type": "string",
+              "const": "aim"
+            },
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "issuedBy",
+            "reason",
+            "expiresAt",
+            "jti",
+            "cameraId",
+            "action",
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -2492,6 +2570,77 @@
         "jti",
         "findingId",
         "kind"
+      ],
+      "additionalProperties": false
+    },
+    "mlac": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "issuedBy": {
+          "type": "object",
+          "properties": {
+            "sub": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "sub",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 40,
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "jti": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "cameraId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^P-\\d{2}-(?:PAN|PTZ)-[1-8]$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "start",
+            "status",
+            "cancel"
+          ]
+        }
+      },
+      "required": [
+        "issuedBy",
+        "reason",
+        "expiresAt",
+        "jti",
+        "cameraId",
+        "action"
       ],
       "additionalProperties": false
     }
@@ -3078,6 +3227,169 @@
                 "sha256",
                 "bytes",
                 "frame"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "requestId",
+        "status",
+        "errorCode",
+        "completedAt",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "mlac": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "rejected",
+            "failed"
+          ]
+        },
+        "errorCode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "expired",
+                "replayed",
+                "bad_signature",
+                "unknown_camera",
+                "camera_offline",
+                "busy",
+                "unsupported",
+                "internal",
+                "not_found",
+                "gone"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "idle",
+                    "running",
+                    "done",
+                    "failed",
+                    "cancelled"
+                  ]
+                },
+                "stage": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "capturing",
+                        "matching",
+                        "checking"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "stageDone": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "stageTotal": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "elapsedSec": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 86400
+                },
+                "points": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "message": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "requirements": {
+                  "maxItems": 7,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "enum": [
+                          "cameras",
+                          "panorama_stream",
+                          "gpu_matcher",
+                          "no_calibration",
+                          "no_manual_work",
+                          "not_recording",
+                          "box_software"
+                        ]
+                      },
+                      "ok": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "ok"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "state",
+                "stage",
+                "stageDone",
+                "stageTotal",
+                "elapsedSec",
+                "points",
+                "message",
+                "requirements"
               ],
               "additionalProperties": false
             },

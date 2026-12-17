@@ -916,7 +916,7 @@ export class TowerStore {
    * their period together). Null without any grid.
    */
   occupancyOf(pointId: string, fromMs: number, toMs: number, cameraId?: string): { cameraId: string, cols: number, rows: number, frame: { width: number, height: number }, cells: number[], periods: number } | null {
-    const grids = (this.#occupancy.get(pointId) ?? []).filter(g => g.endMs > fromMs && g.startMs <= toMs && (cameraId === undefined || g.cameraId === cameraId))
+    const grids = this.#occupancyGrids(pointId, fromMs, toMs).filter(g => cameraId === undefined || g.cameraId === cameraId)
     const newest = grids.reduce<StoredOccupancy | undefined>((best, g) => (!best || g.startMs > best.startMs || (g.startMs === best.startMs && g.cameraId < best.cameraId) ? g : best), undefined)
     if (!newest) return null
     const same = grids.filter(g => g.cameraId === newest.cameraId && g.cols === newest.cols && g.rows === newest.rows)
@@ -927,8 +927,14 @@ export class TowerStore {
 
   /** Cameras of the point that have an occupancy grid in `[fromMs, toMs]`, by id (the heat map card offers one per camera). */
   occupancyCameras(pointId: string, fromMs: number, toMs: number): string[] {
-    const ids = new Set((this.#occupancy.get(pointId) ?? []).filter(g => g.endMs > fromMs && g.startMs <= toMs).map(g => g.cameraId))
+    const ids = new Set(this.#occupancyGrids(pointId, fromMs, toMs).map(g => g.cameraId))
     return [...ids].sort()
+  }
+
+  /** Grids of the range. Never of a PTZ: its view moves, so a cell of its frame is not a place (older edges send it). */
+  #occupancyGrids(pointId: string, fromMs: number, toMs: number): StoredOccupancy[] {
+    const ptz = new Set(this.#inventory.get(pointId)?.data.cameras.filter(c => c.role === 'ptz').map(c => c.cameraId))
+    return (this.#occupancy.get(pointId) ?? []).filter(g => g.endMs > fromMs && g.startMs <= toMs && !ptz.has(g.cameraId))
   }
 
   /** Hour buckets as an array (cached until the next new bucket). */

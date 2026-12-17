@@ -11,7 +11,7 @@ CONTRACT_VERSION = 2
 TOPIC_PREFIX = f"gchub/v{CONTRACT_VERSION}"
 MAX_TOPIC_LENGTH = 128
 
-ALL_COMMAND_NAMES = ("ptz", "live.start", "live.stop", "snapshot", "config.apply", "evidence.fetch")
+ALL_COMMAND_NAMES = ("ptz", "live.start", "live.stop", "snapshot", "config.apply", "evidence.fetch", "mlac")
 
 Direction = Literal["edge_to_cloud", "cloud_to_edge"]
 

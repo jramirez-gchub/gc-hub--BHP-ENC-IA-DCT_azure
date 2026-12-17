@@ -4,7 +4,7 @@ from .envelope import MAX_MESSAGE_BYTES, MESSAGE_TYPES, encode_event, iso_now, m
 from .topics import TOPIC_SPECS, build_topic, edge_source, parse_topic
 from .validate import ContractError, data_check, event_issues, require_valid
 
-CONTRACT_REVISION = "2.1"
+CONTRACT_REVISION = "2.2"
 
 __all__ = [
     "CONTRACT_REVISION",

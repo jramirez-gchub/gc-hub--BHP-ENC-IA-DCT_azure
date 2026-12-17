@@ -39,6 +39,7 @@ Cada ADR registra una decisión, su contexto y sus consecuencias. AGENTS.md exig
 | [0034](0034-episodios-recorrido-y-ocupacion-anonima.md) | Hallazgos por episodio, recorrido anónimo del episodio y mapa de calor de ocupación | Propuesta |
 | [0035](0035-exposicion-del-borde-en-aks-dev.md) | Puertos del borde en el ambiente DEV de AKS, solo desde la oficina | Propuesta |
 | [0036](0036-api-de-entrada-del-borde.md) | API de entrada del borde: `hss-edge` recibe los datos de la percepción por HTTP local | Propuesta |
+| [0037](0037-calibracion-mlac-y-apuntar-con-un-clic.md) | Calibración MLAC y apuntar la PTZ con un clic desde la Torre (contrato 2.2) | Propuesta |
 
 Nota: los ADR 0001 a 0028 usan el nombre anterior "Ola 1" (ADR 0029).
 

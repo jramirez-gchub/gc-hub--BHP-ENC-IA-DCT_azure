@@ -28,7 +28,7 @@ describe('JSON Schema of the contract', () => {
     expect(Object.keys(doc.messages)).toEqual(Object.keys(JSON_SCHEMA_MESSAGES))
     expect(Object.keys(doc.commands)).toEqual(Object.keys(JSON_SCHEMA_COMMANDS))
     expect(Object.keys(doc.responses)).toEqual(Object.keys(JSON_SCHEMA_RESPONSES))
-    expect(Object.keys(doc.commands)).toHaveLength(6)
+    expect(Object.keys(doc.commands)).toHaveLength(7)
   })
 
   // `name` is the only legitimate match. It is the display name of a point, camera, zone, preset or plan

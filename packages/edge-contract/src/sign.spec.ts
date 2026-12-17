@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { canonicalJson, commandErrorFor, generateSigningKeyPair, ReplayGuard, signCommand, signRelease, verifyCommand, verifyRelease } from './sign.ts'
 import * as s from './testing/samples.ts'
@@ -13,6 +14,11 @@ describe('canonicalJson', () => {
   it('sorts keys and is stable', () => {
     expect(canonicalJson({ b: 1, a: [{ d: 1, c: 2 }] })).toBe('{"a":[{"c":2,"d":1}],"b":1}')
     expect(canonicalJson({ a: 1, b: 2 })).toBe(canonicalJson({ b: 2, a: 1 }))
+  })
+
+  it('writes small numbers as the shared vector (the Python edge checks the same file)', () => {
+    const vector = JSON.parse(readFileSync(new URL('../signing/canonical-numbers.json', import.meta.url), 'utf8')) as { value: unknown, canonical: string }
+    expect(canonicalJson(vector.value)).toBe(vector.canonical)
   })
 
   it('throws on non-finite numbers and undefined', () => {

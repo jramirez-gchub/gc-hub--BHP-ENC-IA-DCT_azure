@@ -4,7 +4,7 @@ import { cameraIdParamsSchema } from '../../../../../../shared/tower'
 import { isEdgePoint } from '../../../../../edge/cloud'
 import { edgeModeActive } from '../../../../../edge/config'
 import { edgeLog, liveCameraState } from '../../../../../edge/live'
-import { ptzOnEdge } from '../../../../../edge/ptz'
+import { PTZ_BUSY, ptzOnEdge } from '../../../../../edge/ptz'
 import { audit, auditDenied, cameraInScope, requirePointInScopeNow, userRef } from '../../../../../utils/tower-data'
 import { ptzState, requirePtz } from '../../../../../utils/tower-points'
 import { assertNotLockedByOther, releaseLock, setLockPosition, takeLock } from '../../../../../utils/tower-ptz'
@@ -66,7 +66,12 @@ export default defineEventHandler(async (event) => {
         setLockPosition(camera, auth, await ptzOnEdge(camera.cameraId, { action: 'move', panDelta: 0, tiltDelta: 0 }, userRef(auth)))
         return ptzState(ds, camera)
       }
-      catch {
+      catch (error) {
+        // Busy: the edge holds the PTZ (a calibration). No control until it ends (VIS-04).
+        if ((error as { statusMessage?: string }).statusMessage === PTZ_BUSY) {
+          if (!renewal) releaseLock(ds, camera, auth)
+          return await refuse(error)
+        }
         edgeLog('edge_ptz_read_failed', { cameraId: camera.cameraId })
       }
     }

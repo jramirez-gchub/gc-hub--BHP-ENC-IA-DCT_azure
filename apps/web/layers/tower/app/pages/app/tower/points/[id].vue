@@ -205,6 +205,19 @@ function onPtzControl(taken: boolean) {
     toast.info('El control mueve la PTZ elegida. Su video en vivo no está disponible ahora.')
   }
 }
+/** Click to move: with the control, on the first panoramic of a real point (only a real edge has the calibration). */
+const ptzPad = ref<{ aim: (point: { x: number, y: number }) => void } | null>(null)
+const canAim = (camera: CameraDetail) => controlling.value && isReal(id.value) && camera.id === panoramic.value[0]?.id
+/** While MLAC runs, the panoramic and the chosen PTZ show a notice instead of their image. */
+const calibrating = ref(false)
+const isCalibrating = (camera: CameraDetail) => calibrating.value && (camera.id === panoramic.value[0]?.id || camera.id === selectedPtz.value?.id)
+function onCalibration(running: boolean) {
+  calibrating.value = running
+  if (!running) return
+  for (const camera of data.value?.cameras ?? []) {
+    if (isCalibrating(camera) && live.value[camera.id]) void stopLive(camera.id, false)
+  }
+}
 const incidentOpen = ref(false)
 </script>
 
@@ -298,7 +311,11 @@ const incidentOpen = ref(false)
                     <div v-else class="flex w-full items-center justify-center text-sm text-muted-foreground" :class="c.role === 'panoramic' ? 'aspect-[21/9]' : 'aspect-video'" :data-testid="`camera-${c.code}-no-image`">
                       Sin imagen
                     </div>
-                    <span class="absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : c.snapshot ? `snapshot ${fmtTime(c.snapshot.at)}` : 'sin snapshot' }}{{ controlling && c.id === selectedPtz?.id ? ' · control tuyo' : '' }}</span>
+                    <TowerAimOverlay v-if="canAim(c) && !isCalibrating(c)" @aim="ptzPad?.aim($event)" />
+                    <div v-if="isCalibrating(c)" class="absolute inset-0 flex items-center justify-center bg-black text-sm text-white" role="status" data-testid="camera-calibrating">
+                      Calibración en proceso
+                    </div>
+                    <span class="pointer-events-none absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-[11px] text-white">{{ c.code }} · {{ live[c.id] ? 'EN VIVO' : c.snapshot ? `snapshot ${fmtTime(c.snapshot.at)}` : 'sin snapshot' }}{{ controlling && c.id === selectedPtz?.id ? ' · control tuyo' : '' }}</span>
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
                     <span class="text-muted-foreground">
@@ -309,7 +326,7 @@ const incidentOpen = ref(false)
                       <Button v-if="live[c.id]" size="xs" variant="outline" @click="stopLive(c.id, false)">
                         Volver a snapshot
                       </Button>
-                      <Button v-else size="xs" variant="outline" :disabled="!c.live.available || connecting.has(c.id)" :aria-busy="connecting.has(c.id)" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" :data-testid="`camera-${c.code}-live`" @click="startLive(c)">
+                      <Button v-else size="xs" variant="outline" :disabled="!c.live.available || connecting.has(c.id) || isCalibrating(c)" :aria-busy="connecting.has(c.id)" :title="c.live.reasonUnavailable ?? 'Video en vivo anonimizado'" :data-testid="`camera-${c.code}-live`" @click="startLive(c)">
                         <Loader2 v-if="connecting.has(c.id)" class="size-3 animate-spin" />
                         <Radio v-else class="size-3 text-brand-live" />
                         {{ connecting.has(c.id) ? 'Conectando…' : 'En vivo' }}
@@ -343,12 +360,13 @@ const incidentOpen = ref(false)
                 </ToggleGroup>
               </div>
               <p class="mb-3 text-xs text-muted-foreground">
-                El control mueve la PTZ que elijas ({{ selectedPtz.code }}). Las otras cámaras mantienen su posición de vigilancia. Al tomar el control, esa PTZ se amplía y se abre su video en vivo. Al liberar el control, la vista vuelve a su estado anterior.
+                El control mueve la PTZ que elijas ({{ selectedPtz.code }}).<template v-if="isReal(id)"> Con el control, un clic en la panorámica apunta la PTZ a ese lugar.</template> Las otras cámaras mantienen su posición de vigilancia. Al tomar el control, esa PTZ se amplía y se abre su video en vivo. Al liberar el control, la vista vuelve a su estado anterior.
               </p>
-              <TowerPtzPad v-if="selectedPtz.online" :key="selectedPtz.id" :camera-id="selectedPtz.id" :ptz="selectedPtz.ptz" @control="onPtzControl" />
+              <TowerPtzPad v-if="selectedPtz.online" :key="selectedPtz.id" ref="ptzPad" :camera-id="selectedPtz.id" :ptz="selectedPtz.ptz" @control="onPtzControl" />
               <p v-else class="text-sm text-muted-foreground">
                 Sin enlace. El control no está disponible.
               </p>
+              <TowerMlacPanel v-if="selectedPtz.online && isReal(id) && can('tower-cameras:calibrate')" :key="`mlac-${selectedPtz.id}`" class="mt-3" :camera-id="selectedPtz.id" :locked-by-other="!!selectedPtz.ptz.lockedBy && selectedPtz.ptz.lockedBy.sub !== user?.sub" @running="onCalibration" />
             </CardContent>
           </Card>
 

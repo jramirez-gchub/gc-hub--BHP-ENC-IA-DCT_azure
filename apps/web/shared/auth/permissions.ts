@@ -5,6 +5,7 @@ export const PERMISSIONS = [
   'tower-findings:review',
   'tower-cameras:live',
   'tower-cameras:ptz',
+  'tower-cameras:calibrate',
   'tower-evidence:export',
   'tower-evidence:preserve',
   'tower-incidents:write',
@@ -27,6 +28,7 @@ const TOWER_ANALYST: readonly Permission[] = [
 ]
 const TOWER_ADMIN: readonly Permission[] = [
   ...TOWER_ANALYST,
+  'tower-cameras:calibrate',
   'tower-evidence:preserve',
   'tower-reports:schedule',
   'tower-config:write',

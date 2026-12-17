@@ -377,6 +377,8 @@
         "apps/web/layers/tower/app/pages/app/tower/points/[[]id[]].vue",
         "apps/web/layers/tower/app/components/TowerPtzPad.vue",
         "apps/web/layers/tower/app/components/TowerLivePlayer.vue",
+        "apps/web/layers/tower/app/components/TowerAimOverlay.vue",
+        "apps/web/layers/tower/app/components/TowerMlacPanel.vue",
         "apps/web/layers/tower/app/components/TowerLineChart.vue",
         "apps/web/layers/tower/app/components/TowerOccupancyMap.vue",
         "apps/web/layers/tower/app/composables/useWhepPlayer.ts",

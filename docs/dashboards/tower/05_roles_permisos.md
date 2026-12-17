@@ -23,7 +23,8 @@ Nota: desde el ADR 0013 la matriz existe solo en `apps/web/shared/auth/permissio
 | `tower:read` | Ver P1 a P8, hallazgos, evidencia anonimizada, zonas y modelos | Sí | Sí | Sí | VIS-13, VIS-14 |
 | `tower-findings:review` | Confirmar, descartar, escalar y anotar un hallazgo | — | Sí | Sí | PUB-08, IA-13 |
 | `tower-cameras:live` | Abrir video en vivo bajo demanda | — | Sí | Sí | VIS-03 |
-| `tower-cameras:ptz` | Controlar una cámara PTZ | — | Sí | Sí | VIS-04 |
+| `tower-cameras:ptz` | Controlar una cámara PTZ, también con un clic en la panorámica | — | Sí | Sí | VIS-04 |
+| `tower-cameras:calibrate` | Calibrar la panorámica con la PTZ (MLAC, ADR 0037) | — | — | Sí | VIS-04 |
 | `tower-evidence:export` | Exportar evidencia con motivo. El archivo lleva una marca de agua de trazabilidad con el código de exportación, no un control de copia (ADR 0021) | — | Sí | Sí | DAT-11 |
 | `tower-evidence:preserve` | Preservar evidencia más allá de 60 días | — | — | Sí | DAT-05 |
 | `tower-incidents:write` | Registrar un incidente técnico | — | Sí | Sí | OPS-11 |

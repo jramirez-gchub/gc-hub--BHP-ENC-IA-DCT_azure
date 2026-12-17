@@ -124,6 +124,18 @@ describe('occupancy grids (ADR 0034)', () => {
     expect(ds.occupancyOf('P-01', from, NOW)).toMatchObject({ cameraId: 'P-01-PTZ-1', cells: [9, 6, 0, 1], periods: 3 })
   })
 
+  it('gives no grid of a PTZ that the inventory declares: its view moves (an older edge sends it)', () => {
+    const ds = new TowerStore()
+    const camera = (cameraId: string, role: string) => ({ cameraId, role })
+    const cameras = [camera('P-01-PAN-1', 'panoramic'), camera('P-01-PTZ-1', 'ptz')] as unknown as ReturnType<typeof inventory>['cameras']
+    ds.setInventory({ ...inventory('P-01'), cameras }, 'live', NOW)
+    put(ds, '2026-11-12T13:00:00Z', grid([1, 0, 0, 0]))
+    ds.mergeObservations({ ...obs('2026-11-12T13:05:00Z', 5, 1, 1), zoneId: 'Z-P01-CAR', occupancy: grid([9, 9, 9, 9], 'P-01-PTZ-1') }, { nowMs: NOW })
+    expect(ds.occupancyCameras('P-01', 0, NOW)).toEqual(['P-01-PAN-1'])
+    expect(ds.occupancyOf('P-01', 0, NOW)?.cameraId).toBe('P-01-PAN-1')
+    expect(ds.occupancyOf('P-01', 0, NOW, 'P-01-PTZ-1')).toBeNull()
+  })
+
   it('keeps the persistence change with the grid, and clones it so a later change of the caller does not reach the store', () => {
     const ds = new TowerStore()
     const g = grid([1, 0, 0, 0])

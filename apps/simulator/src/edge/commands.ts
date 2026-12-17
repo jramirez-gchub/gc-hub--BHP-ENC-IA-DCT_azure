@@ -37,6 +37,7 @@ export const RESPONSE_TYPES: Record<AnyCommandName, string> = {
   'snapshot': MESSAGE_TYPES.snapshotRes,
   'config.apply': MESSAGE_TYPES.configApplyRes,
   'evidence.fetch': MESSAGE_TYPES.evidenceFetchRes,
+  'mlac': MESSAGE_TYPES.mlacRes,
 }
 
 export interface CommandResponseData {
@@ -202,6 +203,8 @@ export class CommandHandler {
     switch (name) {
       case 'ptz': {
         const request = ptzRequestSchema.parse(data)
+        // Point on the panoramic frame: only a real edge has the calibration for it.
+        if (request.action === 'aim') return unsupported
         return this.#d.ptz === undefined ? this.#ptz(request) : this.#d.ptz(request)
       }
       case 'live.start':
@@ -210,6 +213,9 @@ export class CommandHandler {
         return this.#d.live === undefined ? unsupported : this.#d.live.stop(liveStopRequestSchema.parse(data))
       case 'snapshot':
         return this.#d.snapshot === undefined ? unsupported : this.#d.snapshot(snapshotRequestSchema.parse(data), requestId)
+      case 'mlac':
+        // The simulated cameras have no calibration to run.
+        return unsupported
       case 'config.apply':
         // The desired configuration travels as the retained `cfg/zones` message, not as a command.
         return unsupported
@@ -252,6 +258,8 @@ export class CommandHandler {
       hfov: clamp(hfov, limits.hfovMin, limits.hfovMax),
     })
     switch (request.action) {
+      // Refused before this point: the simulated cameras have no calibration.
+      case 'aim': return null
       case 'move': return fit(camera.pan + request.panDelta, camera.tilt - request.tiltDelta, camera.hfov)
       case 'zoom': return fit(camera.pan, camera.tilt, camera.hfov / ZOOM_STEP ** request.zoomDelta)
       case 'home': {

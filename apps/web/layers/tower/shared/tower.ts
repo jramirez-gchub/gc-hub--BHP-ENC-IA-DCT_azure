@@ -247,8 +247,40 @@ export const ptzCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('zoom'), zoomDelta: z.number().int().min(-10).max(10) }),
   z.strictObject({ action: z.literal('preset'), presetId: z.number().int().min(1).max(32) }),
   z.strictObject({ action: z.literal('home') }),
+  // Point of the panoramic frame (0 to 1, origin top left): the PTZ looks there.
+  z.strictObject({ action: z.literal('aim'), x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
 ])
 export type PtzCommand = z.infer<typeof ptzCommandSchema>
+
+export const MLAC_REQUIREMENT_LABELS = {
+  cameras: 'Las 2 cámaras están conectadas',
+  panorama_stream: 'La panorámica usa el stream principal',
+  gpu_matcher: 'El equipo tiene el comparador de imágenes por GPU',
+  no_calibration: 'No hay otra calibración en curso',
+  no_manual_work: 'No hay un barrido o comparación sin terminar',
+  not_recording: 'No hay una grabación en curso',
+  box_software: 'El software del equipo del punto está actualizado',
+} as const
+export type MlacRequirement = keyof typeof MLAC_REQUIREMENT_LABELS
+const MLAC_REQUIREMENT_IDS = Object.keys(MLAC_REQUIREMENT_LABELS) as [MlacRequirement, ...MlacRequirement[]]
+
+export const mlacBodySchema = z.strictObject({ action: z.enum(['start', 'cancel']) })
+/** The requirements that do not pass, in the order of the edge. */
+export const failedMlacRequirements = (state: { requirements: { id: MlacRequirement, ok: boolean }[] }): MlacRequirement[] =>
+  state.requirements.filter(r => !r.ok).map(r => r.id)
+
+/** State of the automatic calibration (MLAC) of the panoramic camera and the PTZ, as the edge reports it. */
+export const mlacStateSchema = z.strictObject({
+  state: z.enum(['idle', 'running', 'done', 'failed', 'cancelled']),
+  stage: z.enum(['capturing', 'matching', 'checking']).nullable(),
+  stageDone: z.number().int().min(0),
+  stageTotal: z.number().int().min(0),
+  elapsedSec: z.number().min(0),
+  points: z.number().int().min(0),
+  message: z.string().max(300).nullable(),
+  requirements: z.array(z.strictObject({ id: z.enum(MLAC_REQUIREMENT_IDS), ok: z.boolean() })).max(MLAC_REQUIREMENT_IDS.length),
+})
+export type MlacState = z.infer<typeof mlacStateSchema>
 
 export const incidentCreateSchema = z.strictObject({
   pointId: z.string().regex(POINT_ID),

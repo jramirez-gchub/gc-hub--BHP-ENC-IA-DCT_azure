@@ -44,6 +44,9 @@ export const MESSAGE_TYPES = {
   configApplyRes: 'cl.gchub.edge.cmd.config.apply.res.v1',
   evidenceFetchReq: 'cl.gchub.cloud.cmd.evidence.fetch.req.v1',
   evidenceFetchRes: 'cl.gchub.edge.cmd.evidence.fetch.res.v1',
+  // Contract 2.2: automatic calibration of the panoramic camera and the PTZ.
+  mlacReq: 'cl.gchub.cloud.cmd.mlac.req.v1',
+  mlacRes: 'cl.gchub.edge.cmd.mlac.res.v1',
 } as const
 
 /** Strict CloudEvents 1.0 envelope with the extensions `seq` and `sentat`. */

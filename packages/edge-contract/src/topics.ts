@@ -5,10 +5,10 @@ import { CONTRACT_VERSION, TOPIC_PREFIX } from './version.ts'
 export const COMMAND_NAMES = ['ptz', 'live.start', 'live.stop', 'snapshot', 'config.apply'] as const
 export type CommandName = (typeof COMMAND_NAMES)[number]
 /**
- * Every command of contract v0.2, including `evidence.fetch`. `COMMAND_NAMES` stays as in v0.1 so that code that
+ * Every command of contract v0.2, including `evidence.fetch`, and `mlac` of v2.2. `COMMAND_NAMES` stays as in v0.1 so that code that
  * maps all commands still compiles. Builders and the parser accept `AnyCommandName`.
  */
-export const ALL_COMMAND_NAMES = [...COMMAND_NAMES, 'evidence.fetch'] as const
+export const ALL_COMMAND_NAMES = [...COMMAND_NAMES, 'evidence.fetch', 'mlac'] as const
 export type AnyCommandName = (typeof ALL_COMMAND_NAMES)[number]
 
 export const TOPIC_KINDS = [

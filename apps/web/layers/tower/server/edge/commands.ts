@@ -34,6 +34,7 @@ const REQUEST_TYPES: Record<AnyCommandName, string> = {
   'snapshot': MESSAGE_TYPES.snapshotReq,
   'config.apply': MESSAGE_TYPES.configApplyReq,
   'evidence.fetch': MESSAGE_TYPES.evidenceFetchReq,
+  'mlac': MESSAGE_TYPES.mlacReq,
 }
 
 export interface CommandIssuer { sub: string, name: string }

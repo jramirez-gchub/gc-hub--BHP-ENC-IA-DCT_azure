@@ -129,6 +129,7 @@ Etiquetas en español para la interfaz:
 | POST | `/api/tower/cameras/:id/live/whep?session=` | `tower-cameras:live` | P5 | `application/sdp` (ingesta en vivo, `transport: 'webrtc'`, §8.5) |
 | POST / DELETE | `/api/tower/cameras/:id/ptz/lock` | `tower-cameras:ptz` | P5 | — (devuelve `ptz` del detalle de cámara) |
 | POST | `/api/tower/cameras/:id/ptz/command` | `tower-cameras:ptz` | P5 | — (devuelve `ptz` del detalle de cámara) |
+| GET / POST | `/api/tower/cameras/:id/mlac` | `tower-cameras:calibrate` | P5 | Estado MLAC (ADR 0037). `POST` con `{ action: 'start' | 'cancel' }` |
 | GET / POST | `/api/tower/incidents` | `tower:read` / `tower-incidents:write` | P4 | `api/incidents.json` |
 | GET | `/api/tower/maintenance` | `tower:read` | P4, P5 | `api/maintenance.json` |
 | GET | `/api/tower/analytics/compliance` | `tower:read` | P6 | `api/analytics.compliance.{7d,30d}.json` |
@@ -326,7 +327,7 @@ PTZ:
 
 - Desde el [ADR 0024](../../adr/0024-camaras-por-rol.md) solo una cámara con rol `ptz` tiene el bloque `ptz`. Un comando PTZ a una cámara `panoramic` responde `409` (el borde responde `unsupported`). Hoy el código aún usa las 4 cámaras `PTZ-1` a `PTZ-3` y `TOP`.
 - `POST /ptz/lock` bloquea una cámara PTZ por 300 s. Si otro usuario la tiene, responde `423`. Con la ingesta en vivo, una cámara sin video o un punto sin enlace responde `409` (como todo comando PTZ).
-- `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home', panDelta?, tiltDelta?, zoomDelta?, presetId? }`. Responde `200` con el estado PTZ nuevo (antes `204`, cambio de la Fase 6). Sin control: `409`.
+- `POST /ptz/command` · body `{ action: 'move' | 'zoom' | 'preset' | 'home' | 'aim', panDelta?, tiltDelta?, zoomDelta?, presetId?, x?, y? }`. `aim` (ADR 0037) apunta a un punto de la panorámica; sin calibración responde `409`. Responde `200` con el estado PTZ nuevo (antes `204`, cambio de la Fase 6). Sin control: `409`.
 - Signos: `panDelta` positivo gira a la derecha. `tiltDelta` positivo sube la vista y negativo la baja. `tiltDeg` es la elevación: un valor negativo mira hacia abajo.
 - `DELETE /ptz/lock` libera la cámara y la lleva a `homePreset`.
 

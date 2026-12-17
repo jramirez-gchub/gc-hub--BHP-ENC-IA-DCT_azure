@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decisionBodySchema, findingsQuerySchema, ptzCommandSchema, summaryQuerySchema } from './tower'
+import { decisionBodySchema, findingsQuerySchema, mlacStateSchema, ptzCommandSchema, summaryQuerySchema } from './tower'
 
 describe('findingsQuerySchema', () => {
   it('applies defaults', () => {
@@ -56,7 +56,25 @@ describe('decisionBodySchema', () => {
   })
 })
 
+describe('mlacStateSchema', () => {
+  const state = { state: 'idle', stage: null, stageDone: 0, stageTotal: 0, elapsedSec: 0, points: 0, message: null, requirements: [] }
+
+  it('accepts a state and refuses a value out of the contract', () => {
+    expect(mlacStateSchema.safeParse(state).success).toBe(true)
+    for (const bad of [{ state: 'paused' }, { points: -1 }, { elapsedSec: -1 }, { requirements: [{ id: 'niebla', ok: true }] }, { extra: 1 }]) {
+      expect(mlacStateSchema.safeParse({ ...state, ...bad }).success).toBe(false)
+    }
+  })
+})
+
 describe('ptzCommandSchema', () => {
+  it('takes an aim point inside the frame only', () => {
+    expect(ptzCommandSchema.safeParse({ action: 'aim', x: 0, y: 1 }).success).toBe(true)
+    for (const bad of [{ x: -0.1 }, { x: 1.1 }, { y: -0.1 }, { z: 1 }]) {
+      expect(ptzCommandSchema.safeParse({ action: 'aim', x: 0.5, y: 0.5, ...bad }).success).toBe(false)
+    }
+  })
+
   it('limits movement per command', () => {
     expect(ptzCommandSchema.safeParse({ action: 'move', panDelta: 10 }).success).toBe(true)
     expect(ptzCommandSchema.safeParse({ action: 'move', panDelta: 400 }).success).toBe(false)

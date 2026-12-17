@@ -31,7 +31,7 @@ from hss_edge.snapshots import Snapshots
 from hss_edge.sources.base import CameraStatus
 from hss_edge.sources.fake import FakeSource
 
-from conftest import Harness, with_ptz
+from conftest import CONTRACT_DIR, Harness, with_ptz
 
 VECTOR = json.loads((Path(__file__).parent / "fixtures" / "commands" / "signed_live_start.json").read_text("utf-8"))
 NOW_MS = iso_to_epoch_ms("2026-12-15T15:00:05.000Z")
@@ -84,6 +84,29 @@ def test_a_malformed_jws_is_refused(jws: object) -> None:
 )
 def test_canonical_json_matches_javascript(value: object, text: str) -> None:
     assert canonical_json(value) == text
+
+
+def test_canonical_json_writes_small_numbers_as_the_typescript_contract() -> None:
+    vector = json.loads((CONTRACT_DIR / "signing" / "canonical-numbers.json").read_text("utf-8"))
+    assert canonical_json(vector["value"]) == vector["canonical"]
+
+
+def test_process_leaves_the_rest_of_the_queue_when_the_tick_budget_is_spent(log: Logger) -> None:
+    clock = [0.0]
+    commands = Commands(
+        point_id="P-11",
+        verifier=_verifier(),
+        live=FakeLive(),
+        log=log,
+        now_ms=lambda: NOW_MS,
+        now_iso=lambda: "2026-12-15T15:00:05.000Z",
+        monotonic=lambda: clock.pop(0) if len(clock) > 1 else clock[0],
+    )
+    clock[:] = [0.0, 3.0]  # the budget starts at 0 s and the first command ends at 3 s
+    for _ in range(2):
+        commands.offer(TOPIC, _payload(VECTOR["event"]), VECTOR["jws"])
+    assert len(commands.process()) == 1
+    assert len(commands.process()) == 1
 
 
 # ------------------------------------------------------------------ dispatch and responses

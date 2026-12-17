@@ -261,6 +261,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'ptz_zoom': 'Zoom de cámara PTZ',
   'ptz_preset': 'Ir a preset PTZ',
   'ptz_home': 'Cámara PTZ a posición de vigilancia',
+  'ptz_aim': 'Apuntar PTZ en la panorámica',
+  'mlac_start': 'Iniciar calibración MLAC',
+  'mlac_cancel': 'Cancelar calibración MLAC',
 }
 export const auditActionLabel = (action: string) => AUDIT_ACTION_LABELS[action] ?? action
 /** True for an action of the audit log: the ones that the server writes and the ones of the seed history. */

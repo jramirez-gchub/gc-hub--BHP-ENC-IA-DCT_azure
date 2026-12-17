@@ -533,6 +533,7 @@ abbr.sigla { text-decoration: none; }
     <li>Pipeline de Azure DevOps: <code>Validate</code> en cada pull request; <code>Build</code> (Grype antes del push al ACR) y <code>Deploy</code> solo en <code>main</code>.</li>
     <li>Secretos solo en Key Vault, leídos con Workload Identity. Entrada por App Routing con TLS y lista de IP.</li>
     <li>Borde de la oficina (<code>P-11</code>): 3 puertos en 1 IP propia, solo desde la IP de la oficina. MQTT 8883 con mTLS, subida 8443 por un gateway NGINX con mTLS y RTSP 8554 sin TLS, solo con video de banco de prueba, sin personas reales (<code>HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video</code>).</li>
+    <li>Contrato 2.2 (ADR 0037): la Torre calibra la panorámica con la PTZ (comando <code>mlac</code>, solo <code>admin</code>) y apunta la PTZ con un clic (<code>ptz aim</code>, con el control de la cámara).</li>
   </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0035">ADR 0035</span></p></div>
   <p class="small"><a href="../propuesta-despliegue-pov/index.html">Abrir el reporte para BHP</a>: diagrama con la descripción de cada parte, tamaño propuesto del AKS, reglas de red y temas por resolver.</p>
   <p class="fuente">Fuente: diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment» (2026-11-06), <code>docs/adr/0030-nombres-de-bases-de-datos-y-aks.md</code>, <a href="../propuesta-despliegue-pov/index.html"><code>docs/propuesta-despliegue-pov/index.html</code></a>.</p>

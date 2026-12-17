@@ -17,6 +17,8 @@ import {
   liveStartResponseSchema,
   liveStopRequestSchema,
   liveStopResponseSchema,
+  mlacRequestSchema,
+  mlacResponseSchema,
   ptzRequestSchema,
   ptzResponseSchema,
   rulesConfigSchema,
@@ -52,6 +54,7 @@ export const JSON_SCHEMA_COMMANDS = {
   'snapshot': snapshotRequestSchema,
   'config.apply': configApplyRequestSchema,
   'evidence.fetch': evidenceFetchRequestSchema,
+  'mlac': mlacRequestSchema,
 } as const
 
 /** Edge to cloud command responses (`data` of the response event). */
@@ -62,6 +65,7 @@ export const JSON_SCHEMA_RESPONSES = {
   'snapshot': snapshotResponseSchema,
   'config.apply': configApplyResponseSchema,
   'evidence.fetch': evidenceFetchResponseSchema,
+  'mlac': mlacResponseSchema,
 } as const
 
 export const JSON_SCHEMA_COMMENT

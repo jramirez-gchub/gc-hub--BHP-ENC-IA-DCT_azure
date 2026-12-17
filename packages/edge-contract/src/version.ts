@@ -10,5 +10,6 @@ export const TOPIC_PREFIX = `gchub/v${CONTRACT_VERSION}`
  * to `gchub/v2`. It is not compatible with version 1. The topic prefix does not carry the minor part.
  * Revision 2.1 (ADR 0028) adds the edge update (`cfg/release` and `evt/update`) and raises the PTZ zoom limit
  * to 40. It only adds: an edge or a cloud of revision 2.0 stays valid.
+ * Revision 2.2 (ADR 0037) adds the command `mlac` and the PTZ action `aim`. It only adds.
  */
-export const CONTRACT_REVISION = '2.1'
+export const CONTRACT_REVISION = '2.2'

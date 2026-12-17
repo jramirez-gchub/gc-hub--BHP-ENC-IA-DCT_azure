@@ -49,6 +49,7 @@ Solo los tipos `no_helmet` y `no_vest` con número de persona usan episodios. Lo
 
 - Sin identificadores, sin recorridos, sin tiempos por persona. Con 5 min por período y celdas de ~40 × 72 px de un cuadro de 1280 × 720, no se puede reconstruir la ruta de una persona desde las grillas.
 - Va en la primera zona observada de la cámara (una sola vez por período y cámara).
+- La PTZ no tiene mapa de calor: su vista se mueve, y una celda del cuadro no es un lugar. El borde no manda su grilla, y la Torre no muestra la de un borde anterior.
 - La nube guarda `tower.observation_period.occupancy` (JSON) y suma las grillas del rango en `GET /api/tower/points/:id/occupancy?hours=` (1 a 48 h). P5 muestra la tarjeta «Mapa de calor» sobre el último snapshot de la cámara.
 
 ### Qué no cambia

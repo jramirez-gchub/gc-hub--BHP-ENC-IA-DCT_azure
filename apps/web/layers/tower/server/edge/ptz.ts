@@ -10,6 +10,8 @@ import { liveCameraState, setLivePtzPosition } from './live'
 
 /** A move ends within the ONVIF deadline of the edge (10 s). The app waits a little longer. */
 export const PTZ_TIMEOUT_MS = 15_000
+/** `statusMessage` of the 409 when the edge holds the PTZ (a calibration, or another movement). */
+export const PTZ_BUSY = 'Camera busy'
 
 const positionSchema = z.strictObject({ position: z.strictObject({ pan: z.number().min(-180).max(180), tilt: z.number().min(-90).max(90), zoom: z.number().min(1).max(40) }) })
 const round1 = (n: number) => Math.round(n * 10) / 10
@@ -29,7 +31,15 @@ export function requireEdgeCameraAvailable(cameraId: string): void {
 export async function ptzOnEdge(cameraId: string, command: PtzCommand, issuer: CommandIssuer): Promise<{ panDeg: number, tiltDeg: number, zoom: number }> {
   const cloud = requireEdgeCloud()
   const result = await cloud.commander.send(cameraId.slice(0, 4), 'ptz', { cameraId, ...command }, issuer, null, PTZ_TIMEOUT_MS)
-  if (!result.ok) throw commandHttpError(result)
+  if (!result.ok) {
+    if (command.action === 'aim' && 'errorCode' in result && result.errorCode === 'not_found') {
+      throw createError({ statusCode: 409, statusMessage: 'Camera not calibrated', data: { reason: 'Las cámaras no están calibradas. Un administrador debe ejecutar MLAC.' } })
+    }
+    if ('errorCode' in result && result.errorCode === 'busy') {
+      throw createError({ statusCode: 409, statusMessage: PTZ_BUSY, data: { reason: 'La PTZ está ocupada: puede haber una calibración en curso. Espera a que termine.' } })
+    }
+    throw commandHttpError(result)
+  }
   const parsed = positionSchema.safeParse(result.result)
   if (!parsed.success) throw createError({ statusCode: 502, statusMessage: 'Edge refused the command', data: { reason: 'El borde respondió una posición inválida.' } })
   const position = toAppPosition(parsed.data.position)

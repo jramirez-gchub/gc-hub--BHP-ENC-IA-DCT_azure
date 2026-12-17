@@ -64,7 +64,7 @@ Rules:
   one `closed` finding.
 - Observations (`observer.py`): one observer per camera, with the monitoring zones of that camera. A zone that lists
   both cameras is observed by the first one (panorama first), so the cloud never gets 2 messages for a zone and
-  period. The occupancy grid of each camera goes in the first zone of that camera.
+  period. The occupancy grid of the panorama goes in its first zone. The PTZ sends none: its view moves.
 - Telemetry (`metrics()`): the load of the machine and the frame counters come from the panorama (`/api/status` and
   `/api/health`), as before. The PTZ reports its own state and findings, not telemetry.
 - Cleared photos (`evidence.fetch`): a finding sent WITH a thumbnail passed both proofs above. The source keeps
@@ -173,8 +173,8 @@ class BenchClient:
         self._port = port
         self._timeout = timeout_sec
 
-    def _get(self, path: str, limit: int) -> tuple[int, bytes]:
-        return self._request("GET", path, limit)
+    def _get(self, path: str, limit: int, *, timeout_sec: float | None = None) -> tuple[int, bytes]:
+        return self._request("GET", path, limit, timeout_sec=timeout_sec)
 
     def _headers(self, with_body: bool) -> dict[str, str]:
         headers = {"Accept": "application/json, image/jpeg"}
@@ -241,8 +241,8 @@ class BenchClient:
             _stop_timer(timer)
             connection.close()
 
-    def get_json(self, path: str) -> object:
-        status, body = self._get(path, MAX_JSON_BYTES)
+    def get_json(self, path: str, *, timeout_sec: float | None = None) -> object:
+        status, body = self._get(path, MAX_JSON_BYTES, timeout_sec=timeout_sec)
         if status != 200:
             raise BenchError("status")
         try:
@@ -482,7 +482,9 @@ class CameraLabSource:
                 continue
             zones = [zone for zone in observed_zones(inventory, camera_id) if zone.zone_id not in claimed]
             claimed.update(zone.zone_id for zone in zones)
-            observer = Observer(self._point.point_id, zones, observation_period_sec, poll_sec, camera_id=camera_id)
+            # No occupancy grid for the PTZ: its view moves, so a cell of the frame is not a place on the ground.
+            grid_camera = camera_id if role == PANORAMA_ROLE else None
+            observer = Observer(self._point.point_id, zones, observation_period_sec, poll_sec, camera_id=grid_camera)
             self._cams[role] = _Camera(role, camera_id, observer)
         # `_released` is how `poll` tells the cycle thread which closed findings the agent has taken.
         self._released: list[str] = []

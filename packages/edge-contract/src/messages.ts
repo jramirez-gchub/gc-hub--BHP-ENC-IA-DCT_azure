@@ -275,6 +275,8 @@ export const ptzRequestSchema = z.discriminatedUnion('action', [
   z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.literal('zoom'), zoomDelta: z.number().int().min(-10).max(10) }),
   z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.literal('preset'), presetId: z.number().int().min(1).max(32) }),
   z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.literal('home') }),
+  // Contract 2.2: point on the panoramic frame (0 to 1, origin top left). The edge points the PTZ there.
+  z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.literal('aim'), x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
 ])
 export type PtzRequest = z.infer<typeof ptzRequestSchema>
 
@@ -330,6 +332,18 @@ export const evidenceFetchRequestSchema = z.strictObject({
 })
 export type EvidenceFetchRequest = z.infer<typeof evidenceFetchRequestSchema>
 
+/**
+ * Contract 2.2: MLAC, the automatic calibration between the panoramic camera and the PTZ of a point. It takes
+ * minutes: `start` answers at once and the cloud asks with `status`. `cameraId` is the PTZ camera.
+ */
+export const MLAC_ACTIONS = ['start', 'status', 'cancel'] as const
+export const MLAC_STATES = ['idle', 'running', 'done', 'failed', 'cancelled'] as const
+export const MLAC_STAGES = ['capturing', 'matching', 'checking'] as const
+/** What the edge needs before MLAC can run. `box_software`: the bench of the point is too old to say. */
+export const MLAC_REQUIREMENTS = ['cameras', 'panorama_stream', 'gpu_matcher', 'no_calibration', 'no_manual_work', 'not_recording', 'box_software'] as const
+export const mlacRequestSchema = z.strictObject({ ...requestBase, cameraId: cameraIdSchema, action: z.enum(MLAC_ACTIONS) })
+export type MlacRequest = z.infer<typeof mlacRequestSchema>
+
 function responseSchema<TResult extends z.ZodType>(result: TResult) {
   return z.strictObject({
     /** `id` of the request event. */
@@ -357,6 +371,21 @@ const ptzPosition = z.strictObject({
   zoom: z.number().min(1).max(40),
 })
 export const ptzResponseSchema = responseSchema(z.strictObject({ position: ptzPosition }))
+export const mlacResultSchema = z.strictObject({
+  state: z.enum(MLAC_STATES),
+  stage: z.enum(MLAC_STAGES).nullable(),
+  stageDone: z.number().int().min(0).max(100_000),
+  stageTotal: z.number().int().min(0).max(100_000),
+  elapsedSec: z.number().min(0).max(86_400),
+  /** Calibration points saved on the edge. Click to move needs 3 or more. */
+  points: z.number().int().min(0).max(10_000),
+  /** Text of the calibration for the operator, in Spanish. No personal data. */
+  message: z.string().max(300).nullable(),
+  /** The edge refuses `start` while one of them is not ok. */
+  requirements: z.array(z.strictObject({ id: z.enum(MLAC_REQUIREMENTS), ok: z.boolean() })).max(MLAC_REQUIREMENTS.length),
+})
+export type MlacResult = z.infer<typeof mlacResultSchema>
+export const mlacResponseSchema = responseSchema(mlacResultSchema)
 export const liveStartResponseSchema = responseSchema(z.strictObject({ sessionId: uuid }))
 export const liveStopResponseSchema = responseSchema(z.strictObject({ sessionId: uuid }))
 export const snapshotResponseSchema = responseSchema(z.strictObject({
@@ -558,6 +587,9 @@ export const configApplyResponseEventSchema = eventSchema(MESSAGE_TYPES.configAp
 export const evidenceFetchRequestEventSchema = eventSchema(MESSAGE_TYPES.evidenceFetchReq, evidenceFetchRequestSchema)
 export const evidenceFetchResponseEventSchema = eventSchema(MESSAGE_TYPES.evidenceFetchRes, evidenceFetchResponseSchema)
 
+export const mlacRequestEventSchema = eventSchema(MESSAGE_TYPES.mlacReq, mlacRequestSchema)
+export const mlacResponseEventSchema = eventSchema(MESSAGE_TYPES.mlacRes, mlacResponseSchema)
+
 const COMMAND_SCHEMAS = {
   'ptz': { req: ptzRequestEventSchema, res: ptzResponseEventSchema },
   'live.start': { req: liveStartRequestEventSchema, res: liveStartResponseEventSchema },
@@ -565,6 +597,7 @@ const COMMAND_SCHEMAS = {
   'snapshot': { req: snapshotRequestEventSchema, res: snapshotResponseEventSchema },
   'config.apply': { req: configApplyRequestEventSchema, res: configApplyResponseEventSchema },
   'evidence.fetch': { req: evidenceFetchRequestEventSchema, res: evidenceFetchResponseEventSchema },
+  'mlac': { req: mlacRequestEventSchema, res: mlacResponseEventSchema },
 } as const satisfies Record<AnyCommandName, { req: z.ZodType, res: z.ZodType }>
 
 const KIND_SCHEMAS = {

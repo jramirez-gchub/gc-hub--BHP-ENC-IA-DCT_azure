@@ -19,6 +19,7 @@ from .evidence_fetch import EvidenceFetch
 from .link import MqttLink, Will
 from .live import LiveConfig, LiveSessions
 from .log import Logger
+from .mlac import MlacCommands
 from .outbox import Outbox
 from .ptz import PtzCommands
 from .snapshots import Snapshots
@@ -36,6 +37,7 @@ def build_commands(
     commands = None
     live = None
     snapshots = None
+    mlac = None
     ptz: PtzCommands | None = None
     evidence: EvidenceHandler | None = None
     verifier: CommandVerifier | None = None
@@ -67,6 +69,7 @@ def build_commands(
                 log.info("evidence on demand enabled")
     if verifier is not None and config.camera_lab is not None:
         ptz = PtzCommands(inventory=config.inventory, bench=BenchClient(config.camera_lab.port), log=log)
+        mlac = MlacCommands(inventory=config.inventory, bench=BenchClient(config.camera_lab.port), log=log)
         log.info("ptz control enabled")
     if verifier is not None and config.camera_lab is not None and config.live is not None:
         live = LiveSessions(
@@ -86,6 +89,7 @@ def build_commands(
             snapshots=snapshots,
             evidence=evidence,
             ptz=ptz,
+            mlac=mlac,
             log=log,
             now_ms=lambda: int(time.time() * 1000),
             now_iso=iso_now,

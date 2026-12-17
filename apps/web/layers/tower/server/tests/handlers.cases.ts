@@ -405,6 +405,26 @@ export const HANDLER_CASES: HandlerCase[] = [
     auditInOk: false,
     auditNote: 'The refused move writes `ptz_move` with result denied; edge-video.spec.ts checks the accepted move.',
   },
+  {
+    file: 'tower/cameras/[id]/mlac.get.ts',
+    permission: 'tower-cameras:calibrate',
+    // Without the live ingestion there is no edge to ask: 503.
+    ok: { status: 503, params: { id: 'P-01-PTZ-1' } },
+    scope: 'object',
+    outOfScope: { params: { id: 'P-03-PTZ-1' } },
+    invalid: { params: { id: 'camara' } },
+  },
+  {
+    file: 'tower/cameras/[id]/mlac.post.ts',
+    permission: 'tower-cameras:calibrate',
+    ok: { status: 503, params: { id: 'P-01-PTZ-1' }, body: { action: 'start' } },
+    scope: 'object',
+    outOfScope: { params: { id: 'P-03-PTZ-1' }, body: { action: 'start' } },
+    invalid: { params: { id: 'P-01-PTZ-1' }, body: { action: 'status' } },
+    audit: 'mlac_start',
+    auditInOk: false,
+    auditNote: 'The refused start writes `mlac_start` with result denied.',
+  },
   // ---------------------------------------------------------------- P6 compliance
   {
     file: 'tower/analytics/compliance/index.get.ts',

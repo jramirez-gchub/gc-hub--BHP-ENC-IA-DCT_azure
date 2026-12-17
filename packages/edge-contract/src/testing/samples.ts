@@ -204,6 +204,12 @@ export const liveStopResponseSample = { ...responseBase, result: { sessionId: UU
 export const snapshotResponseSample = { ...responseBase, result: { thumbnail: { sha256: SHA, bytes: 1000 }, capturedAt: T0, anonymized: true } }
 export const configApplyResponseSample = { ...responseBase, result: { kind: 'zones', version: 4 } }
 
+export const mlacSample = { ...requestBase, cameraId: 'P-01-PTZ-1', action: 'start' }
+export const mlacResponseSample = {
+  ...responseBase,
+  result: { state: 'running', stage: 'matching', stageDone: 3, stageTotal: 12, elapsedSec: 90.5, points: 0, message: null, requirements: [{ id: 'gpu_matcher', ok: false }] },
+}
+
 export const evidenceFetchSample = { ...requestBase, findingId: UUID_A, kind: 'thumbnail' }
 export const evidenceFetchResponseSample = {
   ...responseBase,

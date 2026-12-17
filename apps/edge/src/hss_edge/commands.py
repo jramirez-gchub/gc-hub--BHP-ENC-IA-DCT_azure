@@ -7,8 +7,8 @@ The edge checks every request before it acts: topic of its own point, strict env
   to answer (same rule as the simulated edge).
 - Every request with a valid envelope gets exactly one response, `ok`, `rejected` or `failed`.
 - This edge implements `live.start`, `live.stop` (live video, ADR 0019), `snapshot` (DIF-02), `evidence.fetch`
-  (evidence on demand, ADR 0020) and `ptz` (manual control of the PTZ camera, `ptz.py`). Every other command gets
-  `rejected` / `unsupported`.
+  (evidence on demand, ADR 0020), `ptz` (manual control of the PTZ camera, `ptz.py`) and `mlac` (calibration,
+  `mlac.py`). Every other command gets `rejected` / `unsupported`.
 
 The MQTT thread only queues the raw message. The agent handles the queue in its own loop, so a slow command never
 blocks the network thread. Never log the payload: `live.start` carries the one-time publish token.
@@ -21,8 +21,10 @@ import json
 import math
 import queue
 import re
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -41,6 +43,9 @@ MAX_COMMAND_TTL_SEC = 300
 DEFAULT_MAX_SKEW_SEC = 30
 MAX_JWS_LENGTH = 512
 MAX_QUEUED_COMMANDS = 32
+# Time `process` spends on commands in one tick of the agent. The rest waits for the next tick: a queue full of slow
+# commands never holds the heartbeat or the events.
+PROCESS_BUDGET_SEC = 2.0
 DEFAULT_REPLAY_ENTRIES = 10_000
 LIVE_PATH = re.compile(r"live/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.ASCII)
 
@@ -69,6 +74,9 @@ def _number(value: float) -> str:
     if value.is_integer() and abs(value) < 1e21:
         return str(int(value))
     text = repr(value)
+    # JavaScript writes 0.00001, Python writes 1e-05: from 1e-6 up, JavaScript uses no exponent (`x` of `ptz aim`).
+    if "e-" in text and abs(value) >= 1e-6:
+        return format(Decimal(text), "f")
     # Python writes 1e-07 and 1e+21. JavaScript writes 1e-7 and 1e+21.
     if "e" in text:
         mantissa, exponent = text.split("e")
@@ -202,6 +210,10 @@ class PtzHandler(Protocol):
     def control(self, request: Mapping[str, Any]) -> Outcome: ...
 
 
+class MlacHandler(Protocol):
+    def control(self, request: Mapping[str, Any]) -> Outcome: ...
+
+
 class LiveHandler(Protocol):
     def start(self, request: Mapping[str, Any]) -> Outcome: ...
 
@@ -237,8 +249,10 @@ class Commands:
         snapshots: SnapshotHandler | None = None,
         evidence: EvidenceHandler | None = None,
         ptz: PtzHandler | None = None,
+        mlac: MlacHandler | None = None,
         now_ms: Callable[[], int],
         now_iso: Callable[[], str],
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._point_id = point_id
         self._verifier = verifier
@@ -246,9 +260,11 @@ class Commands:
         self._snapshots = snapshots
         self._evidence = evidence
         self._ptz = ptz
+        self._mlac = mlac
         self._log = log
         self._now_ms = now_ms
         self._now_iso = now_iso
+        self._monotonic = monotonic
         self._queue: queue.Queue[RawCommand] = queue.Queue(MAX_QUEUED_COMMANDS)
 
     def offer(self, topic: str, payload: bytes, jws: object) -> None:
@@ -259,7 +275,9 @@ class Commands:
             self._log.warn("command queue full: request dropped")
 
     def process(self) -> list[Response]:
+        """Handles queued requests until the queue is empty or the budget of this tick is spent (at least one)."""
         responses: list[Response] = []
+        end = self._monotonic() + PROCESS_BUDGET_SEC
         while True:
             try:
                 raw = self._queue.get_nowait()
@@ -268,6 +286,8 @@ class Commands:
             response = self._handle(raw)
             if response is not None:
                 responses.append(response)
+            if self._monotonic() >= end:
+                return responses
 
     def _handle(self, raw: RawCommand) -> Response | None:  # noqa: PLR0911 - one return per check, in order
         parsed = parse_topic(raw.topic)
@@ -323,6 +343,8 @@ class Commands:
                 )
             if name == "ptz":
                 return Outcome.rejected("unsupported") if self._ptz is None else self._ptz.control(data)
+            if name == "mlac":
+                return Outcome.rejected("unsupported") if self._mlac is None else self._mlac.control(data)
             if self._live is None or name not in ("live.start", "live.stop"):
                 return Outcome.rejected("unsupported")
             if name == "live.start":
