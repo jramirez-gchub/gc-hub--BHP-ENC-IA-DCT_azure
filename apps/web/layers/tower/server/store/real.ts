@@ -12,3 +12,11 @@ export function isRealPoint(pointId: string): boolean {
 export function realPointIdsOf(ds: TowerStore): string[] {
   return sourceConfig().realPointIds.filter(id => ds.isActivated(id))
 }
+
+/**
+ * True when a real point is activated and no other point exists (ADR 0038). Points that are not activated count too: the
+ * activation comes from the inventory that the device sends, so a simulated point cannot leave this check.
+ */
+export function onlyRealPoints(ds: TowerStore): boolean {
+  return realPointIdsOf(ds).length > 0 && ds.points.every(p => isRealPoint(p.id))
+}

@@ -117,6 +117,15 @@ describe('PDF writer', () => {
 
 // ---------------------------------------------------------------- report PDF
 describe('report PDF', () => {
+  it('says that a report of a development server is not evidence, also without simulated data (ADR 0038)', () => {
+    const content = { ...reportContent(ds, daily()), simulated: false }
+    expect(content.development).toBe(true)
+    const development = pdfPages(reportPdf(content)).join(' ')
+    expect(development).toContain('Ambiente de desarrollo.')
+    expect(development).not.toContain('Datos simulados.')
+    expect(pdfPages(reportPdf({ ...content, development: false })).join(' ')).not.toContain('Ambiente de desarrollo.')
+  })
+
   it('has the brand layout: title, simulated notice, numbered sections of the preview and a footer on every page', () => {
     const report = daily()
     const content = reportContent(ds, report)
@@ -258,6 +267,8 @@ describe('report XLSX', () => {
     const summary = parts.get('xl/worksheets/sheet1.xml')!
     expect(summary).toContain(`<c r="B11" s="2"><v>${content.totals.critical}</v></c>`)
     expect(strings[Number(/<c r="A11" t="s"><v>(\d+)<\/v>/.exec(summary)![1])]).toBe('Hallazgos críticos')
+    // A development server says it in the workbook too (ADR 0038).
+    expect(strings).toContain('Desarrollo. No es evidencia de aceptación del servicio.')
     // No person data.
     const names = new Set(ds.findings.flatMap(f => (f.review.decidedBy ? [f.review.decidedBy.name] : [])))
     for (const name of names) expect(strings).not.toContain(name)

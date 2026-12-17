@@ -1,6 +1,6 @@
 # Eclipse Mosquitto 2.1.2 with mutual TLS (infra/sim/mosquitto.conf and mosquitto.acl), same image and digest as
-# infra/compose.sim.yaml. Cloud-side Service: `cloud-mqtt` (web and the upstream of `link`). The edges use the name
-# `mqtt`, which is the Service of `link` (infra-azure/k8s/base/link.yaml). The broker certificate has both names.
+# infra/compose.sim.yaml. Service inside the cluster: `cloud-mqtt` (web). The edge outside the cluster uses EDGE_HOST
+# (edge-exposure.yaml). The broker certificate has both names.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

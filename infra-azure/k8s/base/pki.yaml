@@ -1,9 +1,9 @@
-# One-shot: development PKI of the simulated edges (apps/simulator/src/edge/pki-init.ts), in the folder sim-pki of the
-# shared volume. Idempotent: it keeps a complete and valid set. Certificates last 30 days: every deployment runs this
-# job again, and pki-init issues a new set 2 days before the end. Restart mqtt, simulator and web after a new set
+# One-shot: development PKI of the edges (apps/simulator/src/edge/pki-init.ts), in the folder sim-pki of the shared
+# volume. The simulator image is used only here: the simulated world does not run on AKS (ADR 0038). Idempotent: it keeps a complete and valid set. Certificates last 30 days: every deployment runs this
+# job again, and pki-init issues a new set 2 days before the end. Restart mqtt, web and edge-gateway after a new set
 # (infra-azure/scripts/deploy.sh does it when the CA changes).
-# The init container creates the folders of the seed and of the release catalog for the `node` user (uid 1000):
-# the simulator writes them, `web` reads them.
+# The init container creates 2 private folders: `evidence` for web (uid 1000) and `mssql-backup` for SQL Server
+# (uid 10001).
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -26,7 +26,7 @@ spec:
       initContainers:
         - name: shared-folders
           image: __SIMULATOR_IMAGE__
-          command: ['sh', '-c', 'mkdir -p /shared/sim-seed /shared/sim-releases && chown 1000:1000 /shared/sim-seed /shared/sim-releases && chmod 0755 /shared/sim-seed /shared/sim-releases']
+          command: ['sh', '-c', 'mkdir -p /shared/evidence /shared/mssql-backup && chown 1000:1000 /shared/evidence && chown 10001:10001 /shared/mssql-backup && chmod 0700 /shared/evidence /shared/mssql-backup']
           resources:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { memory: 64Mi }
@@ -48,13 +48,11 @@ spec:
           env:
             - { name: PKI_DIR, value: /pki }
             # P-11: the real edge `hss-edge` outside the cluster (ADR 0033, ADR 0035). A person copies its folder to it.
-            - { name: PKI_POINTS, value: 'P-01,P-02,P-03,P-04,P-05,P-06,P-07,P-08,P-09,P-10,P-11' }
+            - { name: PKI_POINTS, value: 'P-11' }
             # Public name of the edge ports: the edge outside the cluster checks the broker against it (ADR 0035).
             - { name: PKI_BROKER_EXTRA_DNS, value: __EDGE_HOST__ }
             - { name: PKI_BROKER_UID, value: '1883' }
             - { name: PKI_APP_UID, value: '1000' }
-            # Test identities of the identity faults (expired, other point, unknown CA). Development only.
-            - { name: PKI_TEST_IDENTITIES, value: 'on' }
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { memory: 128Mi }

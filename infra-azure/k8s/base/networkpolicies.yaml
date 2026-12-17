@@ -65,8 +65,7 @@ spec:
         - { port: 3100, protocol: TCP }
         - { port: 8090, protocol: TCP }
 ---
-# web <- link (edge uploads, through the link), media-relay (auth hook) and edge-gateway (uploads of an edge outside
-# the cluster, ADR 0035).
+# web <- media-relay (auth hook) and edge-gateway (uploads of an edge outside the cluster, ADR 0035).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -82,7 +81,7 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [link, media-relay, edge-gateway] }
+              - { key: app.kubernetes.io/name, operator: In, values: [media-relay, edge-gateway] }
       ports:
         - { port: 3100, protocol: TCP }
 ---
@@ -106,7 +105,7 @@ spec:
       ports:
         - { port: 6379, protocol: TCP }
 ---
-# mssql <- web, db-init and db-migrate.
+# mssql <- web, db-init, db-migrate and mssql-backup.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -122,12 +121,11 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [web, db-init, db-migrate] }
+              - { key: app.kubernetes.io/name, operator: In, values: [web, db-init, db-migrate, mssql-backup] }
       ports:
         - { port: 1433, protocol: TCP }
 ---
-# Broker <- web (cloud side), link (the edges of the simulated world) and the edge offices (EDGE_ALLOWED_CIDRS, through
-# the load balancer edge-mqtt, ADR 0035).
+# Broker <- web (cloud side) and the edge offices (EDGE_ALLOWED_CIDRS, through the load balancer edge-mqtt, ADR 0035).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -142,8 +140,8 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchExpressions:
-              - { key: app.kubernetes.io/name, operator: In, values: [web, link] }
+            matchLabels:
+              app.kubernetes.io/name: web
       ports:
         - { port: 8883, protocol: TCP }
     - from:
@@ -151,70 +149,7 @@ spec:
       ports:
         - { port: 8883, protocol: TCP }
 ---
-# link <- simulator only: the proxied ports and the Toxiproxy API.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: link
-  labels:
-    gchub.cl/phase: foundation
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: link
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: simulator
-      ports:
-        - { port: 8474, protocol: TCP }
-        - { port: 8883, protocol: TCP }
-        - { port: 3100, protocol: TCP }
-        - { port: 8554, protocol: TCP }
----
-# Simulator raw video (8710) <- site media server only. The console (8700) is reached with port-forward only.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: simulator
-  labels:
-    gchub.cl/phase: foundation
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: simulator
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: mediamtx
-      ports:
-        - { port: 8710, protocol: TCP }
----
-# Site media server (RTSP 8554) <- simulator (the edges read the cameras).
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: mediamtx
-  labels:
-    gchub.cl/phase: foundation
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: mediamtx
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: simulator
-      ports:
-        - { port: 8554, protocol: TCP }
----
-# Media relay: RTSP <- link (edge publish) and the edge offices (EDGE_ALLOWED_CIDRS, load balancer edge-rtsp, ADR 0035),
+# Media relay: RTSP <- the edge offices (EDGE_ALLOWED_CIDRS, load balancer edge-rtsp, ADR 0035),
 # WHEP <- web, WebRTC UDP <- browsers (the load balancer limits the sources).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -228,12 +163,6 @@ spec:
       app.kubernetes.io/name: media-relay
   policyTypes: [Ingress]
   ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: link
-      ports:
-        - { port: 8554, protocol: TCP }
     - from:
         - __EDGE_ALLOWED_CIDRS_IPBLOCKS__
       ports:
@@ -301,7 +230,7 @@ spec:
       ports:
         - { port: 443, protocol: TCP }
 ---
-# db-init and db-migrate -> mssql.
+# db-init, db-migrate and mssql-backup -> mssql.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -311,7 +240,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - { key: app.kubernetes.io/name, operator: In, values: [db-init, db-migrate] }
+      - { key: app.kubernetes.io/name, operator: In, values: [db-init, db-migrate, mssql-backup] }
   policyTypes: [Egress]
   egress:
     - to:
@@ -320,87 +249,6 @@ spec:
               app.kubernetes.io/name: mssql
       ports:
         - { port: 1433, protocol: TCP }
----
-# link -> broker, web and relay (the cloud side of the link).
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: egress-link
-  labels:
-    gchub.cl/phase: foundation
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: link
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: mqtt
-      ports:
-        - { port: 8883, protocol: TCP }
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: web
-      ports:
-        - { port: 3100, protocol: TCP }
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: media-relay
-      ports:
-        - { port: 8554, protocol: TCP }
----
-# simulator -> link (every cloud endpoint and the API) and the site media server.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: egress-simulator
-  labels:
-    gchub.cl/phase: foundation
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: simulator
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: link
-      ports:
-        - { port: 8474, protocol: TCP }
-        - { port: 8883, protocol: TCP }
-        - { port: 3100, protocol: TCP }
-        - { port: 8554, protocol: TCP }
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: mediamtx
-      ports:
-        - { port: 8554, protocol: TCP }
----
-# Site media server -> raw video of the simulator.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: egress-mediamtx
-  labels:
-    gchub.cl/phase: foundation
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: mediamtx
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: simulator
-      ports:
-        - { port: 8710, protocol: TCP }
 ---
 # Relay -> web (auth hook) and WebRTC media to the browsers of the allowed ranges (UDP, any port of the browser).
 apiVersion: networking.k8s.io/v1

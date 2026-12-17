@@ -1,0 +1,35 @@
+# Temporary pod to copy the identity of `P-11` to the computer of the office (infra-azure/README.md). A person applies
+# it and deletes it: no overlay and no pipeline uses this file. It mounts only the folder of `P-11`, read-only, and
+# ends after 10 min. Its only network is the DNS of the cluster (policy egress-dns).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: p11-identity
+  namespace: gchub-dev
+  labels:
+    app.kubernetes.io/name: p11-identity
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 600
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: identity
+      image: eclipse-mosquitto:2.1.2-alpine@sha256:75d6662dee52c947dc9dd9c29f1d8d7ffef78ddaf38001caa09755681e8bbc98
+      command: ['sleep', '600']
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 32Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
+      volumeMounts:
+        - { name: shared, mountPath: /identity, subPath: sim-pki/edge/P-11, readOnly: true }
+  volumes:
+    - name: shared
+      persistentVolumeClaim: { claimName: shared }

@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-12-16. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-17. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -529,12 +529,13 @@ abbr.sigla { text-decoration: none; }
     </ul><p class="card-origin"><span>Origen</span> <span class="ref req" data-ref="ARQ-06">ARQ-06</span> <span class="ref req" data-ref="ARQ-07">ARQ-07</span> <span class="ref adr" data-ref="ADR 0019">ADR 0019</span> <span class="ref adr" data-ref="ADR 0020">ADR 0020</span></p></div>
   </div>
   <div class="card small"><h3>Ambiente DEV en AKS (no es el PoV)</h3><ul class="small">
-    <li><code>infra-azure/</code> despliega en un AKS propio el mismo stack que <code>make dev</code>: modo <code>sim</code>, mundo simulado, SQL Server, Valkey e IdP de prueba.</li>
+    <li><code>infra-azure/</code> despliega en un AKS propio la aplicación con la ingesta en vivo, SQL Server, Valkey e IdP de prueba. El mundo simulado no corre ahí: el único punto es <code>P-11</code>.</li>
+    <li>La evidencia usa un volumen persistente. SQL Server tiene un respaldo diario, con 7 copias en el mismo ambiente.</li>
     <li>Pipeline de Azure DevOps: <code>Validate</code> en cada pull request; <code>Build</code> (Grype antes del push al ACR) y <code>Deploy</code> solo en <code>main</code>.</li>
     <li>Secretos solo en Key Vault, leídos con Workload Identity. Entrada por App Routing con TLS y lista de IP.</li>
     <li>Borde de la oficina (<code>P-11</code>): 3 puertos en 1 IP propia, solo desde la IP de la oficina. MQTT 8883 con mTLS, subida 8443 por un gateway NGINX con mTLS y RTSP 8554 sin TLS, solo con video de banco de prueba, sin personas reales (<code>HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video</code>).</li>
     <li>Contrato 2.2 (ADR 0037): la Torre calibra la panorámica con la PTZ (comando <code>mlac</code>, solo <code>admin</code>) y apunta la PTZ con un clic (<code>ptz aim</code>, con el control de la cámara).</li>
-  </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0035">ADR 0035</span></p></div>
+  </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0035">ADR 0035</span> <span class="ref adr" data-ref="ADR 0038">ADR 0038</span></p></div>
   <p class="small"><a href="../propuesta-despliegue-pov/index.html">Abrir el reporte para BHP</a>: diagrama con la descripción de cada parte, tamaño propuesto del AKS, reglas de red y temas por resolver.</p>
   <p class="fuente">Fuente: diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment» (2026-11-06), <code>docs/adr/0030-nombres-de-bases-de-datos-y-aks.md</code>, <a href="../propuesta-despliegue-pov/index.html"><code>docs/propuesta-despliegue-pov/index.html</code></a>.</p>
 </section>
@@ -2090,7 +2091,11 @@ const REFS = {
 ],
 "ADR 0032": [
 "Decisión del proyecto · docs/adr · Aceptada para DEV",
-"Ambiente DEV con el mundo simulado en un AKS propio, desplegado por un pipeline de Azure DevOps. Solo desarrollo."
+"Ambiente DEV en un AKS propio, desplegado por un pipeline de Azure DevOps. Solo desarrollo. El ADR 0038 retira de él el mundo simulado."
+],
+"ADR 0038": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Ambiente DEV de AKS sin el mundo simulado: solo el punto P-11, evidencia en un volumen persistente y respaldo diario de SQL Server."
 ],
 "ADR 0035": [
 "Decisión del proyecto · docs/adr · Propuesta",

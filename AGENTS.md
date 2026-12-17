@@ -70,7 +70,7 @@ En la respuesta, escribe la verificación en texto corto: el comando y su result
 | Punto | Punto de monitoreo con cámaras. ID `P-01` a `P-10`. |
 | Hallazgo | Evento de seguridad que la IA detecta. Una persona decide sobre cada hallazgo. |
 | Alcance por punto | Lista de puntos que un usuario puede ver. Un recurso fuera del alcance responde 404. |
-| Mundo simulado | Única fuente de datos de la aplicación: 10 puntos que simula `apps/simulator`. El historial de 1 mes entra por una semilla y lo nuevo entra por el contrato de borde (ADR 0020). La aplicación guarda esos datos en SQL Server (ADR 0025). |
+| Mundo simulado | Fuente de datos de la aplicación en desarrollo local: 10 puntos que simula `apps/simulator`. No corre en el ambiente DEV de AKS, donde el único punto es `P-11` (ADR 0038). El historial de 1 mes entra por una semilla y lo nuevo entra por el contrato de borde (ADR 0020). La aplicación guarda esos datos en SQL Server (ADR 0025). |
 | Almacén | Estado en memoria de la Torre de Control HSS (`layers/tower/server/store/`). Es el modelo de lectura: las vistas y la API leen de él. Lo llenan la carga desde SQL Server, la ingesta en vivo y las acciones de las personas (ADR 0020, ADR 0025). |
 | Registro durable | SQL Server (Azure SQL Database en producción). Guarda decisiones, auditoría, alcances, zonas y datos de la ingesta. Un reinicio de `web` no los pierde (ADR 0025). |
 | Modo `sim` | Ingesta en vivo activa: la aplicación recibe los datos del borde simulado por MQTT 5 y HTTPS (ADR 0018, ADR 0019). Es el modo de `make dev`. Solo desarrollo. |
@@ -90,7 +90,7 @@ En la respuesta, escribe la verificación en texto corto: el comando y su result
 
 ## 2. Contexto del proyecto
 
-GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS (`apps/web/layers/tower`). Todo dato de ese dominio nace en el mundo simulado (`apps/simulator`).
+GC-HUB es un sistema web interno. Hoy tiene un dominio: la Torre de Control HSS (`apps/web/layers/tower`). En desarrollo local, todo dato de ese dominio nace en el mundo simulado (`apps/simulator`). En el ambiente DEV de AKS, los datos vienen solo de `P-11` (ADR 0038).
 
 | Componente | Tecnología | Carpeta |
 | --- | --- | --- |

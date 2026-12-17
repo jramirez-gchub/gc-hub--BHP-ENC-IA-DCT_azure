@@ -1,6 +1,6 @@
 # 0032. Ambiente DEV con el mundo simulado en AKS y despliegue con Azure DevOps
 
-- Estado: Aceptada para el ambiente DEV. No cambia el despliegue del PoV de BHP (ADR 0030).
+- Estado: Aceptada para el ambiente DEV. Modificada por [0038](0038-dev-en-aks-sin-mundo-simulado.md): el mundo simulado ya no corre en AKS. No cambia el despliegue del PoV de BHP (ADR 0030).
 - Fecha: 2026-12-10
 - Relacionado: [0016](0016-simulador-en-el-monorepositorio.md) (simulador), [0019](0019-video-en-vivo-por-webrtc-y-rele.md) (video en vivo), [0020](0020-fuente-unica-de-datos-y-almacen.md) (mundo simulado), [0025](0025-sql-server-con-kysely-y-almacen-de-lectura.md) (SQL Server), [0030](0030-nombres-de-bases-de-datos-y-aks.md) (PoV de BHP).
 

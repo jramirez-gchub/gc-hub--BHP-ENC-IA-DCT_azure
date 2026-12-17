@@ -1,5 +1,5 @@
-# DEV environment with the simulated world on AKS (ADR 0032). Development only: never production.
-# The same services as `make dev` (infra/compose.yaml, compose.sim.yaml, compose.dev.yaml), one namespace.
+# DEV environment on AKS (ADR 0032), without the simulated world (ADR 0038): the only point is the real edge `P-11`.
+# Development only: never production. The services of `make dev` except simulator, link and mediamtx, one namespace.
 # The configuration files of infra/ are reused, not copied: build with
 #   kubectl kustomize --load-restrictor=LoadRestrictionsNone infra-azure/k8s/overlays/dev
 # Values of the environment are placeholders `__NAME__`. infra-azure/scripts/render.py checks and replaces them.
@@ -24,9 +24,6 @@ resources:
   - idp.yaml
   - pki.yaml
   - mqtt.yaml
-  - link.yaml
-  - simulator.yaml
-  - mediamtx.yaml
   - media-relay.yaml
   - web.yaml
   - ingress.yaml
@@ -45,6 +42,11 @@ configMapGenerator:
       - init-entrypoint.sh=../../../infra/mssql/init-entrypoint.sh
       - init.sql=../../../infra/mssql/init.sql
       - init-db.sql=../../../infra/mssql/init-db.sql
+  # Daily backup of the database (mssql.yaml, ADR 0038).
+  - name: mssql-backup-config
+    files:
+      - mssql-backup.sh=config/mssql-backup.sh
+      - mssql-backup.sql=config/mssql-backup.sql
   - name: idp-config
     files:
       - config.json=../../../infra/idp/config.json
@@ -53,16 +55,9 @@ configMapGenerator:
     files:
       - mosquitto.conf=../../../infra/sim/mosquitto.conf
       - acl.conf=../../../infra/sim/mosquitto.acl
-  - name: mediamtx-config
-    files:
-      - mediamtx.yml=../../../infra/sim/mediamtx.yml
   - name: media-relay-config
     files:
       - mediamtx.yml=../../../infra/sim/media-relay.yml
-  # Kubernetes version of infra/sim/toxiproxy.json: listens on every address of the pod, upstreams are cloud-* Services.
-  - name: link-config
-    files:
-      - toxiproxy.json=config/toxiproxy.json
   # NGINX of the edge upload gateway (edge-exposure.yaml, ADR 0035).
   - name: edge-gateway-config
     files:

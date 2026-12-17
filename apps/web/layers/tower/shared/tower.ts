@@ -293,7 +293,10 @@ export type IncidentCreate = z.infer<typeof incidentCreateSchema>
 export interface Envelope {
   generatedAt: string
   dataAsOf: string
-  /** True while the data come from the development seed or the simulated edges (ADR 0020). The UI shows "Datos simulados". */
+  /**
+   * True while the data come from the development seed or the simulated edges (ADR 0020). The UI shows "Datos simulados".
+   * False when every point is real and there is no seed (ADR 0038).
+   */
   simulated: boolean
   /** Activated points that a real device feeds (not the simulator). Empty or missing: every point is simulated. */
   realPointIds?: string[]

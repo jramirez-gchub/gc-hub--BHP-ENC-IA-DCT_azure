@@ -3,7 +3,6 @@
 # pipeline variable ALLOWED_CIDRS and the addresses of the cluster (web calls the IdP issuer through this Ingress).
 # web uses the add-on controller `default`; idp uses the controller gchub-dev-idp (infra-azure/k8s/cluster): each has
 # its own public IP and Azure DNS label.
-# The console of the simulator is not here: it accepts a local Host only (port-forward, infra-azure/README.md).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

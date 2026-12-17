@@ -1,6 +1,6 @@
 # 0035. Puertos del borde en el ambiente DEV de AKS, solo desde la oficina
 
-- Estado: Propuesta. Solo para el ambiente DEV (ADR 0032). No cambia el PoV de BHP (ADR 0030).
+- Estado: Propuesta. Solo para el ambiente DEV (ADR 0032). Modificada por [0038](0038-dev-en-aks-sin-mundo-simulado.md): la PKI emite solo `P-11`. No cambia el PoV de BHP (ADR 0030).
 - Fecha: 2026-12-16
 - Relacionado: [0018](0018-protocolo-borde-nube.md) (protocolo borde–nube), [0019](0019-video-en-vivo-por-webrtc-y-rele.md) (video en vivo), [0030](0030-nombres-de-bases-de-datos-y-aks.md) (PoV de BHP), [0032](0032-ambiente-dev-con-simulacion-en-aks.md) (ambiente DEV en AKS), [0033](0033-borde-real-hss-edge-sobre-camera-lab.md) (borde real `hss-edge`).
 

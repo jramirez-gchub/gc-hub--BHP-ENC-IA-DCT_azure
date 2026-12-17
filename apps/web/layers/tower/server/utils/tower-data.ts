@@ -28,7 +28,7 @@ import { DEFAULT_REPORT_SCHEDULES } from '../../shared/tower-reports'
 import { EVENT_TYPE_CATALOG } from '../../shared/tower-catalog'
 import { edgeModeActive } from '../edge/config'
 import { isProduction, seedStartDecision, sourceConfig } from '../store/config'
-import { realPointIdsOf } from '../store/real'
+import { onlyRealPoints, realPointIdsOf } from '../store/real'
 import { ensureSeedLoader } from '../store/loader'
 import type { AuditAddedChange, KnownUserNotedChange, TowerSequence, TowerStateChange } from '../persistence/port'
 import { bindDurableStateReplacer, emptyDurableState } from '../persistence/durable-state'
@@ -222,12 +222,13 @@ export async function towerData(): Promise<TowerStore> {
 
 /**
  * Envelope of every response (FD-1). `dataAsOf` is the newest data time: the end of the seed or the newest live
- * message. `simulated` is true while the source is the development seed or the simulated edges (both are simulated).
+ * message. `simulated` is true with the development seed, and with the live ingestion unless every point is real
+ * (ADR 0038).
  */
 export function envelope(ds: TowerStore): Envelope {
   const now = towerNow()
   const asOf = ds.dataAsOfMs ?? now
-  return { generatedAt: new Date(now).toISOString(), dataAsOf: new Date(Math.min(asOf, now)).toISOString(), simulated: ds.seed !== null || edgeModeActive(), realPointIds: realPointIdsOf(ds) }
+  return { generatedAt: new Date(now).toISOString(), dataAsOf: new Date(Math.min(asOf, now)).toISOString(), simulated: ds.seed !== null || (edgeModeActive() && !onlyRealPoints(ds)), realPointIds: realPointIdsOf(ds) }
 }
 
 export function userRef(auth: AuthContext): UserRef {
