@@ -128,6 +128,8 @@ spec:
             - { name: config, mountPath: /var/opt/mssql/mssql.conf, subPath: mssql.conf, readOnly: true }
             - { name: shared, mountPath: /tls/ca, subPath: mssql-tls/ca, readOnly: true }
             - { name: shared, mountPath: /tls/server, subPath: mssql-tls/server, readOnly: true }
+            # SQL Server writes its backups here, outside its own disk (CronJob mssql-backup).
+            - { name: shared, mountPath: /backup, subPath: mssql-backup }
             - { name: tmp, mountPath: /tmp }
             - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
       volumes:
@@ -229,3 +231,69 @@ spec:
             driver: secrets-store.csi.k8s.io
             readOnly: true
             volumeAttributes: { secretProviderClass: db-init-kv }
+---
+# Daily full backup of `gchub`, checked after it is written (config/mssql-backup.sh, ADR 0038). 7 copies. The files are in
+# the shared volume, not in the disk of SQL Server. Deleting the namespace deletes both.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mssql-backup
+  labels:
+    app.kubernetes.io/name: mssql-backup
+    gchub.cl/phase: app
+spec:
+  # UTC.
+  schedule: '0 7 * * *'
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 21600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: mssql-backup
+        spec:
+          restartPolicy: Never
+          serviceAccountName: gchub-dev-secrets
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: mssql-backup
+              image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9
+              command: ['/bin/sh', '/init/mssql-backup.sh']
+              env:
+                - { name: SSL_CERT_FILE, value: /tls/ca/ca.crt }
+                - name: SQLCMDPASSWORD
+                  valueFrom: { secretKeyRef: { name: mssql-secrets, key: MSSQL_SA_PASSWORD } }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 128Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: config, mountPath: /init, readOnly: true }
+                - { name: shared, mountPath: /tls/ca, subPath: mssql-tls/ca, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+                - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+          volumes:
+            - name: config
+              configMap: { name: mssql-backup-config }
+            - name: shared
+              persistentVolumeClaim: { claimName: shared }
+            - name: tmp
+              emptyDir: {}
+            - name: secrets-store
+              csi:
+                driver: secrets-store.csi.k8s.io
+                readOnly: true
+                volumeAttributes: { secretProviderClass: mssql-kv }

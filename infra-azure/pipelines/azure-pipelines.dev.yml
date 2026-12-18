@@ -1,4 +1,4 @@
-# Azure DevOps pipeline: DEV environment with the simulated world on AKS (ADR 0032). Development only.
+# Azure DevOps pipeline: DEV environment on AKS (ADR 0032), without the simulated world (ADR 0038). Development only.
 # Runs on every push to `main` and on every pull request to `main` that changes the app, the simulator, the contract
 # or the infrastructure.
 # Stages:
@@ -100,6 +100,8 @@ stages:
                 # web runs `nuxt dev` behind the Ingress: Nuxt DevTools must stay off (ADR 0032, apps/web/nuxt.config.ts).
                 grep -A1 -x ' *- name: NUXT_DEVTOOLS' "$out" | grep -qx ' *value: "false"' \
                   || { echo "$overlay: web must set NUXT_DEVTOOLS=false" >&2; exit 1; }
+                # The simulated world never runs on AKS (ADR 0038). The simulator image stays for the PKI job only.
+                python3 -I infra-azure/scripts/check_no_simulation.py < "$out"
               done
             displayName: Test render.py and render the manifests
             # Example values only (same as test_render.py, fake ids). The real values stay in the variable group.

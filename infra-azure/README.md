@@ -1,8 +1,8 @@
-# infra-azure: ambiente DEV con el mundo simulado en AKS
+# infra-azure: ambiente DEV en AKS
 
-Esta carpeta despliega en AKS el mismo stack que `make dev`: la aplicación en modo `sim`, el mundo simulado, SQL Server, Valkey y el IdP de desarrollo. Un pipeline de Azure DevOps la despliega con cada cambio en `main`. En cada pull request a `main`, el pipeline solo valida los manifiestos. Decisión: [ADR 0032](../docs/adr/0032-ambiente-dev-con-simulacion-en-aks.md).
+Esta carpeta despliega en AKS la aplicación con la ingesta en vivo, SQL Server, Valkey, el broker, el relé de video y el IdP de desarrollo. El mundo simulado no corre aquí: el único punto es `P-11`, el borde de la oficina ([ADR 0038](../docs/adr/0038-dev-en-aks-sin-mundo-simulado.md)). Un pipeline de Azure DevOps la despliega con cada cambio en `main`. En cada pull request a `main`, el pipeline solo valida los manifiestos. Decisión: [ADR 0032](../docs/adr/0032-ambiente-dev-con-simulacion-en-aks.md).
 
-ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuario de prueba y `web` corre con `nuxt dev`. No cargues datos reales. No uses este ambiente como producción.
+ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuario de prueba y `web` corre con `nuxt dev`. Ninguna cámara puede mostrar personas reales. No uses este ambiente como producción.
 
 `web` corre con `NUXT_DEVTOOLS=false`: `apps/web/nuxt.config.ts` apaga Nuxt DevTools con ese valor. No quites esa variable de `k8s/base/web.yaml`.
 
@@ -12,14 +12,15 @@ ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuari
 | --- | --- |
 | `pipelines/azure-pipelines.dev.yml` | Pipeline: valida los manifiestos (pull request y `main`). En `main` construye las imágenes en el agente, las escanea, las sube al ACR con un token de corta duración y despliega |
 | `k8s/base/` | Manifiestos de Kubernetes (Kustomize). Los valores del ambiente son marcadores `__NOMBRE__` |
-| `k8s/overlays/dev/` | Overlay del ambiente DEV con las reservas de CPU completas (3800m) |
-| `k8s/overlays/dev-small/` | Overlay por defecto: el mismo stack para 1 nodo de 4 vCPU (reservas de CPU de 1450m, la mitad de la actividad del simulador) |
+| `k8s/overlays/dev/` | Overlay del ambiente DEV con las reservas de CPU completas |
+| `k8s/overlays/dev-small/` | Overlay por defecto: el mismo stack para 1 nodo de 4 vCPU, con reservas de CPU menores |
 | `k8s/cluster/` | Recursos del clúster (espacio de nombres, clase de almacenamiento y los 2 controladores NGINX con su etiqueta DNS). Una persona los aplica una vez |
 | `scripts/bootstrap-keyvault.sh` | Preparación única: identidad, secretos en Key Vault e IP pública del relé |
 | `scripts/cluster-context.sh` | Lee de Azure las direcciones del clúster y la IP del relé |
 | `scripts/render.py` | Valida los valores del grupo de variables y reemplaza los marcadores |
 | `scripts/deploy.sh` | Aplica los manifiestos por fases y espera cada Job |
-| `scripts/test_render.py` | Tests de `render.py` |
+| `scripts/check_no_simulation.py` | Falla si los manifiestos contienen el mundo simulado (ADR 0038) |
+| `scripts/test_*.py` | Tests de los 2 scripts anteriores |
 
 ## Servicios
 
@@ -30,9 +31,9 @@ ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuari
 | `media-relay` (MediaMTX) | Deployment | UDP 8190 por balanceador con IP pública estática. TCP 8554 (RTSP del borde) por `edge-rtsp`, solo desde `EDGE_ALLOWED_CIDRS` |
 | `mqtt` (Mosquitto) | StatefulSet | Dentro del clúster. TCP 8883 por `edge-mqtt`, solo desde `EDGE_ALLOWED_CIDRS` |
 | `edge-gateway` (NGINX, subida del borde) | Deployment | TCP 8443 por `edge-upload`, solo desde `EDGE_ALLOWED_CIDRS` (ADR 0035) |
-| `simulator` (consola, 10 puntos) | StatefulSet | Solo `kubectl port-forward` |
-| `valkey`, `mssql`, `link`, `mediamtx` | StatefulSet o Deployment | Solo dentro del clúster |
-| `mssql-tls`, `pki`, `db-init`, `db-migrate` | Job de un solo uso | Cada despliegue los ejecuta otra vez |
+| `valkey`, `mssql` | StatefulSet | Solo dentro del clúster |
+| `mssql-tls`, `pki`, `db-init`, `db-migrate` | Job de un solo uso | Cada despliegue los ejecuta otra vez. `pki` usa la imagen del simulador, solo para emitir certificados |
+| `mssql-backup` | CronJob | Todos los días a las 07:00 UTC |
 
 ## Prerrequisitos
 
@@ -104,13 +105,6 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
 
   ADVERTENCIA: confía en ese certificado solo para estos 2 hosts de prueba. No importes la llave privada; el archivo de arriba no la tiene.
 - `web` confía en el mismo certificado (`NODE_EXTRA_CA_CERTS`, secreto `ingress-ca-cert`) para llamar al IdP. Si el certificado cambia (otros hosts o renovación), ejecuta otra vez `bootstrap-keyvault.sh` y después `kubectl -n gchub-dev rollout restart deployment/web`.
-- Abre la consola del simulador:
-
-  ```bash
-  kubectl -n gchub-dev port-forward svc/simulator 8700:8700
-  ```
-
-  Después abre `http://127.0.0.1:8700`. El token está en el secreto `sim-control-token` del Key Vault.
 - Mira el estado: `kubectl -n gchub-dev get pods`. Mira los logs: `kubectl -n gchub-dev logs deploy/web`.
 - Prueba el render en tu equipo, sin clúster:
 
@@ -124,9 +118,77 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
 
 PRECAUCIÓN: el certificado TLS dura 12 meses. Key Vault avisa a sus contactos 30 días antes del fin. Para renovarlo, crea otra versión (`az keyvault certificate create` con la misma política) y sigue el paso anterior.
 
-PRECAUCIÓN: los certificados de la PKI del simulador duran 30 días. Cada despliegue los renueva 2 días antes del fin. Si no hay despliegues por 28 días, ejecuta el pipeline a mano.
+PRECAUCIÓN: los certificados de la PKI de desarrollo duran 30 días. Cada despliegue los renueva 2 días antes del fin. Si no hay despliegues por 28 días, ejecuta el pipeline a mano.
 
 PRECAUCIÓN: el despliegue no borra recursos que salen de los manifiestos. Bórralos a mano con `kubectl -n gchub-dev delete`.
+
+## Respaldos de SQL Server
+
+El CronJob `mssql-backup` escribe `gchub-day<1-7>.bak` en la carpeta `mssql-backup` del volumen `shared` y comprueba cada archivo. Quedan 7 copias.
+
+PRECAUCIÓN: los respaldos están en el mismo ambiente. Borrar el espacio de nombres los borra también.
+
+Haz un respaldo con nombre propio, fuera de la rotación. Un nombre repetido se rechaza:
+
+```bash
+label=pre-cambio-20261217
+kubectl -n gchub-dev create job "mssql-backup-$label" --from=cronjob/mssql-backup --dry-run=client -o yaml \
+  | kubectl set env --local -f - "BACKUP_LABEL=$label" -o yaml \
+  | kubectl -n gchub-dev create -f -
+kubectl -n gchub-dev wait --for=condition=complete "job/mssql-backup-$label" --timeout=10m
+kubectl -n gchub-dev logs "job/mssql-backup-$label"
+```
+
+Prueba un respaldo: restáuralo con otro nombre, compara y borra la copia:
+
+```bash
+kubectl -n gchub-dev exec mssql-0 -c mssql -- /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -N -b -Q "
+RESTORE DATABASE gchub_verify FROM DISK = N'/backup/gchub-$label.bak' WITH CHECKSUM,
+  MOVE N'gchub' TO N'/var/opt/mssql/data/gchub_verify.mdf', MOVE N'gchub_log' TO N'/var/opt/mssql/data/gchub_verify.ldf';
+SELECT (SELECT COUNT(*) FROM gchub.tower.finding) AS live, (SELECT COUNT(*) FROM gchub_verify.tower.finding) AS restored;
+DROP DATABASE gchub_verify;"
+```
+
+ADVERTENCIA: un respaldo no incluye las fotos. Al iniciar, `web` borra de `/evidence` los archivos que ninguna fila de la base referencia. Si restauras un respaldo antiguo, pierdes las fotos posteriores.
+
+ADVERTENCIA: para volver a un respaldo, detén `web` (`kubectl -n gchub-dev scale deployment/web --replicas=0`) y restaura sobre `gchub` con `WITH REPLACE`. Se pierde todo lo posterior al respaldo. Después ejecuta el pipeline: `db-init` y `db-migrate` ponen al día los usuarios y el esquema.
+
+## Retirar el mundo simulado de un ambiente que ya existe
+
+Estos pasos se hacen 1 vez, después del primer despliegue sin el mundo simulado (ADR 0038).
+
+ADVERTENCIA: el paso 5 borra todos los datos de la aplicación, y el paso 6 borra las fotos guardadas, que el respaldo no incluye. No sigas si el respaldo del paso 1 no se restaura bien.
+
+1. Haz un respaldo con nombre propio y pruébalo (sección anterior).
+2. Detén `web`: `kubectl -n gchub-dev scale deployment/web --replicas=0`.
+3. Borra los recursos retirados, antes de vaciar el broker. Los Services `mqtt`, `web` y `media-relay` son nombres de `link`: no borres los workloads con esos nombres.
+
+   ```bash
+   kubectl -n gchub-dev delete statefulset/simulator deployment/link deployment/mediamtx
+   kubectl -n gchub-dev delete service simulator link mediamtx mqtt web media-relay
+   kubectl -n gchub-dev delete networkpolicy simulator link mediamtx egress-simulator egress-link egress-mediamtx
+   kubectl -n gchub-dev delete secretproviderclass simulator-kv link-kv mediamtx-kv
+   kubectl -n gchub-dev delete pvc data-simulator-0
+   ```
+
+4. Vacía el broker. Guarda los inventarios retenidos de los puntos simulados, que crearían otra vez esos puntos:
+
+   ```bash
+   kubectl -n gchub-dev scale statefulset/mqtt --replicas=0
+   kubectl -n gchub-dev wait --for=delete pod/mqtt-0 --timeout=2m
+   kubectl -n gchub-dev delete pvc data-mqtt-0
+   kubectl -n gchub-dev scale statefulset/mqtt --replicas=1
+   ```
+
+5. Borra la base `gchub`:
+
+   ```bash
+   kubectl -n gchub-dev exec mssql-0 -c mssql -- /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -N -b -Q \
+     "ALTER DATABASE gchub SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE gchub;"
+   ```
+
+6. Ejecuta el pipeline sobre `main`. `db-init` y `db-migrate` crean la base vacía, y `web` inicia. `P-11` aparece con su inventario.
+7. Quedan sin uso las carpetas `sim-seed` y `sim-releases` del volumen `shared`, y estos secretos del Key Vault: `sim-control-token`, `sim-raw-token`, `sim-rtsp-read-pass`, `sim-onvif-pass` y `sim-link-token`. Ningún pod los monta. Bórralos cuando no necesites volver atrás.
 
 ## Borde fuera del clúster (`P-11`)
 
@@ -149,13 +211,18 @@ Prepara el equipo de la oficina:
    install -d -m 700 ./P-11
    ```
 
-3. Copia la identidad de `P-11` desde el simulador. Las llaves quedan con modo 0600:
+3. Copia la identidad de `P-11` con un pod temporal que monta solo esa carpeta, en modo lectura. Las llaves quedan con modo 0600:
 
    ```bash
+   kubectl apply -f infra-azure/k8s/tools/p11-identity.yaml
+   kubectl -n gchub-dev wait --for=condition=Ready pod/p11-identity --timeout=2m
    for file in ca.crt client.crt client.key cmd-signing.pub release-signing.pub; do
-     (umask 077; kubectl -n gchub-dev exec simulator-0 -c simulator -- cat "/pki/edge/P-11/$file" > "./P-11/$file")
+     (umask 077; kubectl -n gchub-dev exec p11-identity -- cat "/identity/$file" > "./P-11/$file")
    done
+   kubectl -n gchub-dev delete pod p11-identity
    ```
+
+   El pod termina solo a los 10 min.
 
 4. Descarga la parte pública del certificado del gateway:
 
@@ -173,13 +240,13 @@ Prepara el equipo de la oficina:
 
 PRECAUCIÓN: cada juego nuevo de la PKI cambia la CA. Después de un despliegue que renueva la PKI (log `new edge PKI` de `deploy.sh`), copia otra vez la carpeta de `P-11`.
 
-Si la carpeta de `P-11` se pierde o alguien la copia sin permiso, el certificado sirve hasta su fin (30 días como máximo). La PKI del simulador no tiene lista de revocación. Para invalidarlo, hay que crear un juego nuevo: `pki-init.ts` lo crea en el próximo despliegue si falta un archivo del juego, por ejemplo `sim-pki/ca/ca.crt` del volumen `shared`. Hoy no hay un comando del repositorio para borrarlo (pendiente del ADR 0035). Después del despliegue, copia la carpeta nueva de `P-11` al equipo autorizado.
+Si la carpeta de `P-11` se pierde o alguien la copia sin permiso, el certificado sirve hasta su fin (30 días como máximo). La PKI de desarrollo no tiene lista de revocación. Para invalidarlo, hay que crear un juego nuevo: `pki-init.ts` lo crea en el próximo despliegue si falta un archivo del juego, por ejemplo `sim-pki/ca/ca.crt` del volumen `shared`. Hoy no hay un comando del repositorio para borrarlo (pendiente del ADR 0035). Después del despliegue, copia la carpeta nueva de `P-11` al equipo autorizado.
 
 PRECAUCIÓN: si el certificado `gchub-dev-edge-tls` cambia, ejecuta `kubectl -n gchub-dev rollout restart deployment/edge-gateway` y descarga otra vez su parte pública.
 
 ## Borrar el ambiente
 
-ADVERTENCIA: estos pasos borran la base de datos, el historial y la PKI del ambiente DEV.
+ADVERTENCIA: estos pasos borran la base de datos, sus respaldos, la evidencia y la PKI del ambiente DEV.
 
 1. Borra el espacio de nombres: `kubectl delete namespace gchub-dev`.
 2. Borra la clase de almacenamiento: `kubectl delete storageclass gchub-dev-nfs`.

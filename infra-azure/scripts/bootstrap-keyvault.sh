@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of the DEV environment with simulation (ADR 0032). A person runs it, never the pipeline.
+# One-time setup of the DEV environment (ADR 0032). A person runs it, never the pipeline.
 # Needs: Azure CLI logged in, rights to create identities and role assignments in the resource group, and the
 # "Key Vault Secrets Officer" role (or more) on the Key Vault. The Key Vault uses Azure RBAC.
 # It creates, only when missing:
@@ -105,13 +105,8 @@ ensure_secret mssql-test-owner-password sql
 ensure_secret mssql-test-app-password sql
 ensure_secret nuxt-app-secret 48
 ensure_secret nuxt-oidc-client-secret 24
-ensure_secret sim-control-token 24
-ensure_secret sim-raw-token 24
-ensure_secret sim-rtsp-read-pass 24
 ensure_secret sim-edge-upload-token 24
-ensure_secret sim-onvif-pass 24
 ensure_secret sim-relay-hook-secret 32
-ensure_secret sim-link-token 24
 
 # 3. Static public IP of the WebRTC load balancer (media-relay-webrtc Service).
 if ! az network public-ip show --resource-group "$node_rg" --name gchub-dev-relay-pip --output none 2>/dev/null; then

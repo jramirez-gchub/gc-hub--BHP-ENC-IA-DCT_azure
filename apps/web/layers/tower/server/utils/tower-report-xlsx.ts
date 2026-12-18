@@ -42,6 +42,7 @@ export function reportXlsx(c: ReportContent): Uint8Array {
     ['Observaciones EPP', int(c.compliance.observations)],
     ['Disponibilidad de la flota (%)', pctCell(c.availability)],
     ['Uso', 'Imágenes anonimizadas en el origen. Uso preventivo. No disciplinario. La IA sugiere. Una persona decide.'],
+    ...(c.development ? [['Ambiente', 'Desarrollo. No es evidencia de aceptación del servicio.']] : []),
   ]
 
   const findings: XlsxCell[][] = c.findings.map(f => [

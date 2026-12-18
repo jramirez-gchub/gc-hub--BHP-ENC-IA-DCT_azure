@@ -2,7 +2,7 @@
 
 Este documento explica cómo conectar un `hss-edge` que corre en la oficina con el ambiente DEV de AKS (`gchub-dev`). La decisión está en el [ADR 0035](../adr/0035-exposicion-del-borde-en-aks-dev.md). La preparación del ambiente está en [`infra-azure/README.md`](../../infra-azure/README.md), sección "Borde fuera del clúster".
 
-Estado al 2026-12-16: Propuesta. Sin probar contra el AKS.
+Estado al 2026-12-17: Propuesta. `P-11` está conectado al ambiente DEV (MQTT, subida y video). Es el único punto del ambiente: el mundo simulado no corre en AKS ([ADR 0038](../adr/0038-dev-en-aks-sin-mundo-simulado.md)).
 
 ADVERTENCIA: el puerto 8554 del video no tiene TLS. Una persona en la ruta de red puede leer o cambiar el video. Usa solo video de banco de prueba: el doble de `visionkit` con la cámara virtual del simulador, o una cámara del banco que nunca muestra personas reales (ADR 0035, decisión 7). No muestres personas reales en este ambiente: el IdP de prueba acepta cualquier usuario (ADR 0032).
 
@@ -20,8 +20,8 @@ Los 3 puertos están en `EDGE_HOST` (por ejemplo `gchub-dev-edge.westus2.cloudap
 
 | Archivo | Origen | Uso |
 | --- | --- | --- |
-| `P-11/ca.crt`, `P-11/client.crt`, `P-11/client.key` | PKI del simulador, en el clúster | `HSS_EDGE_TLS_DIR`. El mismo certificado sirve para MQTT y para la subida |
-| `P-11/cmd-signing.pub` | PKI del simulador | Verificación de los comandos firmados de la nube |
+| `P-11/ca.crt`, `P-11/client.crt`, `P-11/client.key` | PKI de desarrollo, en el clúster | `HSS_EDGE_TLS_DIR`. El mismo certificado sirve para MQTT y para la subida |
+| `P-11/cmd-signing.pub` | PKI de desarrollo | Verificación de los comandos firmados de la nube |
 | `edge-upload-ca.pem` | Key Vault, certificado `gchub-dev-edge-tls` | `HSS_EDGE_UPLOAD_CA_FILE` |
 | `upload-token` | Key Vault, secreto `sim-edge-upload-token` | Valor de `HSS_EDGE_UPLOAD_TOKEN` |
 
@@ -30,7 +30,7 @@ Los pasos para copiar esos archivos están en `infra-azure/README.md`.
 ## Modos de prueba
 
 1. Fuente `fake`: solo el canal MQTT. El punto aparece en la Torre de Control con 1 cámara en línea, sin hallazgos ni video. Variables: `HSS_EDGE_SOURCE=fake` y `HSS_EDGE_ALLOW_FAKE_SOURCE=1`. La subida y el video no se activan con esta fuente.
-2. Fuente `camera-lab` con el doble de `visionkit`: los 3 canales. El doble necesita el video y la verdad del simulador. El ambiente DEV de AKS no publica esos puertos: el banco usa el simulador del equipo de la oficina (`make up`, documento 5). Sin `HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video`, `hss-edge` no inicia con un relé fuera de la red local.
+2. Fuente `camera-lab` con el doble de `visionkit`: los 3 canales. El doble necesita el video y la verdad del simulador. El ambiente DEV de AKS no tiene simulador: el banco usa el simulador del equipo de la oficina (`make up`, documento 5). Sin `HSS_EDGE_ALLOW_PLAIN_RTSP=test-bench-video`, `hss-edge` no inicia con un relé fuera de la red local.
 
 ## Comprobaciones
 

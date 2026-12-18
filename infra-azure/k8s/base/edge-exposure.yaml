@@ -1,12 +1,11 @@
-# Edge ports for a real edge outside the cluster (ADR 0035). Development only, simulated video only.
+# Edge ports for a real edge outside the cluster (ADR 0035). Development only, test bench video only.
 # One static public IP, `gchub-dev-edge-pip` (bootstrap-keyvault.sh), with the DNS name EDGE_HOST:
 #   TCP 8883  MQTT 5 with mutual TLS -> the broker (the ACL limits each point certificate to its topics)
 #   TCP 8443  evidence and snapshot upload -> edge-gateway (TLS, point certificate, CN = X-Point-Id) -> web
 #   TCP 8554  RTSP publish of the live video -> media-relay (the token of live.start, checked by web). No TLS:
-#             accepted risk for simulated video only (ADR 0035). Real video needs RTSPS (ADR 0030).
+#             accepted risk for test bench video without real people only (ADR 0035). Real video needs RTSPS (ADR 0030).
 # Only EDGE_ALLOWED_CIDRS reach the ports: loadBalancerSourceRanges here and an ipBlock in networkpolicies.yaml.
 # externalTrafficPolicy Local keeps the source IP, so the NetworkPolicy sees the address of the office.
-# The edges of the simulated world keep using `link` (link.yaml). Nothing here changes their path.
 apiVersion: v1
 kind: Service
 metadata:

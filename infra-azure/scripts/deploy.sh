@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the DEV environment with simulation to AKS (ADR 0032), in the order of `make dev`:
+# Deploys the DEV environment to AKS (ADR 0032), without the simulated world (ADR 0038):
 #   foundation  shared volume, secrets (Key Vault), NetworkPolicies, ConfigMaps, Services, Ingress
 # The namespace and the StorageClass are cluster resources: bootstrap-keyvault.sh creates them once (k8s/cluster/), so
 # the pipeline needs rights in the namespace only.
@@ -7,7 +7,7 @@
 #   data        valkey, mssql, idp, mqtt
 #   dbinit      job db-init (databases, logins, role)
 #   migrate     job db-migrate (Kysely migrations, owner login)
-#   app         link, simulator, mediamtx, media-relay, web
+#   app         media-relay, edge-gateway, web, CronJob mssql-backup
 # Input: the current kubectl context (az aks get-credentials) and the variables of infra-azure/scripts/render.py.
 # Jobs are immutable: each deployment deletes them and creates them again. Nothing is pruned.
 # OVERLAY selects the overlay: dev-small (default, 1 node of 4 vCPU) or dev (full CPU requests). Nothing else is accepted.
@@ -102,15 +102,12 @@ run_job db-migrate migrate 15m
 
 apply_phase app
 if [[ "$pki_renewed" == true ]]; then
-  log "new edge PKI: restart the broker, the simulator, web and the edge gateway"
-  kubectl -n "$NS" rollout restart statefulset/mqtt statefulset/simulator deployment/web deployment/edge-gateway
+  log "new edge PKI: restart the broker, web and the edge gateway. Copy the folder of P-11 again (README)"
+  kubectl -n "$NS" rollout restart statefulset/mqtt deployment/web deployment/edge-gateway
   rollout statefulset mqtt
 fi
-rollout deployment link
-rollout deployment mediamtx
 rollout deployment media-relay
 rollout deployment edge-gateway
-rollout statefulset simulator 10m
 # The first start of `nuxt dev` compiles the app.
 rollout deployment web 15m
 

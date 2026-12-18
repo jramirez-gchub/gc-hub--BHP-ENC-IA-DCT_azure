@@ -12,8 +12,7 @@ import type { ComplianceResponse } from '../../shared/tower-compliance'
 import type { SpatialResponse } from '../../shared/tower-spatial'
 import { applyManifest, ingestStats, refreshPresence } from '../edge/live'
 import type { EdgeIngestion } from '../edge/runtime'
-import { STORE_LIMITS } from '../store/store'
-import type { TowerStore } from '../store/store'
+import { STORE_LIMITS, TowerStore, replaceTowerStore } from '../store/store'
 import { towerState } from '../utils/tower-data'
 import type { FakeBroker } from './edge-helpers'
 import { deliver, edgeEvent, enableSimMode, fakeBroker, findingData, inventoryData, iso, observationsData, startTestIngestion, stateData } from './edge-helpers'
@@ -532,6 +531,55 @@ describe('point status, health, telemetry and outages', () => {
     const points = (await get<PointsResponse>(USERS.viewer, '/api/tower/points')).body
     expect(Date.parse(points.dataAsOf)).toBeGreaterThan(Date.now() - 10_000)
     expect(points.simulated).toBe(true)
+  })
+})
+
+describe('simulated mark of the envelope (ADR 0038)', () => {
+  const points = async () => (await get<PointsResponse>(USERS.viewer, '/api/tower/points')).body
+  const addPoint = (pointId: string) => deliver(ingestion, broker, 'inventory', edgeEvent('inventory', inventoryData(pointId), { pointId }), pointId)
+  const sendFrom = async (pointId: string) => {
+    const finding = findingData({ pointId, cameraId: `${pointId}-PTZ-1`, zoneId: `Z-${pointId.replace('-', '')}-MON` })
+    await deliver(ingestion, broker, 'finding', edgeEvent('finding', finding, { pointId }), pointId)
+    const detail = (await get<FindingDetail>(USERS.analyst, `/api/tower/findings/${finding.findingId}`)).body
+    return detail.trace.find(t => t.step === 'published')?.detail
+  }
+  /** The store of a server with an empty database and no seed folder. */
+  const emptyStore = () => replaceTowerStore(ds = new TowerStore())
+
+  it('is off when the only activated point is real, and the trace names the real edge', async () => {
+    emptyStore()
+    await addPoint('P-11')
+    expect(await points()).toMatchObject({ simulated: false, realPointIds: ['P-11'] })
+    expect(await sendFrom('P-11')).toMatchObject({ source: 'borde real' })
+  })
+
+  it('is on when a simulated point is next to the real one, and each trace names its own edge', async () => {
+    emptyStore()
+    await addPoint('P-11')
+    await addPoint('P-01')
+    expect(await points()).toMatchObject({ simulated: true, realPointIds: ['P-11'] })
+    expect(await sendFrom('P-01')).toMatchObject({ source: 'borde simulado' })
+    expect(await sendFrom('P-11')).toMatchObject({ source: 'borde real' })
+  })
+
+  it('stays on when a simulated point reports itself as not activated', async () => {
+    emptyStore()
+    await addPoint('P-11')
+    const inactive = { ...inventoryData('P-01'), activation: 'not_activated', activatedAt: null }
+    await deliver(ingestion, broker, 'inventory', edgeEvent('inventory', inactive, { pointId: 'P-01' }), 'P-01')
+    expect(ds.isActivated('P-01')).toBe(false)
+    expect(ds.points.map(p => p.id)).toEqual(['P-01', 'P-11'])
+    expect(await points()).toMatchObject({ simulated: true, realPointIds: ['P-11'] })
+  })
+
+  it('is on without any point: nothing proves that the source is real', async () => {
+    emptyStore()
+    expect(await points()).toMatchObject({ simulated: true, items: [], realPointIds: [] })
+  })
+
+  it('is on with the seed, also when the real point reports', async () => {
+    await addPoint('P-11')
+    expect(await points()).toMatchObject({ simulated: true, realPointIds: ['P-11'] })
   })
 })
 

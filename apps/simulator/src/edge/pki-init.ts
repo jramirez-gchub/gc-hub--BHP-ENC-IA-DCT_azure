@@ -16,11 +16,13 @@
  * Keys are mode 0600 and owned by the user that reads them. Certificates last 30 days.
  * Idempotent: a complete set with every certificate valid for 2 more days, and a broker certificate with every
  * expected DNS name, is kept as it is.
+ * In a kept set, the folders of other points, and the test identities when they are off, are deleted (ADR 0038). The CA
+ * does not change, so a copy made before stays valid until its end date.
  * Otherwise the whole set is generated again (a new CA too). Restart the broker and the clients after that.
  * Every openssl call uses an argument array. There is no shell.
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, chownSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, chownSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -78,7 +80,8 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   const valid = (): boolean => certificates(dir, points, options.testIdentities === true)
     .every(crt => spawnSync(openssl, ['x509', '-checkend', String(renewSec), '-noout', '-in', crt]).status === 0)
   if (complete && valid() && hasDnsNames(openssl, join(dir, 'broker', 'server.crt'), brokerDns)) {
-    log('PKI is complete and valid: nothing to do')
+    const removed = pruneIdentities(dir, points, options.testIdentities === true)
+    log(removed.length > 0 ? `PKI is complete and valid: removed the identities ${removed.join(', ')}` : 'PKI is complete and valid: nothing to do')
     return 'kept'
   }
 
@@ -212,6 +215,17 @@ export function ensurePki(options: PkiOptions): PkiOutcome {
   rmSync(stage, { recursive: true, force: true })
   log(existed ? 'PKI renewed' : 'PKI created')
   return existed ? 'renewed' : 'created'
+}
+
+/** Deletes the identities that the options do not ask for. Only folders named as a point, and `test`. */
+function pruneIdentities(dir: string, points: readonly string[], testIdentities: boolean): string[] {
+  const removed = readdirSync(join(dir, 'edge')).filter(name => POINT.test(name) && !points.includes(name)).sort()
+  for (const name of removed) rmSync(join(dir, 'edge', name), { recursive: true, force: true })
+  if (!testIdentities && existsSync(join(dir, 'test'))) {
+    rmSync(join(dir, 'test'), { recursive: true, force: true })
+    removed.push('test')
+  }
+  return removed
 }
 
 function expectedFiles(dir: string, points: readonly string[], testIdentities: boolean): string[] {

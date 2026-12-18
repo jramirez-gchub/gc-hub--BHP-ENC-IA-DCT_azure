@@ -658,8 +658,10 @@ function buildReportPdf(c: ReportContent, boxBeforeLast: boolean): { bytes: Uint
   flow.y += paragraph(flow.page, MARGIN.side, flow.y, WIDTH, cell(dateLine(c), { size: 11.25, color: C.muted }))
   flow.gap()
   metaRow(flow, c)
-  if (c.simulated) {
-    const content: PdfRun[] = [{ text: 'Datos simulados.', style: S.smallBold }, { text: ' Este reporte sale del mundo simulado de desarrollo. No es evidencia de aceptación del servicio.', style: S.small }]
+  if (c.simulated || c.development) {
+    const content: PdfRun[] = c.simulated
+      ? [{ text: 'Datos simulados.', style: S.smallBold }, { text: ' Este reporte sale del mundo simulado de desarrollo. No es evidencia de aceptación del servicio.', style: S.small }]
+      : [{ text: 'Ambiente de desarrollo.', style: S.smallBold }, { text: ' Este reporte sale de un punto de prueba. No es evidencia de aceptación del servicio.', style: S.small }]
     const h = 12 + measure(WIDTH - 21, content)
     flow.gap()
     flow.ensure(h)

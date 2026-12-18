@@ -6,6 +6,7 @@ import type { ReviewStatus, Severity, Shift } from '../../shared/tower'
 import { EVENT_TYPE_LABELS, INCIDENT_COMPONENT_LABELS } from '../../shared/tower'
 import { bucketsIn, complianceRate, DAY, HOUR, localDayStart, localParts, shiftOf } from '../../shared/tower-compute'
 import type { Report, ReportType } from '../../shared/tower-reports'
+import { isProduction } from '../store/config'
 import type { TowerStore, StoredFinding } from '../store/store'
 import { currentFinding, envelope, towerState } from './tower-data'
 import { availabilityOf } from './tower-points'
@@ -54,6 +55,8 @@ export interface ReportSection { id: ReportSectionId, title: string, text: strin
 export interface ReportContent {
   report: Report
   simulated: boolean
+  /** Report of a development server: never evidence of acceptance, also with the data of a real point (ADR 0038). */
+  development: boolean
   dataAsOf: string
   period: { from: number, to: number } | null
   activatedPointIds: string[]
@@ -198,6 +201,7 @@ export function reportContent(ds: TowerStore, report: Report): ReportContent {
   const content: ReportContent = {
     report,
     simulated: env.simulated,
+    development: !isProduction(),
     dataAsOf: env.dataAsOf,
     period,
     activatedPointIds: activated.map(p => p.id),

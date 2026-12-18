@@ -9,6 +9,7 @@ import { EVENT_TYPE_LABELS, INCIDENT_COMPONENT_LABELS } from '../../shared/tower
 import { applyMachineChange, nextIncidentId, towerState, publish } from '../utils/tower-data'
 import type { CommittedPlan } from '../persistence/journal'
 import { readBounded } from '../persistence/port'
+import { isRealPoint } from '../store/real'
 import { pointStatus } from '../store/status'
 import type { EvidenceExpectation, TowerStore, PointPresence, StoredFinding, StoredOutage } from '../store/store'
 import { towerNow, STORE_LIMITS } from '../store/store'
@@ -314,7 +315,7 @@ export function liveTrace(ds: TowerStore, f: StoredFinding): { published?: Recor
     if (stored) extra.push({ step: 'published', label: kind === 'clip' ? 'Clip recibido y verificado (SHA-256)' : 'Miniatura recibida y verificada (SHA-256)', at: stored.at, actor: { kind: 'system', id: 'platform' } })
   }
   if (!f.live) return { extra }
-  const published: Record<string, unknown> = { source: 'borde simulado' }
+  const published: Record<string, unknown> = { source: isRealPoint(f.pointId) ? 'borde real' : 'borde simulado' }
   if (f.live.clockSkewSeconds !== null) {
     published.clockSkewSeconds = f.live.clockSkewSeconds
     published.capturedAtEdge = f.live.capturedAtEdge

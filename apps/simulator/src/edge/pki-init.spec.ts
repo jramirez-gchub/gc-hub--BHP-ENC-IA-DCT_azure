@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, statSync, unlinkSync } from 'node:fs'
+import { readFileSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeEvent, MESSAGE_TYPES, privateKeyFromPem, publicKeyFromPem, signCommand, signRelease, verifyCommand, verifyRelease } from '@gchub/edge-contract'
@@ -58,6 +58,18 @@ describe.skipIf(!hasOpenssl)('ensurePki', () => {
     unlinkSync(join(dir, 'cloud/release-signing.key'))
     expect(ensurePki({ dir, points: ['P-01', 'P-02', 'P-03'], days: 30 })).toBe('renewed')
     expect(ensurePki({ dir, points: ['P-01', 'P-02', 'P-03'], days: 30 })).toBe('kept')
+  })
+
+  it('deletes the identities of other points and the test ones from a kept set, and changes nothing else (ADR 0038)', () => {
+    const dir = tempDir()
+    dirs.push(dir)
+    expect(ensurePki({ dir, points: ['P-01', 'P-11'], testIdentities: true })).toBe('created')
+    const read = () => ['ca/ca.crt', 'broker/server.crt', 'cloud/client.crt', 'edge/P-11/client.crt', 'edge/P-11/client.key'].map(file => readFileSync(join(dir, file), 'utf8'))
+    const before = read()
+    expect(ensurePki({ dir, points: ['P-11'] })).toBe('kept')
+    expect(read()).toEqual(before)
+    expect(readdirSync(join(dir, 'edge'))).toEqual(['P-11'])
+    expect(readdirSync(dir).sort()).toEqual(['broker', 'ca', 'cloud', 'edge'])
   })
 
   it('rejects an invalid point id before it runs openssl', () => {
