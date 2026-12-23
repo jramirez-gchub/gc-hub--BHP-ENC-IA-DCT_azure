@@ -1,6 +1,6 @@
 # infra-azure: ambiente DEV con el mundo simulado en AKS
 
-Esta carpeta despliega en AKS el mismo stack que `make dev`: la aplicación en modo `sim`, el mundo simulado, SQL Server, Valkey y el IdP de desarrollo. Un pipeline de Azure DevOps la despliega con cada cambio en `main`. Decisión: [ADR 0032](../docs/adr/0032-ambiente-dev-con-simulacion-en-aks.md).
+Esta carpeta despliega en AKS el mismo stack que `make dev`: la aplicación en modo `sim`, el mundo simulado, SQL Server, Valkey y el IdP de desarrollo. Un pipeline de Azure DevOps la despliega con cada cambio en `main`. En cada pull request a `main`, el pipeline solo valida los manifiestos. Decisión: [ADR 0032](../docs/adr/0032-ambiente-dev-con-simulacion-en-aks.md).
 
 ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuario de prueba y `web` corre con `nuxt dev`. No cargues datos reales. No uses este ambiente como producción.
 
@@ -8,7 +8,7 @@ ADVERTENCIA: este ambiente es solo de desarrollo. El IdP acepta cualquier usuari
 
 | Ruta | Uso |
 | --- | --- |
-| `pipelines/azure-pipelines.dev.yml` | Pipeline: construye las imágenes en el ACR, las escanea y despliega |
+| `pipelines/azure-pipelines.dev.yml` | Pipeline: valida los manifiestos (pull request y `main`). En `main` construye las imágenes en el ACR, las escanea y despliega |
 | `k8s/base/` | Manifiestos de Kubernetes (Kustomize). Los valores del ambiente son marcadores `__NOMBRE__` |
 | `k8s/overlays/dev/` | Overlay del ambiente DEV |
 | `k8s/cluster/` | Recursos del clúster (espacio de nombres y clase de almacenamiento). Una persona los aplica una vez |
@@ -50,8 +50,10 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
      - `Azure Kubernetes Service RBAC Writer` solo en el espacio de nombres `gchub-dev`, y lectura de los Services de `app-routing-system`.
      - Lectura del AKS, de sus subredes y del grupo de recursos de los nodos.
    - Un environment `gchub-aks-dev`. Agrega aprobaciones si las necesitas.
-   - ADVERTENCIA: Azure DevOps usa el YAML de la rama que se ejecuta. Sin estos checks, una persona puede ejecutar a mano otra rama y desplegar código sin revisión. Agrega el check "Branch control" (solo `refs/heads/main`, con "Verify branch protection") a la conexión de servicio y al environment `gchub-aks-dev`.
+   - ADVERTENCIA: Azure DevOps usa el YAML de la rama que se ejecuta. Sin estos checks, una persona puede ejecutar a mano otra rama y desplegar código sin revisión. Agrega el check "Branch control" (solo `refs/heads/main`, con "Verify branch protection") a la conexión de servicio, al environment `gchub-aks-dev` y al grupo de variables `gchub-aks-dev`. Un pull request puede cambiar el YAML y pedir el grupo de variables desde `Validate`.
+   - ADVERTENCIA: el stage `Validate` ejecuta el código del pull request. No usa la conexión de servicio ni el grupo de variables. En "Triggers" > "Pull request validation" > "Forks", deja desactivado "Make secrets available to builds of forks" y activa "Require a team member's comment before building a pull request".
    - Un agente con `az`, `kubectl`, `kubelogin`, `jq`, `python3` y Docker. El agente `ubuntu-24.04` de Microsoft ya los tiene. Para un agente propio, pasa su nombre en el parámetro `agentPool`.
+   - ADVERTENCIA: un pull request puede cambiar el YAML y ejecutar su código en un agente propio. Después, `Deploy` usa la conexión de servicio en ese agente. Si usas un agente propio, agrega el check "Branch control" (solo `refs/heads/main`) a su pool, o usa agentes efímeros. Los pull requests deben usar el agente de Microsoft.
 
 ## Primer despliegue
 
@@ -79,7 +81,8 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
    | `ALLOWED_CIDRS` | `203.0.113.0/24,198.51.100.7/32` (máximo 40 rangos, cada uno `/16` o más estrecho en IPv4 y `/48` en IPv6) |
 
 3. Crea el pipeline en Azure DevOps desde `infra-azure/pipelines/azure-pipelines.dev.yml`.
-4. Haz un cambio en `main`, o ejecuta el pipeline a mano. El primer despliegue tarda unos 20 min: `nuxt dev` compila la aplicación al iniciar.
+4. Abre un pull request a `main`. El pipeline ejecuta solo el stage `Validate`: tests de `render.py` y render de los manifiestos con valores de ejemplo.
+5. Fusiona el pull request, o ejecuta el pipeline a mano sobre `main`. Los stages `Build` y `Deploy` corren solo en `refs/heads/main`. El primer despliegue tarda unos 20 min: `nuxt dev` compila la aplicación al iniciar.
 
 ## Operación
 

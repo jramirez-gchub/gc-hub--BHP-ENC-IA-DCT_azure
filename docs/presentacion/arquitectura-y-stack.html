@@ -530,7 +530,7 @@ abbr.sigla { text-decoration: none; }
 <section class="slide alto" id="a-dev-aks" data-titulo="Ambiente de desarrollo en AKS">
   <p class="kicker">Despliegue · ambiente de desarrollo compartido</p>
   <h2>El mundo simulado en AKS, desplegado por Azure DevOps</h2>
-  <p class="lead">La carpeta <code>infra-azure/</code> despliega en AKS el mismo stack que <code>make dev</code>. Un pipeline de Azure DevOps lo despliega con cada cambio en <code>main</code>. Es solo de desarrollo: no reemplaza el PoV de BHP.</p>
+  <p class="lead">La carpeta <code>infra-azure/</code> despliega en AKS el mismo stack que <code>make dev</code>. Un pipeline de Azure DevOps lo despliega con cada cambio en <code>main</code>. En cada pull request solo valida los manifiestos, sin acceso a Azure. Es solo de desarrollo: no reemplaza el PoV de BHP.</p>
   <div class="grid g2">
     <div class="card"><h3>Qué despliega</h3><ul class="small">
       <li>Espacio de nombres <code>gchub-dev</code>: <code>web</code> (target <code>dev</code>), <code>valkey</code>, <code>mssql</code> (SQL Server 2025 Developer), IdP de desarrollo, <code>mqtt</code>, <code>link</code>, simulador, <code>mediamtx</code> y <code>media-relay</code>.</li>
