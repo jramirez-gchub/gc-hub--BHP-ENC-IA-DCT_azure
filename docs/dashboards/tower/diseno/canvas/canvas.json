@@ -1,0 +1,20 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-11T22:05:00Z" },
+  "title": "Torre de Control HSS · Pantallas P3 a P9",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1440, "h": 1060, "title": "P3 · Vista espacial", "expand": "fill" },
+    "P6.dc.html": { "x": 1520, "y": 0, "w": 1440, "h": 1330, "title": "P6 · Cumplimiento EPP y conductas", "expand": "fill" },
+    "P7.dc.html": { "x": 3040, "y": 0, "w": 1440, "h": 1330, "title": "P7 · Desempeño del servicio", "expand": "fill" },
+    "P8.dc.html": { "x": 0, "y": 1560, "w": 1440, "h": 1010, "title": "P8 · Reportes", "expand": "fill" },
+    "P9-zonas.dc.html": { "x": 1520, "y": 1560, "w": 1440, "h": 1060, "title": "P9 · Configuración · Zonas", "expand": "fill" },
+    "P9-auditoria.dc.html": { "x": 3040, "y": 1560, "w": 1440, "h": 940, "title": "P9 · Configuración · Reglas y auditoría", "expand": "fill" }
+  },
+  "order": ["Main.dc.html", "P6.dc.html", "P7.dc.html", "P8.dc.html", "P9-zonas.dc.html", "P9-auditoria.dc.html"],
+  "notes": {
+    "titulo": { "x": 0, "y": -300, "text": "Torre de Control HSS · Fases 2 y 3", "kind": "title1", "maxW": 4480 }
+  },
+  "designSystems": []
+}

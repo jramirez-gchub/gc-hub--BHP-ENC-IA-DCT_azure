@@ -1,0 +1,128 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Selects the jobs of this workflow from the changed files (ADR 0026). A pull request of documentation runs none of them.
+  # A push to main runs all of them. If this job fails, the other jobs do not run and the workflow is red.
+  changes:
+    name: changes (selects the jobs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      web: ${{ steps.select.outputs.web }}
+      web_db: ${{ steps.select.outputs.web_db }}
+      packages: ${{ steps.select.outputs.packages }}
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+      # A pull request checks out its merge commit: the first parent is the base branch. 2 commits are enough for the diff.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Test the selection rules
+        run: sh .github/scripts/ci-changes.test.sh
+      # The changed paths are untrusted input: the script reads them from git and compares them with fixed patterns only.
+      - name: Select the jobs
+        id: select
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --quiet --verify 'HEAD^2' > /dev/null; then
+            sh .github/scripts/ci-changes.sh --diff 'HEAD^1' HEAD | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'web=true\nweb_db=true\npackages=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  web:
+    name: web (lint, types, tests, build)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web lint
+      - run: pnpm --filter web typecheck
+      - run: pnpm --filter web test
+      - run: pnpm --filter web build
+
+  # Integration tests of the database (ADR 0025 section 11): the same as `make test-db`. The Makefile creates .env with random
+  # passwords (nothing comes from the repository secrets), starts SQL Server 2025 in Docker and runs the suite on gchub_test.
+  web-db:
+    name: web (database tests)
+    needs: changes
+    if: needs.changes.outputs.web_db == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Database tests (make test-db)
+        run: make test-db
+      # Always runs: stops the containers and removes the volumes (database and certificates).
+      - name: Teardown
+        if: always()
+        run: make reset
+
+  # The simulator is development-only. It has no build and no image, so this job runs lint, types and tests.
+  workspace-packages:
+    name: packages (simulator, edge-contract)
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gchub/edge-contract lint
+      - run: pnpm --filter @gchub/edge-contract typecheck
+      - run: pnpm --filter @gchub/edge-contract test
+      - run: pnpm --filter simulator lint
+      - run: pnpm --filter simulator typecheck
+      - run: pnpm --filter simulator test

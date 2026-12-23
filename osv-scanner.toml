@@ -1,0 +1,56 @@
+# Reviewed exceptions of OSV-Scanner (.github/workflows/dependencies.yml). AGENTS.md section 7:
+# every exception has a reason and an expiry date of 90 days or less. When a date passes, the job
+# fails again: review the advisory, then update the dependency or renew the exception.
+# `pnpm audit --audit-level high` runs in the same workflow and has no exceptions.
+
+[[IgnoredVulns]]
+id = "GHSA-vjh5-4x84-xrqp"
+# Short expiry: the project uses route rules (`ssr`, `redirect`). Review the advisory again in 30 days.
+ignoreUntil = 2026-12-12
+reason = "Nuxt route rules and case-variant paths. The advisory fixes the 4.x line in 4.6.2 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. pnpm audit does not report it."
+
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+ignoreUntil = 2027-02-10
+reason = "glob 13 comes from nitropack (@vercel/nft) and runs at build time only, on our own files. The fix needs glob 14 (major). Medium severity. Remove when Nitro updates the dependency."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-02-10
+reason = "minimatch 10 comes from build and lint tools only: glob 13 and archiver (nitropack), eslint and typescript-eslint. The patterns are ours, not user input. The fix needs minimatch 11 (major). Medium severity."
+
+[[IgnoredVulns]]
+id = "GHSA-gcqx-w48m-w2h4"
+ignoreUntil = 2027-02-10
+reason = "deepmerge 4.3.1 comes from @rollup/plugin-node-resolve (nitropack, build time only). No fixed version exists. Low in the GitHub advisory, medium by CVSS."
+
+# The next 3 advisories were published on 2026-11-16. Each one fixes the 4.x line in 4.6.4, the version of this project.
+# OSV still matches because the 3.x range of the advisory has no fixed version (the same case as GHSA-vjh5-4x84-xrqp).
+# Short expiry: review the advisories again in 30 days.
+
+[[IgnoredVulns]]
+id = "GHSA-f3x9-2chm-73c8"
+ignoreUntil = 2026-12-16
+reason = "Nuxt route rules and an encoded slash (%2F) on catch-all page routes. The advisory fixes the 4.x line in 4.6.4 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. Medium severity. pnpm audit does not report it."
+
+[[IgnoredVulns]]
+id = "GHSA-96x6-fvhx-49hg"
+ignoreUntil = 2026-12-16
+reason = "Nuxt and the message and data of unhandled errors during server rendering. The advisory fixes the 4.x line in 4.6.4 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. Medium severity. pnpm audit does not report it. The app also has its own generic error body (ADR 0023)."
+
+[[IgnoredVulns]]
+id = "GHSA-hf59-9xwc-2g4p"
+ignoreUntil = 2026-12-16
+reason = "Nuxt island props sharing one /__nuxt_island path. The advisory fixes the 4.x line in 4.6.4 and the project uses 4.6.4. OSV still matches because the 3.x range of the advisory has no fixed version. Low severity. pnpm audit does not report it. The project does not enable component islands (AGENTS.md section 6)."
+
+# The next 2 advisories were published on 2026-12-01. Both fixes need a new major version of a build or lint tool.
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-02
+reason = "glob 13 comes from nitropack (@vercel/nft, and archiver through readdir-glob) and runs at build time only. The ignore patterns are ours, not user input. The fix needs glob 14 (major). Medium severity. Remove when Nitro updates the dependency."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-02
+reason = "minimatch 10 comes from build and lint tools only (nitropack, eslint, typescript-eslint). The project does not call minimatch.escape(). The fix needs minimatch 11 (major). Medium severity."

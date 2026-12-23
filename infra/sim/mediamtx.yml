@@ -1,0 +1,71 @@
+# MediaMTX: RTSP server of the simulated cameras. Development only.
+# Each camera path starts ffmpeg on demand. ffmpeg reads RGBA frames from the simulator (raw server)
+# and publishes H.264 to this same server. With no reader, nothing runs and nothing is rendered.
+# Secrets come from environment variables (compose passes them). They are never written here:
+#   MTX_AUTHINTERNALUSERS_<n>_USER / _PASS override the users below (index = position in the list).
+#   SIM_RAW_TOKEN is read by the ffmpeg command. The encoder publishes to localhost with no password.
+
+logLevel: info
+
+# Only RTSP over TCP and WebRTC are enabled.
+rtsp: yes
+rtspTransports: [tcp]
+rtspAddress: :8554
+rtspAuthMethods: [basic, digest]
+rtmp: no
+srt: no
+hls: no
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: ''
+webrtcIPsFromInterfaces: yes
+playback: no
+moq: no
+metrics: no
+pprof: no
+# The API listens on the container loopback only. It is for the healthcheck. It is never published.
+api: yes
+apiAddress: 127.0.0.1:9997
+
+authMethod: internal
+authInternalUsers:
+  # 0: the encoder (ffmpeg in this container). Publishes from localhost only, with no credential, so no
+  # password appears in the ffmpeg arguments. `user: any` is safe here: the `ips` list limits it to the container.
+  - user: any
+    pass: ''
+    ips: ['127.0.0.1', '::1']
+    permissions:
+      - action: publish
+  # 1: read-only user for the consumers (edge, console). The user name and password come from env.
+  - user: viewer
+    pass: ''
+    ips: []
+    permissions:
+      - action: read
+  # 2: healthcheck access to the API, from localhost only.
+  - user: any
+    pass: ''
+    ips: ['127.0.0.1', '::1']
+    permissions:
+      - action: api
+
+pathDefaults:
+  source: publisher
+
+paths:
+  # Any camera id like p01-pan1 or p12-ptz1. A camera added to the scenario works without a change here.
+  '~^p[0-9]{2}-[a-z0-9]+$':
+    runOnDemand: >-
+      sh -c 'exec ffmpeg -nostdin -hide_banner -loglevel warning
+      -seekable 0 -headers "Authorization: Bearer $SIM_RAW_TOKEN"
+      -f rawvideo -pixel_format rgba -video_size 1280x720 -framerate 15
+      -i "http://simulator:8710/raw/$MTX_PATH"
+      -vf format=yuv420p
+      -c:v libx264 -preset ultrafast -tune zerolatency -profile:v baseline -bf 0 -g 15 -keyint_min 15
+      -x264-params scenecut=0
+      -b:v 1100k -maxrate 1200k -bufsize 1200k -pix_fmt yuv420p
+      -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:8554/$MTX_PATH"'
+    runOnDemandRestart: yes
+    runOnDemandStartTimeout: 10s
+    runOnDemandCloseAfter: 10s

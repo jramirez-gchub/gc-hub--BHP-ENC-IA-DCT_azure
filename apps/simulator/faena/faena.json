@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "siteId": "faena-enc-sim",
+  "name": "Faena simulada ENC",
+  "timeZone": "America/Santiago",
+  "previousVersions": {"model": "epp-v1.2", "rules": "r-05", "switchDaysAgo": 14},
+  "points": [
+    {
+      "pointId": "P-01",
+      "name": "Frente Norte · Plataforma 1",
+      "front": "Plataforma 1",
+      "location": {"lat": -30.0000, "lon": -100.0000},
+      "activation": "operating",
+      "activatedDaysAgo": 32,
+      "scenario": "p01-frente-carguio.json",
+      "zonesVersion": 3,
+      "presets": ["Vigilancia", "Acceso", "Excavación", "Camino"],
+      "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"},
+      "note": null,
+      "profile": {
+        "traffic": 1.0,
+        "dust": 1.0,
+        "solarFactor": 1.0,
+        "batteryStartPct": 96,
+        "linkLatencyMs": 48,
+        "edgeTempC": 54,
+        "storageUsedPct": 41,
+        "zones": {
+          "Z-P01-ACC": {"traffic": 1.1, "nonCompliance": 0.040, "eventRate": 1.0},
+          "Z-P01-EXC": {"traffic": 1.0, "nonCompliance": 0.075, "eventRate": 1.0},
+          "Z-P01-PAS": {"traffic": 0.35, "nonCompliance": 0.045, "eventRate": 0.5},
+          "Z-P01-EXE": {"traffic": 0.15, "nonCompliance": 0.060, "eventRate": 1.0},
+          "Z-P01-CRU": {"traffic": 0.3, "nonCompliance": 0.050, "eventRate": 0.8}
+        },
+        "outages": {"link": 1, "energy": 0, "edge": 1},
+        "ongoingOutage": null,
+        "complianceStep": null,
+        "batteryLow": false,
+        "cameraIncidents": [{"camera": "PAN-1", "reason": "image_too_dark"}]
+      }
+    },
+    {
+      "pointId": "P-02",
+      "name": "Camino de acarreo km 2",
+      "front": "Camino de acarreo",
+      "location": {"lat": -29.9947, "lon": -99.9877},
+      "activation": "operating",
+      "activatedDaysAgo": 24,
+      "scenario": "p02-camino-acarreo.json",
+      "zonesVersion": 2,
+      "presets": ["Vigilancia", "Cruce", "Berma", "Camino"],
+      "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"},
+      "note": null,
+      "profile": {
+        "traffic": 0.85,
+        "dust": 1.8,
+        "solarFactor": 0.85,
+        "batteryStartPct": 93,
+        "linkLatencyMs": 52,
+        "edgeTempC": 51,
+        "storageUsedPct": 37,
+        "zones": {
+          "Z-P02-BER": {"traffic": 0.9, "nonCompliance": 0.050, "eventRate": 1.0},
+          "Z-P02-CAM": {"traffic": 0.35, "nonCompliance": 0.050, "eventRate": 1.0},
+          "Z-P02-CRU": {"traffic": 0.3, "nonCompliance": 0.050, "eventRate": 1.0}
+        },
+        "outages": {"link": 2, "energy": 0, "edge": 0},
+        "ongoingOutage": null,
+        "complianceStep": null,
+        "batteryLow": false,
+        "cameraIncidents": [{"camera": "PTZ-2", "reason": "video_loss"}]
+      }
+    },
+    {
+      "pointId": "P-03",
+      "name": "Acopio Sur",
+      "front": "Acopio Sur",
+      "location": {"lat": -30.0112, "lon": -99.9785},
+      "activation": "operating",
+      "activatedDaysAgo": 17,
+      "scenario": "p03-acopio-sur.json",
+      "zonesVersion": 1,
+      "presets": ["Vigilancia", "Acopio", "Carguío", "Botadero"],
+      "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"},
+      "note": null,
+      "profile": {
+        "traffic": 0.9,
+        "dust": 1.3,
+        "solarFactor": 0.32,
+        "batteryStartPct": 35,
+        "linkLatencyMs": 61,
+        "edgeTempC": 49,
+        "storageUsedPct": 33,
+        "zones": {
+          "Z-P03-ACO": {"traffic": 1.0, "nonCompliance": 0.115, "eventRate": 1.0},
+          "Z-P03-CAR": {"traffic": 0.12, "nonCompliance": 0.050, "eventRate": 1.0},
+          "Z-P03-BOT": {"traffic": 0.05, "nonCompliance": 0.050, "eventRate": 0.4}
+        },
+        "outages": {"link": 0, "energy": 1, "edge": 0},
+        "ongoingOutage": null,
+        "complianceStep": {"daysAgo": 6, "delta": -0.02},
+        "batteryLow": true,
+        "cameraIncidents": []
+      }
+    },
+    {
+      "pointId": "P-04",
+      "name": "Excavación Plataforma 3",
+      "front": "Plataforma 3",
+      "location": {"lat": -30.0091, "lon": -99.9943},
+      "activation": "operating",
+      "activatedDaysAgo": 10,
+      "scenario": "p04-plataforma-3.json",
+      "zonesVersion": 1,
+      "presets": ["Vigilancia", "Plataforma", "Equipos", "Talud"],
+      "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"},
+      "note": null,
+      "profile": {
+        "traffic": 0.95,
+        "dust": 1.0,
+        "solarFactor": 1.0,
+        "batteryStartPct": 96,
+        "linkLatencyMs": 55,
+        "edgeTempC": 50,
+        "storageUsedPct": 22,
+        "zones": {
+          "Z-P04-PLT": {"traffic": 1.0, "nonCompliance": 0.070, "eventRate": 1.0},
+          "Z-P04-EQP": {"traffic": 0.1, "nonCompliance": 0.050, "eventRate": 1.0},
+          "Z-P04-TAL": {"traffic": 0.1, "nonCompliance": 0.050, "eventRate": 1.0}
+        },
+        "outages": {"link": 0, "energy": 1, "edge": 0},
+        "ongoingOutage": {"cause": "link", "minutesAgo": 18, "note": "Sin enlace satelital. 5G sin cobertura en la ubicación."},
+        "complianceStep": null,
+        "batteryLow": false,
+        "cameraIncidents": []
+      }
+    },
+    {"pointId": "P-05", "name": "Frente Oeste · Plataforma 2", "front": "Plataforma 2", "location": {"lat": -29.9950, "lon": -100.0085}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Go/No-Go de BHP en evaluación", "profile": null},
+    {"pointId": "P-06", "name": "Botadero Norte", "front": "Botadero Norte", "location": {"lat": -29.9940, "lon": -99.9738}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-07", "name": "Chancado primario", "front": "Chancado", "location": {"lat": -30.0030, "lon": -99.9723}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-08", "name": "Camino de servicio km 1", "front": "Camino de servicio", "location": {"lat": -30.0130, "lon": -100.0069}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-09", "name": "Taller de equipos", "front": "Taller", "location": {"lat": -30.0170, "lon": -99.9846}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null},
+    {"pointId": "P-10", "name": "Acceso principal", "front": "Acceso", "location": {"lat": -30.0070, "lon": -100.0031}, "activation": "not_activated", "activatedDaysAgo": null, "scenario": null, "zonesVersion": 0, "presets": [], "versions": {"software": "sim-edge/0.1.0", "model": "epp-v1.3", "rules": "r-07"}, "note": "Disponible para activación con orden de BHP", "profile": null}
+  ]
+}

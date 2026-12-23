@@ -1,0 +1,16 @@
+{"component":"camera","cameraId":"P-02-PTZ-2","status":"down","reason":"video_loss","observedAt":"2026-11-04T04:32:00Z","pointId":"P-02"}
+{"component":"camera","cameraId":"P-02-PTZ-2","status":"ok","reason":null,"observedAt":"2026-11-04T05:11:00Z","pointId":"P-02"}
+{"component":"energy","cameraId":null,"status":"degraded","reason":"battery_low","observedAt":"2026-11-06T07:01:00Z","pointId":"P-04"}
+{"component":"energy","cameraId":null,"status":"down","reason":"battery_low","observedAt":"2026-11-06T07:56:00Z","pointId":"P-04"}
+{"component":"energy","cameraId":null,"status":"ok","reason":null,"observedAt":"2026-11-06T11:20:00Z","pointId":"P-04"}
+{"component":"link","cameraId":null,"status":"down","reason":"link_degraded","observedAt":"2026-11-06T19:48:00Z","pointId":"P-01"}
+{"component":"link","cameraId":null,"status":"ok","reason":null,"observedAt":"2026-11-06T20:37:00Z","pointId":"P-01"}
+{"component":"link","cameraId":null,"status":"down","reason":"link_degraded","observedAt":"2026-11-07T05:41:00Z","pointId":"P-02"}
+{"component":"link","cameraId":null,"status":"ok","reason":null,"observedAt":"2026-11-07T06:06:00Z","pointId":"P-02"}
+{"component":"energy","cameraId":null,"status":"degraded","reason":"battery_low","observedAt":"2026-11-08T04:21:00Z","pointId":"P-03"}
+{"component":"energy","cameraId":null,"status":"down","reason":"battery_low","observedAt":"2026-11-08T04:59:00Z","pointId":"P-03"}
+{"component":"energy","cameraId":null,"status":"ok","reason":null,"observedAt":"2026-11-08T07:18:00Z","pointId":"P-03"}
+{"component":"camera","cameraId":"P-01-PAN-1","status":"degraded","reason":"image_too_dark","observedAt":"2026-11-10T01:56:00Z","pointId":"P-01"}
+{"component":"camera","cameraId":"P-01-PAN-1","status":"ok","reason":null,"observedAt":"2026-11-10T09:21:00Z","pointId":"P-01"}
+{"component":"energy","cameraId":null,"status":"degraded","reason":"battery_low","observedAt":"2026-11-10T17:10:00Z","pointId":"P-03"}
+{"component":"link","cameraId":null,"status":"down","reason":"link_degraded","observedAt":"2026-11-10T17:42:00Z","pointId":"P-04"}

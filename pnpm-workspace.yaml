@@ -1,0 +1,31 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+  # Browser tests (ADR 0031). Not an app and not a library: its own folder.
+  - 'e2e'
+
+# --- Supply chain hardening (see AGENTS.md section 7). Do not relax without an ADR. ---
+
+# Quarantine: do not install versions published less than 7 days ago.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude: []
+
+# Fail if a new version has weaker provenance than earlier versions.
+trustPolicy: no-downgrade
+
+# Only direct dependencies may come from git or tarball URLs.
+blockExoticSubdeps: true
+
+# Dependency install scripts are denied unless reviewed and listed here.
+strictDepBuilds: true
+allowBuilds:
+  # Reviewed 2026-11-11: postinstall only validates the platform binary.
+  esbuild: true
+  # Reviewed 2026-11-11: not needed with Vue 3 (version switch script).
+  vue-demi: false
+
+# Re-check the lockfile against the policies above.
+trustLockfile: false
+verifyDepsBeforeRun: error
+engineStrict: true

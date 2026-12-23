@@ -1,0 +1,262 @@
+# The application and its simulated world, with hot reload. Use it with `make dev` (see Makefile).
+# The files are used together, in this order (one Compose project, so `web` reaches `mqtt` and the sim-pki volume):
+#   infra/compose.yaml      Valkey (sessions) and the development IdP.
+#   infra/compose.sim.yaml  The simulated world: edges, cameras, broker, link, PKI, console.
+#   infra/compose.dev.yaml  This file: the Nuxt app, the cloud media relay and the cloud side of the link.
+# There is no way to run the app without the world (ADR 0020): its only data source is the simulated world.
+# Database: SQL Server (ADR 0025), service `mssql` in infra/compose.yaml. `db-init` creates the logins, `db-migrate` runs the
+# migrations as `gchub_owner`, and `web` connects as `gchub_app` (no DDL rights) over TLS that it verifies with the dev CA.
+# Local development only: plain HTTP, mock IdP and development images.
+# Resource limits (mem_limit, pids_limit) are generous guesses for 4 live cameras. They are NOT tested under load.
+# Earlier runs used about 60-150 MiB (simulator) and 15-60 MiB (MediaMTX). Raise a value if a service is killed (OOM).
+# Network topology (Fase 7): `web` joins the `cloud` network, `media-relay` lives there. The `link` container
+# answers on the `site` network to the names `web` and `media-relay`. See infra/compose.sim.yaml.
+
+x-dev-hardening: &dev-hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  link:
+    networks:
+      site:
+        aliases: [web, media-relay]
+
+  # The edge uploads the evidence of each finding and the snapshots to the app, and pushes live video to the relay.
+  simulator:
+    environment:
+      SIM_EDGE_CLOUD_URL: http://web:3100
+      SIM_EDGE_RELAY_URL: rtsp://media-relay:8554
+
+  # Cloud media relay of the live video (ADR 0019). Same image and digest as the site media server.
+  # Only the WebRTC UDP port is published, on 127.0.0.1. RTSP (edge) and HTTP (WHEP, app) stay on the Compose network.
+  media-relay:
+    image: bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f1740a09a5ee63b6308e77ce0d54fce0456462f640e6bd9acfc62ebb5a2
+    user: '65534:65534'
+    entrypoint: ['/mediamtx', '/config/mediamtx.yml']
+    environment:
+      # External HTTP authentication: the relay asks the app for every publish and read. The Basic credential of
+      # the relay is in the user info of the URL (Go sends it as Authorization: Basic). Never logged by the app.
+      MTX_AUTHHTTPADDRESS: http://mediamtx:${SIM_RELAY_HOOK_SECRET:?run make sim-env to create the SIM_* variables}@web:3100/api/edge/v1/relay/auth
+    volumes:
+      - ./sim/media-relay.yml:/config/mediamtx.yml:ro
+    networks:
+      cloud:
+        aliases: [cloud-relay]
+    ports:
+      - '127.0.0.1:8190:8190/udp'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 768m
+    pids_limit: 512
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9997/v3/paths/list']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+
+  # One-shot: runs the migrations as gchub_owner, then exits. The same image as `web`. It runs on every `make up`.
+  # Run it again alone with `make db-migrate`. It never gets the `sa` or the app password.
+  db-migrate:
+    image: gchub/web:dev
+    build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
+    command: ['pnpm', '--filter', 'web', 'db:migrate']
+    environment:
+      DATABASE_HOST: mssql
+      DATABASE_PORT: "1433"
+      DATABASE_NAME: gchub
+      DATABASE_USER: gchub_owner
+      DATABASE_PASSWORD: ${MSSQL_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_CA_FILE: /mssql-tls/ca.crt
+    volumes:
+      # Only the public CA certificate.
+      - type: volume
+        source: mssql-tls
+        target: /mssql-tls
+        read_only: true
+        volume: { subpath: ca }
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    restart: 'no'
+    mem_limit: 1g
+    pids_limit: 256
+    <<: *dev-hardening
+
+  # One-shot: integration tests of the database (`make test-db`, ADR 0025 section 11). Profile `test`: `make up` and
+  # `make dev` never start it. It uses the database gchub_test (created by db-init), never gchub: the tests wipe it, and
+  # every destructive helper refuses another database name. It gets the test owner login (migrations, cleanup) and the
+  # test app login (privilege tests). Those logins have no user in gchub, and the dev logins have none in gchub_test.
+  # It never gets the passwords of the dev logins. Development only.
+  db-test:
+    image: gchub/web:dev
+    build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
+    profiles: [test]
+    command: ['pnpm', '--filter', 'web', 'test:db']
+    environment:
+      DATABASE_HOST: mssql
+      DATABASE_PORT: "1433"
+      DATABASE_NAME: gchub_test
+      DATABASE_USER: gchub_test_owner
+      DATABASE_PASSWORD: ${MSSQL_TEST_OWNER_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_APP_USER: gchub_test_app
+      DATABASE_APP_PASSWORD: ${MSSQL_TEST_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      DATABASE_CA_FILE: /mssql-tls/ca.crt
+    volumes:
+      # Only the public CA certificate.
+      - type: volume
+        source: mssql-tls
+        target: /mssql-tls
+        read_only: true
+        volume: { subpath: ca }
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    restart: 'no'
+    mem_limit: 2g
+    pids_limit: 512
+    <<: *dev-hardening
+
+  web:
+    image: gchub/web:dev
+    build: { context: .., dockerfile: apps/web/Dockerfile, target: dev }
+    environment:
+      NUXT_APP_SECRET: ${NUXT_APP_SECRET:?}
+      NUXT_VALKEY_URL: redis://:${VALKEY_PASSWORD:?}@valkey:6379/0
+      NUXT_OIDC_ISSUER: http://idp.localhost:8090/gchub
+      # Plain HTTP to the dev IdP. Never true in other environments.
+      NUXT_OIDC_ALLOW_INSECURE_LOCAL_IDP: "true"
+      NUXT_OIDC_CLIENT_ID: gchub-web
+      NUXT_OIDC_CLIENT_SECRET: ${NUXT_OIDC_CLIENT_SECRET:?}
+      NUXT_OIDC_REDIRECT_URI: http://localhost:3100/auth/callback
+      NUXT_PUBLIC_APP_ORIGIN: http://localhost:3100
+      # Plain HTTP only in local development. Never false in production.
+      NUXT_SESSION_COOKIE_SECURE: "false"
+      NUXT_SESSION_NAME: gchub-session
+      # SQL Server (ADR 0025). The runtime login has no DDL rights. TLS is always verified with the dev CA below.
+      NUXT_DATABASE_HOST: mssql
+      NUXT_DATABASE_PORT: "1433"
+      NUXT_DATABASE_NAME: gchub
+      NUXT_DATABASE_USER: gchub_app
+      NUXT_DATABASE_PASSWORD: ${MSSQL_APP_PASSWORD:?run make up (or pnpm setup:env) to create the MSSQL_* variables}
+      NUXT_DATABASE_CA_FILE: /mssql-tls/ca.crt
+      # File watcher in polling mode: compose watch replaces files (ADR 0010).
+      NUXT_DEV_POLLING: "true"
+      # Torre de Control HSS dashboards (ADR 0020). History: the seed that the simulator writes into the volume `sim-seed`
+      # (manifest.json with complete: true). The app waits up to 60 s for it at startup, then starts empty and
+      # keeps trying in the background.
+      NUXT_TOWER_SEED_DIR: /seed
+      # Never set in production: the server refuses to start (tower-guard.ts).
+      # Dev IdP users without a scope in the history get every point (deny by default everywhere else).
+      NUXT_TOWER_DEFAULT_SCOPE: all
+      # Live data of the simulated edges.
+      NUXT_TOWER_EDGE_ENABLED: "true"
+      # The simulated edge uploads evidence to http://web:3100: the dev server must accept that host name.
+      NUXT_DEV_ALLOWED_HOSTS: web
+      # Fixed broker URL of the Compose network. The server never connects to a URL from a request.
+      NUXT_TOWER_EDGE_MQTT_URL: mqtts://mqtt:8883
+      # Cloud identity (CN cloud), created by the `pki` service. Only the cloud folder is mounted.
+      NUXT_TOWER_EDGE_CA_FILE: /pki/cloud/ca.crt
+      NUXT_TOWER_EDGE_CERT_FILE: /pki/cloud/client.crt
+      NUXT_TOWER_EDGE_KEY_FILE: /pki/cloud/client.key
+      # Ed25519 key that signs every command to the edge (Fase 6, ADR 0019).
+      NUXT_TOWER_EDGE_CMD_SIGNING_KEY_FILE: /pki/cloud/cmd-signing.key
+      # Ed25519 key that signs every release of the edge (cfg/release, ADR 0028). Not the command key.
+      NUXT_TOWER_EDGE_RELEASE_SIGNING_KEY_FILE: /pki/cloud/release-signing.key
+      # Release catalog and artifacts of the edge update, written by the simulator (ADR 0028). Read-only for the app.
+      NUXT_TOWER_RELEASE_DIR: /releases
+      # Live video (ADR 0019): fixed WHEP URL of the relay and the credential of its hook.
+      NUXT_TOWER_EDGE_RELAY_WHEP_URL: http://media-relay:8889
+      NUXT_TOWER_EDGE_RELAY_HOOK_SECRET: ${SIM_RELAY_HOOK_SECRET:?run make sim-env to create the SIM_* variables}
+      # Length of a live session (20 to 300 s) and period of the snapshot command per camera.
+      NUXT_TOWER_EDGE_LIVE_SESSION_SECONDS: ${SIM_LIVE_SESSION_SECONDS:-300}
+      NUXT_TOWER_EDGE_SNAPSHOT_SECONDS: ${SIM_SNAPSHOT_SECONDS:-30}
+      NUXT_TOWER_EDGE_EVIDENCE_DIR: /evidence
+      # Quota of /evidence below the size of its tmpfs (512 MiB): the app answers 507 before the disk is full.
+      # Files of evidence.fetch (the edge renders them again) use at most 200 MB and leave least recently used first.
+      NUXT_TOWER_EDGE_EVIDENCE_QUOTA_BYTES: "400000000"
+      NUXT_TOWER_EDGE_EVIDENCE_FETCHED_BYTES: "200000000"
+      # Bearer token of PUT /api/edge/v1/evidence (live findings and evidence on demand). The same value as the simulator (make sim creates it).
+      NUXT_TOWER_EDGE_UPLOAD_TOKEN: ${SIM_EDGE_UPLOAD_TOKEN:?run make sim-env to create the SIM_* variables}
+      # The edge sends telemetry every 10 s: 2 periods without a message set the point offline.
+      # `make up HEARTBEAT=15` shortens it for the faster end-to-end test (scripts/sim-e2e.sh reads the value).
+      NUXT_TOWER_EDGE_HEARTBEAT_SECONDS: ${SIM_EDGE_HEARTBEAT_SEC:-30}
+      # Requests per minute and client IP of /api (ADR 0031). `make up E2E=1` sets 3000 for the browser tests: all
+      # Playwright workers share 127.0.0.1. The app accepts 300 to 5000; the login limit (/auth) does not change.
+      NUXT_RATE_LIMIT_API: ${SIM_RATE_LIMIT_API:-300}
+    ports: ["127.0.0.1:3100:3100"]
+    # `default` keeps Valkey and the IdP; `cloud` reaches the broker and the relay and is where the link ends.
+    networks:
+      default: {}
+      cloud:
+        aliases: [cloud-web]
+    volumes:
+      - type: volume
+        source: sim-pki
+        target: /pki/cloud
+        read_only: true
+        volume:
+          subpath: cloud
+      # Public certificate of the SQL Server development CA (from `mssql-tls`). Never the keys.
+      - type: volume
+        source: mssql-tls
+        target: /mssql-tls
+        read_only: true
+        volume:
+          subpath: ca
+      # Seed of the history, written by the simulator. Read-only for the app.
+      - type: volume
+        source: sim-seed
+        target: /seed
+        read_only: true
+      # Release catalog and artifacts of the edge update (ADR 0028), written by the simulator. Read-only for the app.
+      - type: volume
+        source: sim-releases
+        target: /releases
+        read_only: true
+    # Nuxt dev server with hot reload. Generous limits, not tested under load.
+    mem_limit: 4g
+    pids_limit: 1024
+    # Evidence files of live findings: tmpfs, lost on restart. The database keeps their rows (ADR 0025).
+    tmpfs:
+      - /evidence:uid=1000,gid=1000,mode=0700,size=512m
+    depends_on:
+      valkey: { condition: service_healthy }
+      idp: { condition: service_started }
+      pki: { condition: service_completed_successfully }
+      db-migrate: { condition: service_completed_successfully }
+      mqtt: { condition: service_healthy }
+    # `make up` waits for this check. The public /login page answers once the dev server is ready.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3100/login']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    restart: "no"
+    <<: *dev-hardening
+    develop:
+      watch:
+        - { action: sync, path: ../apps/web/app, target: /repo/apps/web/app }
+        - { action: sync, path: ../apps/web/layers, target: /repo/apps/web/layers }
+        - { action: sync, path: ../apps/web/server, target: /repo/apps/web/server }
+        - { action: sync, path: ../apps/web/shared, target: /repo/apps/web/shared }
+        - { action: sync, path: ../apps/web/nuxt.config.ts, target: /repo/apps/web/nuxt.config.ts }
+        - { action: sync, path: ../fixtures/seed, target: /repo/fixtures/seed }
+        - { action: sync, path: ../packages/edge-contract/src, target: /repo/packages/edge-contract/src }
+        - { action: rebuild, path: ../packages/edge-contract/package.json }
+        - { action: rebuild, path: ../apps/web/package.json }
+        - { action: rebuild, path: ../pnpm-lock.yaml }
+        - { action: rebuild, path: ../pnpm-workspace.yaml }
+
+# The simulator writes the seed of the history into this volume (infra/compose.sim.yaml). Declared here too, so this
+# file validates with any order of the files. Compose merges both declarations.
+# The CA certificate of SQL Server is in this volume (infra/compose.yaml). Declared here too, for the same reason.
+# The simulator writes the release catalog of the edge update into `sim-releases` (ADR 0028), same reason.
+volumes:
+  sim-seed:
+  sim-releases:
+  mssql-tls:

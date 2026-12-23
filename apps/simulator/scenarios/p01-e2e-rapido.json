@@ -1,0 +1,826 @@
+{
+  "version": 1,
+  "id": "p01-e2e-rapido",
+  "title": "Prueba e2e rápida",
+  "point": "P-01",
+  "startTime": "2026-11-12T08:00:00-03:00",
+  "look": {
+    "name": "day"
+  },
+  "terrain": {
+    "extent": {
+      "minX": -120,
+      "maxX": 120,
+      "minY": -8,
+      "maxY": 232
+    },
+    "roads": [
+      {
+        "points": [
+          [
+            -120,
+            56
+          ],
+          [
+            120,
+            68
+          ]
+        ],
+        "width": 24
+      },
+      {
+        "points": [
+          [
+            -12,
+            -8
+          ],
+          [
+            -12,
+            50
+          ]
+        ],
+        "width": 8
+      }
+    ],
+    "berms": [
+      {
+        "from": [
+          -112,
+          41.4
+        ],
+        "to": [
+          -19,
+          46.1
+        ],
+        "height": 2.4,
+        "width": 5.6
+      },
+      {
+        "from": [
+          -5,
+          46.8
+        ],
+        "to": [
+          108,
+          52.4
+        ],
+        "height": 2.4,
+        "width": 5.6
+      }
+    ],
+    "benches": [
+      {
+        "from": [
+          -150,
+          114
+        ],
+        "to": [
+          150,
+          120
+        ],
+        "height": 10,
+        "bermWidth": 8,
+        "faceAngleDeg": 65,
+        "count": 2,
+        "topDepth": 110
+      }
+    ],
+    "ramps": [
+      {
+        "from": [
+          -34,
+          100
+        ],
+        "to": [
+          -96,
+          100
+        ],
+        "fromZ": 0,
+        "toZ": 7,
+        "width": 22
+      }
+    ],
+    "piles": [
+      {
+        "x": 25,
+        "y": 106,
+        "radius": 8,
+        "height": 3.5,
+        "material": "muck"
+      },
+      {
+        "x": -122,
+        "y": 98,
+        "radius": 24,
+        "height": 7,
+        "length": 10,
+        "rotationDeg": 0,
+        "material": "waste"
+      },
+      {
+        "x": 74,
+        "y": 98,
+        "radius": 13,
+        "height": 8,
+        "material": "ore"
+      },
+      {
+        "x": 102,
+        "y": 92,
+        "radius": 10,
+        "height": 6,
+        "length": 12,
+        "rotationDeg": 70,
+        "material": "waste"
+      }
+    ],
+    "horizon": {
+      "mountains": true,
+      "volcanoBearingDeg": 24
+    }
+  },
+  "props": [
+    {
+      "kind": "container",
+      "x": -34,
+      "y": 34,
+      "rotationDeg": 90,
+      "color": [
+        200,
+        70,
+        50
+      ]
+    },
+    {
+      "kind": "container",
+      "x": -34,
+      "y": 37,
+      "rotationDeg": 90,
+      "color": [
+        60,
+        110,
+        170
+      ]
+    },
+    {
+      "kind": "light_tower",
+      "x": -50,
+      "y": 80
+    },
+    {
+      "kind": "light_tower",
+      "x": 60,
+      "y": 80
+    },
+    {
+      "kind": "light_tower",
+      "x": -26,
+      "y": 24,
+      "rotationDeg": 30
+    },
+    {
+      "kind": "sign",
+      "x": -3,
+      "y": 41
+    },
+    {
+      "kind": "speed_sign",
+      "x": -21,
+      "y": 41,
+      "rotationDeg": 0
+    },
+    {
+      "kind": "cone",
+      "x": -16,
+      "y": 40
+    },
+    {
+      "kind": "cone",
+      "x": -8,
+      "y": 40
+    },
+    {
+      "kind": "toilet",
+      "x": -46,
+      "y": 36,
+      "rotationDeg": 90
+    },
+    {
+      "kind": "toilet",
+      "x": -46,
+      "y": 34.6,
+      "rotationDeg": 90
+    },
+    {
+      "kind": "generator",
+      "x": -28,
+      "y": 37,
+      "rotationDeg": 90
+    }
+  ],
+  "zones": [
+    {
+      "id": "excavadora",
+      "contractId": "Z-P01-EXE",
+      "kind": "exclusion",
+      "label": "Radio de giro de la excavadora",
+      "circle": {
+        "x": 22,
+        "y": 92,
+        "radius": 16,
+        "sides": 16
+      },
+      "cones": true,
+      "contract": {
+        "kind": "exclusion",
+        "name": "Z-Exclusión excavadora",
+        "cameras": [
+          "p01-ptz1",
+          "p01-ptz2",
+          "p01-pan1"
+        ],
+        "eventTypes": [
+          "restricted_zone_entry",
+          "person_vehicle_proximity"
+        ]
+      }
+    },
+    {
+      "id": "cruce-via",
+      "contractId": "Z-P01-CRU",
+      "kind": "no_phone",
+      "label": "Cruce de la vía de acarreo",
+      "polygon": [
+        [
+          -20,
+          40
+        ],
+        [
+          -4,
+          40
+        ],
+        [
+          -4,
+          76
+        ],
+        [
+          -20,
+          76
+        ]
+      ],
+      "contract": {
+        "kind": "restricted",
+        "name": "Z-Cruce vía de acarreo",
+        "cameras": [
+          "p01-ptz1",
+          "p01-ptz3",
+          "p01-pan1"
+        ],
+        "eventTypes": [
+          "phone_in_prohibited_zone",
+          "person_vehicle_proximity"
+        ]
+      }
+    },
+    {
+      "id": "pasillo",
+      "contractId": "Z-P01-PAS",
+      "kind": "transit",
+      "label": "Pasillo peatonal",
+      "polygon": [
+        [
+          -8,
+          -4
+        ],
+        [
+          -3,
+          -4
+        ],
+        [
+          -3,
+          40
+        ],
+        [
+          -8,
+          40
+        ]
+      ],
+      "contract": {
+        "kind": "monitoring",
+        "name": "Z-Pasillo peatonal",
+        "cameras": [
+          "p01-ptz1",
+          "p01-ptz3"
+        ],
+        "eventTypes": [
+          "no_helmet",
+          "no_vest",
+          "phone_use",
+          "person_vehicle_proximity"
+        ]
+      }
+    },
+    {
+      "id": "acceso",
+      "contractId": "Z-P01-ACC",
+      "kind": "monitoring",
+      "label": "Acceso e instalaciones",
+      "polygon": [
+        [
+          -50,
+          14
+        ],
+        [
+          -16,
+          14
+        ],
+        [
+          -16,
+          40
+        ],
+        [
+          -50,
+          40
+        ]
+      ],
+      "contract": {
+        "kind": "monitoring",
+        "name": "Z-Acceso",
+        "cameras": [
+          "p01-ptz3",
+          "p01-ptz1"
+        ],
+        "eventTypes": [
+          "no_helmet",
+          "no_vest",
+          "phone_use"
+        ]
+      }
+    },
+    {
+      "id": "frente",
+      "contractId": "Z-P01-EXC",
+      "kind": "monitoring",
+      "label": "Frente de excavación",
+      "polygon": [
+        [
+          2,
+          0
+        ],
+        [
+          52,
+          0
+        ],
+        [
+          52,
+          42
+        ],
+        [
+          2,
+          42
+        ]
+      ],
+      "contract": {
+        "kind": "monitoring",
+        "name": "Z-Frente de excavación",
+        "cameras": [
+          "p01-ptz1",
+          "p01-ptz2"
+        ],
+        "eventTypes": [
+          "no_helmet",
+          "no_vest",
+          "phone_use",
+          "person_vehicle_proximity"
+        ]
+      }
+    }
+  ],
+  "persons": [
+    {
+      "id": 1,
+      "route": {
+        "points": [
+          [
+            -40,
+            20
+          ],
+          [
+            -30,
+            20
+          ],
+          [
+            -30,
+            28
+          ],
+          [
+            -40,
+            28
+          ]
+        ],
+        "loop": true
+      }
+    },
+    {
+      "id": 2,
+      "route": {
+        "points": [
+          [
+            40,
+            100
+          ],
+          [
+            44,
+            104
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 3
+      }
+    },
+    {
+      "id": 3,
+      "route": {
+        "points": [
+          [
+            -36,
+            30
+          ],
+          [
+            -30,
+            36
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 3
+      }
+    },
+    {
+      "id": 4,
+      "route": {
+        "points": [
+          [
+            8,
+            22
+          ],
+          [
+            16,
+            30
+          ],
+          [
+            8,
+            34
+          ]
+        ],
+        "loop": true
+      }
+    },
+    {
+      "id": 5,
+      "route": {
+        "points": [
+          [
+            10,
+            4
+          ],
+          [
+            10,
+            36
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 1
+      }
+    },
+    {
+      "id": 6,
+      "route": {
+        "points": [
+          [
+            -12,
+            42
+          ],
+          [
+            -12,
+            45
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 2
+      }
+    },
+    {
+      "id": 7,
+      "route": {
+        "points": [
+          [
+            20,
+            20
+          ],
+          [
+            30,
+            26
+          ],
+          [
+            20,
+            32
+          ]
+        ],
+        "loop": true
+      }
+    },
+    {
+      "id": 8,
+      "route": {
+        "points": [
+          [
+            -44,
+            22
+          ],
+          [
+            -40,
+            30
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 4
+      }
+    },
+    {
+      "id": 9,
+      "route": {
+        "points": [
+          [
+            40,
+            30
+          ],
+          [
+            48,
+            36
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 3
+      }
+    },
+    {
+      "id": 10,
+      "route": {
+        "points": [
+          [
+            14,
+            38
+          ],
+          [
+            26,
+            38
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 1
+      }
+    }
+  ],
+  "vehicles": [
+    {
+      "id": 11,
+      "kind": "excavator",
+      "route": {
+        "points": [
+          [
+            22,
+            92
+          ]
+        ]
+      },
+      "heading": 200,
+      "swing": {
+        "centerDeg": 180,
+        "amplitudeDeg": 50,
+        "periodSec": 12.6
+      }
+    },
+    {
+      "id": 12,
+      "kind": "haul_truck",
+      "route": {
+        "points": [
+          [
+            -110,
+            52.5
+          ],
+          [
+            110,
+            63.5
+          ],
+          [
+            110,
+            71.5
+          ],
+          [
+            -110,
+            60.5
+          ]
+        ],
+        "loop": true
+      },
+      "speed": 9
+    },
+    {
+      "id": 13,
+      "kind": "pickup",
+      "route": {
+        "points": [
+          [
+            -12,
+            8
+          ],
+          [
+            -12,
+            28
+          ]
+        ],
+        "loop": true,
+        "pauseSec": 6
+      },
+      "speed": 3
+    }
+  ],
+  "cameras": [
+    {
+      "id": "p01-ptz1",
+      "label": "P-01 PTZ-1",
+      "x": 0,
+      "y": 0,
+      "height": 6,
+      "pan": 0,
+      "tilt": 11,
+      "hfov": 62,
+      "limits": {
+        "panMin": -170,
+        "panMax": 170,
+        "tiltMin": -10,
+        "tiltMax": 70,
+        "hfovMin": 4,
+        "hfovMax": 64
+      },
+      "maxSpeed": {
+        "pan": 60,
+        "tilt": 30,
+        "zoom": 20
+      }
+    },
+    {
+      "id": "p01-ptz2",
+      "label": "P-01 PTZ-2",
+      "x": 40,
+      "y": 10,
+      "height": 6,
+      "pan": -25,
+      "tilt": 9,
+      "hfov": 62,
+      "limits": {
+        "panMin": -170,
+        "panMax": 170,
+        "tiltMin": -10,
+        "tiltMax": 70,
+        "hfovMin": 4,
+        "hfovMax": 64
+      },
+      "maxSpeed": {
+        "pan": 60,
+        "tilt": 30,
+        "zoom": 20
+      }
+    },
+    {
+      "id": "p01-ptz3",
+      "label": "P-01 PTZ-3",
+      "x": -40,
+      "y": 10,
+      "height": 6,
+      "pan": 28,
+      "tilt": 9,
+      "hfov": 62,
+      "limits": {
+        "panMin": -170,
+        "panMax": 170,
+        "tiltMin": -10,
+        "tiltMax": 70,
+        "hfovMin": 4,
+        "hfovMax": 64
+      },
+      "maxSpeed": {
+        "pan": 60,
+        "tilt": 30,
+        "zoom": 20
+      }
+    },
+    {
+      "id": "p01-pan1",
+      "label": "P-01 PAN-1",
+      "x": 0,
+      "y": 0,
+      "height": 9,
+      "pan": 0,
+      "tilt": 10,
+      "hfov": 180,
+      "role": "panoramic",
+      "projection": "panorama",
+      "limits": {
+        "panMin": 0,
+        "panMax": 0,
+        "tiltMin": 10,
+        "tiltMax": 10,
+        "hfovMin": 180,
+        "hfovMax": 180
+      },
+      "maxSpeed": {
+        "pan": 1,
+        "tilt": 1,
+        "zoom": 1
+      }
+    },
+    {
+      "id": "p01-pan2",
+      "label": "P-01 PAN-2",
+      "x": 0,
+      "y": 0,
+      "height": 9,
+      "pan": 180,
+      "tilt": 10,
+      "hfov": 180,
+      "role": "panoramic",
+      "projection": "panorama",
+      "limits": {
+        "panMin": 180,
+        "panMax": 180,
+        "tiltMin": 10,
+        "tiltMax": 10,
+        "hfovMin": 180,
+        "hfovMax": 180
+      },
+      "maxSpeed": {
+        "pan": 1,
+        "tilt": 1,
+        "zoom": 1
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "at": 5,
+      "action": {
+        "type": "set_person_flag",
+        "actor": 4,
+        "flag": "helmet",
+        "value": false
+      }
+    },
+    {
+      "at": 6,
+      "action": {
+        "type": "send_person_to",
+        "actor": 2,
+        "x": 16,
+        "y": 84
+      }
+    },
+    {
+      "at": 7,
+      "action": {
+        "type": "set_person_flag",
+        "actor": 6,
+        "flag": "phone",
+        "value": true
+      }
+    },
+    {
+      "at": 25,
+      "action": {
+        "type": "set_person_flag",
+        "actor": 4,
+        "flag": "helmet",
+        "value": true
+      }
+    },
+    {
+      "at": 27,
+      "action": {
+        "type": "set_person_flag",
+        "actor": 6,
+        "flag": "phone",
+        "value": false
+      }
+    },
+    {
+      "at": 41,
+      "action": {
+        "type": "send_person_to",
+        "actor": 2,
+        "x": 40,
+        "y": 100
+      }
+    }
+  ]
+}

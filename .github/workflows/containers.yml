@@ -1,0 +1,120 @@
+name: containers
+
+on:
+  pull_request:
+    paths: ['apps/web/**', 'packages/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.dockerignore', '.github/workflows/containers.yml']
+  push:
+    branches: [main]
+  schedule:
+    - cron: '43 6 * * *' # daily: new CVEs appear in the base image for unchanged code (ADR 0026)
+
+permissions: {}
+
+jobs:
+  build-scan:
+    name: build and scan (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: web
+            context: .
+            file: apps/web/Dockerfile
+            target: runtime
+          # One-shot image of the database migrations (ADR 0025). It is not published: it has no deploy yet.
+          - image: web-migrate
+            context: .
+            file: apps/web/Dockerfile
+            target: migrate
+    steps:
+      - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          load: true
+          tags: gchub-${{ matrix.image }}:ci
+      - name: Vulnerability scan (fails on high or critical)
+        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        with:
+          image: gchub-${{ matrix.image }}:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: gchub-${{ matrix.image }}:ci
+          format: cyclonedx-json
+          output-file: sbom-${{ matrix.image }}.cdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom-${{ matrix.image }}.cdx.json
+
+  # Off by default: there is no deploy environment yet (ADR 0004). To publish images, set the
+  # repository variable PUBLISH_IMAGES to "true".
+  publish:
+    name: publish signed image (${{ matrix.image }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_IMAGES == 'true'
+    needs: build-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write      # keyless signing and provenance
+      attestations: write
+    strategy:
+      matrix:
+        include:
+          - image: web
+            context: .
+            file: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # A registry needs a lowercase image name. The repository name has uppercase letters.
+      - id: image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}/${IMAGE}" >> "$GITHUB_OUTPUT"
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: runtime
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Sign image (keyless, OIDC)
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

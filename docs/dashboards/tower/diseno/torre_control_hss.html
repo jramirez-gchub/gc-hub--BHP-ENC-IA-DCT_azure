@@ -1,0 +1,1172 @@
+<title>Torre de Control HSS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: documento de especificación con índice lateral fijo; cada pantalla = maqueta (marco de app) + tabla de componentes numerados. Estilo shadcn (zinc). */
+:root{
+  --bg:#ffffff; --card:#ffffff; --muted:#f4f4f5; --muted2:#fafafa; --border:#e4e4e7; --input:#e4e4e7;
+  --fg:#09090b; --fg2:#52525b; --fg3:#71717a; --primary:#18181b; --primary-fg:#fafafa; --ring:#a1a1aa;
+  --crit:#dc2626; --crit-bg:#fef2f2; --crit-bd:#fecaca;
+  --warn:#b45309; --warn-bg:#fffbeb; --warn-bd:#fde68a;
+  --ok:#15803d; --ok-bg:#f0fdf4; --ok-bd:#bbf7d0;
+  --off:#71717a; --off-bg:#f4f4f5;
+  --info:#1d4ed8; --info-bg:#eff6ff;
+  --pin:#7c3aed; --pin-fg:#ffffff;
+  --s1:#2a78d6; --s2:#eb6834; --grid:#ececee;
+  --h0:#f1f6fd; --h1:#cde2fb; --h2:#9ec5f4; --h3:#5598e7; --h4:#256abf; --h5:#104281;
+  --plan:#f6f6f4; --plan-line:#d9d8d2; --road:#e2ddd3;
+  --font:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#09090b; --card:#0c0c0e; --muted:#18181b; --muted2:#111113; --border:#27272a; --input:#3f3f46;
+  --fg:#fafafa; --fg2:#a1a1aa; --fg3:#8b8b94; --primary:#fafafa; --primary-fg:#18181b; --ring:#52525b;
+  --crit:#f87171; --crit-bg:#2a1214; --crit-bd:#5c1d20;
+  --warn:#fbbf24; --warn-bg:#271d08; --warn-bd:#5a420f;
+  --ok:#4ade80; --ok-bg:#0d2115; --ok-bd:#1a4a2b;
+  --off:#a1a1aa; --off-bg:#1f1f23;
+  --info:#93b4ff; --info-bg:#111a33;
+  --pin:#a78bfa; --pin-fg:#140a2e;
+  --s1:#3987e5; --s2:#d95926; --grid:#232327;
+  --h0:#141b26; --h1:#184f95; --h2:#256abf; --h3:#3987e5; --h4:#6da7ec; --h5:#b7d3f6;
+  --plan:#121214; --plan-line:#2c2c30; --road:#1f1e1c;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#09090b; --card:#0c0c0e; --muted:#18181b; --muted2:#111113; --border:#27272a; --input:#3f3f46;
+  --fg:#fafafa; --fg2:#a1a1aa; --fg3:#8b8b94; --primary:#fafafa; --primary-fg:#18181b; --ring:#52525b;
+  --crit:#f87171; --crit-bg:#2a1214; --crit-bd:#5c1d20;
+  --warn:#fbbf24; --warn-bg:#271d08; --warn-bd:#5a420f;
+  --ok:#4ade80; --ok-bg:#0d2115; --ok-bd:#1a4a2b;
+  --off:#a1a1aa; --off-bg:#1f1f23;
+  --info:#93b4ff; --info-bg:#111a33;
+  --pin:#a78bfa; --pin-fg:#140a2e;
+  --s1:#3987e5; --s2:#d95926; --grid:#232327;
+  --h0:#141b26; --h1:#184f95; --h2:#256abf; --h3:#3987e5; --h4:#6da7ec; --h5:#b7d3f6;
+  --plan:#121214; --plan-line:#2c2c30; --road:#1f1e1c;
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{text-wrap:balance;margin:0;font-weight:600;letter-spacing:-.01em}
+p{margin:0}
+a{color:inherit}
+code,.mono{font-family:var(--mono);font-size:.86em}
+.num{font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);max-width:1480px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));gap:40px}
+.toc{position:sticky;top:env(safe-area-inset-top,0px);align-self:start;max-height:100vh;overflow:auto;padding-block:28px}
+.toc .brand{font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:18px}
+.toc .logo{width:22px;height:22px;border-radius:6px;background:var(--primary);color:var(--primary-fg);display:grid;place-items:center;font-size:10px;font-weight:700}
+.toc h5{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3);margin:16px 0 6px;font-weight:500}
+.toc a{display:flex;gap:8px;align-items:baseline;text-decoration:none;color:var(--fg2);padding:5px 8px;border-radius:6px;font-size:13px}
+.toc a:hover{background:var(--muted);color:var(--fg)}
+.toc a.on{background:var(--muted);color:var(--fg);font-weight:500}
+.toc a .k{font-family:var(--mono);font-size:11px;color:var(--fg3);min-width:22px}
+main{min-width:0;padding-block:28px 80px}
+
+.hero{display:grid;gap:14px;padding-bottom:28px;border-bottom:1px solid var(--border)}
+.eyebrow{font-size:12px;color:var(--fg3);letter-spacing:.04em;text-transform:uppercase}
+.hero h1{font-size:34px;line-height:1.1;letter-spacing:-.025em}
+.lead{color:var(--fg2);max-width:72ch;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:500;white-space:nowrap;color:var(--fg)}
+.badge .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.b-crit{color:var(--crit);background:var(--crit-bg);border-color:var(--crit-bd)}
+.b-warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-bd)}
+.b-ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-bd)}
+.b-off{color:var(--off);background:var(--off-bg)}
+.b-info{color:var(--info);background:var(--info-bg);border-color:transparent}
+.b-sim{color:var(--warn);background:var(--warn-bg);border:1px dashed var(--warn)}
+.b-mut{color:var(--fg2);background:var(--muted);border-color:transparent}
+
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--input);background:var(--card);color:var(--fg);font:500 13px var(--font);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--muted)}
+.btn.pri{background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+.btn.pri:hover{opacity:.9}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{height:26px;padding:0 9px;font-size:12px;border-radius:6px}
+.btn.dng{color:var(--crit);border-color:var(--crit-bd)}
+.seg{display:inline-flex;border:1px solid var(--input);border-radius:8px;padding:2px;background:var(--muted);gap:2px}
+.seg span{padding:3px 10px;border-radius:6px;font-size:12px;color:var(--fg2);cursor:pointer;white-space:nowrap}
+.seg span.on{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:500}
+.sel{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--input);border-radius:8px;font-size:12px;background:var(--card);color:var(--fg);white-space:nowrap}
+.sel::after{content:"";width:6px;height:6px;border-right:1.5px solid var(--fg3);border-bottom:1.5px solid var(--fg3);transform:rotate(45deg) translateY(-2px);margin-left:4px}
+.sel b{font-weight:500;color:var(--fg3)}
+.input{height:30px;border:1px solid var(--input);border-radius:8px;padding:0 10px;font-size:12px;color:var(--fg3);display:inline-flex;align-items:center;min-width:180px;background:var(--card)}
+
+section.doc{padding-top:48px;scroll-margin-top:12px}
+section.doc>header{display:grid;gap:8px;margin-bottom:20px}
+section.doc h2{font-size:24px;letter-spacing:-.02em}
+section.doc h3{font-size:16px;margin:28px 0 10px}
+.sub{color:var(--fg2);max-width:78ch}
+.meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-top:6px}
+.meta-grid>div{background:var(--card);padding:10px 14px;display:grid;gap:2px;min-width:0}
+.meta-grid dt{font-size:11px;color:var(--fg3);text-transform:uppercase;letter-spacing:.05em}
+.meta-grid dd{margin:0;font-size:13px}
+
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r);background:var(--card)}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th{text-align:left;font-weight:500;color:var(--fg3);font-size:12px;padding:9px 12px;border-bottom:1px solid var(--border);background:var(--muted2);white-space:nowrap}
+table.t td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+table.t td.n{font-family:var(--mono);font-size:12px;color:var(--fg3);white-space:nowrap}
+.ids{display:flex;flex-wrap:wrap;gap:4px}
+.id{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border-radius:4px;padding:0 5px;color:var(--fg2);background:var(--muted2);white-space:nowrap}
+.id.tbd{color:var(--warn);border-color:var(--warn-bd);background:var(--warn-bg)}
+ul.ctl{margin:0;padding-left:16px;display:grid;gap:3px}
+ul.ctl li::marker{color:var(--fg3)}
+ul.ctl b{font-weight:500}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{border:1px solid var(--border);border-radius:var(--r);background:var(--card);padding:14px 16px;display:grid;gap:6px;align-content:start;min-width:0}
+.card h4{font-size:14px}
+.card .r{font-family:var(--mono);font-size:11px;color:var(--fg3)}
+a.card{text-decoration:none}
+a.card:hover{border-color:var(--ring)}
+.note{border:1px solid var(--border);background:var(--muted2);border-radius:var(--r);padding:12px 14px;font-size:13px;color:var(--fg2);display:grid;gap:4px}
+.note b{color:var(--fg);font-weight:600}
+.note.w{border-color:var(--warn-bd);background:var(--warn-bg)}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+
+/* Flujo */
+.flow{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:0;overflow-x:auto;border:1px solid var(--border);border-radius:var(--r);background:var(--card)}
+.flow>div{padding:14px;border-right:1px solid var(--border);display:grid;gap:4px;align-content:start;position:relative;min-width:130px}
+.flow>div:last-child{border-right:0}
+.flow .s{font-family:var(--mono);font-size:11px;color:var(--fg3)}
+.flow b{font-weight:600;font-size:13px}
+.flow p{font-size:12px;color:var(--fg2)}
+
+/* Pines de anotación */
+.pin{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:var(--pin);color:var(--pin-fg);font:600 10.5px var(--font);flex:none;vertical-align:middle;box-shadow:0 0 0 2px var(--card)}
+.nopins .mock .pin{display:none}
+td .pin{box-shadow:none}
+
+/* Marco de la app (maqueta) */
+.mock-wrap{overflow-x:auto;border-radius:14px;border:1px solid var(--border);background:var(--muted2);padding:14px}
+.mock{min-width:1100px;border:1px solid var(--border);border-radius:12px;background:var(--bg);overflow:hidden;display:grid;grid-template-columns:52px 1fr;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.rail{border-right:1px solid var(--border);background:var(--muted2);display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0}
+.rail i{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--fg3)}
+.rail i.on{background:var(--card);color:var(--fg);box-shadow:0 0 0 1px var(--border)}
+.rail svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail .lg{width:28px;height:28px;border-radius:7px;background:var(--primary);color:var(--primary-fg);display:grid;place-items:center;font-size:9px;font-weight:700;margin-bottom:8px}
+.app{min-width:0;display:grid;align-content:start}
+.topbar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.crumb{font-size:13px;color:var(--fg3);display:flex;gap:6px;align-items:center}
+.crumb b{color:var(--fg);font-weight:600}
+.sp{flex:1}
+.fresh{font-size:11.5px;color:var(--fg3);display:flex;align-items:center;gap:6px}
+.fresh .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--muted);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--fg2);border:1px solid var(--border)}
+.privacy{font-size:11.5px;color:var(--fg2);background:var(--muted2);border-bottom:1px solid var(--border);padding:5px 16px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.privacy span{display:inline-flex;gap:5px;align-items:center}
+.privacy svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+.pg{padding:16px;display:grid;gap:14px;align-content:start}
+.pghead{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.mock .pghead h3{font-size:19px;margin:0}
+.pghead p{font-size:12.5px;color:var(--fg3)}
+
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.kpi{border:1px solid var(--border);border-radius:var(--r);background:var(--card);padding:11px 13px;display:grid;gap:3px;min-width:0;position:relative;cursor:pointer}
+.kpi:hover{border-color:var(--ring)}
+.kpi .l{font-size:12px;color:var(--fg2);display:flex;gap:6px;align-items:center;justify-content:space-between}
+.kpi .v{font-size:24px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.kpi .v small{font-size:13px;font-weight:500;color:var(--fg3);margin-left:2px}
+.kpi .f{font-size:11.5px;color:var(--fg3)}
+.kpi.crit{box-shadow:inset 3px 0 0 var(--crit)}
+.kpi.warn{box-shadow:inset 3px 0 0 var(--warn)}
+.kpi svg.spark{width:100%;height:24px;display:block;margin-top:2px}
+
+.panel{border:1px solid var(--border);border-radius:var(--r);background:var(--card);min-width:0;display:grid;align-content:start}
+.panel>.ph{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.panel>.ph h4{font-size:13.5px;font-weight:600}
+.panel>.ph .d{font-size:12px;color:var(--fg3)}
+.panel>.pb{padding:12px 14px;min-width:0}
+.panel>.pb.flush{padding:0}
+.g{display:grid;gap:14px}
+.g-p1{grid-template-columns:1.25fr 1fr}
+.g-2{grid-template-columns:1fr 1fr}
+.g-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g-p2{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+
+table.m{border-collapse:collapse;width:100%;font-size:12.5px}
+table.m th{font-weight:500;color:var(--fg3);font-size:11.5px;text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.m td{padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;font-variant-numeric:tabular-nums}
+table.m tr:last-child td{border-bottom:0}
+table.m tr.hl td{background:var(--muted)}
+table.m tr.click{cursor:pointer}
+table.m tr.click:hover td{background:var(--muted2)}
+table.m .r{text-align:right}
+.mut{color:var(--fg3)}
+.c-crit{color:var(--crit)} .c-warn{color:var(--warn)} .c-ok{color:var(--ok)}
+
+.feed{display:grid}
+.feed .it{display:grid;grid-template-columns:44px 1fr auto;gap:10px;padding:9px 14px;border-bottom:1px solid var(--border);cursor:pointer;align-items:start}
+.feed .it:hover{background:var(--muted2)}
+.feed .it.on{background:var(--muted)}
+.feed .it:last-child{border-bottom:0}
+.feed .t{font-family:var(--mono);font-size:12px;color:var(--fg2);padding-top:1px}
+.feed .ti{font-weight:500;font-size:13px}
+.feed .s{font-size:11.5px;color:var(--fg3)}
+.feed .it.new{box-shadow:inset 3px 0 0 var(--crit)}
+
+.bar{height:6px;border-radius:3px;background:var(--muted);overflow:hidden;width:70px;display:inline-block;vertical-align:middle;margin-right:6px}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--fg2)}
+.thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.thumb{position:relative;border-radius:8px;overflow:hidden;border:1px solid var(--border);aspect-ratio:16/9;max-width:100%;background:var(--muted)}
+.thumb svg{display:block;width:100%;height:100%}
+.thumb .cap{position:absolute;left:6px;bottom:5px;right:6px;display:flex;justify-content:space-between;font-size:10.5px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);font-weight:500}
+.thumb .tag{position:absolute;left:6px;top:6px}
+.thumb .tag .badge{font-size:10px;padding:0 6px}
+
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--fg2);align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+.chart{width:100%;display:block;overflow:visible}
+.chart text{font-family:var(--font);font-size:10.5px;fill:var(--fg3)}
+.chart .gl{stroke:var(--grid);stroke-width:1}
+.chart .ax{stroke:var(--border)}
+.hm rect{cursor:pointer}
+.hm rect:hover{stroke:var(--fg);stroke-width:1.5}
+
+#tip{position:fixed;pointer-events:none;z-index:50;background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.14);max-width:260px;line-height:1.4}
+#tip b{font-weight:600}
+
+.ptz{display:grid;grid-template-columns:repeat(3,34px);grid-template-rows:repeat(3,34px);gap:4px}
+.ptz span{border:1px solid var(--input);border-radius:8px;display:grid;place-items:center;font-size:12px;color:var(--fg2);background:var(--card);cursor:pointer}
+.ptz span.c{background:var(--muted);font-size:10px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:12.5px}
+.kv dt{color:var(--fg3)}
+.kv dd{margin:0;font-variant-numeric:tabular-nums}
+.tl{display:grid;gap:0;font-size:12px}
+.tl div{display:grid;grid-template-columns:14px 64px 1fr;gap:8px;align-items:start;padding:4px 0;position:relative}
+.tl div::before{content:"";position:absolute;left:6px;top:14px;bottom:-6px;width:1px;background:var(--border)}
+.tl div:last-child::before{display:none}
+.tl i{width:9px;height:9px;border-radius:50%;border:2px solid var(--fg3);background:var(--card);margin-top:4px;margin-left:2px}
+.tl i.d{background:var(--fg2);border-color:var(--fg2)}
+.tl .mono{color:var(--fg3)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);padding:0 14px}
+.tabs span{padding:8px 10px;font-size:12.5px;color:var(--fg3);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.tabs span.on{color:var(--fg);border-color:var(--fg);font-weight:500}
+.field{display:grid;gap:4px;font-size:12px}
+.field label{color:var(--fg2);font-weight:500}
+.sw{width:30px;height:17px;border-radius:999px;background:var(--primary);position:relative;display:inline-block;vertical-align:middle}
+.sw::after{content:"";position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--primary-fg)}
+.sw.off{background:var(--input)}
+.sw.off::after{right:auto;left:2px;background:var(--card)}
+.banner{display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:8px;font-size:12.5px;border:1px solid var(--warn-bd);background:var(--warn-bg);color:var(--warn)}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.state{border:1px dashed var(--border);border-radius:var(--r);padding:10px 12px;font-size:12.5px;display:grid;gap:3px}
+.state b{font-weight:600}
+.state p{color:var(--fg2)}
+.legend-pins{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--fg2);margin:10px 0 6px;flex-wrap:wrap}
+
+@media (max-width:900px){
+  .shell{grid-template-columns:1fr;gap:0}
+  .toc{position:static;max-height:none;padding-block:16px 0;display:flex;gap:6px;overflow-x:auto;white-space:nowrap}
+  .toc .brand,.toc h5{display:none}
+  .toc a{border:1px solid var(--border)}
+  .hero h1{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div id="tip" hidden></div>
+
+<div class="shell">
+<nav class="toc" aria-label="Índice">
+  <div class="brand"><span class="logo">GC</span>Torre de Control HSS</div>
+  <h5>Plan</h5>
+  <a href="#plan"><span class="k">0</span>Cómo leer el plan</a>
+  <a href="#indicadores"><span class="k">I</span>Indicadores</a>
+  <a href="#mapa"><span class="k">M</span>Mapa de pantallas</a>
+  <a href="#global"><span class="k">G</span>Controles globales</a>
+  <h5>Pantallas</h5>
+  <a href="#p1"><span class="k">P1</span>Resumen operativo</a>
+  <a href="#p2"><span class="k">P2</span>Alertas y revisión</a>
+  <a href="#p3"><span class="k">P3</span>Vista espacial</a>
+  <a href="#p4"><span class="k">P4</span>Flota de puntos</a>
+  <a href="#p5"><span class="k">P5</span>Punto y cámaras</a>
+  <a href="#p6"><span class="k">P6</span>Cumplimiento EPP</a>
+  <a href="#p7"><span class="k">P7</span>Desempeño del servicio</a>
+  <a href="#p8"><span class="k">P8</span>Reportes</a>
+  <a href="#p9"><span class="k">P9</span>Configuración</a>
+  <h5>Reglas y repo</h5>
+  <a href="#roles"><span class="k">R</span>Roles y permisos</a>
+  <a href="#pendientes"><span class="k">D</span>Decisiones abiertas</a>
+  <a href="#repo"><span class="k">C</span>Plan para el repo</a>
+</nav>
+
+<main id="main">
+<div class="hero">
+  <div class="eyebrow">ENC AI Delivery · Visión Inteligente · Propuesta de diseño v0.1 · 11-nov-2026 · copia del repo (el detalle vigente está en docs/dashboards/tower)</div>
+  <h1>Torre de Control HSS</h1>
+  <p class="lead">Este documento define los indicadores y las pantallas de control de la Torre de Control HSS. Cada pantalla tiene una maqueta, la función de cada componente y la acción de cada control. Cada elemento cita los ID de requerimiento que cubre. Use este documento como plan para el repositorio.</p>
+  <div class="row">
+    <span class="badge b-sim">Datos simulados en todas las maquetas</span>
+    <span class="badge b-mut">9 pantallas</span>
+    <span class="badge b-mut">44 indicadores</span>
+    <span class="badge b-mut">Estilo base: shadcn (zinc)</span>
+    <span class="sp"></span>
+    <button class="btn sm" id="togglePins" type="button"><span class="pin" style="box-shadow:none">1</span> Ocultar marcadores</button>
+  </div>
+</div>
+
+<!-- ================= PLAN ================= -->
+<section class="doc" id="plan">
+  <header>
+    <div class="eyebrow">Sección 0</div>
+    <h2>Cómo leer el plan</h2>
+    <p class="sub">Los marcadores violeta <span class="pin" style="box-shadow:none">1</span> en cada maqueta identifican un componente. La tabla debajo de la maqueta usa el mismo número. Los ID en <span class="id">gris</span> son requerimientos definidos. Los ID en <span class="id tbd">ámbar</span> dependen de un punto por definir (TBD) o de una diferencia (DIF).</p>
+  </header>
+  <h3>Principios de diseño</h3>
+  <div class="cards">
+    <div class="card"><h4>Uso preventivo, no disciplinario</h4><p class="sub">Ninguna pantalla identifica, cuenta ni ordena personas. Los datos se agregan por punto, zona, turno y tipo de evento.</p><div class="ids"><span class="id">PRI-05</span><span class="id">ALC-22</span><span class="id">DET-11</span></div></div>
+    <div class="card"><h4>Imágenes anonimizadas en el origen</h4><p class="sub">El borde anonimiza antes de enviar. La plataforma no tiene un control para quitar la anonimización.</p><div class="ids"><span class="id">PRI-01</span><span class="id">PRI-03</span><span class="id tbd">TBD-04</span></div></div>
+    <div class="card"><h4>La IA sugiere, la persona decide</h4><p class="sub">Cada hallazgo tiene un estado de revisión humana. La decisión queda registrada con usuario y hora.</p><div class="ids"><span class="id">PUB-08</span><span class="id">IA-13</span><span class="id">PUB-09</span></div></div>
+    <div class="card"><h4>Frescura del dato visible</h4><p class="sub">Cada pantalla muestra la hora del último dato. Si el dato tiene más de 30 min, la pantalla muestra un aviso.</p><div class="ids"><span class="id">VIS-07</span><span class="id">KPI-16</span></div></div>
+    <div class="card"><h4>Simple y escalable a 10 puntos</h4><p class="sub">Las vistas funcionan con 1 punto y con 10 puntos sin cambios. No agregue funciones fuera del alcance.</p><div class="ids"><span class="id">ALC-03</span><span class="id">ALC-09</span><span class="id">ARQ-18</span></div></div>
+    <div class="card"><h4>Todo queda auditado</h4><p class="sub">El sistema registra accesos, vistas de evidencia, exportaciones, control PTZ y cambios de configuración.</p><div class="ids"><span class="id">SEG-04</span><span class="id">DAT-11</span><span class="id">ARQ-14</span></div></div>
+  </div>
+  <h3>Recorrido de un hallazgo</h3>
+  <p class="sub" style="margin-bottom:10px">Las pantallas siguen este recorrido. La meta de publicación es 0 a 2 minutos desde la captura (PUB-01).</p>
+  <div class="flow">
+    <div><span class="s">1 · Borde</span><b>Captura</b><p>3 cámaras PTZ con IA y 1 cámara superior.</p></div>
+    <div><span class="s">2 · Borde</span><b>Detección y anonimización</b><p>Inferencia, reglas de zona y anonimización en el carro.</p></div>
+    <div><span class="s">3 · Enlace</span><b>Publicación</b><p>Evento, metadatos y evidencia. Cola local si no hay enlace.</p></div>
+    <div><span class="s">4 · P1, P2</span><b>Alerta</b><p>El hallazgo crítico aparece en la Torre de Control.</p></div>
+    <div><span class="s">5 · P2</span><b>Revisión humana</b><p>Confirmar, descartar o escalar a HSS de BHP.</p></div>
+    <div><span class="s">6 · P6, P7, P8</span><b>Análisis y reporte</b><p>Tendencias, KPI y reportes diarios, semanales y mensuales.</p></div>
+  </div>
+</section>
+
+<!-- ================= INDICADORES ================= -->
+<section class="doc" id="indicadores">
+  <header>
+    <div class="eyebrow">Sección I</div>
+    <h2>Catálogo de indicadores</h2>
+    <p class="sub">Los indicadores con ID <span class="id">KPI-NN</span> vienen del SoW (archivo 07). Los indicadores con ID <span class="id">IND-NN</span> son propuestas de este diseño. Los indicadores operativos sirven para actuar. Los KPI contractuales sirven para que BHP evalúe el servicio. BHP evalúa los KPI, no GC-HUB (SoW §6.3).</p>
+  </header>
+  <div id="indTables"></div>
+</section>
+
+<!-- ================= MAPA ================= -->
+<section class="doc" id="mapa">
+  <header>
+    <div class="eyebrow">Sección M</div>
+    <h2>Mapa de pantallas</h2>
+    <p class="sub">La aplicación tiene 9 pantallas. La navegación lateral da acceso a todas. El rol del usuario oculta las acciones que no puede ejecutar (ver <a href="#roles">Roles y permisos</a>).</p>
+  </header>
+  <div class="cards" id="screenCards"></div>
+</section>
+
+<!-- ================= GLOBAL ================= -->
+<section class="doc" id="global">
+  <header>
+    <div class="eyebrow">Sección G</div>
+    <h2>Controles globales</h2>
+    <p class="sub">Todas las pantallas comparten la barra superior y la franja de privacidad. Los filtros se guardan en la URL. Así, un enlace abre la misma vista con los mismos filtros.</p>
+  </header>
+  <div class="mock-wrap"><div class="mock" style="grid-template-columns:52px 1fr"><div class="rail" data-rail="0"></div><div class="app">
+    <div class="topbar">
+      <span class="pin">1</span><div class="crumb">Torre de Control <span>/</span> <b>Resumen</b></div>
+      <span class="sp"></span>
+      <span class="pin">2</span><div class="seg"><span class="on">Turno actual</span><span>Hoy</span><span>7 días</span><span>30 días</span><span>Personalizado</span></div>
+      <span class="pin">3</span><span class="sel"><b>Turno</b> Todos</span>
+      <span class="pin">4</span><span class="sel"><b>Punto</b> Todos (4)</span>
+      <span class="pin">5</span><span class="fresh"><span class="dot"></span>Dato de 14:32 · próximo refresco en 26 min</span><button class="btn sm ghost" type="button">Actualizar</button>
+      <span class="pin">6</span><span class="badge b-sim">Datos simulados</span>
+      <span class="pin">7</span><div class="seg"><span class="on">ES</span><span>EN</span></div>
+      <span class="pin">8</span><span class="avatar">AN</span>
+    </div>
+    <div class="privacy"><span class="pin">9</span>
+      <span><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>Imágenes anonimizadas en el origen</span>
+      <span>Uso preventivo. No disciplinario.</span>
+      <span>La IA sugiere. Una persona decide.</span>
+      <span class="sp"></span><span class="mut">Su acceso queda registrado</span>
+    </div>
+  </div></div></div>
+  <div id="spec-global"></div>
+</section>
+
+<!-- ================= P1 ================= -->
+<section class="doc" id="p1">
+  <header>
+    <div class="eyebrow">Pantalla P1 · ruta <code>/app/tower</code></div>
+    <h2>Resumen operativo</h2>
+    <p class="sub">Responde dos preguntas en 10 segundos: ¿hay un hallazgo crítico ahora? y ¿el sistema funciona? Es la pantalla de inicio y la vista para el videowall de la Torre de Control.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>Todos los perfiles</dd></div>
+      <div><dt>Refresco</dt><dd>Feed de alertas: inmediato · KPI: ≤ 30 min</dd></div>
+      <div><dt>Período por defecto</dt><dd>Turno actual</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">VIS-01</span><span class="id">VIS-05</span><span class="id">PUB-01</span><span class="id">PUB-02</span><span class="id">VIS-07</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="0"></div><div class="app">
+    <div class="topbar" data-top="Resumen"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div class="pghead"><h3>Resumen operativo</h3><p>Turno día · 08:00–20:00 · jue 14-ene-2027</p></div>
+      <div style="display:flex;gap:8px;align-items:center"><span class="pin">1</span><span class="mut" style="font-size:12px">Indicadores del turno. Clic en una tarjeta abre la pantalla de detalle con el mismo filtro.</span></div>
+      <div class="kpis" id="p1kpis"></div>
+      <div class="g g-p1">
+        <div class="panel"><div class="ph"><span class="pin">2</span><h4>Mapa de puntos</h4><span class="d">plano esquemático · estado en vivo</span><span class="sp"></span><div class="legend"><span><i style="background:var(--ok)"></i>Operando</span><span><i style="background:var(--warn)"></i>Atención</span><span><i style="background:var(--crit)"></i>Sin enlace</span><span><i style="background:var(--off)"></i>No activado</span></div></div>
+          <div class="pb flush"><svg class="chart" id="p1map" viewBox="0 0 620 330"></svg></div></div>
+        <div class="panel"><div class="ph"><span class="pin">3</span><h4>Alertas críticas del turno</h4><span class="badge b-crit">5 pendientes</span><span class="sp"></span><button class="btn sm ghost" type="button">Silenciar sonido</button><button class="btn sm" type="button">Ver todas</button></div>
+          <div class="feed" id="p1feed"></div></div>
+      </div>
+      <div class="g g-2">
+        <div class="panel"><div class="ph"><span class="pin">4</span><h4>Hallazgos por hora</h4><span class="d">turno actual</span><span class="sp"></span><div class="legend"><span><i style="background:var(--s1)"></i>Críticos</span><span><i style="background:var(--s2)"></i>No críticos</span></div></div>
+          <div class="pb"><svg class="chart" id="p1hours" viewBox="0 0 520 170"></svg></div></div>
+        <div class="panel"><div class="ph"><span class="pin">5</span><h4>Salud del sistema</h4><span class="sp"></span><button class="btn sm" type="button">Abrir flota</button></div>
+          <div class="pb flush"><table class="m" id="p1health"></table></div></div>
+      </div>
+    </div>
+  </div></div></div>
+  <div id="spec-p1"></div>
+</section>
+
+<!-- ================= P2 ================= -->
+<section class="doc" id="p2">
+  <header>
+    <div class="eyebrow">Pantalla P2 · ruta <code>/app/tower/alerts</code> y <code>/app/tower/alerts/[id]</code></div>
+    <h2>Alertas y revisión humana</h2>
+    <p class="sub">El analista revisa cada hallazgo con su evidencia y registra una decisión. La decisión alimenta la precisión operativa (IND-12) y el reporte diario. Clic en un hallazgo de la lista cambia el detalle de la derecha.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>Operador de Torre de Control · Analista HSS</dd></div>
+      <div><dt>Refresco</dt><dd>Inmediato al publicar un hallazgo</dd></div>
+      <div><dt>Período por defecto</dt><dd>Hoy · estado Pendiente primero</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">PUB-04</span><span class="id">PUB-05</span><span class="id">PUB-08</span><span class="id">PUB-09</span><span class="id">DAT-03</span><span class="id">DAT-05</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="1"></div><div class="app">
+    <div class="topbar" data-top="Alertas"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div class="row"><span class="pin">1</span><span class="input">Buscar ID de hallazgo…</span><span class="sel"><b>Tipo</b> Todos</span><span class="sel"><b>Severidad</b> Crítico</span><span class="sel"><b>Revisión</b> Pendiente, Escalada</span><span class="sel"><b>Zona</b> Todas</span><span class="sel"><b>Cámara</b> Todas</span><button class="btn sm ghost" type="button">Limpiar filtros</button></div>
+      <div class="g g-p2">
+        <div class="panel"><div class="ph"><span class="pin">2</span><h4>Hallazgos</h4><span class="d">14 críticos · 31 no críticos hoy</span><span class="sp"></span><span class="sel"><b>Orden</b> Hora ↓</span></div>
+          <div class="pb flush" style="overflow-x:auto"><table class="m" id="p2list"></table></div></div>
+        <div class="panel" id="p2detail"></div>
+      </div>
+    </div>
+  </div></div></div>
+  <div id="spec-p2"></div>
+</section>
+
+<!-- ================= P3 ================= -->
+<section class="doc" id="p3">
+  <header>
+    <div class="eyebrow">Pantalla P3 · ruta <code>/app/tower/spatial</code></div>
+    <h2>Vista espacial</h2>
+    <p class="sub">Muestra dónde ocurren los hallazgos respecto a las zonas, la cobertura de las cámaras y los equipos. Sirve para ajustar zonas, ubicar puntos y explicar tendencias. La vista es un plano 2D georreferenciado, no un modelo 3D.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>Analista HSS · Operación GC-HUB · BHP</dd></div>
+      <div><dt>Refresco</dt><dd>≤ 30 min · eventos: inmediato</dd></div>
+      <div><dt>Período por defecto</dt><dd>Turno actual · punto seleccionado</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">DET-04</span><span class="id">DET-06</span><span class="id tbd">DET-07</span><span class="id">DET-14</span><span class="id">VIS-08</span><span class="id">PUB-04</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="2"></div><div class="app">
+    <div class="topbar" data-top="Vista espacial"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div class="g" style="grid-template-columns:minmax(0,1fr) 300px">
+        <div class="panel">
+          <div class="ph"><span class="pin">1</span><h4>P-01 · Frente Norte, Plataforma 1</h4><span class="d">área de referencia 100 × 100 m</span><span class="sp"></span>
+            <span class="pin">2</span><div class="seg"><span class="on">Zonas</span><span class="on">Cobertura</span><span class="on">Eventos</span><span>Mapa de calor</span><span>Equipos</span></div></div>
+          <div class="pb flush" style="position:relative"><svg class="chart" id="p3map" viewBox="0 0 760 400"></svg>
+            <div style="position:absolute;right:12px;top:12px;display:grid;gap:4px"><span class="pin" style="justify-self:end">3</span><button class="btn sm" type="button">+</button><button class="btn sm" type="button">−</button><button class="btn sm" type="button">Restablecer</button></div>
+          </div>
+          <div class="ph" style="border-top:1px solid var(--border);border-bottom:0"><span class="pin">4</span><button class="btn sm" type="button">▶ Reproducir</button><div class="seg"><span class="on">Día</span><span>Noche</span></div>
+            <svg viewBox="0 0 420 24" style="flex:1;min-width:200px;height:24px"><line x1="6" y1="12" x2="414" y2="12" stroke="var(--border)" stroke-width="4" stroke-linecap="round"/><line x1="6" y1="12" x2="226" y2="12" stroke="var(--fg2)" stroke-width="4" stroke-linecap="round"/><circle cx="226" cy="12" r="7" fill="var(--card)" stroke="var(--fg)" stroke-width="2"/></svg>
+            <span class="mono num" style="font-size:12px">08:00 → 14:30</span></div>
+        </div>
+        <div class="panel"><div class="ph"><span class="pin">5</span><h4>Eventos en el mapa</h4><span class="d">9</span></div>
+          <div class="feed" id="p3list"></div>
+          <div class="pb" style="border-top:1px solid var(--border)"><span class="pin">6</span> <span class="legend" style="display:inline-flex"><span><i style="background:var(--crit)"></i>Crítico</span><span><i style="background:var(--warn)"></i>No crítico</span><span><i style="border:1.5px dashed var(--crit);background:transparent"></i>Zona restringida</span><span><i style="border:1.5px solid var(--s1);background:transparent"></i>Zona de monitoreo</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div></div></div>
+  <div id="spec-p3"></div>
+</section>
+
+<!-- ================= P4 ================= -->
+<section class="doc" id="p4">
+  <header>
+    <div class="eyebrow">Pantalla P4 · ruta <code>/app/tower/points</code></div>
+    <h2>Flota de puntos de monitoreo</h2>
+    <p class="sub">Muestra el estado técnico de todos los puntos: cámaras, enlace, energía y cómputo de borde. La tabla tiene siempre 10 filas. Las filas sin activar muestran el estado del Go/No-Go de BHP.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>Operación GC-HUB · Torre de Control · BHP</dd></div>
+      <div><dt>Refresco</dt><dd>Telemetría cada 60 s · KPI ≤ 30 min</dd></div>
+      <div><dt>Período por defecto</dt><dd>Ahora · disponibilidad del mes</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">OPS-02</span><span class="id">OPS-03</span><span class="id">KPI-04</span><span class="id">KPI-11</span><span class="id">VIS-12</span><span class="id">ALC-03</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="3"></div><div class="app">
+    <div class="topbar" data-top="Flota de puntos"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div style="display:flex;gap:8px;align-items:center"><span class="pin">1</span><span class="mut" style="font-size:12px">Indicadores de flota</span></div>
+      <div class="kpis" id="p4kpis"></div>
+      <div class="panel"><div class="ph"><span class="pin">2</span><h4>Estado de la flota</h4><span class="d">ordenable · clic en una fila abre el punto</span><span class="sp"></span><span class="sel"><b>Estado</b> Todos</span><button class="btn sm" type="button">Exportar CSV</button></div>
+        <div class="pb flush" style="overflow-x:auto"><table class="m" id="p4table"></table></div></div>
+      <div class="g" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)">
+        <div class="panel"><div class="ph"><span class="pin">3</span><h4>Última imagen de cada punto</h4><span class="d">snapshot cada 30 s · anonimizada en el borde</span></div>
+          <div class="pb"><div class="thumbs" id="p4thumbs" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div></div></div>
+        <div class="panel"><div class="ph"><span class="pin">4</span><h4>Incidentes técnicos abiertos</h4><span class="badge b-warn">2</span><span class="sp"></span><button class="btn sm" type="button">Registrar incidente</button></div>
+          <div class="feed" id="p4inc"></div>
+          <div class="ph" style="border-top:1px solid var(--border);border-bottom:0"><span class="pin">5</span><h4>Mantenciones programadas</h4></div>
+          <div class="feed"><div class="it" style="grid-template-columns:86px 1fr auto"><span class="t">16-ene 09:00</span><div><div class="ti">P-02 · Limpieza de lentes y paneles</div><div class="s">2 h · cámaras PTZ-1 a PTZ-3 sin analítica</div></div><span class="badge b-mut">Preventiva</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div></div></div>
+  <div id="spec-p4"></div>
+</section>
+
+<!-- ================= P5 ================= -->
+<section class="doc" id="p5">
+  <header>
+    <div class="eyebrow">Pantalla P5 · ruta <code>/app/tower/points/[id]</code></div>
+    <h2>Detalle de punto y cámaras</h2>
+    <p class="sub">Muestra las 4 cámaras de un punto, el control remoto de la cámara superior y la telemetría de 24 h. El video en vivo es bajo demanda y tiene un límite de tiempo, porque el enlace satelital es limitado.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>Torre de Control · Operación GC-HUB</dd></div>
+      <div><dt>Refresco</dt><dd>Snapshot cada 30 s · vivo bajo demanda</dd></div>
+      <div><dt>Período por defecto</dt><dd>Ahora · telemetría 24 h</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id tbd">VIS-02</span><span class="id tbd">VIS-03</span><span class="id">VIS-04</span><span class="id">HW-01</span><span class="id tbd">HW-03</span><span class="id tbd">HW-31</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="3"></div><div class="app">
+    <div class="topbar" data-top="Flota de puntos / P-01"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div class="pghead"><span class="pin">1</span><h3>P-01 · Frente Norte, Plataforma 1</h3><span class="badge b-ok"><span class="dot"></span>Operando</span><p>Activado 12-ene-2027 · modelo epp-v1.3 · reglas r-07 · −24.27, −69.07</p><span class="sp"></span><button class="btn sm" type="button">Ver zonas del punto</button><button class="btn sm" type="button">Reportar falla</button></div>
+      <div class="g" style="grid-template-columns:minmax(0,1fr) 290px">
+        <div class="panel"><div class="ph"><span class="pin">2</span><h4>Cámaras</h4><span class="d">4 de 4 en línea</span><span class="sp"></span><div class="seg"><span>1 × 1</span><span class="on">2 × 2</span></div><div class="seg"><span class="on">Snapshot 30 s</span><span>En vivo</span></div></div>
+          <div class="pb"><div class="thumbs" id="p5cams" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div></div></div>
+        <div class="g" style="align-content:start">
+          <div class="panel"><div class="ph"><span class="pin">3</span><h4>Cámara superior · PTZ</h4><span class="sp"></span><span class="badge b-ok">Libre</span></div>
+            <div class="pb" style="display:grid;gap:12px">
+              <div style="display:flex;gap:14px;align-items:center">
+                <div class="ptz"><span></span><span>▲</span><span></span><span>◀</span><span class="c">HOME</span><span>▶</span><span></span><span>▼</span><span></span></div>
+                <div style="display:grid;gap:6px"><button class="btn sm" type="button">Zoom +</button><button class="btn sm" type="button">Zoom −</button><span class="mono" style="font-size:11px;color:var(--fg3)">12× · pan 214° · tilt −9°</span></div>
+              </div>
+              <div class="row"><span class="mut" style="font-size:12px">Presets</span><button class="btn sm" type="button">1 Acceso</button><button class="btn sm" type="button">2 Excavación</button><button class="btn sm" type="button">3 Camino</button><button class="btn sm ghost" type="button">Guardar preset</button></div>
+              <button class="btn pri" type="button">Tomar control (5 min)</button>
+              <p style="font-size:11.5px;color:var(--fg3)">Un usuario a la vez. Al terminar, la cámara vuelve a la posición de vigilancia. El sistema registra cada sesión.</p>
+            </div></div>
+          <div class="panel"><div class="ph"><span class="pin">4</span><h4>Telemetría 24 h</h4></div><div class="pb" id="p5tele" style="display:grid;gap:10px"></div></div>
+        </div>
+      </div>
+      <div class="panel"><div class="ph"><span class="pin">5</span><h4>Hallazgos recientes del punto</h4><span class="sp"></span><button class="btn sm" type="button">Ver en Alertas</button></div><div class="pb flush" style="overflow-x:auto"><table class="m" id="p5events"></table></div></div>
+    </div>
+  </div></div></div>
+  <div id="spec-p5"></div>
+</section>
+
+<!-- ================= P6 ================= -->
+<section class="doc" id="p6">
+  <header>
+    <div class="eyebrow">Pantalla P6 · ruta <code>/app/tower/compliance</code></div>
+    <h2>Analítica de cumplimiento EPP y conductas</h2>
+    <p class="sub">Muestra tendencias por zona, turno, hora y condición. Sirve para planificar acciones preventivas. La pantalla compara zonas y turnos. Nunca compara personas.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>HSS BHP · Supervisión EPCM · Ejecutivos</dd></div>
+      <div><dt>Refresco</dt><dd>≤ 30 min</dd></div>
+      <div><dt>Período por defecto</dt><dd>7 días · todos los turnos</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">DET-01</span><span class="id">DET-02</span><span class="id">DET-14</span><span class="id">DET-16</span><span class="id">VIS-06</span><span class="id">VIS-08</span><span class="id">PRI-05</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="4"></div><div class="app">
+    <div class="topbar" data-top="Cumplimiento EPP" data-period="7 días"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div class="row"><span class="pin">1</span><span class="sel"><b>Zona</b> Todas</span><span class="sel"><b>Tipo</b> Casco y chaleco</span><span class="sel"><b>Condición</b> Todas</span><span class="sp"></span><button class="btn sm" type="button">Abrir en Power BI</button><button class="btn sm" type="button">Exportar</button></div>
+      <div style="display:flex;gap:8px;align-items:center"><span class="pin">2</span><span class="mut" style="font-size:12px">Indicadores del período</span></div>
+      <div class="kpis" id="p6kpis"></div>
+      <div class="panel"><div class="ph"><span class="pin">3</span><h4>Incumplimiento por zona y hora</h4><span class="d">% de observaciones con incumplimiento · promedio 7 días · clic abre los hallazgos</span><span class="sp"></span><div class="legend" id="hmLegend"></div></div>
+        <div class="pb" style="overflow-x:auto"><svg class="chart hm" id="p6heat" viewBox="0 0 900 230" style="min-width:760px"></svg></div></div>
+      <div class="g g-3">
+        <div class="panel"><div class="ph"><span class="pin">4</span><h4>Cumplimiento diario</h4><span class="sp"></span><div class="legend"><span><i style="background:var(--s1)"></i>Día</span><span><i style="background:var(--s2)"></i>Noche</span></div></div><div class="pb"><svg class="chart" id="p6line" viewBox="0 0 360 190"></svg></div></div>
+        <div class="panel"><div class="ph"><span class="pin">5</span><h4>Hallazgos por tipo</h4><span class="d">7 días</span></div><div class="pb"><svg class="chart" id="p6types" viewBox="0 0 360 190"></svg></div></div>
+        <div class="panel"><div class="ph"><span class="pin">6</span><h4>Por condición de captura</h4></div><div class="pb flush"><table class="m" id="p6cond"></table></div></div>
+      </div>
+      <div class="panel"><div class="ph"><span class="pin">7</span><h4>Comparación por zona</h4><span class="d">menor cumplimiento primero · línea de tendencia 7 días</span></div><div class="pb flush" style="overflow-x:auto"><table class="m" id="p6zones"></table></div></div>
+    </div>
+  </div></div></div>
+  <div id="spec-p6"></div>
+</section>
+
+<!-- ================= P7 ================= -->
+<section class="doc" id="p7">
+  <header>
+    <div class="eyebrow">Pantalla P7 · ruta <code>/app/tower/performance</code></div>
+    <h2>Desempeño del servicio (KPI contractuales)</h2>
+    <p class="sub">Muestra cada KPI del SoW contra su meta. La pantalla entrega los datos y la evidencia. BHP, o quien BHP designa, hace la evaluación. GC-HUB no evalúa su propio desempeño.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>BHP evaluador · Project Controls · PM GC-HUB</dd></div>
+      <div><dt>Refresco</dt><dd>Diario · cierre mensual</dd></div>
+      <div><dt>Período por defecto</dt><dd>Mes en curso</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">KPI-01…07</span><span class="id">KPI-10…17</span><span class="id">DAT-12</span><span class="id">IA-08</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="5"></div><div class="app">
+    <div class="topbar" data-top="Desempeño" data-period="Mes"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div class="row"><span class="pin">1</span><span class="sel"><b>Mes</b> Enero 2027 (en curso)</span><span class="badge b-info">Fuente: telemetría de la solución · BHP evalúa</span><span class="sp"></span><button class="btn sm" type="button">Exportar datos y evidencia</button></div>
+      <div class="panel"><div class="ph"><span class="pin">2</span><h4>KPI de desempeño de la solución</h4><span class="d">SoW §13.2 · rigen desde el inicio de la operación piloto</span></div>
+        <div class="pb flush" style="overflow-x:auto"><table class="m" id="p7perf"></table></div></div>
+      <div class="g g-2">
+        <div class="panel"><div class="ph"><span class="pin">3</span><h4>Latencia de publicación de críticos</h4><span class="d">captura → publicación · 852 eventos</span></div><div class="pb"><svg class="chart" id="p7lat" viewBox="0 0 480 200"></svg></div></div>
+        <div class="panel"><div class="ph"><span class="pin">4</span><h4>Disponibilidad por punto</h4><span class="d">meta ≥ 95 % por punto · ≥ 97 % agregada</span></div><div class="pb"><svg class="chart" id="p7avail" viewBox="0 0 480 200"></svg></div></div>
+      </div>
+      <div class="g g-2">
+        <div class="panel"><div class="ph"><span class="pin">5</span><h4>Campañas de validación IA</h4><span class="badge b-warn">TBD-17</span></div><div class="pb flush" style="overflow-x:auto"><table class="m" id="p7camp"></table></div></div>
+        <div class="panel"><div class="ph"><span class="pin">6</span><h4>KPI de negocio</h4><span class="d">SoW §13.1</span></div><div class="pb flush" style="overflow-x:auto"><table class="m" id="p7biz"></table></div></div>
+      </div>
+    </div>
+  </div></div></div>
+  <div id="spec-p7"></div>
+</section>
+
+<!-- ================= P8 ================= -->
+<section class="doc" id="p8">
+  <header>
+    <div class="eyebrow">Pantalla P8 · ruta <code>/app/tower/reports</code></div>
+    <h2>Reportes</h2>
+    <p class="sub">Lista los reportes automáticos y su estado de entrega. El sistema genera cada reporte a la hora programada. El usuario ve, descarga o vuelve a generar un reporte según su perfil.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>Todos (lectura) · Admin (programación)</dd></div>
+      <div><dt>Refresco</dt><dd>Al generar cada reporte</dd></div>
+      <div><dt>Período por defecto</dt><dd>Pestaña Diario · últimos 14 días</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">VIS-09</span><span class="id tbd">VIS-10</span><span class="id">VIS-11</span><span class="id">VIS-12</span><span class="id">PUB-03</span><span class="id">KPI-05</span><span class="id tbd">VIS-15</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="6"></div><div class="app">
+    <div class="topbar" data-top="Reportes" data-period="30 días"></div>
+    <div class="privacy" data-priv></div>
+    <div class="pg">
+      <div class="g" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)">
+        <div class="panel">
+          <div class="tabs"><span class="pin" style="align-self:center">1</span><span class="on">Diario</span><span>Semanal</span><span>Mensual</span><span>Eventos HSS</span><span>Disponibilidad</span><span>Time-lapse</span></div>
+          <div class="ph"><span class="pin">2</span><h4>Reportes generados</h4><span class="sp"></span><span class="badge b-ok">KPI-05 · 97,8 % en plazo</span></div>
+          <div class="pb flush" style="overflow-x:auto"><table class="m" id="p8list"></table></div>
+        </div>
+        <div class="g" style="align-content:start">
+          <div class="panel"><div class="ph"><span class="pin">3</span><h4>Vista previa · Reporte diario 13-ene-2027</h4><span class="sp"></span><button class="btn sm" type="button">Abrir</button></div>
+            <div class="pb" style="display:grid;gap:8px;font-size:12.5px" id="p8prev"></div></div>
+          <div class="panel"><div class="ph"><span class="pin">4</span><h4>Programación</h4><span class="badge b-mut">Solo Admin</span></div>
+            <div class="pb" style="display:grid;gap:10px">
+              <div class="g g-2" style="gap:10px"><div class="field"><label>Hora de generación</label><span class="sel">06:00 (turno anterior)</span></div><div class="field"><label>Idioma</label><span class="sel">Español</span></div></div>
+              <div class="field"><label>Destinatarios (por perfil)</label><div class="row"><span class="badge b-mut">HSS BHP</span><span class="badge b-mut">Torre de Control</span><span class="badge b-mut">EPCM</span><span class="btn sm ghost">+ Agregar</span></div></div>
+              <div class="row"><span class="sw"></span><span style="font-size:12.5px">Publicar copia en SharePoint de BHP</span></div>
+              <div class="row"><button class="btn sm pri" type="button">Guardar programación</button><button class="btn sm" type="button">Generar ahora</button></div>
+            </div></div>
+        </div>
+      </div>
+    </div>
+  </div></div></div>
+  <div id="spec-p8"></div>
+</section>
+
+<!-- ================= P9 ================= -->
+<section class="doc" id="p9">
+  <header>
+    <div class="eyebrow">Pantalla P9 · ruta <code>/app/tower/config/[tab]</code></div>
+    <h2>Configuración</h2>
+    <p class="sub">Permite dibujar zonas, definir reglas de eventos, administrar usuarios y revisar la auditoría. Cada cambio crea una versión. Un cambio llega al punto solo cuando el administrador lo publica.</p>
+    <dl class="meta-grid">
+      <div><dt>Usuarios</dt><dd>Admin (GC-HUB y BHP) · Auditoría: Admin y auditor</dd></div>
+      <div><dt>Pestañas</dt><dd>Zonas · Reglas · Usuarios · Modelos · Auditoría</dd></div>
+      <div><dt>Ambiente</dt><dd>Muestra el ambiente activo: piloto o producción</dd></div>
+      <div><dt>Requerimientos</dt><dd class="ids"><span class="id">DET-04</span><span class="id">DET-05</span><span class="id">DET-09</span><span class="id tbd">DET-10</span><span class="id">VIS-14</span><span class="id">SEG-04</span><span class="id">ARQ-14</span></dd></div>
+    </dl>
+  </header>
+  <div class="mock-wrap"><div class="mock"><div class="rail" data-rail="7"></div><div class="app">
+    <div class="topbar" data-top="Configuración / Zonas"></div>
+    <div class="privacy" data-priv></div>
+    <div class="tabs"><span class="pin" style="align-self:center">1</span><span class="on">Zonas y polígonos</span><span>Reglas de eventos</span><span>Usuarios y roles</span><span>Modelos y versiones</span><span>Auditoría</span></div>
+    <div class="pg">
+      <div class="g" style="grid-template-columns:minmax(0,1fr) 320px">
+        <div class="panel"><div class="ph"><span class="pin">2</span><span class="sel"><b>Punto</b> P-01</span><span class="sel"><b>Cámara</b> PTZ-3</span><div class="seg"><span>Seleccionar</span><span class="on">Dibujar polígono</span><span>Editar vértices</span></div><span class="sp"></span><button class="btn sm dng" type="button">Eliminar zona</button></div>
+          <div class="pb flush" id="p9editor"></div></div>
+        <div class="panel"><div class="ph"><span class="pin">3</span><h4>Propiedades de la zona</h4><span class="badge b-warn">Borrador</span></div>
+          <div class="pb" style="display:grid;gap:12px">
+            <div class="field"><label>Nombre</label><span class="input" style="color:var(--fg)">Z-Exclusión excavadora</span></div>
+            <div class="field"><label>Tipo de zona</label><span class="sel">Restringida (ingreso genera alerta)</span></div>
+            <div class="field"><label>Reglas activas en la zona</label>
+              <div style="display:grid;gap:6px;font-size:12.5px">
+                <div class="row"><span class="sw"></span>Ingreso de persona <span class="badge b-crit" style="margin-left:auto">Crítico</span></div>
+                <div class="row"><span class="sw"></span>Persona a &lt; 12 m de equipo móvil <span class="badge b-crit" style="margin-left:auto">Crítico</span></div>
+                <div class="row"><span class="sw"></span>Uso de celular <span class="badge b-crit" style="margin-left:auto">Crítico</span></div>
+                <div class="row"><span class="sw off"></span>Permanencia &gt; 60 s <span class="badge b-warn" style="margin-left:auto">No crítico</span></div>
+              </div></div>
+            <div class="field"><label>Horario</label><span class="sel">Siempre</span></div>
+            <div class="note" style="font-size:12px">Versión v14 (borrador). Versión publicada: v13, 12-ene 18:40, por admin.gchub.</div>
+            <div class="row"><span class="pin">4</span><button class="btn sm" type="button">Guardar borrador</button><button class="btn sm pri" type="button">Publicar en el punto</button><button class="btn sm ghost" type="button">Ver historial</button></div>
+          </div></div>
+      </div>
+      <div class="panel"><div class="ph"><span class="pin">5</span><h4>Reglas de eventos (vista de la pestaña Reglas)</h4><span class="badge b-warn">Lista de críticos: propuesta, TBD-02</span></div>
+        <div class="pb flush" style="overflow-x:auto"><table class="m" id="p9rules"></table></div></div>
+    </div>
+  </div></div></div>
+  <div id="spec-p9"></div>
+</section>
+
+<!-- ================= ROLES ================= -->
+<section class="doc" id="roles">
+  <header>
+    <div class="eyebrow">Sección R</div>
+    <h2>Roles y permisos</h2>
+    <p class="sub">El repositorio usa tres roles del IdP: <code>viewer</code>, <code>analyst</code> y <code>admin</code>. El servidor valida cada permiso con <code>requirePermission(event, 'recurso:acción')</code>. La interfaz oculta lo que el rol no permite, pero la interfaz no es el control de seguridad.</p>
+  </header>
+  <div class="tbl-wrap"><table class="t" id="roleTable"></table></div>
+  <div class="note w" style="margin-top:12px"><b>Restricción fija para todos los roles</b>Ningún rol puede quitar la anonimización, buscar personas, ver un ranking de personas ni exportar datos sin registro. Estas funciones no existen en la plataforma (PRI-01, PRI-05, DAT-11).</div>
+</section>
+
+<!-- ================= PENDIENTES ================= -->
+<section class="doc" id="pendientes">
+  <header>
+    <div class="eyebrow">Sección D</div>
+    <h2>Decisiones abiertas que cambian el diseño</h2>
+    <p class="sub">Estos puntos vienen del archivo 10 de requerimientos. El diseño usa una opción por defecto. Si la decisión cambia, ajuste las pantallas indicadas.</p>
+  </header>
+  <div class="tbl-wrap"><table class="t" id="decTable"></table></div>
+</section>
+
+<!-- ================= REPO ================= -->
+<section class="doc" id="repo">
+  <header>
+    <div class="eyebrow">Sección C</div>
+    <h2>Plan para el repositorio</h2>
+    <p class="sub">El repositorio usa Nuxt 4.6 con shadcn-nuxt (Reka UI) y Tailwind CSS 4. Cree un layer <code>apps/web/layers/tower/</code>. Construya en tres fases. La fase 1 cubre lo necesario para las pruebas off-site y el readiness del 31-dic-2026.</p>
+  </header>
+  <div class="tbl-wrap"><table class="t" id="repoTable"></table></div>
+  <h3>Componentes shadcn por usar</h3>
+  <div class="cards" id="shadcnCards"></div>
+  <h3>Reglas de implementación</h3>
+  <div class="cols2">
+    <div class="note"><b>Datos y refresco</b>Los KPI leen vistas agregadas con su hora de cálculo. El feed de alertas usa SSE desde el BFF. Cada respuesta incluye <code>generatedAt</code>. La interfaz muestra el aviso de dato desactualizado si la edad supera 30 min.</div>
+    <div class="note"><b>Filtros en la URL</b>Guarde período, turno, punto y zona como parámetros de query. Valide los parámetros con Zod en el servidor. Un enlace abre la misma vista.</div>
+    <div class="note"><b>Colores con significado</b>Rojo = crítico. Ámbar = atención o por definir. Verde = cumple. Gris = sin activar. Cada estado lleva texto además del color. Las series de gráficos usan azul y naranja.</div>
+    <div class="note"><b>Datos de prueba</b>Use <code>Ola1_Videos_Sinteticos/eventos_esperados.csv</code> y los 10 videos para probar el feed, el visor de evidencia y la revisión. Marque la interfaz con "Datos simulados" en los ambientes de desarrollo y pruebas.</div>
+  </div>
+</section>
+
+<p class="sub" style="margin-top:48px;font-size:12px;color:var(--fg3)">Confidencial. Uso interno bajo el NDA con GC-HUB SpA. Todos los valores de las maquetas son simulados. Fuente de requerimientos: Requerimientos_Ola1 v0.1 (11-nov-2026).</p>
+</main>
+</div>
+
+<script>
+(function(){
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const ids=s=>'<div class="ids">'+s.split(' ').filter(Boolean).map(x=>'<span class="id'+(/^(TBD|DIF)/.test(x)||x.endsWith('*')?' tbd':'')+'">'+x.replace('*','')+'</span>').join('')+'</div>';
+const pin=n=>'<span class="pin">'+n+'</span>';
+const fmt=(v,d=1)=>v.toFixed(d).replace('.',',');
+
+/* ---------- Rail ---------- */
+const railIcons=[
+ ['Resumen','<path d="M3 3h7v7H3zM14 3h7v4h-7zM14 11h7v10h-7zM3 14h7v7H3z"/>'],
+ ['Alertas','<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'],
+ ['Espacial','<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'],
+ ['Flota','<rect x="3" y="10" width="13" height="7" rx="1"/><path d="M16 13h3l2 2v2h-5M7 10V5h5l2 5"/><circle cx="7" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/>'],
+ ['Cumplimiento','<path d="M3 20V10M9 20V4M15 20v-7M21 20v-11"/>'],
+ ['Desempeño','<circle cx="12" cy="12" r="9"/><path d="M12 12l5-3"/>'],
+ ['Reportes','<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>'],
+ ['Configuración','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>']];
+$$('[data-rail]').forEach(el=>{const a=+el.dataset.rail;el.innerHTML='<span class="lg">GC</span>'+railIcons.map((r,i)=>'<i class="'+(i===a?'on':'')+'" title="'+r[0]+'"><svg viewBox="0 0 24 24">'+r[1]+'</svg></i>').join('')});
+$$('[data-top]').forEach(el=>{const p=el.dataset.period||'Turno actual';const opts=['Turno actual','Hoy','7 días','30 días','Mes'];
+ el.innerHTML='<div class="crumb">Torre de Control HSS <span>/</span> <b>'+el.dataset.top+'</b></div><span class="sp"></span><div class="seg">'+opts.filter(o=>o!=='Mes'||p==='Mes').map(o=>'<span class="'+(o===p?'on':'')+'">'+o+'</span>').join('')+'</div><span class="sel"><b>Turno</b> Todos</span><span class="sel"><b>Punto</b> Todos (4)</span><span class="fresh"><span class="dot"></span>Dato de 14:32</span><span class="badge b-sim">Datos simulados</span><span class="avatar">AN</span>'});
+$$('[data-priv]').forEach(el=>{el.innerHTML='<span><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>Imágenes anonimizadas en el origen</span><span>Uso preventivo. No disciplinario.</span><span>La IA sugiere. Una persona decide.</span>'});
+
+/* ---------- Escena anonimizada (SVG) ---------- */
+let sid=0;
+function scene(o){o=Object.assign({people:[],night:false,dust:false,zone:false,stale:false,machine:true,ptz:false},o);const id='s'+(++sid);
+ const sky=o.night?'#141a26':'#c7d3de', ground=o.night?'#2b241f':'#a8724c', hill=o.night?'#1f1b19':'#8d6a52';
+ let s='<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Imagen anonimizada simulada"><defs><filter id="b'+id+'"><feGaussianBlur stdDeviation="2.2"/></filter></defs>';
+ s+='<rect width="320" height="180" fill="'+sky+'"/><path d="M0 70 L60 48 L120 62 L190 40 L260 58 L320 46 L320 180 L0 180Z" fill="'+hill+'"/><rect y="78" width="320" height="102" fill="'+ground+'"/>';
+ s+='<path d="M0 150 L320 112" stroke="'+(o.night?'#3a322b':'#b98a63')+'" stroke-width="16"/>';
+ if(o.machine)s+='<g transform="translate(200,74)"><rect x="0" y="18" width="58" height="22" rx="3" fill="'+(o.night?'#5a4a1c':'#d4a017')+'"/><rect x="34" y="4" width="20" height="16" fill="'+(o.night?'#4a3d18':'#c08f12')+'"/><path d="M4 20 L-30 -6 L-40 14" stroke="'+(o.night?'#4a3d18':'#b58410')+'" stroke-width="6" fill="none"/><rect x="-2" y="40" width="62" height="7" rx="3" fill="#2b2b2b"/></g>';
+ if(o.zone)s+='<path d="M150 92 L300 84 L316 140 L168 150Z" fill="rgba(239,68,68,.13)" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.5"/>';
+ if(o.night)s+='<circle cx="40" cy="40" r="60" fill="rgba(255,230,160,.10)"/>';
+ o.people.forEach(p=>{const x=p.x*320,y=p.y*180,k=p.s||1;const vest=p.chaleco!==false;const hat=p.casco!==false;
+  s+='<g transform="translate('+x+','+y+') scale('+k+')"><rect x="-4" y="10" width="3" height="12" fill="#2f3640"/><rect x="1" y="10" width="3" height="12" fill="#2f3640"/>';
+  s+='<rect x="-6" y="-4" width="12" height="15" rx="2" fill="'+(vest?'#f97316':'#5b6470')+'"/>'+(vest?'<rect x="-6" y="2" width="12" height="2" fill="#e5e7eb"/>':'');
+  s+='<circle cx="0" cy="-9" r="5" fill="#c9a88e" filter="url(#b'+id+')"/>'+(hat?'<path d="M-6 -11 A6 6 0 0 1 6 -11 L7 -10 L-7 -10Z" fill="#f8fafc"/>':'');
+  if(p.box)s+='<rect x="-10" y="-18" width="20" height="42" fill="none" stroke="'+(p.bad?'#ef4444':'#22c55e')+'" stroke-width="'+(1.4/k)+'"/>'+(p.bad?'<rect x="-10" y="-26" width="'+(p.bad.length*4.2+6)+'" height="8" fill="#ef4444"/><text x="-8" y="-20" font-size="6" fill="#fff" font-family="sans-serif" font-weight="700">'+p.bad+'</text>':'');
+  s+='</g>'});
+ if(o.dust)s+='<rect width="320" height="180" fill="rgba(210,180,140,.38)"/>';
+ if(o.stale)s+='<rect width="320" height="180" fill="rgba(30,30,30,.55)"/>';
+ s+='</svg>';return s}
+
+/* ---------- Tooltip ---------- */
+const tip=$('#tip');
+document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');if(!t){tip.hidden=true;return}tip.innerHTML=t.dataset.tip;tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+'px';tip.style.top=y+'px'});
+
+/* ---------- Sparkline ---------- */
+function spark(vals,color){const w=120,h=24,mn=Math.min(...vals),mx=Math.max(...vals),r=mx-mn||1;const pts=vals.map((v,i)=>[i/(vals.length-1)*w,h-3-(v-mn)/r*(h-6)]);
+ const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');const l=pts[pts.length-1];
+ return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><path d="'+d+' L'+w+' '+h+' L0 '+h+'Z" fill="'+color+'" opacity=".10"/><path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/><circle cx="'+l[0]+'" cy="'+l[1]+'" r="2.2" fill="'+color+'"/></svg>'}
+function kpi(k){return '<div class="kpi '+(k.cls||'')+'" data-tip="'+(k.tip||'')+'"><div class="l"><span>'+k.l+'</span>'+(k.b||'')+'</div><div class="v">'+k.v+'</div><div class="f">'+k.f+'</div>'+(k.sp?spark(k.sp,'var(--fg3)'):'')+'</div>'}
+
+/* ---------- Datos simulados ---------- */
+const alerts=[
+ {id:'H-0127',t:'14:31',type:'Sin casco',sev:'crit',p:'P-01',z:'Z-Excavación',cam:'PTZ-2',lat:38,st:'Pendiente',cond:'Normal · sol',conf:0.91,people:[{x:.3,y:.62,casco:false,box:1,bad:'SIN CASCO',s:1.6},{x:.55,y:.55,box:1,s:1.3}]},
+ {id:'H-0126',t:'14:18',type:'Persona a < 12 m de equipo móvil',sev:'crit',p:'P-02',z:'Z-Camino acarreo',cam:'PTZ-1',lat:52,st:'Pendiente',cond:'Polvo moderado',conf:0.84,dust:1,people:[{x:.52,y:.6,box:1,bad:'A 8 M DE EQUIPO',s:1.4}]},
+ {id:'H-0125',t:'13:57',type:'Ingreso a zona restringida',sev:'crit',p:'P-01',z:'Z-Exclusión excavadora',cam:'PTZ-3',lat:41,st:'Confirmada',cond:'Normal · sol',conf:0.95,zone:1,people:[{x:.72,y:.62,box:1,bad:'ZONA RESTRINGIDA',s:1.4}]},
+ {id:'H-0124',t:'13:22',type:'Sin chaleco',sev:'crit',p:'P-03',z:'Z-Acopio Sur',cam:'PTZ-1',lat:107,st:'Confirmada',cond:'Contraluz',conf:0.88,people:[{x:.4,y:.6,chaleco:false,box:1,bad:'SIN CHALECO',s:1.5}]},
+ {id:'H-0123',t:'12:40',type:'Celular en zona prohibida',sev:'crit',p:'P-02',z:'Z-Camino acarreo',cam:'PTZ-2',lat:33,st:'Descartada',cond:'Normal · sol',conf:0.62,people:[{x:.45,y:.6,box:1,bad:'CELULAR',s:1.5}]},
+ {id:'H-0119',t:'11:05',type:'Sin casco',sev:'crit',p:'P-04',z:'Z-Plataforma 3',cam:'PTZ-1',lat:192,st:'Escalada',cond:'Normal · sol',conf:0.9,people:[{x:.35,y:.6,casco:false,box:1,bad:'SIN CASCO',s:1.5}]},
+ {id:'H-0118',t:'10:52',type:'Uso de celular',sev:'warn',p:'P-01',z:'Z-Acceso',cam:'PTZ-1',lat:44,st:'Pendiente',cond:'Normal · sol',conf:0.77,people:[{x:.5,y:.6,box:1,bad:'CELULAR',s:1.5}]}];
+const stBadge=s=>({Pendiente:'<span class="badge b-warn">Pendiente</span>',Confirmada:'<span class="badge b-ok">Confirmada</span>',Descartada:'<span class="badge b-off">Descartada</span>',Escalada:'<span class="badge b-info">Escalada a HSS</span>'})[s];
+const latTxt=s=>s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s';
+
+/* ---------- P1 ---------- */
+$('#p1kpis').innerHTML=[
+ {l:'Hallazgos críticos',v:'14',f:'31 no críticos · turno',cls:'crit',sp:[2,1,3,2,1,2,3],tip:'<b>IND-01</b> · hallazgos críticos publicados en el turno'},
+ {l:'Pendientes de revisión',v:'5',f:'más antiguo: hace 18 min',cls:'warn',b:'<span class="badge b-warn">Revisar</span>',tip:'<b>IND-10</b> · hallazgos sin decisión humana'},
+ {l:'Cumplimiento EPP',v:'93,6<small>%</small>',f:'casco y chaleco · ref. 95 %',sp:[94.1,93.2,92.8,94.5,93.9,93.1,93.6],tip:'<b>IND-03</b> · observaciones con casco y chaleco / observaciones'},
+ {l:'Críticos en ≤ 2 min',v:'96,4<small>%</small>',f:'meta ≥ 95 % · mediana 41 s',sp:[95.1,96.8,97.2,94.9,96.1,96.6,96.4],tip:'<b>KPI-15</b> · publicados en plazo / total'},
+ {l:'Disponibilidad puntos',v:'96,9<small>%</small>',f:'mes · meta agregada ≥ 97 %',cls:'warn',sp:[98,97.8,97.5,97.4,97.1,97,96.9],tip:'<b>KPI-11</b> · horas operativas / comprometidas'},
+ {l:'Puntos operando',v:'3<small>/ 4</small>',f:'1 sin enlace · tope 10',tip:'<b>KPI-04</b> · puntos operativos / comprometidos'}].map(kpi).join('');
+(function(){const pts=[{n:'P-01',x:200,y:120,s:'ok',l:'Frente Norte'},{n:'P-02',x:360,y:90,s:'ok',l:'Camino acarreo km 2'},{n:'P-03',x:470,y:230,s:'warn',l:'Acopio Sur · batería 23 %'},{n:'P-04',x:280,y:250,s:'crit',l:'Plataforma 3 · sin enlace 18 min'}];
+ const off=[[90,70],[540,60],[560,150],[110,250],[400,290],[160,190]];
+ let s='<rect width="620" height="330" fill="var(--plan)"/>';
+ for(let i=0;i<620;i+=40)s+='<line x1="'+i+'" y1="0" x2="'+i+'" y2="330" stroke="var(--plan-line)" stroke-width=".5"/>';for(let j=0;j<330;j+=40)s+='<line x1="0" y1="'+j+'" x2="620" y2="'+j+'" stroke="var(--plan-line)" stroke-width=".5"/>';
+ s+='<path d="M0 300 C150 260 250 170 380 120 S560 40 620 30" stroke="var(--road)" stroke-width="14" fill="none"/><path d="M200 330 C220 260 260 200 360 90" stroke="var(--road)" stroke-width="9" fill="none"/>';
+ s+='<ellipse cx="90" cy="110" rx="70" ry="45" fill="none" stroke="var(--plan-line)" stroke-width="1.5"/><text x="58" y="113">Rajo (referencia)</text>';
+ s+='<rect x="380" y="180" width="160" height="90" fill="none" stroke="var(--plan-line)" stroke-dasharray="4 3"/><text x="390" y="198">Nueva Concentradora</text>';
+ off.forEach((o,i)=>{s+='<g data-tip="<b>P-'+String(i+5).padStart(2,'0')+'</b> · No activado<br>Requiere orden con Go/No-Go de BHP"><rect x="'+(o[0]-15)+'" y="'+(o[1]-10)+'" width="30" height="20" rx="5" fill="var(--card)" stroke="var(--off)" stroke-dasharray="3 2"/><text x="'+o[0]+'" y="'+(o[1]+4)+'" text-anchor="middle">'+String(i+5).padStart(2,'0')+'</text></g>'});
+ pts.forEach(p=>{const c='var(--'+p.s+')';s+='<g style="cursor:pointer" data-tip="<b>'+p.n+'</b> · '+p.l+'<br>Clic abre el detalle del punto (P5)">'+(p.s!=='ok'?'<circle cx="'+p.x+'" cy="'+p.y+'" r="22" fill="'+c+'" opacity=".14"/>':'')+'<rect x="'+(p.x-17)+'" y="'+(p.y-11)+'" width="34" height="22" rx="6" fill="var(--card)" stroke="'+c+'" stroke-width="2"/><text x="'+p.x+'" y="'+(p.y+4)+'" text-anchor="middle" style="fill:var(--fg);font-weight:600">'+p.n.slice(2)+'</text></g>'});
+ s+='<text x="12" y="320">Plano esquemático, no a escala · posición GPS del carro</text>';$('#p1map').innerHTML=s})();
+$('#p1feed').innerHTML=alerts.filter(a=>a.sev==='crit').slice(0,6).map((a,i)=>'<div class="it'+(i===0?' new':'')+'"><span class="t">'+a.t+'</span><div><div class="ti">'+a.type+'</div><div class="s">'+a.p+' · '+a.z+' · '+a.cam+' · publicado en '+latTxt(a.lat)+(a.lat>120?' <span class="c-crit">(fuera de plazo)</span>':'')+'</div></div>'+stBadge(a.st)+'</div>').join('');
+(function(){const crit=[1,0,2,1,3,2,3,2],nc=[3,2,4,5,6,4,5,2],hrs=['08','09','10','11','12','13','14','15'];const W=520,H=170,L=26,B=22,T=8,bw=22,mx=8;const y=v=>H-B-(v/mx)*(H-B-T);
+ let s='';[0,2,4,6,8].forEach(v=>{s+='<line class="gl" x1="'+L+'" x2="'+W+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="'+(L-6)+'" y="'+(y(v)+3)+'" text-anchor="end">'+v+'</text>'});
+ hrs.forEach((h,i)=>{const cx=L+20+i*((W-L-30)/8);const isNow=i===6,fut=i===7;
+  if(!fut){s+='<g data-tip="<b>'+h+':00–'+h+':59</b><br>Críticos: '+crit[i]+'<br>No críticos: '+nc[i]+'"><rect x="'+(cx-bw-1)+'" y="'+y(crit[i])+'" width="'+bw+'" height="'+(y(0)-y(crit[i]))+'" rx="3" fill="var(--s1)"/><rect x="'+(cx+1)+'" y="'+y(nc[i])+'" width="'+bw+'" height="'+(y(0)-y(nc[i]))+'" rx="3" fill="var(--s2)"/><rect x="'+(cx-bw-4)+'" y="'+T+'" width="'+(bw*2+8)+'" height="'+(y(0)-T)+'" fill="transparent"/></g>'}
+  s+='<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle"'+(isNow?' style="fill:var(--fg);font-weight:600"':'')+'>'+h+(isNow?' (en curso)':'')+'</text>'});
+ s+='<line class="ax" x1="'+L+'" x2="'+W+'" y1="'+y(0)+'" y2="'+y(0)+'"/>';$('#p1hours').innerHTML=s})();
+$('#p1health').innerHTML='<tr><th>Componente</th><th>Estado</th><th>Detalle</th></tr>'+[
+ ['Cámaras','<span class="badge b-warn">12 de 16</span>','P-04 sin enlace: 4 cámaras sin datos'],
+ ['Enlace','<span class="badge b-crit">1 punto sin enlace</span>','P-04 · 18 min · 36 eventos en cola local'],
+ ['Energía','<span class="badge b-warn">1 en atención</span>','P-03 · batería 23 % · autonomía 0,3 días'],
+ ['Cómputo de borde','<span class="badge b-ok">Normal</span>','15 fps por cámara · 54 °C máx.'],
+ ['Plataforma y dashboards','<span class="badge b-ok">Normal</span>','Último cálculo de KPI 14:32']].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td class="mut" style="white-space:normal">'+r[2]+'</td></tr>').join('');
+
+/* ---------- P2 ---------- */
+function p2render(sel){
+ $('#p2list').innerHTML='<tr><th></th><th>Captura</th><th>Tipo</th><th>Sev.</th><th>Punto · zona · cámara</th><th class="r">Latencia</th><th>Revisión</th></tr>'+alerts.map((a,i)=>'<tr class="click'+(i===sel?' hl':'')+'" data-i="'+i+'"><td class="mono mut">'+a.id+'</td><td class="mono">'+a.t+'</td><td>'+a.type+'</td><td>'+(a.sev==='crit'?'<span class="badge b-crit">Crítico</span>':'<span class="badge b-warn">No crítico</span>')+'</td><td class="mut">'+a.p+' · '+a.z+' · '+a.cam+'</td><td class="r '+(a.lat>120?'c-crit':'')+'">'+latTxt(a.lat)+'</td><td>'+stBadge(a.st)+'</td></tr>').join('');
+ const a=alerts[sel];
+ $('#p2detail').innerHTML='<div class="ph"><span class="pin">3</span><h4>'+a.id+' · '+a.type+'</h4>'+(a.sev==='crit'?'<span class="badge b-crit">Crítico</span>':'<span class="badge b-warn">No crítico</span>')+stBadge(a.st)+'</div>'+
+ '<div class="pb" style="display:grid;gap:10px"><div class="thumb">'+scene({people:a.people,dust:a.dust,zone:a.zone})+'<div class="cap"><span>'+a.p+' · '+a.cam+' · '+a.t+':07</span><span>ANONIMIZADA</span></div></div>'+
+ '<div class="row"><button class="btn sm" type="button">▶ Clip ±10 s</button><button class="btn sm" type="button">◀ Cuadro</button><button class="btn sm" type="button">Cuadro ▶</button><span class="sw" style="margin-left:6px"></span><span style="font-size:12px">Cajas</span><span class="sw"></span><span style="font-size:12px">Zonas</span><span class="sp"></span><button class="btn sm ghost" type="button">Ampliar</button></div>'+
+ '<div class="g g-2" style="gap:14px"><div><div style="display:flex;gap:6px;margin-bottom:6px">'+pin(4)+'<b style="font-size:12.5px">Metadatos</b></div><dl class="kv"><dt>Zona</dt><dd>'+a.z+'</dd><dt>Captura</dt><dd>14-ene-2027 '+a.t+':07</dd><dt>Publicación</dt><dd>'+latTxt(a.lat)+' después</dd><dt>Condición</dt><dd>'+a.cond+'</dd><dt>Confianza</dt><dd>'+fmt(a.conf*100,0)+' %</dd><dt>Modelo · reglas</dt><dd class="mono">epp-v1.3 · r-07</dd><dt>Ubicación</dt><dd class="mono">−24.2741, −69.0712</dd></dl></div>'+
+ '<div><div style="display:flex;gap:6px;margin-bottom:6px">'+pin(6)+'<b style="font-size:12.5px">Trazabilidad</b></div><div class="tl"><div><i class="d"></i><span class="mono">'+a.t+':07</span><span>Captura en '+a.cam+'</span></div><div><i class="d"></i><span class="mono">'+a.t+':08</span><span>Detección y anonimización en el borde</span></div><div><i class="d"></i><span class="mono">+'+latTxt(a.lat)+'</span><span>Publicado en la plataforma</span></div><div><i class="d"></i><span class="mono">'+a.t.replace(/:(\d)\d/,':$15')+'</span><span>Visto por AN (analyst)</span></div><div><i></i><span class="mono">—</span><span>Decisión humana</span></div><div><i></i><span class="mono">—</span><span>Incluido en reporte diario</span></div></div></div></div>'+
+ '<div style="border-top:1px solid var(--border);padding-top:10px;display:grid;gap:8px"><div style="display:flex;gap:6px;align-items:center">'+pin(5)+'<b style="font-size:12.5px">Decisión humana</b><span class="mut" style="font-size:11.5px">La IA sugiere. Usted decide.</span></div><div class="row"><button class="btn sm pri" type="button">Confirmar hallazgo</button><button class="btn sm" type="button">Descartar (falso positivo)…</button><button class="btn sm" type="button">Escalar a HSS BHP…</button><button class="btn sm ghost" type="button">Agregar nota</button></div>'+
+ '<div class="row" style="border-top:1px dashed var(--border);padding-top:8px">'+pin(7)+'<button class="btn sm ghost" type="button">Exportar evidencia…</button><button class="btn sm ghost" type="button">Preservar evidencia…</button><span class="mut" style="font-size:11.5px">Requiere permiso y motivo. Queda en auditoría.</span></div></div></div>';
+ $$('#p2list tr[data-i]').forEach(tr=>tr.onclick=()=>p2render(+tr.dataset.i))}
+p2render(0);
+
+/* ---------- P3 ---------- */
+(function(){let s='<rect width="760" height="400" fill="var(--plan)"/>';
+ for(let i=0;i<760;i+=38)s+='<line x1="'+i+'" y1="0" x2="'+i+'" y2="400" stroke="var(--plan-line)" stroke-width=".5"/>';for(let j=0;j<400;j+=38)s+='<line x1="0" y1="'+j+'" x2="760" y2="'+j+'" stroke="var(--plan-line)" stroke-width=".5"/>';
+ s+='<path d="M0 340 C200 300 420 260 760 180" stroke="var(--road)" stroke-width="26" fill="none"/><text x="560" y="205" transform="rotate(-14 560 205)">Camino de acarreo</text>';
+ const P=[380,210];[[-150,-60],[-20,40],[110,-50]].forEach((c,i)=>{const a1=(c[0]-30)*Math.PI/180,a2=(c[0]+30)*Math.PI/180,r=230;
+  s+='<path d="M'+P[0]+' '+P[1]+' L'+(P[0]+r*Math.cos(a1))+' '+(P[1]+r*Math.sin(a1))+' A'+r+' '+r+' 0 0 1 '+(P[0]+r*Math.cos(a2))+' '+(P[1]+r*Math.sin(a2))+'Z" fill="var(--s1)" opacity=".06" stroke="var(--s1)" stroke-opacity=".35" stroke-width="1"/>'});
+ s+='<polygon points="170,80 330,70 340,180 180,190" fill="none" stroke="var(--s1)" stroke-width="1.6"/><text x="180" y="96" style="fill:var(--fg2);font-weight:500">Z-Acceso</text>';
+ s+='<polygon points="440,90 640,110 620,230 450,215" fill="var(--s1)" fill-opacity=".05" stroke="var(--s1)" stroke-width="1.6"/><text x="452" y="108" style="fill:var(--fg2);font-weight:500">Z-Excavación</text>';
+ s+='<circle cx="560" cy="170" r="48" fill="var(--crit)" fill-opacity=".07" stroke="var(--crit)" stroke-dasharray="5 4" stroke-width="1.6"/><text x="520" y="232" style="fill:var(--crit)">Z-Exclusión excavadora (r 12 m)</text>';
+ s+='<rect x="548" y="160" width="26" height="18" rx="3" fill="var(--warn)" opacity=".85"/><text x="561" y="173" text-anchor="middle" style="fill:var(--card);font-size:9px;font-weight:700">EX</text>';
+ s+='<rect x="'+(P[0]-8)+'" y="'+(P[1]-8)+'" width="16" height="16" rx="3" fill="var(--fg)"/><text x="'+(P[0]+12)+'" y="'+(P[1]+4)+'" style="fill:var(--fg);font-weight:600">P-01</text>';
+ const ev=[[300,140,'crit','07:55 · Sin casco'],[520,150,'crit','13:57 · Ingreso a zona restringida'],[600,150,'crit','11:20 · Persona a 9 m de excavadora'],[480,190,'crit','14:31 · Sin casco'],[250,160,'warn','10:52 · Uso de celular'],[510,130,'crit','09:41 · Sin chaleco'],[220,120,'warn','12:10 · Uso de celular'],[640,260,'crit','12:58 · Persona en camino de acarreo'],[470,170,'crit','08:12 · Sin casco']];
+ ev.forEach(e=>{s+='<g data-tip="<b>'+e[3]+'</b><br>Clic resalta el evento en la lista"><circle cx="'+e[0]+'" cy="'+e[1]+'" r="11" fill="transparent"/><circle cx="'+e[0]+'" cy="'+e[1]+'" r="5.5" fill="var(--'+e[2]+')" stroke="var(--card)" stroke-width="2"/></g>'});
+ s+='<g transform="translate(20,370)"><line x1="0" y1="0" x2="76" y2="0" stroke="var(--fg2)" stroke-width="2"/><line x1="0" y1="-4" x2="0" y2="4" stroke="var(--fg2)" stroke-width="2"/><line x1="76" y1="-4" x2="76" y2="4" stroke="var(--fg2)" stroke-width="2"/><text x="84" y="4">20 m</text></g>';
+ $('#p3map').innerHTML=s;
+ $('#p3list').innerHTML=ev.slice().sort((a,b)=>a[3]<b[3]?1:-1).slice(0,6).map((e,i)=>'<div class="it'+(i===0?' on':'')+'" style="grid-template-columns:12px 1fr auto"><span style="width:9px;height:9px;border-radius:50%;background:var(--'+e[2]+');margin-top:6px"></span><div><div class="ti">'+e[3].split(' · ')[1]+'</div><div class="s">'+e[3].split(' · ')[0]+' · P-01</div></div><button class="btn sm ghost" type="button">Revisar</button></div>').join('')})();
+
+/* ---------- P4 ---------- */
+$('#p4kpis').innerHTML=[
+ {l:'Puntos operando',v:'3<small>/ 4</small>',f:'4 activados · tope 10',tip:'<b>KPI-04</b>'},
+ {l:'Disponibilidad agregada',v:'96,9<small>%</small>',f:'mes · meta ≥ 97 %',cls:'warn',sp:[98,97.8,97.5,97.4,97.1,97,96.9],tip:'<b>KPI-11</b>'},
+ {l:'Cámaras en línea',v:'12<small>/ 16</small>',f:'4 por punto',tip:'<b>IND-20</b>'},
+ {l:'Imágenes recibidas',v:'97,2<small>%</small>',f:'de las esperadas · hoy',tip:'<b>IND-24</b> · snapshots recibidos / esperados'},
+ {l:'Incidentes abiertos',v:'2',f:'1 en riesgo de SLA',cls:'warn',tip:'<b>IND-31</b>'},
+ {l:'Almacenamiento 60 días',v:'41<small>%</small>',f:'uso del volumen asignado',sp:[30,32,34,36,38,40,41],tip:'<b>IND-25</b> · DAT-04'}].map(kpi).join('');
+const fleet=[
+ ['P-01','Frente Norte · Plataforma 1','ok','Operando','4/4','Starlink · 48 ms',86,'1,3 d','54 °C · 15 fps','hace 12 s',98.4],
+ ['P-02','Camino de acarreo km 2','ok','Operando','4/4','Starlink · 52 ms',78,'1,2 d','51 °C · 15 fps','hace 8 s',99.1],
+ ['P-03','Acopio Sur','warn','Atención','4/4','Starlink · 61 ms',23,'0,3 d','49 °C · 15 fps','hace 21 s',96.2],
+ ['P-04','Excavación Plataforma 3','crit','Sin enlace','0/4','5G sin cobertura',58,'0,9 d','—','hace 18 min',93.8]];
+$('#p4table').innerHTML='<tr><th>Punto</th><th>Frente</th><th>Estado</th><th>Cámaras</th><th>Enlace</th><th>Batería</th><th>Autonomía</th><th>Borde</th><th>Última señal</th><th class="r">Disp. mes</th></tr>'+
+ fleet.map(f=>'<tr class="click"><td><b>'+f[0]+'</b></td><td>'+f[1]+'</td><td><span class="badge b-'+f[2]+'"><span class="dot"></span>'+f[3]+'</span></td><td>'+f[4]+'</td><td class="'+(f[2]==='crit'?'c-crit':'mut')+'">'+f[5]+'</td><td><span class="bar"><i style="width:'+f[6]+'%;background:'+(f[6]<30?'var(--warn)':'var(--fg2)')+'"></i></span>'+f[6]+' %</td><td class="'+(f[6]<30?'c-warn':'')+'">'+f[7]+'</td><td class="mut">'+f[8]+'</td><td class="'+(f[2]==='crit'?'c-crit':'mut')+'">'+f[9]+'</td><td class="r '+(f[10]<95?'c-crit':'')+'">'+fmt(f[10])+' %</td></tr>').join('')+
+ [5,6,7,8,9,10].map(n=>'<tr><td class="mut">P-'+String(n).padStart(2,'0')+'</td><td class="mut">—</td><td><span class="badge b-off">No activado</span></td><td class="mut" colspan="7">'+(n===5?'Go/No-Go de BHP en evaluación · plazo de entrega según orden':'Disponible para activación con orden de BHP')+'</td></tr>').join('');
+$('#p4thumbs').innerHTML=[
+ {n:'P-01',a:'hace 12 s',o:{people:[{x:.3,y:.62,s:1.3,box:1},{x:.6,y:.56,s:1.1,box:1}]}},
+ {n:'P-02',a:'hace 8 s',o:{dust:1,people:[{x:.5,y:.6,s:1.2,box:1}]}},
+ {n:'P-03',a:'hace 21 s',o:{people:[{x:.4,y:.6,s:1.3,chaleco:false,box:1,bad:'SIN CHALECO'}]},tag:'<span class="badge b-crit">Hallazgo</span>'},
+ {n:'P-04',a:'hace 18 min',o:{stale:1,people:[{x:.4,y:.6,s:1.2}]},tag:'<span class="badge b-off">Última recibida 14:14</span>'}].map(t=>'<div class="thumb">'+scene(t.o)+(t.tag?'<span class="tag">'+t.tag+'</span>':'')+'<div class="cap"><span>'+t.n+' · PTZ-1</span><span>'+t.a+'</span></div></div>').join('');
+$('#p4inc').innerHTML=[['14:14','P-04 · Sin enlace satelital','Respuesta 1 h · quedan 22 min','crit','En riesgo SLA'],['13:47','P-03 · Batería bajo 25 %','Aporte solar bajo por polvo en paneles','warn','Asignado']].map(r=>'<div class="it" style="grid-template-columns:44px 1fr auto"><span class="t">'+r[0]+'</span><div><div class="ti">'+r[1]+'</div><div class="s">'+r[2]+'</div></div><span class="badge b-'+r[3]+'">'+r[4]+'</span></div>').join('');
+
+/* ---------- P5 ---------- */
+$('#p5cams').innerHTML=[
+ ['PTZ-1 · IA','Z-Acceso',{people:[{x:.3,y:.62,s:1.4,box:1},{x:.62,y:.58,s:1.2,box:1}]},'hace 12 s'],
+ ['PTZ-2 · IA','Z-Excavación',{people:[{x:.35,y:.62,s:1.5,casco:false,box:1,bad:'SIN CASCO'}]},'hace 9 s'],
+ ['PTZ-3 · IA','Z-Exclusión',{zone:1,people:[{x:.25,y:.62,s:1.3,box:1}]},'hace 14 s'],
+ ['Superior · PTZ 12×','Inspección',{machine:true,people:[{x:.5,y:.6,s:2.2}]},'vivo 03:12 restantes']].map((c,i)=>'<div class="thumb">'+scene(c[2])+'<span class="tag">'+(i===3?'<span class="badge b-crit"><span class="dot"></span>En vivo · 1,8 Mbps</span>':'<span class="badge b-mut">Snapshot</span>')+'</span><div class="cap"><span>'+c[0]+' · '+c[1]+'</span><span>'+c[3]+'</span></div></div>').join('');
+(function(){const rows=[['Batería (SOC)','%',[92,90,88,85,82,80,79,80,84,88,91,93,92,90,88,86],'86 %','autonomía 1,3 d'],['Generación solar','W',[0,0,0,0,0,40,180,320,410,450,430,380,260,90,0,0],'380 W','hoy 3,9 kWh'],['Latencia del enlace','ms',[46,47,49,52,48,47,45,50,61,48,47,49,48,52,47,48],'48 ms','Starlink · principal'],['Temperatura del borde','°C',[38,36,35,34,34,36,42,48,52,54,54,53,50,45,41,39],'54 °C','límite 70 °C']];
+ $('#p5tele').innerHTML=rows.map(r=>'<div style="display:grid;grid-template-columns:1fr auto;gap:0 8px;align-items:end"><span style="font-size:12px;color:var(--fg2)">'+r[0]+'</span><span class="num" style="font-weight:600;font-size:13px">'+r[3]+'</span><div style="grid-column:1/-1" data-tip="<b>'+r[0]+'</b><br>Últimas 24 h · '+r[4]+'">'+spark(r[2],'var(--s1)')+'</div><span class="mut" style="font-size:11px;grid-column:1/-1">'+r[4]+'</span></div>').join('')})();
+$('#p5events').innerHTML='<tr><th>Captura</th><th>Tipo</th><th>Cámara</th><th>Zona</th><th>Revisión</th></tr>'+alerts.filter(a=>a.p==='P-01').map(a=>'<tr><td class="mono">'+a.t+'</td><td>'+a.type+'</td><td>'+a.cam+'</td><td class="mut">'+a.z+'</td><td>'+stBadge(a.st)+'</td></tr>').join('');
+
+/* ---------- P6 ---------- */
+$('#p6kpis').innerHTML=[
+ {l:'Cumplimiento EPP',v:'93,1<small>%</small>',f:'▲ 0,8 pts vs semana anterior',sp:[92.1,92.6,93.4,92.9,93.8,93.0,93.1],tip:'<b>IND-03</b>'},
+ {l:'Observaciones',v:'8.912',f:'personas detectadas, sin identificar',tip:'<b>IND-09</b> · conteo no nominativo'},
+ {l:'Incumplimientos EPP',v:'612',f:'81 % revisados · 9 % descartados',cls:'crit',tip:'<b>IND-04</b>'},
+ {l:'Día vs noche',v:'94,0<small>%</small> / 90,2<small>%</small>',f:'la noche baja 3,8 pts',tip:'<b>IND-08</b>'},
+ {l:'Zonas restringidas',v:'17',f:'ingresos · 12 en Z-Exclusión',tip:'<b>IND-05</b>'},
+ {l:'Persona-equipo móvil',v:'12',f:'a menos de 12 m',tip:'<b>IND-06</b> · regla TBD-03'}].map(kpi).join('');
+(function(){const rows=['P-01 · Z-Acceso','P-01 · Z-Excavación','P-02 · Z-Camino acarreo','P-03 · Z-Acopio Sur','P-04 · Z-Plataforma 3'];const base=[4,7,5,9,6];
+ const ramp=['--h0','--h1','--h2','--h3','--h4','--h5'],cuts=[2,4,6,9,12];const bin=v=>{let i=0;while(i<cuts.length&&v>=cuts[i])i++;return i};
+ let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+ const L=160,T=8,cw=(900-L-10)/24,ch=36;let s='';
+ rows.forEach((r,ri)=>{s+='<text x="'+(L-8)+'" y="'+(T+ri*ch+ch/2+3)+'" text-anchor="end" style="fill:var(--fg2)">'+r+'</text>';
+  for(let h=0;h<24;h++){const peak=(h===7||h===8||h===19||h===20)?6:(h<7||h>20)?2:0;const v=Math.max(0,base[ri]+peak+(rnd()*4-2));
+   s+='<rect x="'+(L+h*cw+1)+'" y="'+(T+ri*ch+1)+'" width="'+(cw-2)+'" height="'+(ch-2)+'" rx="3" fill="var('+ramp[bin(v)]+')" data-tip="<b>'+r+'</b><br>'+String(h).padStart(2,'0')+':00–'+String(h).padStart(2,'0')+':59<br>Incumplimiento: '+fmt(v)+' %<br>Clic abre los hallazgos"/>'}});
+ for(let h=0;h<24;h+=2)s+='<text x="'+(L+h*cw+cw/2)+'" y="'+(T+rows.length*ch+14)+'" text-anchor="middle">'+String(h).padStart(2,'0')+'</text>';
+ [8,20].forEach(h=>{s+='<line x1="'+(L+h*cw)+'" x2="'+(L+h*cw)+'" y1="'+(T-4)+'" y2="'+(T+rows.length*ch+2)+'" stroke="var(--fg)" stroke-dasharray="3 3" stroke-width="1"/>'});
+ s+='<text x="'+(L+14*cw)+'" y="'+(T+rows.length*ch+28)+'" text-anchor="middle">Turno día 08–20 · líneas = cambio de turno</text>';
+ $('#p6heat').innerHTML=s;
+ $('#hmLegend').innerHTML=['< 2 %','2–4','4–6','6–9','9–12','≥ 12 %'].map((t,i)=>'<span><i style="background:var('+ramp[i]+');border:1px solid var(--border)"></i>'+t+'</span>').join('')})();
+(function(){const day=[93.2,93.8,92.9,94.1,94.6,93.5,94.0,94.4,93.7,94.9,94.2,93.9,94.8,94.0],night=[89.1,90.2,88.7,90.5,91.0,89.8,90.4,89.6,90.9,91.2,89.9,90.6,91.1,90.2];
+ const W=360,H=190,L=30,R=8,T=10,B=24,mn=86,mx=97;const x=i=>L+i*(W-L-R)/13,y=v=>T+(mx-v)/(mx-mn)*(H-T-B);let s='';
+ [88,90,92,94,96].forEach(v=>{s+='<line class="gl" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="'+(L-5)+'" y="'+(y(v)+3)+'" text-anchor="end">'+v+'</text>'});
+ s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(95)+'" y2="'+y(95)+'" stroke="var(--fg2)" stroke-dasharray="4 3"/><text x="'+(W-R)+'" y="'+(y(95)-4)+'" text-anchor="end">ref. 95 %</text>';
+ [[day,'--s1'],[night,'--s2']].forEach(([d,c])=>{s+='<path d="'+d.map((v,i)=>(i?'L':'M')+x(i)+' '+y(v)).join(' ')+'" fill="none" stroke="var('+c+')" stroke-width="2" stroke-linejoin="round"/><circle cx="'+x(13)+'" cy="'+y(d[13])+'" r="4" fill="var('+c+')" stroke="var(--card)" stroke-width="2"/>'});
+ [0,4,8,13].forEach(i=>{s+='<text x="'+x(i)+'" y="'+(H-6)+'" text-anchor="middle">'+(i+1)+'-ene</text>'});
+ day.forEach((v,i)=>{s+='<rect x="'+(x(i)-12)+'" y="'+T+'" width="24" height="'+(H-T-B)+'" fill="transparent" data-tip="<b>'+(i+1)+'-ene-2027</b><br>Día: '+fmt(v)+' %<br>Noche: '+fmt(night[i])+' %"/>'});
+ $('#p6line').innerHTML=s})();
+(function(){const d=[['Sin casco',48],['Sin chaleco',39],['Uso de celular',21],['Ingreso a zona restringida',17],['Persona-equipo móvil',12],['Celular en zona prohibida',6]];const W=360,L=150,mx=50,bh=18,g=10;let s='';
+ d.forEach((r,i)=>{const y=6+i*(bh+g);const w=(W-L-34)*r[1]/mx;s+='<text x="0" y="'+(y+13)+'" style="fill:var(--fg2)">'+r[0]+'</text><rect x="'+L+'" y="'+y+'" width="'+(W-L-34)+'" height="'+bh+'" rx="4" fill="var(--muted)"/><rect x="'+L+'" y="'+y+'" width="'+w+'" height="'+bh+'" rx="4" fill="var(--s1)" data-tip="<b>'+r[0]+'</b><br>'+r[1]+' hallazgos en 7 días"/><text x="'+(W-2)+'" y="'+(y+13)+'" text-anchor="end" style="fill:var(--fg);font-weight:600">'+r[1]+'</text>'});
+ $('#p6types').innerHTML=s})();
+$('#p6cond').innerHTML='<tr><th>Condición</th><th class="r">Hallazgos</th><th class="r">Descartados</th></tr>'+[['Normal · sol',382,'6 %',''],['Contraluz',71,'11 %',''],['Polvo en suspensión',64,'18 %','c-warn'],['Noche · torres',95,'14 %','']].map(r=>'<tr><td>'+r[0]+'</td><td class="r">'+r[1]+'</td><td class="r '+r[3]+'">'+r[2]+'</td></tr>').join('')+'<tr><td colspan="3" class="mut" style="white-space:normal;font-size:11.5px">Descartados = falsos positivos según revisión humana. Un valor alto indica un ajuste de modelo o de regla.</td></tr>';
+$('#p6zones').innerHTML='<tr><th>Zona</th><th>Punto</th><th>Cumplimiento EPP</th><th>Tendencia 7 días</th><th class="r">Observaciones</th><th class="r">Incumplimientos</th><th class="r">Ingresos restringida</th></tr>'+[
+ ['Z-Acopio Sur','P-03',88.4,[89,88,87.5,88.9,88.1,88.6,88.4],1611,187,'—'],['Z-Excavación','P-01',91.9,[91,92.4,91.2,92,91.5,92.3,91.9],2240,181,'12'],['Z-Plataforma 3','P-04',92.6,[93,92.1,92.8,92.4,93.1,92.2,92.6],1288,95,'2'],['Z-Camino acarreo','P-02',95.1,[94.6,95.2,94.9,95.4,95,95.3,95.1],1702,83,'3'],['Z-Acceso','P-01',96.0,[95.5,96.2,95.8,96.4,95.9,96.1,96],2071,66,'—']].map(r=>'<tr><td><b>'+r[0]+'</b></td><td class="mut">'+r[1]+'</td><td><span class="bar" style="width:110px"><i style="width:'+((r[2]-80)/20*100)+'%;background:'+(r[2]<90?'var(--crit)':r[2]<95?'var(--warn)':'var(--ok)')+'"></i></span><b>'+fmt(r[2])+' %</b></td><td style="width:140px">'+spark(r[3],'var(--s1)')+'</td><td class="r">'+r[4].toLocaleString('es-CL')+'</td><td class="r">'+r[5]+'</td><td class="r">'+r[6]+'</td></tr>').join('');
+
+/* ---------- P7 ---------- */
+const stK=s=>({ok:'<span class="badge b-ok">Cumple</span>',warn:'<span class="badge b-warn">En riesgo</span>',crit:'<span class="badge b-crit">No cumple</span>',tbd:'<span class="badge b-mut">Meta por definir</span>'})[s];
+$('#p7perf').innerHTML='<tr><th>KPI</th><th>Indicador</th><th class="r">Valor</th><th>Meta</th><th>Estado</th><th>Últimos 6 meses</th><th>Evidencia</th></tr>'+[
+ ['KPI-10','Disponibilidad de plataforma','99,6 %','≥ 95 %','ok',[99.1,99.4,99.8,99.2,99.5,99.6]],
+ ['KPI-11','Disponibilidad de puntos (agregada)','96,9 %','≥ 97 %','warn',[98.2,97.9,97.6,97.4,97.1,96.9]],
+ ['KPI-11','Puntos bajo 95 %','1 (P-04)','0','crit',[0,0,0,1,1,1]],
+ ['KPI-12','Precisión de alertas (operativa)','91,2 %','≥ 90 % (piso)','ok',[88.1,89.4,90.2,90.8,91,91.2]],
+ ['KPI-13','Detección casco y chaleco','86,0 %','≥ 85 % ± 3','ok',[82,83.5,84.2,85.1,85.6,86]],
+ ['KPI-14','Detección EPP pequeño','—','TBD-01','tbd',[1,1,1,1,1,1]],
+ ['KPI-15','Críticos publicados en ≤ 2 min','96,4 %','≥ 95 %','ok',[94.2,95.1,95.8,96,96.2,96.4]],
+ ['KPI-16','Dashboards: disponibilidad · edad máx.','99,8 % · 31 min','≥ 95 % · 30 min','warn',[30,29,30,28,30,31]],
+ ['KPI-17','Evidencia válida y trazable','98,7 %','≥ 95 %','ok',[97.5,98,98.2,98.4,98.6,98.7]]].map(r=>'<tr><td class="mono">'+r[0]+'</td><td>'+r[1]+'</td><td class="r"><b>'+r[2]+'</b></td><td class="mut">'+r[3]+'</td><td>'+stK(r[4])+'</td><td style="width:120px">'+(r[4]==='tbd'?'<span class="mut">—</span>':spark(r[5],'var(--fg3)'))+'</td><td><button class="btn sm ghost" type="button">Ver</button></td></tr>').join('');
+(function(){const b=[['0–30',210],['30–60',402],['60–90',151],['90–120',58],['120–180',19],['> 180',12]];const W=480,H=200,L=34,B=34,T=14,mx=420;const bw=(W-L-10)/b.length;const y=v=>H-B-(v/mx)*(H-B-T);let s='';
+ [0,100,200,300,400].forEach(v=>{s+='<line class="gl" x1="'+L+'" x2="'+W+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="'+(L-5)+'" y="'+(y(v)+3)+'" text-anchor="end">'+v+'</text>'});
+ b.forEach((r,i)=>{const x=L+i*bw+4;const late=i>=4;s+='<rect x="'+x+'" y="'+y(r[1])+'" width="'+(bw-8)+'" height="'+(y(0)-y(r[1]))+'" rx="4" fill="'+(late?'var(--s2)':'var(--s1)')+'" data-tip="<b>'+r[0]+' s</b><br>'+r[1]+' eventos ('+fmt(r[1]/852*100)+' %)"/><text x="'+(x+(bw-8)/2)+'" y="'+(y(r[1])-4)+'" text-anchor="middle" style="fill:var(--fg)">'+r[1]+'</text><text x="'+(x+(bw-8)/2)+'" y="'+(H-B+14)+'" text-anchor="middle">'+r[0]+'</text>'});
+ const xl=L+4*bw;s+='<line x1="'+xl+'" x2="'+xl+'" y1="'+T+'" y2="'+(H-B)+'" stroke="var(--fg)" stroke-dasharray="4 3"/><text x="'+(xl-4)+'" y="'+(T+8)+'" text-anchor="end" style="fill:var(--fg)">2 min · 96,4 % en plazo</text><text x="'+(xl+4)+'" y="'+(T+8)+'">31 fuera de plazo</text>';
+ s+='<text x="'+((W+L)/2)+'" y="'+(H-4)+'" text-anchor="middle">segundos desde la captura · mediana 41 s · p95 112 s</text>';$('#p7lat').innerHTML=s})();
+(function(){const d=[['P-01',98.4],['P-02',99.1],['P-03',96.2],['P-04',93.8],['Agregada',96.9]];const W=480,H=200,L=64,R=40,T=8,mn=90,mx=100;const x=v=>L+(v-mn)/(mx-mn)*(W-L-R);const bh=24,g=10;let s='';
+ [90,92,94,96,98,100].forEach(v=>{s+='<line class="gl" x1="'+x(v)+'" x2="'+x(v)+'" y1="'+T+'" y2="'+(T+5*(bh+g))+'"/><text x="'+x(v)+'" y="'+(T+5*(bh+g)+12)+'" text-anchor="middle">'+v+'</text>'});
+ d.forEach((r,i)=>{const y=T+i*(bh+g);const meta=i===4?97:95;const bad=r[1]<meta;s+='<text x="'+(L-8)+'" y="'+(y+16)+'" text-anchor="end" style="fill:var(--fg2)'+(i===4?';font-weight:600':'')+'">'+r[0]+'</text><rect x="'+L+'" y="'+y+'" width="'+(x(r[1])-L)+'" height="'+bh+'" rx="4" fill="var(--s1)" opacity="'+(i===4?1:.85)+'" data-tip="<b>'+r[0]+'</b><br>'+fmt(r[1])+' % · meta ≥ '+meta+' %"/><line x1="'+x(meta)+'" x2="'+x(meta)+'" y1="'+(y-3)+'" y2="'+(y+bh+3)+'" stroke="var(--fg)" stroke-width="2"/><text x="'+(x(r[1])+6)+'" y="'+(y+16)+'" style="fill:'+(bad?'var(--crit)':'var(--fg)')+';font-weight:600">'+fmt(r[1])+(bad?' ✕':'')+'</text>'});
+ s+='<text x="'+L+'" y="'+(H-2)+'">Línea vertical = meta del punto (95 %) o agregada (97 %)</text>';$('#p7avail').innerHTML=s})();
+$('#p7camp').innerHTML='<tr><th>Campaña</th><th>Muestra</th><th class="r">Precisión</th><th class="r">Detección</th><th>Estado</th></tr>'+[['C1 · fin del ajuste fino','1.200 etiquetas','91,4 %','86,0 %','<span class="badge b-ok">Cerrada</span>'],['C2 · mes 3','por definir','—','—','<span class="badge b-mut">Planificada</span>']].map(r=>'<tr><td>'+r[0]+'</td><td class="mut">'+r[1]+'</td><td class="r">'+r[2]+'</td><td class="r">'+r[3]+'</td><td>'+r[4]+'</td></tr>').join('')+'<tr><td colspan="5" class="mut" style="white-space:normal;font-size:11.5px">BHP mide KPI-12 y KPI-13 con una muestra etiquetada. La precisión operativa (revisión humana) es solo una señal temprana.</td></tr>';
+$('#p7biz').innerHTML='<tr><th>KPI</th><th>Indicador</th><th class="r">Valor</th><th>Meta</th><th>Estado</th></tr>'+[['KPI-01','Entregables aceptados','100 %','100 %','ok'],['KPI-02','Hitos de fase en fecha','100 %','100 %','ok'],['KPI-03','Controles de privacidad conformes','100 %','100 %','ok'],['KPI-04','Cobertura de puntos','75 %','100 %','crit'],['KPI-05','Reportes en plazo','97,8 %','≥ 95 %','ok'],['KPI-06','Recuperación (RTO · RPO)','sin eventos','48 h · 24 h','ok'],['KPI-07','Incidentes en SLA','92,3 %','≥ 95 %','warn']].map(r=>'<tr><td class="mono">'+r[0]+'</td><td>'+r[1]+'</td><td class="r"><b>'+r[2]+'</b></td><td class="mut">'+r[3]+'</td><td>'+stK(r[4])+'</td></tr>').join('');
+
+/* ---------- P8 ---------- */
+$('#p8list').innerHTML='<tr><th>Período</th><th>Generado</th><th>Entrega</th><th>Idioma</th><th>Formato</th><th></th></tr>'+[
+ ['13-ene-2027','14-ene 06:00','ok','En plazo','ES','PDF · XLSX'],['12-ene-2027','13-ene 06:00','ok','En plazo','ES','PDF · XLSX'],['11-ene-2027','12-ene 07:42','warn','Atrasado 1 h 42 min','ES','PDF · XLSX'],['10-ene-2027','11-ene 06:00','ok','En plazo','ES · EN','PDF · XLSX'],['09-ene-2027','10-ene 06:00','ok','En plazo','ES','PDF · XLSX']].map((r,i)=>'<tr class="'+(i===0?'hl':'')+'"><td><b>'+r[0]+'</b></td><td class="mono mut">'+r[1]+'</td><td><span class="badge b-'+r[2]+'">'+r[3]+'</span></td><td>'+r[4]+'</td><td class="mut">'+r[5]+'</td><td><button class="btn sm ghost" type="button">Ver</button><button class="btn sm ghost" type="button">Descargar</button></td></tr>').join('');
+$('#p8prev').innerHTML=[['1','Resumen del día','42 críticos · 97 no críticos · cumplimiento 93,4 %'],['2','Hallazgos críticos','Lista con evidencia anonimizada y decisión humana'],['3','Hallazgos no críticos','Requerido por PUB-03'],['4','Tendencias','Por zona, turno y hora'],['5','Estado de puntos y cámaras','Disponibilidad, caídas e incidentes'],['6','Pendientes','Hallazgos sin revisión al cierre']].map(r=>'<div style="display:grid;grid-template-columns:22px 1fr;gap:8px;padding:5px 0;border-bottom:1px solid var(--border)"><span class="mono mut">'+r[0]+'</span><div><b style="font-weight:500">'+r[1]+'</b><div class="mut" style="font-size:11.5px">'+r[2]+'</div></div></div>').join('');
+
+/* ---------- P9 ---------- */
+$('#p9editor').innerHTML='<div class="thumb" style="border:0;border-radius:0;aspect-ratio:16/8.4;position:relative">'+scene({machine:true,people:[{x:.28,y:.62,s:1.4}]})+
+ '<svg viewBox="0 0 320 168" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path d="M150 86 L300 78 L316 132 L168 142Z" fill="rgba(239,68,68,.16)" stroke="#ef4444" stroke-width="1.5"/>'+[[150,86],[300,78],[316,132],[168,142]].map(p=>'<rect x="'+(p[0]-3)+'" y="'+(p[1]-3)+'" width="6" height="6" fill="#fff" stroke="#ef4444" stroke-width="1.2"/>').join('')+
+ '<path d="M20 120 L120 112 L130 160 L14 166Z" fill="rgba(59,130,246,.12)" stroke="#3b82f6" stroke-width="1.2" stroke-dasharray="4 3"/><text x="24" y="130" font-size="7" fill="#fff" font-family="sans-serif">Z-Acceso (publicada)</text><text x="170" y="96" font-size="7" fill="#fff" font-family="sans-serif" font-weight="700">Z-Exclusión excavadora (borrador)</text></svg>'+
+ '<div class="cap"><span>P-01 · PTZ-3 · imagen de referencia anonimizada</span><span>Clic agrega un vértice · doble clic cierra</span></div></div>';
+$('#p9rules').innerHTML='<tr><th>Evento</th><th>Severidad</th><th>Regla</th><th class="r">Confianza mín.</th><th>Origen</th><th>Activo</th></tr>'+[
+ ['Sin casco','crit','Persona sin casco ≥ 3 s en zona de monitoreo','0,80','DET-02'],['Sin chaleco reflectante','crit','Persona sin chaleco ≥ 3 s','0,80','DET-02'],['Ingreso a zona restringida','crit','Centro de la persona dentro del polígono','0,70','DET-06'],['Persona-equipo móvil','crit','Distancia < 12 m con equipo en movimiento','0,70','DET-07 · TBD-03'],['Celular en zona prohibida','crit','Uso de celular dentro de zona marcada','0,75','DET-08'],['Uso de celular','warn','Fuera de zona prohibida · solo reporte diario','0,75','DET-08']].map(r=>'<tr><td>'+r[0]+'</td><td>'+(r[1]==='crit'?'<span class="badge b-crit">Crítico</span>':'<span class="badge b-warn">No crítico</span>')+'</td><td class="mut">'+r[2]+'</td><td class="r">'+r[3]+'</td><td class="mono mut">'+r[4]+'</td><td><span class="sw"></span></td></tr>').join('');
+
+/* ---------- Tablas de especificación ---------- */
+const SPEC={
+ global:[
+  ['Ruta de navegación','Indica la pantalla actual dentro de la Torre de Control.','<li><b>Clic en "Torre de Control"</b>: vuelve a la vista que integra las tres Olas.</li>','VIS-01 INT-07'],
+  ['Período','Define el rango de tiempo de todos los componentes de la pantalla.','<li><b>Turno actual / Hoy / 7 días / 30 días</b>: aplica el rango y actualiza la URL.</li><li><b>Personalizado</b>: abre un calendario con fecha y hora de inicio y fin. Máximo 60 días (retención).</li>','DET-14 DAT-04'],
+  ['Turno','Filtra por turno de trabajo.','<li><b>Todos / Día / Noche</b>: aplica el filtro. Los horarios de turno se configuran en P9.</li>','DET-14 DET-12'],
+  ['Punto','Filtra por punto de monitoreo. Muestra solo puntos activados.','<li><b>Selección múltiple</b>: aplica el filtro a todos los componentes.</li>','ALC-03 ARQ-18'],
+  ['Frescura del dato','Muestra la hora del último cálculo y el tiempo al próximo refresco. Si la edad supera 30 min, el punto cambia a ámbar y aparece un aviso.','<li><b>Actualizar</b>: pide un nuevo cálculo. No reduce el intervalo programado.</li>','VIS-07 KPI-16'],
+  ['Marca de datos simulados','Aparece en desarrollo, pruebas y piloto off-site. No aparece en producción.','<li>Sin acción.</li>','ARQ-10'],
+  ['Idioma','Cambia el idioma de la interfaz.','<li><b>ES / EN</b>: cambia textos y formatos de fecha y número. La preferencia queda en el perfil.</li>','VIS-15* TBD-15'],
+  ['Usuario','Muestra las iniciales y el rol.','<li><b>Clic</b>: abre el menú con rol, idioma, ayuda y cerrar sesión.</li>','VIS-14 SEG-02 INT-03*'],
+  ['Franja de privacidad','Recuerda las reglas de uso en cada pantalla. No se puede cerrar.','<li>Sin acción. El enlace "Su acceso queda registrado" abre la política de uso.</li>','PRI-05 PRI-10 IA-13']],
+ p1:[
+  ['Fila de indicadores','Muestra 6 indicadores del turno con una tendencia corta. Un borde de color marca el estado que requiere atención.','<li><b>Clic en una tarjeta</b>: abre la pantalla de detalle con el mismo filtro. Críticos y Pendientes → P2. Cumplimiento → P6. Plazo y disponibilidad → P7. Puntos → P4.</li><li><b>Pasar el cursor</b>: muestra la definición del indicador.</li>','IND-01 IND-10 IND-03 KPI-15 KPI-11 KPI-04'],
+  ['Mapa de puntos','Muestra la ubicación y el estado de cada punto. Los puntos sin activar aparecen con borde punteado.','<li><b>Clic en un punto</b>: abre P5 del punto.</li><li><b>Pasar el cursor</b>: muestra estado, frente y última señal.</li>','ALC-03 ALC-06 OPS-02'],
+  ['Alertas críticas del turno','Lista los hallazgos críticos, el más nuevo arriba. Un hallazgo nuevo se marca con borde rojo durante 60 s. Cada fila muestra el plazo de publicación.','<li><b>Clic en una alerta</b>: abre P2 con la alerta seleccionada.</li><li><b>Silenciar sonido</b>: desactiva el aviso sonoro en este navegador.</li><li><b>Ver todas</b>: abre P2 con el filtro del turno.</li>','PUB-01 PUB-02 PUB-08 IND-01'],
+  ['Hallazgos por hora','Barras de críticos y no críticos por hora del turno. Ayuda a ver los cambios de turno.','<li><b>Pasar el cursor</b>: muestra los valores de la hora.</li><li><b>Clic en una barra</b>: abre P2 filtrado por esa hora.</li>','DET-14 PUB-03'],
+  ['Salud del sistema','Resume cámaras, enlace, energía, cómputo de borde y plataforma. Muestra solo lo que necesita atención.','<li><b>Abrir flota</b>: abre P4.</li><li><b>Clic en una fila</b>: abre P4 filtrado por el componente.</li>','OPS-03 HW-30 HW-40 KPI-10']],
+ p2:[
+  ['Filtros y búsqueda','Filtra la lista por tipo, severidad, estado de revisión, zona y cámara. La búsqueda acepta el ID del hallazgo.','<li><b>Cambiar un filtro</b>: actualiza la lista y la URL.</li><li><b>Limpiar filtros</b>: vuelve al filtro por defecto (Hoy, Pendiente primero).</li>','PUB-05 DET-10*'],
+  ['Lista de hallazgos','Muestra cada hallazgo con hora de captura, tipo, severidad, ubicación, latencia y estado. La latencia sobre 2 min aparece en rojo.','<li><b>Clic en una fila</b>: carga el detalle a la derecha.</li><li><b>Clic en un encabezado</b>: ordena por esa columna.</li><li><b>Teclas J / K</b>: pasa al hallazgo siguiente o anterior.</li>','PUB-01 PUB-05 KPI-15'],
+  ['Visor de evidencia','Muestra la imagen o el clip anonimizado con cajas y zonas. La imagen ya llega anonimizada desde el borde.','<li><b>Clip ±10 s</b>: reproduce el clip del evento.</li><li><b>Cuadro anterior / siguiente</b>: avanza de a un cuadro.</li><li><b>Cajas / Zonas</b>: muestra u oculta las capas.</li><li><b>Ampliar</b>: abre el visor en pantalla completa.</li><li>No hay control para quitar la anonimización.</li>','PUB-04 PRI-01 PRI-03 TBD-04'],
+  ['Metadatos','Muestra tipo, zona, hora de captura y de publicación, condición, confianza, versión del modelo y de las reglas, y coordenadas.','<li><b>Clic en la versión</b>: abre P9, pestaña Modelos.</li>','PUB-05 DAT-02 IA-11'],
+  ['Decisión humana','Registra la decisión de una persona sobre el hallazgo. La decisión guarda usuario, hora y motivo.','<li><b>Confirmar hallazgo</b>: estado Confirmada. Cuenta como alerta correcta para IND-12.</li><li><b>Descartar</b>: abre un diálogo con motivo obligatorio (falso positivo, duplicado, fuera de zona, otro). Estado Descartada.</li><li><b>Escalar a HSS BHP</b>: abre un diálogo con destinatario y nota. Envía un aviso. Estado Escalada.</li><li><b>Agregar nota</b>: agrega texto a la trazabilidad.</li>','PUB-08 IA-13 KPI-12 IND-12'],
+  ['Trazabilidad','Línea de tiempo desde la captura hasta el reporte. Cada paso muestra hora y sistema o usuario.','<li><b>Pasar el cursor por un paso</b>: muestra el detalle técnico (ID de mensaje, host de borde).</li>','PUB-09 DAT-03'],
+  ['Exportar y preservar','Acciones de evidencia con permiso especial.','<li><b>Exportar evidencia</b>: pide motivo y genera un archivo con marca de agua. Queda en auditoría.</li><li><b>Preservar evidencia</b>: pide motivo (incidente, investigación, requerimiento legal). La evidencia no se elimina a los 60 días.</li>','DAT-05 DAT-06 DAT-11 SEG-04']],
+ p3:[
+  ['Selector de punto y plano','Muestra el plano del área del punto con su escala. El plano usa coordenadas reales del carro.','<li><b>Cambiar punto</b> (filtro global): carga el plano del punto.</li>','HW-14* PUB-04'],
+  ['Capas','Activa o desactiva capas del plano.','<li><b>Zonas</b>: polígonos de monitoreo, restringidos y de exclusión.</li><li><b>Cobertura</b>: campo visual de cada cámara.</li><li><b>Eventos</b>: un marcador por hallazgo.</li><li><b>Mapa de calor</b>: densidad de hallazgos del período.</li><li><b>Equipos</b>: posición de equipos detectados (si la regla persona-equipo está activa).</li>','DET-04 VIS-08 DET-07*'],
+  ['Controles de vista','Cambian el encuadre del plano.','<li><b>+ / −</b>: acerca o aleja. También con la rueda del mouse.</li><li><b>Arrastrar</b>: mueve el plano.</li><li><b>Restablecer</b>: vuelve al encuadre inicial.</li>','—'],
+  ['Línea de tiempo','Muestra los eventos acumulados hasta la hora elegida.','<li><b>Arrastrar el control</b>: cambia la hora.</li><li><b>Reproducir</b>: avanza 15 min por segundo.</li><li><b>Día / Noche</b>: cambia al rango del turno.</li>','DET-14 DET-12'],
+  ['Eventos en el mapa','Lista los eventos visibles en el plano.','<li><b>Clic en un evento</b>: resalta el marcador.</li><li><b>Revisar</b>: abre P2 con el hallazgo.</li><li><b>Clic en un marcador del plano</b>: selecciona el evento en la lista.</li>','PUB-04 PUB-05'],
+  ['Leyenda','Explica colores y trazos. Cada estado usa color y forma.','<li>Sin acción.</li>','—']],
+ p4:[
+  ['Indicadores de flota','Muestra puntos operando, disponibilidad agregada, cámaras en línea, imágenes recibidas, incidentes y uso del almacenamiento.','<li><b>Clic en una tarjeta</b>: filtra la tabla o abre P7.</li>','KPI-04 KPI-11 IND-20 IND-24 IND-25 IND-31'],
+  ['Tabla de flota','Una fila por punto, hasta 10. Muestra estado, cámaras, enlace, batería, autonomía, borde, última señal y disponibilidad del mes.','<li><b>Clic en una fila</b>: abre P5.</li><li><b>Clic en un encabezado</b>: ordena.</li><li><b>Estado</b>: filtra por estado.</li><li><b>Exportar CSV</b>: descarga la tabla (queda en auditoría).</li>','OPS-02 HW-30 HW-31* HW-40 HW-43* ALC-03 ALC-04'],
+  ['Última imagen de cada punto','Muestra el último snapshot anonimizado de la cámara principal. Si la imagen tiene más de 5 min, aparece en gris con la hora.','<li><b>Clic en una imagen</b>: abre P5 con la cámara.</li>','VIS-02* DIF-02 PRI-01'],
+  ['Incidentes técnicos','Lista los incidentes abiertos con plazo de SLA restante.','<li><b>Clic en un incidente</b>: abre el detalle con causa, responsable y acciones.</li><li><b>Registrar incidente</b>: abre un formulario (punto, componente, descripción).</li>','OPS-11 OPS-14 KPI-07 OPS-04*'],
+  ['Mantenciones programadas','Muestra las ventanas de mantención. Las horas en mantención no cuentan como indisponibilidad.','<li><b>Clic</b>: abre el detalle y el plan preventivo.</li>','OPS-08 OPS-09 OPS-13 KPI-10']],
+ p5:[
+  ['Encabezado del punto','Muestra estado, fecha de activación, versión del modelo y de las reglas, y coordenadas.','<li><b>Ver zonas del punto</b>: abre P9 filtrado por el punto.</li><li><b>Reportar falla</b>: abre el formulario de incidente con el punto ya elegido.</li>','HW-13 IA-11 OPS-11'],
+  ['Cuadrícula de cámaras','Muestra las 4 cámaras: 3 PTZ con IA y la cámara superior. Por defecto muestra snapshots cada 30 s.','<li><b>1 × 1 / 2 × 2</b>: cambia la disposición.</li><li><b>Snapshot / En vivo</b>: En vivo abre una sesión de video de 5 min por cámara y muestra el consumo de enlace. Al terminar, vuelve a snapshot.</li><li><b>Clic en una cámara</b>: la amplía.</li>','VIS-02* VIS-03* DIF-02 HW-01 HW-02'],
+  ['Control PTZ de la cámara superior','Permite mover la cámara para inspección visual. Solo un usuario a la vez.','<li><b>Tomar control</b>: bloquea la cámara para el usuario por 5 min. El estado cambia a "En uso por AN".</li><li><b>Flechas / HOME</b>: mueven la cámara o la llevan a la posición de vigilancia.</li><li><b>Zoom + / −</b>: zoom óptico.</li><li><b>Presets</b>: llevan la cámara a una posición guardada. <b>Guardar preset</b> solo para admin.</li><li>Al terminar la sesión, la cámara vuelve a vigilancia. El sistema registra cada movimiento.</li>','VIS-04 HW-03* DIF-01 SEG-04'],
+  ['Telemetría 24 h','Muestra batería, generación solar, latencia del enlace y temperatura del borde.','<li><b>Pasar el cursor</b>: muestra el valor de la hora.</li>','HW-31* HW-33* HW-43* HW-23* OPS-03'],
+  ['Hallazgos recientes del punto','Lista los hallazgos del punto en el período.','<li><b>Ver en Alertas</b>: abre P2 filtrado por el punto.</li>','VIS-05']],
+ p6:[
+  ['Filtros de análisis','Agregan zona, tipo de EPP o conducta y condición de captura a los filtros globales.','<li><b>Abrir en Power BI</b>: abre el informe equivalente (si BHP elige Power BI para esta vista).</li><li><b>Exportar</b>: descarga los datos agregados en XLSX.</li>','VIS-06 DAT-12'],
+  ['Indicadores del período','Muestra cumplimiento EPP, observaciones, incumplimientos, día vs noche, ingresos a zona restringida e interacciones persona-equipo.','<li><b>Clic en una tarjeta</b>: aplica el filtro al resto de la pantalla.</li>','IND-03 IND-04 IND-05 IND-06 IND-08 IND-09'],
+  ['Mapa de calor zona × hora','Muestra el porcentaje de observaciones con incumplimiento. Un color más oscuro indica más incumplimiento. Las líneas marcan los cambios de turno.','<li><b>Pasar el cursor</b>: muestra zona, hora y valor.</li><li><b>Clic en una celda</b>: abre P2 filtrado por zona y hora.</li>','DET-14 VIS-08'],
+  ['Cumplimiento diario','Línea de cumplimiento por día para el turno de día y el de noche, con la referencia de 95 %.','<li><b>Pasar el cursor</b>: muestra los valores del día.</li>','DET-12 DET-14'],
+  ['Hallazgos por tipo','Barras con el total de hallazgos por tipo en el período.','<li><b>Clic en una barra</b>: filtra la pantalla por ese tipo.</li>','DET-02 DET-06 DET-08'],
+  ['Por condición de captura','Compara hallazgos y descartes por condición: sol, contraluz, polvo y noche. Un descarte alto indica que el modelo o la regla necesita un ajuste.','<li><b>Clic en una fila</b>: filtra la pantalla por la condición.</li>','DET-16 DET-12 IA-10 OPS-18'],
+  ['Comparación por zona','Tabla de zonas con cumplimiento, tendencia y conteos. Ordena de menor a mayor cumplimiento. No existe una vista por persona.','<li><b>Clic en una zona</b>: abre P3 con la zona.</li>','DET-14 PRI-05 ALC-22']],
+ p7:[
+  ['Selector de mes y fuente','Define el mes de evaluación. Indica que la fuente es la telemetría y que BHP evalúa.','<li><b>Mes</b>: cambia el período.</li><li><b>Exportar datos y evidencia</b>: genera un paquete con datos, fórmulas y evidencia en formato abierto.</li>','DAT-12 KPI-01'],
+  ['KPI de desempeño','Tabla de KPI-10 a KPI-17 con valor, meta, estado y tendencia de 6 meses. Estados: Cumple, En riesgo, No cumple, Meta por definir.','<li><b>Ver</b>: abre la evidencia del KPI (registros de origen).</li>','KPI-10 KPI-11 KPI-12 KPI-13 KPI-14* KPI-15 KPI-16 KPI-17'],
+  ['Latencia de publicación','Histograma de segundos entre captura y publicación. La línea marca 2 min. Muestra mediana y p95.','<li><b>Pasar el cursor</b>: muestra el conteo del rango.</li><li><b>Clic en una barra</b>: lista los eventos del rango.</li>','KPI-15 PUB-01 TBD-10'],
+  ['Disponibilidad por punto','Barras por punto contra la meta de 95 %, y la agregada contra 97 %.','<li><b>Clic en una barra</b>: abre el detalle de caídas del punto.</li>','KPI-11 VIS-12'],
+  ['Campañas de validación IA','Lista las campañas con muestra etiquetada, precisión y detección.','<li><b>Clic</b>: abre el informe de la campaña.</li>','IA-07 IA-08 KPI-12 KPI-13 TBD-17'],
+  ['KPI de negocio','Tabla de KPI-01 a KPI-07.','<li><b>Clic</b>: abre la evidencia del KPI.</li>','KPI-01 KPI-02 KPI-03 KPI-04 KPI-05 KPI-06 KPI-07']],
+ p8:[
+  ['Tipos de reporte','Pestañas por tipo de reporte.','<li><b>Diario</b>: alertas y eventos del día, críticos y no críticos.</li><li><b>Semanal / Mensual</b>: tendencias y KPI.</li><li><b>Eventos HSS</b>: eventos con evidencia visual.</li><li><b>Disponibilidad</b>: estado de cámaras, caídas, accesos e incidentes.</li><li><b>Time-lapse</b>: video por paquete de construcción.</li>','VIS-09 VIS-10* VIS-11 VIS-12 PUB-03'],
+  ['Reportes generados','Lista los reportes con hora de generación y estado de entrega.','<li><b>Ver</b>: abre la vista previa.</li><li><b>Descargar</b>: descarga PDF o XLSX. Queda en auditoría.</li>','KPI-05 DAT-11'],
+  ['Vista previa','Muestra las secciones del reporte seleccionado.','<li><b>Abrir</b>: abre el reporte completo.</li>','VIS-09 PUB-03'],
+  ['Programación','Define hora, idioma y destinatarios por perfil.','<li><b>Guardar programación</b>: aplica desde el próximo ciclo.</li><li><b>Generar ahora</b>: genera el reporte del período elegido.</li><li><b>Publicar copia en SharePoint</b>: carga el reporte en el repositorio maestro de BHP.</li>','VIS-15* VIS-17 INT-05']],
+ p9:[
+  ['Pestañas de configuración','Agrupan las funciones de administración.','<li><b>Zonas y polígonos</b>: editor de zonas por cámara.</li><li><b>Reglas de eventos</b>: tipos de evento, severidad y parámetros.</li><li><b>Usuarios y roles</b>: asignación de roles del IdP y alcance por punto.</li><li><b>Modelos y versiones</b>: versión activa por punto e historial.</li><li><b>Auditoría</b>: registro de accesos, vistas, exportaciones, PTZ y cambios.</li>','VIS-14 SEG-02 SEG-04 IA-11 DAT-11'],
+  ['Editor de polígonos','Dibuja zonas sobre la imagen de referencia de la cámara. No requiere trabajo en terreno.','<li><b>Dibujar polígono</b>: clic agrega un vértice. Doble clic cierra la zona.</li><li><b>Editar vértices</b>: arrastrar mueve un vértice.</li><li><b>Eliminar zona</b>: pide confirmación en un diálogo.</li>','DET-04 DET-05 HW-13'],
+  ['Propiedades de la zona','Define nombre, tipo, reglas activas y horario de la zona.','<li><b>Interruptores de regla</b>: activan o desactivan la regla en la zona.</li><li><b>Tipo de zona</b>: monitoreo, restringida, exclusión de equipo, límite operacional.</li>','DET-04 DET-06 DET-10*'],
+  ['Versionado y publicación','Cada cambio crea una versión. El punto aplica solo la versión publicada.','<li><b>Guardar borrador</b>: guarda sin aplicar.</li><li><b>Publicar en el punto</b>: abre un diálogo con resumen de cambios y motivo. Envía la versión al borde.</li><li><b>Ver historial</b>: lista versiones. Permite volver a una versión anterior.</li>','ARQ-14 IA-11 SEG-04'],
+  ['Reglas de eventos','Tabla de tipos de evento con severidad, regla, confianza mínima y estado. La lista de críticos es una propuesta hasta el acuerdo de H0.','<li><b>Clic en una fila</b>: edita la regla (solo admin).</li><li><b>Agregar tipo de evento</b>: crea un caso de uso nuevo en estado borrador.</li>','DET-09 DET-10* DET-15* TBD-02 TBD-03']]
+};
+function renderSpec(key){const rows=SPEC[key];const el=$('#spec-'+key);if(!el)return;
+ el.innerHTML='<div class="legend-pins">Componentes de la pantalla. El número coincide con el marcador de la maqueta.</div><div class="tbl-wrap"><table class="t"><tr><th style="width:34px">N°</th><th style="width:170px">Componente</th><th>Función</th><th>Controles y acción</th><th style="width:150px">Requerimientos</th></tr>'+
+ rows.map((r,i)=>'<tr><td>'+pin(i+1)+'</td><td><b style="font-weight:600">'+r[0]+'</b></td><td style="min-width:220px">'+r[1]+'</td><td style="min-width:260px"><ul class="ctl">'+r[2]+'</ul></td><td>'+ids(r[3])+'</td></tr>').join('')+'</table></div>'+(STATES[key]?'<h3>Estados y reglas de la pantalla</h3><div class="states">'+STATES[key].map(s=>'<div class="state"><b>'+s[0]+'</b><p>'+s[1]+'</p></div>').join('')+'</div>':'')}
+const STATES={
+ p1:[['Dato desactualizado','Si el último cálculo tiene más de 30 min, aparece un aviso ámbar arriba de los indicadores.'],['Sin hallazgos','El feed muestra "Sin hallazgos críticos en el turno" y la hora de la última verificación.'],['Punto sin enlace','El punto aparece en rojo. Sus hallazgos llegan después con la hora real de captura y la marca "fuera de plazo".'],['Modo videowall','Parámetro ?pantalla=muro: oculta la navegación, agranda el texto y rota P1 → P4 cada 60 s.']],
+ p2:[['Hallazgo duplicado','Si dos cámaras ven el mismo evento, el sistema los agrupa en una fila con la marca "2 cámaras".'],['Evidencia en cola','Si la evidencia aún no llega por el enlace, el visor muestra "Evidencia en camino" y los metadatos disponibles.'],['Sin permiso','Un viewer ve la lista y la evidencia, pero no ve los botones de decisión, exportación ni preservación.'],['Conflicto de decisión','Si otro usuario decide primero, el detalle muestra su decisión y bloquea los botones.']],
+ p4:[['Punto no activado','La fila muestra el estado de la orden de BHP. No muestra telemetría.'],['Punto en traslado','Estado "En traslado". La disponibilidad no cuenta mientras la reubicación está aprobada por BHP.'],['Telemetría ausente','Si el controlador de energía no informa la batería, la celda muestra "—" con una nota.']],
+ p5:[['Cámara superior ocupada','El control muestra "En uso por XX · 03:12" y el botón cambia a "Pedir control".'],['Enlace insuficiente','Si el ancho de banda no alcanza, el botón En vivo queda inactivo con el motivo.'],['Anonimización del video en vivo','Por definir (TBD-04). Mientras no hay decisión, el video en vivo se anonimiza igual que los snapshots.']],
+ p6:[['Pocas observaciones','Si una celda tiene menos de 20 observaciones, aparece con trama y sin porcentaje.'],['Sin ranking de personas','La pantalla no tiene ningún agregado por persona. Esta regla aplica también a la exportación.']],
+ p7:[['KPI sin meta','KPI-14 y los umbrales finales de KPI-12 y KPI-13 muestran "Meta por definir" hasta el acuerdo con BHP.'],['Cierre de mes','Al cerrar el mes, los valores quedan fijos con fecha de cierre. Un recálculo crea una versión nueva.']],
+ p8:[['Reporte atrasado','Si el reporte no se genera a la hora, aparece en ámbar y el sistema avisa al admin.'],['Time-lapse por definir','La pestaña muestra "Por definir (TBD-14)" hasta acordar frecuencia de captura y tamaño.']],
+ p9:[['Cambio sin publicar','La zona muestra "Borrador" y el punto sigue con la versión publicada.'],['Publicación fallida','Si el punto no tiene enlace, la versión queda "Pendiente de envío" y se aplica al volver el enlace.']]};
+['global','p1','p2','p3','p4','p5','p6','p7','p8','p9'].forEach(renderSpec);
+
+/* ---------- Indicadores ---------- */
+const IND=[
+ ['Hallazgos HSS (operativos)','Sirven para actuar durante el turno.',[
+  ['IND-01','Hallazgos críticos','Conteo de hallazgos de la lista de críticos publicados en el período.','Sin meta (vigilar tendencia)','Inmediato','P1 P2 P6','DET-10* PUB-01'],
+  ['IND-02','Hallazgos no críticos','Conteo de hallazgos no críticos. Van al reporte diario.','Sin meta','≤ 30 min','P2 P8','PUB-03'],
+  ['IND-03','Cumplimiento EPP','Observaciones con casco y chaleco / observaciones totales × 100.','BHP define (ref. 95 %)','≤ 30 min','P1 P6','DET-01 DET-02'],
+  ['IND-04','Incumplimientos EPP por tipo','Conteo por tipo: sin casco, sin chaleco, ambos, EPP pequeño.','Sin meta','≤ 30 min','P6','DET-02 DET-03*'],
+  ['IND-05','Ingresos a zona restringida','Conteo de ingresos de personas o vehículos a un polígono restringido.','Sin meta','Inmediato','P3 P6','DET-04 DET-06'],
+  ['IND-06','Interacción persona-equipo móvil','Conteo de eventos con distancia menor que el umbral (propuesta: 12 m).','Por definir','Inmediato','P3 P6','DET-07 TBD-03'],
+  ['IND-07','Conductas inseguras','Conteo de uso de celular en zona prohibida y otras conductas acordadas.','Por definir','Inmediato','P6','DET-08 TBD-03'],
+  ['IND-08','Tendencia por zona, turno y hora','IND-03 a IND-07 agregados por zona, turno (día/noche) y hora.','Sin meta','≤ 30 min','P6 P3','DET-14 DET-12'],
+  ['IND-09','Observaciones','Conteo no nominativo de personas detectadas. Es el denominador de IND-03.','Sin meta','≤ 30 min','P6','DET-11'],
+  ['IND-10','Hallazgos pendientes de revisión','Hallazgos sin decisión humana y edad del más antiguo.','Propuesta: 0 críticos con más de 30 min','Inmediato','P1 P2','PUB-08 IA-13'],
+  ['IND-11','Tiempo a la decisión humana','Mediana de minutos entre publicación y decisión.','Propuesta: ≤ 15 min','Diario','P2 P7','PUB-08']]],
+ ['Calidad de la detección','Sirven para ajustar modelos y reglas.',[
+  ['KPI-12','Precisión de alertas','Alertas correctas / emitidas × 100. Medida oficial: campaña con muestra etiquetada.','≥ 90 % (piso)','Por campaña','P7','IA-07 IA-08 TBD-17'],
+  ['IND-12','Precisión operativa','Confirmadas / (confirmadas + descartadas) × 100, según revisión humana. Es una señal temprana.','Referencia 90 %','Diario','P6 P7','PUB-08 KPI-12'],
+  ['KPI-13','Detección de casco y chaleco','Incumplimientos detectados / reales × 100.','≥ 85 % ± 3 (piso)','Por campaña','P7','DET-02 IA-08 TBD-17'],
+  ['KPI-14','Detección de EPP pequeño','Por definir.','Por definir','Por campaña','P7','DET-03 TBD-01'],
+  ['IND-13','Descartes por condición','Descartados / hallazgos por condición: sol, contraluz, polvo, noche.','Sin meta','Semanal','P6','DET-16 DET-12'],
+  ['IND-14','Versión de modelo y reglas activas','Versión vigente por punto y fecha de cambio.','—','Por cambio','P5 P9','IA-11 ARQ-14']]],
+ ['Publicación y evidencia','Miden el plazo y la calidad de lo que llega a la Torre de Control.',[
+  ['KPI-15','Críticos publicados en plazo','Eventos publicados en 0 a 2 min desde la captura / total × 100.','≥ 95 %','Mensual (y en vivo)','P1 P7','PUB-01 TBD-10'],
+  ['IND-15','Latencia de publicación','Mediana y p95 de segundos entre captura y publicación.','p95 ≤ 120 s','Diario','P7','PUB-01 PUB-06*'],
+  ['KPI-17','Evidencia válida y trazable','Evidencias completas y trazables / generadas × 100.','≥ 95 %','Mensual','P7','PUB-04 PUB-09 DAT-03'],
+  ['IND-16','Eventos en cola local','Eventos detectados en el borde y no publicados por falta de enlace.','0 en régimen normal','Cada 60 s','P4 P5','DET-13 HW-43*']]],
+ ['Salud de puntos y plataforma','Sirven para operar y mantener el servicio.',[
+  ['KPI-04','Cobertura de puntos','Puntos operativos / comprometidos × 100.','100 %','Por fase','P1 P4 P7','ALC-02 ALC-03'],
+  ['KPI-11','Disponibilidad de puntos','Horas operativas / comprometidas × 100, por punto y agregada.','≥ 95 % por punto · ≥ 97 % agregada','Mensual','P1 P4 P7','OPS-02'],
+  ['KPI-10','Disponibilidad de plataforma','Tiempo disponible / comprometido × 100, sin mantenciones planificadas.','≥ 95 %','Mensual','P7','ARQ-11'],
+  ['KPI-16','Dashboards','Disponibilidad y edad máxima del dato.','≥ 95 % · refresco 30 min','Mensual','Todas · P7','VIS-07'],
+  ['IND-20','Cámaras en línea','Cámaras con video / cámaras instaladas (4 por punto).','4 de 4 por punto','Cada 60 s','P1 P4 P5','HW-01 VIS-12'],
+  ['IND-21','Estado del enlace','Enlace activo (satelital o celular), latencia y tiempo sin enlace.','Por definir','Cada 60 s','P4 P5','HW-40 HW-42* HW-43*'],
+  ['IND-22','Energía y autonomía','Carga de batería, generación solar y autonomía estimada en días.','Autonomía declarada (TBD-05)','Cada 60 s','P4 P5','HW-30 HW-31*'],
+  ['IND-23','Cómputo de borde','Cuadros por segundo de inferencia, temperatura y carga.','Por definir (TBD-11)','Cada 60 s','P5','HW-20 HW-23*'],
+  ['IND-24','Imágenes recibidas','Snapshots recibidos / esperados × 100.','≥ 98 % (propuesta)','Diario','P4','DAT-07 DAT-08'],
+  ['IND-25','Almacenamiento','Uso del volumen de 60 días de video e imágenes.','< 80 %','Diario','P4','DAT-04 DIF-02']]],
+ ['Servicio y cumplimiento contractual','BHP los usa para evaluar el servicio.',[
+  ['KPI-01','Entregables aceptados','Aceptados / comprometidos × 100.','100 % en plazo','Por fase y mensual','P7','ACE-01'],
+  ['KPI-02','Hitos de fase','Hitos cumplidos en fecha / planificados × 100 (SAT, UAT, FWP, Exit Plan).','100 %','Por hito','P7','ACE-08 ACE-09'],
+  ['KPI-05','Reportes en plazo','Reportes en plazo / comprometidos × 100.','≥ 95 %','Semanal y mensual','P7 P8','VIS-09'],
+  ['KPI-06','Recuperación ante incidentes','Tiempo real vs RTO; datos perdidos vs RPO.','RTO 48 h · RPO 24 h','Por incidente','P7','ARQ-20'],
+  ['KPI-07','Incidentes en SLA','Incidentes resueltos en SLA / total × 100.','≥ 95 %','Mensual','P4 P7','OPS-04 TBD-18'],
+  ['IND-31','Incidentes abiertos','Incidentes técnicos abiertos y tiempo restante de SLA.','—','Inmediato','P4','OPS-11 OPS-14'],
+  ['IND-32','Mantenimiento preventivo','Tareas ejecutadas / planificadas × 100.','100 % (propuesta)','Mensual','P4','OPS-08 OPS-09']]],
+ ['Privacidad y gobierno de datos','Demuestran el uso correcto de la información.',[
+  ['KPI-03','Controles de monitoreo visual','Controles conformes / requeridos × 100 (privacidad, anonimización, uso no disciplinario).','100 %','Mensual y auditoría','P7','PRI-05 ACE-06'],
+  ['IND-40','Imágenes anonimizadas en origen','Imágenes anonimizadas en el borde / imágenes publicadas × 100.','100 %','Diario','P7 P9','PRI-01 PRI-03 TBD-04'],
+  ['IND-41','Accesos y exportaciones','Conteo de vistas de evidencia, descargas, exportaciones y sesiones PTZ, por usuario.','100 % registrado','Diario','P9','DAT-11 SEG-04'],
+  ['IND-42','Evidencia preservada','Evidencias con retención extendida y su motivo.','—','Por evento','P9','DAT-05 DAT-06'],
+  ['IND-43','Cambios de configuración','Versiones publicadas de zonas, reglas y modelos.','100 % con motivo','Por cambio','P9','ARQ-14 IA-11']]]];
+let indCount=0;
+$('#indTables').innerHTML=IND.map(g=>{indCount+=g[2].length;return '<h3>'+g[0]+' <span class="badge b-mut" style="vertical-align:middle">'+g[2].length+'</span></h3><p class="sub" style="margin-bottom:10px">'+g[1]+'</p><div class="tbl-wrap"><table class="t"><tr><th>ID</th><th>Indicador</th><th>Definición o fórmula</th><th>Meta</th><th>Frecuencia</th><th>Pantalla</th><th>Requerimientos</th></tr>'+g[2].map(r=>'<tr><td class="n">'+r[0]+'</td><td style="min-width:150px"><b style="font-weight:600">'+r[1]+'</b></td><td style="min-width:240px">'+r[2]+'</td><td style="min-width:120px">'+r[3]+'</td><td class="mut">'+r[4]+'</td><td>'+ids(r[5].replace(/·/g,''))+'</td><td>'+ids(r[6])+'</td></tr>').join('')+'</table></div>'}).join('');
+document.querySelectorAll('.hero .badge.b-mut')[1].textContent=indCount+' indicadores';
+
+/* ---------- Mapa de pantallas ---------- */
+const SCR=[['p1','P1','Resumen operativo','/app/tower','¿Hay algo crítico ahora? ¿El sistema funciona?','Todos'],['p2','P2','Alertas y revisión','/app/tower/alerts','Revisar cada hallazgo con evidencia y decidir.','analyst'],['p3','P3','Vista espacial','/app/tower/spatial','Ver hallazgos sobre zonas, cobertura y equipos.','Todos'],['p4','P4','Flota de puntos','/app/tower/points','Estado técnico de hasta 10 puntos.','Todos'],['p5','P5','Punto y cámaras','/app/tower/points/[id]','Cámaras, control PTZ y telemetría de un punto.','analyst · admin'],['p6','P6','Cumplimiento EPP','/app/tower/compliance','Tendencias por zona, turno, hora y condición.','Todos'],['p7','P7','Desempeño del servicio','/app/tower/performance','KPI contractuales contra meta, con evidencia.','Todos'],['p8','P8','Reportes','/app/tower/reports','Reportes diarios, semanales, mensuales y video.','Todos · admin programa'],['p9','P9','Configuración','/app/tower/config','Zonas, reglas, usuarios, modelos y auditoría.','admin']];
+$('#screenCards').innerHTML=SCR.map(s=>'<a class="card" href="#'+s[0]+'"><div class="row"><span class="badge b-mut mono">'+s[1]+'</span><span class="r">'+s[3]+'</span></div><h4>'+s[2]+'</h4><p class="sub" style="font-size:13px">'+s[4]+'</p><p class="r">Rol mínimo: '+s[5]+'</p></a>').join('');
+
+/* ---------- Roles ---------- */
+const Y='<span class="badge b-ok">Sí</span>',N='<span class="mut">—</span>';
+$('#roleTable').innerHTML='<tr><th>Acción</th><th>Permiso</th><th>viewer<br><span class="mut" style="font-weight:400">Ejecutivo, EPCM, evaluador</span></th><th>analyst<br><span class="mut" style="font-weight:400">Torre de Control, HSS</span></th><th>admin<br><span class="mut" style="font-weight:400">Operación GC-HUB</span></th><th>Requerimientos</th></tr>'+[
+ ['Ver P1 a P8','tower:read',Y,Y,Y,'VIS-13 VIS-14'],['Ver hallazgos y evidencia anonimizada','tower:read',Y,Y,Y,'VIS-05 PUB-04'],['Confirmar, descartar o escalar un hallazgo','tower-findings:review',N,Y,Y,'PUB-08 IA-13'],['Ver video en vivo bajo demanda','tower-cameras:live',N,Y,Y,'VIS-03*'],['Controlar la cámara superior (PTZ)','tower-cameras:ptz',N,Y,Y,'VIS-04'],['Exportar evidencia con motivo','tower-evidence:export',N,Y,Y,'DAT-11'],['Preservar evidencia (retención extendida)','tower-evidence:preserve',N,N,Y,'DAT-05'],['Descargar reportes','tower-reports:read',Y,Y,Y,'VIS-09'],['Programar reportes','tower-reports:schedule',N,N,Y,'VIS-09'],['Editar y publicar zonas y reglas','tower-config:write',N,N,Y,'DET-04 DET-05 ARQ-14'],['Administrar usuarios y alcance por punto','tower-users:admin',N,N,Y,'VIS-14 SEG-02'],['Ver auditoría','tower-audit:read',N,N,Y,'SEG-04 DAT-11'],['Registrar incidente técnico','tower-incidents:write',N,Y,Y,'OPS-11']].map(r=>'<tr><td>'+r[0]+'</td><td><code>'+r[1]+'</code></td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+ids(r[5])+'</td></tr>').join('');
+
+/* ---------- Decisiones ---------- */
+$('#decTable').innerHTML='<tr><th>ID</th><th>Tema</th><th>Opción usada en este diseño</th><th>Si cambia</th><th>Pantallas</th></tr>'+[
+ ['DIF-02','Video continuo o solo eventos','Snapshots cada 30 s y video en vivo bajo demanda, con límite de 5 min.','Con video continuo: la cuadrícula pasa a vivo por defecto y P4 muestra consumo de enlace.','P4 P5 P8'],
+ ['TBD-02','Lista de eventos críticos','6 tipos según los videos sintéticos: 5 críticos y 1 no crítico.','Actualice la tabla de reglas (P9) y los filtros de P2. Las pantallas no cambian.','P1 P2 P9'],
+ ['TBD-04','Anonimización del video en vivo','El video en vivo también se anonimiza.','Si BHP permite video sin anonimizar, agregue un permiso nuevo y un registro reforzado.','P5'],
+ ['TBD-10','Medición de la latencia','Hora de captura del borde y hora de publicación de la plataforma, con reloj sincronizado.','Ajuste la fórmula de KPI-15 y el histograma de P7.','P1 P2 P7'],
+ ['TBD-15','Idioma','Interfaz en ES y EN. Reportes en ES con EN a pedido.','Agregue el selector de idioma por reporte.','Todas · P8'],
+ ['TBD-17','Validación de la IA','Campañas con muestra etiquetada. La precisión operativa es solo una señal.','Actualice la tabla de campañas de P7.','P7'],
+ ['VIS-06','Power BI o web para analítica','P6 y P7 en la web. El botón "Abrir en Power BI" enlaza al informe equivalente.','Si BHP exige Power BI, P6 y P7 se construyen en Power BI y la web los incrusta.','P6 P7'],
+ ['TBD-01','EPP pequeño','Fuera del primer alcance. KPI-14 aparece como "por definir".','Agregue tipos en P9 y una fila en P6 y P7.','P6 P7 P9']].map(r=>'<tr><td class="n">'+r[0]+'</td><td><b style="font-weight:600">'+r[1]+'</b></td><td style="min-width:220px">'+r[2]+'</td><td style="min-width:220px" class="mut">'+r[3]+'</td><td>'+ids(r[4].replace('·',''))+'</td></tr>').join('');
+
+/* ---------- Repo ---------- */
+$('#repoTable').innerHTML='<tr><th>Documento</th><th>Contenido</th></tr><tr><td><code>docs/dashboards/tower/04_contrato_api.md</code></td><td>Endpoints, parámetros y forma de las respuestas JSON.</td></tr><tr><td><code>docs/dashboards/tower/07_plan_implementacion.md</code></td><td>Fases, rutas Nuxt, archivos y criterios de terminado.</td></tr><tr><td><code>fixtures/tower/</code></td><td>Datos sintéticos con el formato de la API.</td></tr>';
+$('#shadcnCards').innerHTML=[['Card','Tarjetas de KPI y paneles'],['Table + DataTable','Listas de hallazgos, flota, KPI, reportes'],['Badge','Severidad, estado de revisión, estado del punto'],['Tabs · ToggleGroup','Período, capas, pestañas de configuración'],['Select · Combobox · Popover + Calendar','Filtros globales y rango personalizado'],['Sheet','Detalle de hallazgo en pantallas angostas'],['Dialog · AlertDialog','Descartar, escalar, exportar, publicar, eliminar'],['Tooltip · HoverCard','Definición de indicadores y valores de gráficos'],['Slider','Línea de tiempo de la vista espacial'],['Switch','Reglas activas, opciones de programación'],['Sonner (toast)','Confirmaciones: "Hallazgo confirmado", "Versión publicada"'],['Sidebar · Breadcrumb','Navegación lateral y ruta']].map(c=>'<div class="card"><h4 class="mono" style="font-size:13px">'+c[0]+'</h4><p class="sub" style="font-size:13px">'+c[1]+'</p></div>').join('');
+
+/* ---------- Interacción del documento ---------- */
+const tg=$('#togglePins');tg.onclick=()=>{document.body.classList.toggle('nopins');tg.lastChild.textContent=document.body.classList.contains('nopins')?' Mostrar marcadores':' Ocultar marcadores'};
+$$('.seg').forEach(sg=>sg.addEventListener('click',e=>{const s=e.target.closest('span');if(!s||!sg.contains(s))return;if(sg.closest('.ph')&&sg.querySelectorAll('span.on').length>1){s.classList.toggle('on');return}sg.querySelectorAll('span').forEach(x=>x.classList.remove('on'));s.classList.add('on')}));
+const links=$$('.toc a');const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(l=>l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id))}})},{rootMargin:'-20% 0px -70% 0px'});
+secs.forEach(s=>s&&io.observe(s));
+})();
+</script>

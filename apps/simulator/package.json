@@ -1,0 +1,29 @@
+{
+  "name": "simulator",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node src/main.ts",
+    "frame": "node src/cli.ts frame",
+    "bench": "node src/cli.ts bench"
+  },
+  "dependencies": {
+    "@gchub/edge-contract": "workspace:*",
+    "mqtt": "^5.16.1",
+    "onvif": "0.8.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "^24.19.2",
+    "@typescript-eslint/eslint-plugin": "8.72.1",
+    "@typescript-eslint/parser": "8.72.1",
+    "eslint": "^10.14.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

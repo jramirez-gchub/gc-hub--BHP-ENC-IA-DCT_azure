@@ -1,0 +1,29 @@
+name: sast
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * 1' # weekly
+
+permissions: {}
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    container:
+      image: semgrep/semgrep:1.183.0@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Semgrep (OWASP Top 10, secrets, TypeScript, Dockerfile)
+        run: >-
+          semgrep scan --error --metrics=off
+          --config p/owasp-top-ten --config p/secrets
+          --config p/typescript --config p/dockerfile
+          --exclude apps/web/app/components/ui

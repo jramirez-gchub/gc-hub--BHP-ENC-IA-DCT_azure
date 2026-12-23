@@ -1,0 +1,434 @@
+{
+  "$comment": "Browser-test areas per changed path (ADR 0031). The first rule whose glob matches wins. A path that no rule matches selects every area. `e2e/checks/impact-map.spec.ts` checks that every source file of apps/web has a rule. Glob: ** any folders, * any name part, [[] and []] escape a bracket.",
+  "areas": [
+    "@auth",
+    "@global",
+    "@roles",
+    "@live",
+    "@p1",
+    "@p2",
+    "@p3",
+    "@p4",
+    "@p5",
+    "@p6",
+    "@p7",
+    "@p8",
+    "@p9"
+  ],
+  "rules": [
+    {
+      "paths": [
+        "docs/**",
+        ".claude/**",
+        "*.md",
+        "fixtures/**",
+        "scripts/**",
+        "apps/web/**/tests/**",
+        "apps/web/**/*.spec.ts",
+        "e2e/checks/**",
+        "e2e/scripts/**",
+        "e2e/README.md",
+        ".github/workflows/ci.yml",
+        ".github/workflows/containers.yml",
+        ".github/workflows/dependencies.yml",
+        ".github/workflows/sast.yml",
+        ".github/workflows/secrets.yml",
+        ".github/workflows/workflows-lint.yml",
+        ".github/scripts/ci-changes.sh",
+        ".github/scripts/ci-changes.test.sh",
+        ".github/pull_request_template.md"
+      ],
+      "areas": "none",
+      "why": "No browser test reads these files. Unit tests and docs only."
+    },
+    {
+      "paths": [
+        "e2e/tests/auth-*.e2e.ts"
+      ],
+      "areas": [
+        "@auth"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/global-*.e2e.ts"
+      ],
+      "areas": [
+        "@global"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/roles-*.e2e.ts"
+      ],
+      "areas": [
+        "@roles"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/live-*.e2e.ts"
+      ],
+      "areas": [
+        "@live"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/support/findings.ts"
+      ],
+      "areas": [
+        "@p2",
+        "@live"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p1-*.e2e.ts"
+      ],
+      "areas": [
+        "@p1"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p2-*.e2e.ts"
+      ],
+      "areas": [
+        "@p2"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p3-*.e2e.ts"
+      ],
+      "areas": [
+        "@p3"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p4-*.e2e.ts"
+      ],
+      "areas": [
+        "@p4"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p5-*.e2e.ts"
+      ],
+      "areas": [
+        "@p5"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p6-*.e2e.ts"
+      ],
+      "areas": [
+        "@p6"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p7-*.e2e.ts"
+      ],
+      "areas": [
+        "@p7"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p8-*.e2e.ts"
+      ],
+      "areas": [
+        "@p8"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/tests/p9-*.e2e.ts"
+      ],
+      "areas": [
+        "@p9"
+      ]
+    },
+    {
+      "paths": [
+        "e2e/**",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "Makefile",
+        "infra/**",
+        "packages/**",
+        ".github/workflows/e2e.yml",
+        "apps/web/package.json",
+        "apps/web/nuxt.config.ts",
+        "apps/web/Dockerfile",
+        "apps/web/app/**",
+        "apps/web/shared/**",
+        "apps/web/server/**",
+        "apps/web/layers/tower/nuxt.config.ts",
+        "apps/web/layers/tower/shared/**",
+        "apps/web/layers/tower/app/composables/useTowerFilters.ts",
+        "apps/web/layers/tower/app/composables/useStaleData.ts",
+        "apps/web/layers/tower/app/utils/tower-format.ts",
+        "apps/web/layers/tower/app/layouts/**",
+        "apps/web/layers/tower/app/components/TowerTopBar.vue",
+        "apps/web/layers/tower/app/components/TowerLoadError.vue",
+        "apps/web/layers/tower/app/components/TowerPrivacyStrip.vue",
+        "apps/web/layers/tower/app/components/TowerStatusBadge.vue",
+        "apps/web/layers/tower/app/components/TowerStaleBanner.vue"
+      ],
+      "areas": "all",
+      "why": "Shared by every screen, the session, the stack or the test setup."
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/composables/useTowerStream.ts",
+        "apps/web/layers/tower/server/api/tower/stream.get.ts"
+      ],
+      "areas": [
+        "@p1",
+        "@p2",
+        "@p3",
+        "@p4",
+        "@live"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/composables/useWallMode.ts"
+      ],
+      "areas": [
+        "@p1",
+        "@p4"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/components/TowerKpiTile.vue",
+        "apps/web/layers/tower/app/utils/tower-definitions.ts"
+      ],
+      "areas": [
+        "@p1",
+        "@p4",
+        "@p6"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/components/TowerSparkline.vue"
+      ],
+      "areas": [
+        "@p1",
+        "@p4",
+        "@p6",
+        "@p7"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/utils/tower-download.ts"
+      ],
+      "areas": [
+        "@p4",
+        "@p6",
+        "@p7",
+        "@p8",
+        "@p9"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/components/TowerStatusMark.vue"
+      ],
+      "areas": [
+        "@p7",
+        "@p8",
+        "@p9"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/components/TowerIncidentDialog.vue",
+        "apps/web/layers/tower/server/api/tower/incidents/**"
+      ],
+      "areas": [
+        "@p4",
+        "@p5"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/index.vue",
+        "apps/web/layers/tower/app/components/TowerHourlyBars.vue",
+        "apps/web/layers/tower/app/components/TowerPlanMap.vue",
+        "apps/web/layers/tower/app/composables/useAlertSound.ts",
+        "apps/web/layers/tower/server/api/tower/summary.get.ts"
+      ],
+      "areas": [
+        "@p1"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/alerts/**",
+        "apps/web/layers/tower/app/components/TowerDecisionBar.vue",
+        "apps/web/layers/tower/app/components/TowerEvidenceViewer.vue",
+        "apps/web/layers/tower/app/components/TowerEvidenceBoxes.vue",
+        "apps/web/layers/tower/app/components/TowerTrace.vue",
+        "apps/web/layers/tower/app/composables/useEvidenceExport.ts",
+        "apps/web/layers/tower/app/utils/tower-evidence-export.ts"
+      ],
+      "areas": [
+        "@p2"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/server/api/tower/findings/**"
+      ],
+      "areas": [
+        "@p2",
+        "@p5",
+        "@live"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/server/api/tower/spatial.get.ts"
+      ],
+      "areas": [
+        "@p3",
+        "@p9"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/spatial.vue",
+        "apps/web/layers/tower/app/components/TowerSitePlan.vue",
+        "apps/web/layers/tower/app/components/TowerTimeScrubber.vue"
+      ],
+      "areas": [
+        "@p3"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/points/index.vue",
+        "apps/web/layers/tower/server/api/tower/maintenance.get.ts"
+      ],
+      "areas": [
+        "@p4"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/server/api/tower/points/**"
+      ],
+      "areas": [
+        "@p2",
+        "@p3",
+        "@p4",
+        "@p5",
+        "@p6",
+        "@p9",
+        "@roles"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/points/[[]id[]].vue",
+        "apps/web/layers/tower/app/components/TowerPtzPad.vue",
+        "apps/web/layers/tower/app/components/TowerLivePlayer.vue",
+        "apps/web/layers/tower/app/components/TowerLineChart.vue",
+        "apps/web/layers/tower/app/composables/useWhepPlayer.ts",
+        "apps/web/layers/tower/server/api/tower/cameras/**"
+      ],
+      "areas": [
+        "@p5"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/compliance.vue",
+        "apps/web/layers/tower/app/components/TowerHeatmap.vue",
+        "apps/web/layers/tower/app/components/TowerSeriesChart.vue",
+        "apps/web/layers/tower/server/api/tower/analytics/**"
+      ],
+      "areas": [
+        "@p6"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/performance.vue",
+        "apps/web/layers/tower/app/components/TowerDotPlot.vue",
+        "apps/web/layers/tower/app/components/TowerHistogram.vue",
+        "apps/web/layers/tower/server/api/tower/kpis/**"
+      ],
+      "areas": [
+        "@p7"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/reports.vue",
+        "apps/web/layers/tower/server/api/tower/reports/**",
+        "apps/web/layers/tower/server/api/tower/report-schedules/**"
+      ],
+      "areas": [
+        "@p8"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/app/pages/app/tower/config/**",
+        "apps/web/layers/tower/app/components/TowerConfigAudit.vue",
+        "apps/web/layers/tower/app/components/TowerConfigModels.vue",
+        "apps/web/layers/tower/app/components/TowerConfigReleases.vue",
+        "apps/web/layers/tower/app/components/TowerConfigRules.vue",
+        "apps/web/layers/tower/app/components/TowerConfigUsers.vue",
+        "apps/web/layers/tower/app/components/TowerConfigZones.vue",
+        "apps/web/layers/tower/app/components/TowerZoneEditor.vue",
+        "apps/web/layers/tower/server/api/tower/audit/**",
+        "apps/web/layers/tower/server/api/tower/event-rules/**",
+        "apps/web/layers/tower/server/api/tower/models.get.ts",
+        "apps/web/layers/tower/server/api/tower/releases/**",
+        "apps/web/layers/tower/server/api/tower/zones/**"
+      ],
+      "areas": [
+        "@p9"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/server/api/tower/users/**"
+      ],
+      "areas": [
+        "@p9",
+        "@roles"
+      ]
+    },
+    {
+      "paths": [
+        "apps/simulator/**",
+        "apps/web/layers/tower/server/api/edge/**"
+      ],
+      "areas": [
+        "@live"
+      ]
+    },
+    {
+      "paths": [
+        "apps/web/layers/tower/server/**"
+      ],
+      "areas": "all",
+      "why": "Store, ingestion, persistence and plugins of the layer: every screen reads them.",
+      "fallback": true
+    }
+  ]
+}

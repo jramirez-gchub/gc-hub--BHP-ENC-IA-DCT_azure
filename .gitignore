@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.venv/
+
+# Build output
+.nuxt/
+.output/
+.data/
+dist/
+*.tsbuildinfo
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Simulator output (development only). The ledger and the clips default to the OS temp dir or a Docker volume.
+# This guards a local SIM_DATA_DIR inside the repository (ADR 0016).
+apps/simulator/.data/
+apps/simulator/**/*.ndjson
+
+# Tooling
+coverage/
+*.log
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

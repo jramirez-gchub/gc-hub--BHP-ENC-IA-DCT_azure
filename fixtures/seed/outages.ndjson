@@ -1,0 +1,11 @@
+{"pointId":"P-03","start":"2026-10-26T12:00:00Z","end":"2026-10-26T13:30:00Z","cause":"maintenance","note":"Mantención preventiva: inspección y calibración de cámaras."}
+{"pointId":"P-02","start":"2026-10-26T17:09:00Z","end":"2026-10-26T17:53:00Z","cause":"link","note":"Corte del enlace satelital. Failover a 5G sin cobertura."}
+{"pointId":"P-01","start":"2026-10-27T21:07:00Z","end":"2026-10-27T21:48:00Z","cause":"edge","note":"Reinicio del cómputo de borde por actualización."}
+{"pointId":"P-01","start":"2026-11-04T12:00:00Z","end":"2026-11-04T13:30:00Z","cause":"maintenance","note":"Mantención preventiva: inspección y calibración de cámaras."}
+{"pointId":"P-02","start":"2026-11-04T12:00:00Z","end":"2026-11-04T13:30:00Z","cause":"maintenance","note":"Mantención preventiva: inspección y calibración de cámaras."}
+{"pointId":"P-04","start":"2026-11-05T12:00:00Z","end":"2026-11-05T13:30:00Z","cause":"maintenance","note":"Mantención preventiva: inspección y calibración de cámaras."}
+{"pointId":"P-04","start":"2026-11-06T07:56:00Z","end":"2026-11-06T11:20:00Z","cause":"energy","note":"Falla del controlador MPPT. Reemplazo en sitio."}
+{"pointId":"P-01","start":"2026-11-06T19:48:00Z","end":"2026-11-06T20:37:00Z","cause":"link","note":"Corte del enlace satelital por polvo en antena."}
+{"pointId":"P-02","start":"2026-11-07T05:41:00Z","end":"2026-11-07T06:06:00Z","cause":"link","note":"Corte del enlace satelital por polvo en antena."}
+{"pointId":"P-03","start":"2026-11-08T04:59:00Z","end":"2026-11-08T07:18:00Z","cause":"energy","note":"Falla del controlador MPPT. Reemplazo en sitio."}
+{"pointId":"P-04","start":"2026-11-10T17:42:00Z","end":null,"cause":"link","note":"Sin enlace satelital. 5G sin cobertura en la ubicación."}

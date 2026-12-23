@@ -1,0 +1,177 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* Jost, self-hosted (CSP font-src is 'self'). Latin and Cyrillic subsets, weights 100 to 900. */
+@import "@fontsource-variable/jost/wght.css";
+/* Print rules (page layout and light colors). */
+@import "./print.css";
+
+/* Domain layers live outside app/: tell Tailwind to scan them. */
+@source "../../../layers";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.375rem;
+  --background: #F5F7FA;
+  --foreground: #1B2532;
+  --card: #FFFFFF;
+  --card-foreground: #1B2532;
+  --popover: #FFFFFF;
+  --popover-foreground: #1B2532;
+  --primary: #1F5CA8;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EAEFF5;
+  --secondary-foreground: #1B2532;
+  --muted: #EEF2F6;
+  --muted-foreground: #566475;
+  --accent: #E3EDFB;
+  --accent-foreground: #17467F;
+  --destructive: #C2332B;
+  --border: #D9E0E9;
+  --input: #8492A4;
+  --ring: #2671CB;
+  --chart-1: #2671CB;
+  --chart-2: #D9822B;
+  --chart-3: #0E7C9A;
+  --chart-4: #687888;
+  --chart-5: #17467F;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #1B2532;
+  --sidebar-primary: #1F5CA8;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #E3EDFB;
+  --sidebar-accent-foreground: #17467F;
+  --sidebar-border: #D9E0E9;
+  --sidebar-ring: #2671CB;
+  /* Brand rule: blue = action and navigation, slate = structure. Status colors are only for safety state. */
+  /* Torre de Control HSS states (01_principios.md §4). Each state also has text; color is never the only signal. */
+  --status-ok: #1A7F4B;
+  --status-warning: #A85B00;
+  --status-critical: #C2332B;
+  --status-muted: #7A8797;
+  /* Live data indicator ("en vivo"). Only for live-data marks. */
+  --brand-live: #0E7C9A;
+  /* Chart series: blue and orange. Not red or green. */
+  --series-1: #1F5CA8;
+  --series-2: #8492A4;
+  --heat-low: #E3EDFB;
+  --heat-high: #17467F;
+  /* Logo colors (AppLogo.vue). */
+  --logo-arc: #687888;
+  --logo-disc: #2671CB;
+  --logo-word: #1F5CA8;
+}
+
+.dark {
+  --background: #0B1320;
+  --foreground: #E8EEF6;
+  --card: #121C2C;
+  --card-foreground: #E8EEF6;
+  --popover: #152236;
+  --popover-foreground: #E8EEF6;
+  --primary: #6FA0F0;
+  --primary-foreground: #0B1320;
+  --secondary: #1B2940;
+  --secondary-foreground: #E8EEF6;
+  --muted: #18243A;
+  --muted-foreground: #9AA9BC;
+  --accent: #1B2F4E;
+  --accent-foreground: #CFE0FB;
+  --destructive: #F0766B;
+  --border: #24334D;
+  --input: #586E8C;
+  --ring: #6FA0F0;
+  --chart-1: #6FA0F0;
+  --chart-2: #F0A35E;
+  --chart-3: #4DD4F0;
+  --chart-4: #9FB0C3;
+  --chart-5: #8DB8F8;
+  --sidebar: #0E1828;
+  --sidebar-foreground: #E8EEF6;
+  --sidebar-primary: #6FA0F0;
+  --sidebar-primary-foreground: #0B1320;
+  --sidebar-accent: #1B2F4E;
+  --sidebar-accent-foreground: #CFE0FB;
+  --sidebar-border: #24334D;
+  --sidebar-ring: #6FA0F0;
+  --status-ok: #4CC38A;
+  --status-warning: #F2B24A;
+  --status-critical: #F0766B;
+  --status-muted: #6B7A8F;
+  --brand-live: #4DD4F0;
+  --series-1: #6FA0F0;
+  --series-2: #5F7186;
+  --heat-low: #18243A;
+  --heat-high: #8DB8F8;
+  --logo-arc: #9FB0C3;
+  --logo-disc: #2F7BD9;
+  --logo-word: #EAF1FA;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-status-ok: var(--status-ok);
+  --color-status-warning: var(--status-warning);
+  --color-status-critical: var(--status-critical);
+  --color-status-muted: var(--status-muted);
+  --color-brand-live: var(--brand-live);
+  --font-sans: 'Jost Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* Native controls and scrollbars follow the theme. */
+  :root {
+    color-scheme: light;
+    scrollbar-color: var(--status-muted) transparent;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  /* Jost has the tnum feature: digits in tables align in columns. */
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
+  }
+}

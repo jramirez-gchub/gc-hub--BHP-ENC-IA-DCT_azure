@@ -1,0 +1,22 @@
+{
+  "id": "ingreso-zona-exclusion",
+  "title": "Ingreso a zona de exclusión",
+  "description": "Un trabajador entra al radio de giro de la excavadora. La aplicación debe mostrar un hallazgo crítico de ingreso a zona restringida.",
+  "scenario": "p01-demo-guiado",
+  "endAtSec": 120,
+  "steps": [
+    {
+      "at": 30,
+      "action": "person_enter_zone",
+      "params": {
+        "actor": 2,
+        "zoneId": "excavadora"
+      }
+    }
+  ],
+  "expect": [
+    "Aparece un hallazgo crítico de ingreso a zona restringida en la zona del radio de giro.",
+    "El hallazgo trae miniatura y clip anonimizados: solo formas, sin rasgos de personas.",
+    "Un analista puede confirmar o descartar el hallazgo en P2."
+  ]
+}

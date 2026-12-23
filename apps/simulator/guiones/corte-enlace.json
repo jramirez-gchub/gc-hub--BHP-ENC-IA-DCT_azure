@@ -1,0 +1,22 @@
+{
+  "id": "corte-enlace",
+  "title": "Corte de enlace de 150 s (versión corta del corte de 10 min)",
+  "description": "El enlace se corta 150 s, no 10 min: alcanza para que un hallazgo llegue tarde (más de 120 s). El simulador sigue detectando y guarda la cola en el borde.",
+  "scenario": "p01-demo-guiado",
+  "endAtSec": 200,
+  "steps": [
+    {
+      "at": 15,
+      "fault": "link_down",
+      "params": {
+        "durationSec": 150
+      }
+    }
+  ],
+  "expect": [
+    "Pasados unos segundos del corte, el punto P-01 pasa a \"sin enlace\".",
+    "El borde sigue detectando y guarda los hallazgos en su cola en disco.",
+    "Al volver el enlace, los hallazgos del corte llegan marcados como tardíos (más de 120 s).",
+    "La conciliación muestra los hallazgos pendientes primero y entregados después."
+  ]
+}

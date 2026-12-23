@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "id": "p03-acopio-sur",
+  "title": "P-03 acopio sur",
+  "point": "P-03",
+  "startTime": "2026-11-12T11:00:00-03:00",
+  "look": {"name": "day"},
+  "terrain": {
+    "extent": {"minX": -130, "maxX": 130, "minY": -8, "maxY": 232},
+    "roads": [
+      {"points": [[130, 44], [70, 58], [20, 66], [-40, 72], [-90, 96]], "width": 20},
+      {"points": [[-50, 14], [-10, 14]], "width": 7}
+    ],
+    "berms": [
+      {"from": [-128, 128], "to": [-80, 112], "height": 1.8, "width": 4},
+      {"from": [60, 40], "to": [125, 26], "height": 2.4, "width": 6}
+    ],
+    "piles": [
+      {"x": 0, "y": 120, "radius": 26, "height": 13, "length": 70, "rotationDeg": 90, "material": "ore"},
+      {"x": 78, "y": 118, "radius": 20, "height": 10, "material": "ore"},
+      {"x": -118, "y": 162, "radius": 40, "height": 18, "length": 60, "rotationDeg": 30, "material": "waste"},
+      {"x": 40, "y": 176, "radius": 30, "height": 14, "length": 40, "rotationDeg": 100, "material": "ore"},
+      {"x": 100, "y": 74, "radius": 8, "height": 3, "material": "muck"}
+    ],
+    "horizon": {"mountains": true, "volcanoBearingDeg": 330}
+  },
+  "props": [
+    {"kind": "container", "x": -36, "y": 24, "rotationDeg": 0, "color": [236, 236, 230]},
+    {"kind": "container", "x": -28, "y": 24, "rotationDeg": 0, "color": [60, 110, 170]},
+    {"kind": "toilet", "x": -46, "y": 22},
+    {"kind": "generator", "x": -20, "y": 26, "rotationDeg": 0},
+    {"kind": "light_tower", "x": -60, "y": 50, "rotationDeg": 30},
+    {"kind": "light_tower", "x": 40, "y": 92, "rotationDeg": 180},
+    {"kind": "light_tower", "x": -70, "y": 120, "rotationDeg": 150},
+    {"kind": "sign", "x": -60, "y": 82, "rotationDeg": 180, "color": [240, 205, 30]},
+    {"kind": "speed_sign", "x": 60, "y": 52},
+    {"kind": "barrier", "x": -10, "y": 44, "rotationDeg": 90},
+    {"kind": "barrier", "x": -13.1, "y": 44, "rotationDeg": 90},
+    {"kind": "barrier", "x": -16.2, "y": 44, "rotationDeg": 90},
+    {"kind": "barrier", "x": -19.3, "y": 44, "rotationDeg": 90},
+    {"kind": "cone", "x": 10, "y": 82},
+    {"kind": "cone", "x": 26, "y": 82},
+    {"kind": "cone", "x": 42, "y": 82},
+    {"kind": "wheel_chock", "x": 50, "y": 86},
+    {"kind": "boulder", "x": -100, "y": 40},
+    {"kind": "boulder", "x": 110, "y": 140},
+    {"kind": "boulder", "x": -40, "y": 150}
+  ],
+  "zones": [
+    {"id": "acopio", "contractId": "Z-P03-ACO", "kind": "monitoring", "label": "Acopio sur", "polygon": [[-80, 8], [10, 8], [10, 52], [-80, 52]], "contract": {"kind": "monitoring", "name": "Z-Acopio Sur", "cameras": ["p03-ptz1", "p03-ptz3"], "eventTypes": ["no_helmet", "no_vest", "phone_use"]}},
+    {"id": "carguio", "contractId": "Z-P03-CAR", "kind": "exclusion", "label": "Carguío del cargador", "circle": {"x": 36, "y": 96, "radius": 18, "sides": 16}, "cones": false, "contract": {"kind": "exclusion", "name": "Z-Carguío", "cameras": ["p03-ptz1", "p03-ptz2", "p03-pan1"], "eventTypes": ["restricted_zone_entry", "person_vehicle_proximity"]}},
+    {"id": "botadero", "contractId": "Z-P03-BOT", "kind": "exclusion", "label": "Borde del botadero", "polygon": [[-128, 112], [-80, 98], [-70, 120], [-118, 136]], "contract": {"kind": "operational_limit", "name": "Z-Borde de botadero", "cameras": ["p03-ptz3", "p03-pan1"], "eventTypes": ["restricted_zone_entry"]}}
+  ],
+  "persons": [
+    {"id": 1, "route": {"points": [[-60, 30], [-44, 34]], "loop": true, "pauseSec": 20}, "speed": 0.8},
+    {"id": 2, "route": {"points": [[-52, 40], [-40, 44]], "loop": true, "pauseSec": 25}, "speed": 0.8},
+    {"id": 3, "route": {"points": [[-34, 30]]}, "speed": 0, "heading": 0},
+    {"id": 4, "route": {"points": [[-31, 31]]}, "speed": 0, "heading": 300},
+    {"id": 5, "route": {"points": [[-24, 32], [-6, 36], [-24, 40]], "loop": true, "pauseSec": 8}, "speed": 1.1, "colors": {"helmet": [240, 240, 235]}},
+    {"id": 6, "route": {"points": [[-70, 16], [-56, 12]], "loop": true, "pauseSec": 30}, "speed": 0.9},
+    {"id": 7, "role": "flagger", "route": {"points": [[-56, 104]]}, "speed": 0, "heading": 300, "colors": {"helmet": [235, 120, 30], "vest": [255, 115, 25]}},
+    {"id": 8, "role": "surveyor", "route": {"points": [[-30, 92], [-14, 94]], "loop": true, "pauseSec": 40}, "speed": 0.8},
+    {"id": 9, "route": {"points": [[0, 20], [6, 30]], "loop": true, "pauseSec": 15}, "speed": 1.0}
+  ],
+  "vehicles": [
+    {"id": 21, "kind": "wheel_loader", "route": {"points": [[30, 106], [38, 92]], "loop": true, "pauseSec": 5}, "speed": 2.2},
+    {"id": 22, "kind": "haul_truck", "route": {"points": [[46, 84]]}, "heading": 250, "load": 0.6},
+    {"id": 23, "kind": "dozer", "route": {"points": [[-110, 120], [-96, 112]], "loop": true, "pauseSec": 2}, "speed": 1.5},
+    {"id": 24, "kind": "articulated_truck", "route": {"points": [[124, 46], [70, 58], [20, 66], [-40, 72], [-84, 94], [-40, 76], [20, 70], [70, 62], [124, 50]], "loop": true, "pauseSec": 8}, "speed": 6},
+    {"id": 25, "kind": "pickup", "route": {"points": [[-46, 14]]}, "heading": 90},
+    {"id": 26, "kind": "water_truck", "route": {"points": [[120, 48], [70, 60], [20, 68], [-30, 72], [20, 64], [70, 56]], "loop": true}, "speed": 4}
+  ],
+  "cameras": [
+    {"id": "p03-ptz1", "label": "P-03 PTZ-1", "x": 0, "y": 0, "height": 6, "pan": 4, "tilt": 6, "hfov": 58, "limits": {"panMin": -170, "panMax": 170, "tiltMin": -10, "tiltMax": 70, "hfovMin": 4, "hfovMax": 64}, "maxSpeed": {"pan": 60, "tilt": 30, "zoom": 20}},
+    {"id": "p03-ptz2", "label": "P-03 PTZ-2", "x": 70, "y": 20, "height": 6, "pan": -30, "tilt": 6, "hfov": 58, "limits": {"panMin": -170, "panMax": 170, "tiltMin": -10, "tiltMax": 70, "hfovMin": 4, "hfovMax": 64}, "maxSpeed": {"pan": 60, "tilt": 30, "zoom": 20}},
+    {"id": "p03-ptz3", "label": "P-03 PTZ-3", "x": -70, "y": 0, "height": 6, "pan": 10, "tilt": 8, "hfov": 62, "limits": {"panMin": -170, "panMax": 170, "tiltMin": -10, "tiltMax": 70, "hfovMin": 4, "hfovMax": 64}, "maxSpeed": {"pan": 60, "tilt": 30, "zoom": 20}},
+    {"id": "p03-pan1", "label": "P-03 PAN-1", "x": 0, "y": 0, "height": 9, "pan": 0, "tilt": 10, "hfov": 180, "role": "panoramic", "projection": "panorama", "limits": {"panMin": 0, "panMax": 0, "tiltMin": 10, "tiltMax": 10, "hfovMin": 180, "hfovMax": 180}, "maxSpeed": {"pan": 1, "tilt": 1, "zoom": 1}},
+    {"id": "p03-pan2", "label": "P-03 PAN-2", "x": 0, "y": 0, "height": 9, "pan": 180, "tilt": 10, "hfov": 180, "role": "panoramic", "projection": "panorama", "limits": {"panMin": 180, "panMax": 180, "tiltMin": 10, "tiltMax": 10, "hfovMin": 180, "hfovMax": 180}, "maxSpeed": {"pan": 1, "tilt": 1, "zoom": 1}}
+  ]
+}

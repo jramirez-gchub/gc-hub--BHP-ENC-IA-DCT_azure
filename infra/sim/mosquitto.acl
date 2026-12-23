@@ -1,0 +1,26 @@
+# ACL of the simulated broker. Topic prefix gchub/v2 (CONTRACT_VERSION 2). Default: deny.
+# It matches `edgeMayPublish` and `edgeMaySubscribe` of packages/edge-contract (a test in the simulator keeps both in step).
+
+# Cloud client (CN = cloud): reads everything of the contract, writes only commands and desired configuration.
+user cloud
+topic read gchub/v2/#
+topic write gchub/v2/+/cmd/+/req
+topic write gchub/v2/+/cfg/zones
+topic write gchub/v2/+/cfg/rules
+topic write gchub/v2/+/cfg/release
+
+# Edge client (CN = point id, for example P-01): %u is the CN. Only its own point.
+pattern write gchub/v2/%u/state
+pattern write gchub/v2/%u/inventory
+pattern write gchub/v2/%u/obs
+pattern write gchub/v2/%u/evt/finding
+pattern write gchub/v2/%u/evt/evidence
+pattern write gchub/v2/%u/evt/health
+pattern write gchub/v2/%u/tel
+pattern write gchub/v2/%u/cmd/+/res
+pattern write gchub/v2/%u/cfg/ack
+pattern write gchub/v2/%u/evt/update
+pattern read gchub/v2/%u/cmd/+/req
+pattern read gchub/v2/%u/cfg/zones
+pattern read gchub/v2/%u/cfg/rules
+pattern read gchub/v2/%u/cfg/release

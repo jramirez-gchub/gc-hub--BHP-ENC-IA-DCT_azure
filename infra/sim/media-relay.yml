@@ -1,0 +1,50 @@
+# MediaMTX: cloud media relay of the live video (sim mode, ADR 0019). Development only.
+# - The edge publishes `live/<sessionId>` over RTSP (TCP 8554, Compose network only) with the token of `live.start`.
+# - The app reads it over WebRTC: it forwards the WHEP offer of the browser (HTTP 8889, Compose network only).
+# - The browser sends media to the WebRTC UDP port 8190, the only port published on the host (127.0.0.1).
+# Every publish and read asks the app (external HTTP authentication). The app answers per session and gives
+# `expireAt`, the end of the live session: the relay closes both sides at that time.
+# Secrets come from the environment. They are never written here:
+#   MTX_AUTHHTTPADDRESS = http://mediamtx:<SIM_RELAY_HOOK_SECRET>@web:3100/api/edge/v1/relay/auth
+
+logLevel: info
+
+rtsp: yes
+rtspTransports: [tcp]
+rtspAddress: :8554
+# External authentication receives the password: Basic only (Digest needs the password on the server).
+rtspAuthMethods: [basic]
+rtmp: no
+srt: no
+hls: no
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8190
+webrtcLocalTCPAddress: ''
+# Only the host loopback is announced as ICE candidate: the published UDP port. No STUN server.
+webrtcIPsFromInterfaces: no
+webrtcAdditionalHosts: [127.0.0.1]
+webrtcICEServers2: []
+playback: no
+moq: no
+metrics: no
+pprof: no
+# The API listens on the container loopback only, for the healthcheck and the checks of an operator.
+api: yes
+apiAddress: 127.0.0.1:9997
+
+authMethod: http
+# Set by MTX_AUTHHTTPADDRESS (with the secret). This value only fails closed if the variable is missing.
+authHTTPAddress: http://127.0.0.1:1/missing-hook
+# The API is on the container loopback only. Everything else asks the app.
+authHTTPExclude:
+  - action: api
+
+pathDefaults:
+  source: publisher
+  # A second publisher on a path is refused, never swapped in.
+  overridePublisher: no
+
+paths:
+  # One path per live session. Any other path does not exist.
+  '~^live/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$': {}

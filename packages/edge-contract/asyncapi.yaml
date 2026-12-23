@@ -1,0 +1,971 @@
+asyncapi: 3.0.0
+info:
+  title: GC-HUB interfaz I2 (borde y nube)
+  version: 2.1.0
+  description: |
+    Borrador v0, contrato v2 (cámaras por rol, no compatible con v1). Ver ADR 0018, ADR 0020 y ADR 0024.
+    La revisión 2.1 agrega la actualización del borde (`cfg/release` y `evt/update`, ADR 0028).
+    Contrato de mensajes entre el borde de un punto de monitoreo y la nube.
+    El código fuente de los esquemas es `src/messages.ts`. Este archivo lo describe.
+    Cada mensaje usa un sobre CloudEvents 1.0 en JSON, de máximo 64 KiB.
+    Regla de privacidad: ningún mensaje tiene datos de una persona ni un ID de seguimiento por persona.
+defaultContentType: application/json
+
+servers:
+  broker:
+    host: broker.gchub.invalid
+    protocol: secure-mqtt
+    description: Broker MQTT 5 con TLS 1.3 y autenticación mutua. El borde es el cliente. Puerto 8883.
+    security:
+      - $ref: '#/components/securitySchemes/mutualTls'
+
+channels:
+  state:
+    address: 'gchub/v2/{pointId}/state'
+    description: Estado del borde. QoS 1, retenido. El mensaje Will publica "sin conexión".
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      state: { $ref: '#/components/messages/state' }
+  inventory:
+    address: 'gchub/v2/{pointId}/inventory'
+    description: |
+      Inventario del punto: nombre, frente, activación, cámaras, zonas aplicadas y plano. QoS 1, retenido.
+      El borde lo publica al conectar y cuando algo cambia.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      inventory: { $ref: '#/components/messages/inventory' }
+  observations:
+    address: 'gchub/v2/{pointId}/obs'
+    description: Conteos agregados de observaciones EPP de una zona en un período cerrado. QoS 1, no retenido. Sin identificadores.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      observations: { $ref: '#/components/messages/observations' }
+  finding:
+    address: 'gchub/v2/{pointId}/evt/finding'
+    description: Hallazgo detectado por la IA del borde. QoS 1, no retenido.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      finding: { $ref: '#/components/messages/finding' }
+  evidence:
+    address: 'gchub/v2/{pointId}/evt/evidence'
+    description: Manifiesto de evidencia con las sumas SHA-256. QoS 1, no retenido.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      evidence: { $ref: '#/components/messages/evidence' }
+  health:
+    address: 'gchub/v2/{pointId}/evt/health'
+    description: Cambio de salud de una cámara, del enlace, de la energía o del borde. QoS 1, no retenido.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      health: { $ref: '#/components/messages/health' }
+  telemetry:
+    address: 'gchub/v2/{pointId}/tel'
+    description: Telemetría periódica. QoS 0, no retenido. Es lo primero que el borde descarta si la cola se llena.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      telemetry: { $ref: '#/components/messages/telemetry' }
+  commandRequest:
+    address: 'gchub/v2/{pointId}/cmd/{name}/req'
+    description: |
+      Comando de la nube al borde. QoS 1, no retenido. Message Expiry de 10 s.
+      El comando va firmado con un JWS detached (EdDSA). La firma va en la propiedad de usuario MQTT `jws`.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+      name: { $ref: '#/components/parameters/commandName' }
+    messages:
+      ptz: { $ref: '#/components/messages/ptzRequest' }
+      liveStart: { $ref: '#/components/messages/liveStartRequest' }
+      liveStop: { $ref: '#/components/messages/liveStopRequest' }
+      snapshot: { $ref: '#/components/messages/snapshotRequest' }
+      configApply: { $ref: '#/components/messages/configApplyRequest' }
+      evidenceFetch: { $ref: '#/components/messages/evidenceFetchRequest' }
+  commandResponse:
+    address: 'gchub/v2/{pointId}/cmd/{name}/res'
+    description: Respuesta del borde. QoS 1, no retenido. `data.requestId` es el `id` del evento del comando.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+      name: { $ref: '#/components/parameters/commandName' }
+    messages:
+      ptz: { $ref: '#/components/messages/ptzResponse' }
+      liveStart: { $ref: '#/components/messages/liveStartResponse' }
+      liveStop: { $ref: '#/components/messages/liveStopResponse' }
+      snapshot: { $ref: '#/components/messages/snapshotResponse' }
+      configApply: { $ref: '#/components/messages/configApplyResponse' }
+      evidenceFetch: { $ref: '#/components/messages/evidenceFetchResponse' }
+  cfgZones:
+    address: 'gchub/v2/{pointId}/cfg/zones'
+    description: Zonas deseadas, con versión. QoS 1, retenido.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      zones: { $ref: '#/components/messages/zonesConfig' }
+  cfgRules:
+    address: 'gchub/v2/{pointId}/cfg/rules'
+    description: Reglas deseadas, con versión. QoS 1, retenido.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      rules: { $ref: '#/components/messages/rulesConfig' }
+  cfgAck:
+    address: 'gchub/v2/{pointId}/cfg/ack'
+    description: Confirmación del borde de una versión de configuración. QoS 1, no retenido.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      ack: { $ref: '#/components/messages/cfgAck' }
+  cfgRelease:
+    address: 'gchub/v2/{pointId}/cfg/release'
+    description: |
+      Versión deseada del borde (software y modelo), con su secuencia. QoS 1, retenido. Revisión 2.1.
+      Va firmada con la llave de versiones: JWS separado con `typ: gchub-release+jws` en la propiedad de usuario `jws`.
+      El borde rechaza una secuencia que no es mayor que la última aceptada.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      release: { $ref: '#/components/messages/releaseConfig' }
+  update:
+    address: 'gchub/v2/{pointId}/evt/update'
+    description: Avance de una versión en el borde. QoS 1, no retenido. Revisión 2.1.
+    parameters:
+      pointId: { $ref: '#/components/parameters/pointId' }
+    messages:
+      update: { $ref: '#/components/messages/updateStatus' }
+
+operations:
+  edgePublishState:
+    action: send
+    channel: { $ref: '#/channels/state' }
+    summary: El borde publica su estado.
+  edgePublishInventory:
+    action: send
+    channel: { $ref: '#/channels/inventory' }
+    summary: El borde publica el inventario de su punto.
+  edgePublishObservations:
+    action: send
+    channel: { $ref: '#/channels/observations' }
+    summary: El borde publica los conteos de observaciones de un período.
+  edgePublishFinding:
+    action: send
+    channel: { $ref: '#/channels/finding' }
+    summary: El borde publica un hallazgo.
+  edgePublishEvidence:
+    action: send
+    channel: { $ref: '#/channels/evidence' }
+    summary: El borde publica el manifiesto de evidencia.
+  edgePublishHealth:
+    action: send
+    channel: { $ref: '#/channels/health' }
+    summary: El borde publica un cambio de salud.
+  edgePublishTelemetry:
+    action: send
+    channel: { $ref: '#/channels/telemetry' }
+    summary: El borde publica telemetría.
+  edgePublishCommandResponse:
+    action: send
+    channel: { $ref: '#/channels/commandResponse' }
+    summary: El borde responde un comando.
+  edgePublishCfgAck:
+    action: send
+    channel: { $ref: '#/channels/cfgAck' }
+    summary: El borde confirma una versión de configuración.
+  edgeReceiveCommand:
+    action: receive
+    channel: { $ref: '#/channels/commandRequest' }
+    summary: El borde recibe un comando firmado.
+  edgeReceiveCfgZones:
+    action: receive
+    channel: { $ref: '#/channels/cfgZones' }
+    summary: El borde recibe las zonas deseadas.
+  edgeReceiveCfgRules:
+    action: receive
+    channel: { $ref: '#/channels/cfgRules' }
+    summary: El borde recibe las reglas deseadas.
+  edgeReceiveCfgRelease:
+    action: receive
+    channel: { $ref: '#/channels/cfgRelease' }
+    summary: El borde recibe la versión deseada, firmada.
+  edgePublishUpdate:
+    action: send
+    channel: { $ref: '#/channels/update' }
+    summary: El borde publica el avance de una versión.
+
+components:
+  securitySchemes:
+    mutualTls:
+      type: X509
+      description: |
+        TLS 1.3 con autenticación mutua. Cada borde tiene un certificado X.509 propio de una CA privada.
+        El CN del certificado es el usuario del broker.
+        La ACL permite publicar y leer solo bajo `gchub/v2/{su punto}/`.
+  parameters:
+    pointId:
+      description: ID del punto de monitoreo.
+      examples: [P-01, P-10]
+    commandName:
+      description: Nombre del comando.
+      enum: [ptz, live.start, live.stop, snapshot, config.apply, evidence.fetch]
+  messages:
+    state:
+      name: state
+      title: Estado del borde o mensaje Will
+      payload: { $ref: '#/components/schemas/cloudEventState' }
+    inventory:
+      name: inventory
+      title: Inventario del punto
+      payload: { $ref: '#/components/schemas/cloudEventInventory' }
+    observations:
+      name: observations
+      title: Observaciones EPP agregadas
+      payload: { $ref: '#/components/schemas/cloudEventObservations' }
+    finding:
+      name: finding
+      title: Hallazgo
+      payload: { $ref: '#/components/schemas/cloudEventFinding' }
+    evidence:
+      name: evidence
+      title: Manifiesto de evidencia
+      payload: { $ref: '#/components/schemas/cloudEventEvidence' }
+    health:
+      name: health
+      title: Salud
+      payload: { $ref: '#/components/schemas/cloudEventHealth' }
+    telemetry:
+      name: telemetry
+      title: Telemetría
+      payload: { $ref: '#/components/schemas/cloudEventTelemetry' }
+    ptzRequest:
+      name: ptz.req
+      title: Comando PTZ
+      payload: { $ref: '#/components/schemas/cloudEventPtzRequest' }
+    liveStartRequest:
+      name: live.start.req
+      title: Comando live.start
+      payload: { $ref: '#/components/schemas/cloudEventLiveStartRequest' }
+    liveStopRequest:
+      name: live.stop.req
+      title: Comando live.stop
+      payload: { $ref: '#/components/schemas/cloudEventLiveStopRequest' }
+    snapshotRequest:
+      name: snapshot.req
+      title: Comando snapshot
+      payload: { $ref: '#/components/schemas/cloudEventSnapshotRequest' }
+    configApplyRequest:
+      name: config.apply.req
+      title: Comando config.apply
+      payload: { $ref: '#/components/schemas/cloudEventConfigApplyRequest' }
+    evidenceFetchRequest:
+      name: evidence.fetch.req
+      title: Comando evidence.fetch
+      payload: { $ref: '#/components/schemas/cloudEventEvidenceFetchRequest' }
+    evidenceFetchResponse:
+      name: evidence.fetch.res
+      title: Respuesta evidence.fetch
+      payload: { $ref: '#/components/schemas/cloudEventResponse' }
+    ptzResponse:
+      name: ptz.res
+      title: Respuesta PTZ
+      payload: { $ref: '#/components/schemas/cloudEventResponse' }
+    liveStartResponse:
+      name: live.start.res
+      title: Respuesta live.start
+      payload: { $ref: '#/components/schemas/cloudEventResponse' }
+    liveStopResponse:
+      name: live.stop.res
+      title: Respuesta live.stop
+      payload: { $ref: '#/components/schemas/cloudEventResponse' }
+    snapshotResponse:
+      name: snapshot.res
+      title: Respuesta snapshot
+      payload: { $ref: '#/components/schemas/cloudEventResponse' }
+    configApplyResponse:
+      name: config.apply.res
+      title: Respuesta config.apply
+      payload: { $ref: '#/components/schemas/cloudEventResponse' }
+    zonesConfig:
+      name: cfg.zones
+      title: Zonas deseadas
+      payload: { $ref: '#/components/schemas/cloudEventZones' }
+    rulesConfig:
+      name: cfg.rules
+      title: Reglas deseadas
+      payload: { $ref: '#/components/schemas/cloudEventRules' }
+    cfgAck:
+      name: cfg.ack
+      title: Confirmación de configuración
+      payload: { $ref: '#/components/schemas/cloudEventCfgAck' }
+    releaseConfig:
+      name: cfg.release
+      title: Versión deseada del borde
+      payload: { $ref: '#/components/schemas/cloudEventRelease' }
+    updateStatus:
+      name: update
+      title: Avance de una versión
+      payload: { $ref: '#/components/schemas/cloudEventUpdate' }
+
+  schemas:
+    # ---- sobre CloudEvents 1.0
+    cloudEventBase:
+      type: object
+      additionalProperties: false
+      description: Sobre CloudEvents 1.0 con las extensiones `seq` y `sentat`. Tamaño máximo del mensaje 64 KiB.
+      required: [specversion, id, source, type, time, datacontenttype, seq, sentat, data]
+      properties:
+        specversion: { const: '1.0' }
+        id: { type: string, format: uuid, description: UUID que el emisor crea una vez. Un reintento usa el mismo id. }
+        source: { type: string, pattern: '^gchub/(edge/P-\d{2}|cloud)$' }
+        type: { type: string, pattern: '^cl\.gchub\.[a-z0-9.]+\.v1$' }
+        time: { $ref: '#/components/schemas/isoTime' }
+        datacontenttype: { const: application/json }
+        seq: { type: integer, minimum: 0, description: Número creciente por emisor. 0 es el mensaje Will. }
+        sentat: { $ref: '#/components/schemas/isoTime' }
+        data: { type: object }
+    cloudEventState:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.state.v1 }
+            data: { oneOf: [{ $ref: '#/components/schemas/edgeState' }, { $ref: '#/components/schemas/will' }] }
+    cloudEventFinding:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.finding.v1 }
+            data: { $ref: '#/components/schemas/finding' }
+    cloudEventEvidence:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.evidence.v1 }
+            data: { $ref: '#/components/schemas/evidenceManifest' }
+    cloudEventHealth:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.health.v1 }
+            data: { $ref: '#/components/schemas/health' }
+    cloudEventTelemetry:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.telemetry.v1 }
+            data: { $ref: '#/components/schemas/telemetry' }
+    cloudEventInventory:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.inventory.v1 }
+            data: { $ref: '#/components/schemas/inventory' }
+    cloudEventObservations:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.observations.v1 }
+            data: { $ref: '#/components/schemas/observations' }
+    cloudEventEvidenceFetchRequest:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cmd.evidence.fetch.req.v1 }
+            data: { $ref: '#/components/schemas/evidenceFetchRequest' }
+    cloudEventZones:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cfg.zones.v1 }
+            data: { $ref: '#/components/schemas/zonesConfig' }
+    cloudEventRules:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cfg.rules.v1 }
+            data: { $ref: '#/components/schemas/rulesConfig' }
+    cloudEventCfgAck:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.cfg.ack.v1 }
+            data: { $ref: '#/components/schemas/cfgAck' }
+    cloudEventRelease:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cfg.release.v1 }
+            data: { $ref: '#/components/schemas/releaseConfig' }
+    cloudEventUpdate:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.edge.update.v1 }
+            data: { $ref: '#/components/schemas/updateStatus' }
+    cloudEventPtzRequest:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cmd.ptz.req.v1 }
+            data: { $ref: '#/components/schemas/ptzRequest' }
+    cloudEventLiveStartRequest:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cmd.live.start.req.v1 }
+            data: { $ref: '#/components/schemas/liveStartRequest' }
+    cloudEventLiveStopRequest:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cmd.live.stop.req.v1 }
+            data: { $ref: '#/components/schemas/liveStopRequest' }
+    cloudEventSnapshotRequest:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cmd.snapshot.req.v1 }
+            data: { $ref: '#/components/schemas/snapshotRequest' }
+    cloudEventConfigApplyRequest:
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            type: { const: cl.gchub.cloud.cmd.config.apply.req.v1 }
+            data: { $ref: '#/components/schemas/configApplyRequest' }
+    cloudEventResponse:
+      description: |
+        Respuesta de un comando. El campo `type` es `cl.gchub.edge.cmd.{name}.res.v1`.
+        Tipos: cl.gchub.edge.cmd.ptz.res.v1, cl.gchub.edge.cmd.live.start.res.v1,
+        cl.gchub.edge.cmd.live.stop.res.v1, cl.gchub.edge.cmd.snapshot.res.v1,
+        cl.gchub.edge.cmd.config.apply.res.v1, cl.gchub.edge.cmd.evidence.fetch.res.v1.
+      allOf:
+        - $ref: '#/components/schemas/cloudEventBase'
+        - properties:
+            data: { $ref: '#/components/schemas/commandResponse' }
+
+    # ---- tipos comunes
+    isoTime: { type: string, format: date-time, maxLength: 40, description: ISO 8601 con desfase horario. }
+    sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+    pointId: { type: string, pattern: '^P-\d{2}$' }
+    cameraId: { type: string, pattern: '^P-\d{2}-(PAN|PTZ)-[1-8]$' }
+    zoneId: { type: string, pattern: '^Z-P\d{2}-[A-Z]{2,4}$' }
+    severity: { type: string, enum: [critical, non_critical] }
+    eventTypeId:
+      type: string
+      enum: [no_helmet, no_vest, restricted_zone_entry, person_vehicle_proximity, phone_in_prohibited_zone, phone_use]
+    condition: { type: string, enum: [normal, backlight, dust, night] }
+
+    # ---- state
+    edgeState:
+      type: object
+      additionalProperties: false
+      required: [online, softwareVersion, modelVersion, rulesVersion, zonesVersion, bootId, uptimeSec, cameras, queuedEvents]
+      properties:
+        online: { type: boolean }
+        softwareVersion: { type: string, maxLength: 40 }
+        modelVersion: { type: string, maxLength: 40 }
+        rulesVersion: { type: string, maxLength: 40 }
+        zonesVersion: { type: integer, minimum: 0, description: Versión de zonas aplicada. 0 es ninguna. }
+        bootId: { type: string, format: uuid }
+        uptimeSec: { type: integer, minimum: 0 }
+        cameras:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [cameraId, online]
+            properties:
+              cameraId: { $ref: '#/components/schemas/cameraId' }
+              online: { type: boolean }
+        queuedEvents: { type: integer, minimum: 0 }
+    will:
+      type: object
+      additionalProperties: false
+      required: [online, reason]
+      properties:
+        online: { const: false }
+        reason: { const: connection_lost }
+
+    # ---- finding y evidencia
+    finding:
+      type: object
+      additionalProperties: false
+      description: |
+        Hallazgo. No tiene campos de identidad de una persona ni de seguimiento por persona.
+        Condiciones: `cameraId` y `zoneId` pertenecen a `pointId`; `closedAt` existe solo si `status` es `closed`.
+      required: [findingId, eventTypeId, severity, pointId, cameraId, zoneId, capturedAt, confidence, condition, frame, boxes, anonymized, anonymizedAt, evidence, status, closedAt]
+      properties:
+        findingId: { type: string, format: uuid }
+        eventTypeId: { $ref: '#/components/schemas/eventTypeId' }
+        severity: { $ref: '#/components/schemas/severity' }
+        pointId: { $ref: '#/components/schemas/pointId' }
+        cameraId: { $ref: '#/components/schemas/cameraId' }
+        zoneId: { oneOf: [{ $ref: '#/components/schemas/zoneId' }, { type: 'null' }] }
+        capturedAt: { $ref: '#/components/schemas/isoTime' }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        condition: { $ref: '#/components/schemas/condition' }
+        frame:
+          type: object
+          additionalProperties: false
+          required: [width, height]
+          properties:
+            width: { type: integer, minimum: 1, maximum: 16384 }
+            height: { type: integer, minimum: 1, maximum: 16384 }
+        boxes:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, bbox]
+            properties:
+              kind: { type: string, enum: [person, vehicle] }
+              bbox: { type: array, minItems: 4, maxItems: 4, items: { type: number, minimum: 0, maximum: 16384 }, description: '[x, y, ancho, alto] en píxeles.' }
+        anonymized: { const: true }
+        anonymizedAt: { const: edge }
+        evidence:
+          type: object
+          additionalProperties: false
+          required: [thumbnail, clip]
+          properties:
+            thumbnail:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [sha256, bytes]
+                  properties:
+                    sha256: { $ref: '#/components/schemas/sha256' }
+                    bytes: { type: integer, minimum: 1, maximum: 1048576 }
+                - type: 'null'
+            clip:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [sha256, bytes, durationMs]
+                  properties:
+                    sha256: { $ref: '#/components/schemas/sha256' }
+                    bytes: { type: integer, minimum: 1, maximum: 500000000 }
+                    durationMs: { type: integer, minimum: 1, maximum: 120000 }
+                - type: 'null'
+        status: { type: string, enum: [open, closed] }
+        closedAt: { oneOf: [{ $ref: '#/components/schemas/isoTime' }, { type: 'null' }] }
+        location:
+          type: object
+          additionalProperties: false
+          required: [x, y]
+          description: Opcional (0.2). Posición en metros, en el marco local del punto.
+          properties:
+            x: { type: number, minimum: -10000, maximum: 10000 }
+            y: { type: number, minimum: -10000, maximum: 10000 }
+        groupSize: { type: integer, minimum: 1, maximum: 20, description: Opcional (0.2). Número anónimo de personas del hallazgo. }
+        modelVersion: { type: string, maxLength: 40, description: Opcional (0.2). }
+        rulesVersion: { type: string, maxLength: 40, description: Opcional (0.2). }
+    evidenceManifest:
+      type: object
+      additionalProperties: false
+      required: [findingId, pointId, cameraId, files]
+      properties:
+        findingId: { type: string, format: uuid }
+        pointId: { $ref: '#/components/schemas/pointId' }
+        cameraId: { $ref: '#/components/schemas/cameraId' }
+        files:
+          type: array
+          minItems: 1
+          maxItems: 4
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, sha256, bytes, capturedAt, capturedUntil]
+            properties:
+              kind: { type: string, enum: [thumbnail, clip] }
+              sha256: { $ref: '#/components/schemas/sha256' }
+              bytes: { type: integer, minimum: 1, maximum: 500000000 }
+              capturedAt: { $ref: '#/components/schemas/isoTime' }
+              capturedUntil: { $ref: '#/components/schemas/isoTime' }
+
+    # ---- health y telemetría
+    health:
+      type: object
+      additionalProperties: false
+      description: '`cameraId` existe solo si `component` es `camera`. `reason` es obligatorio si `status` no es `ok`.'
+      required: [component, cameraId, status, reason, observedAt]
+      properties:
+        component: { type: string, enum: [camera, link, energy, edge] }
+        cameraId: { oneOf: [{ $ref: '#/components/schemas/cameraId' }, { type: 'null' }] }
+        status: { type: string, enum: [ok, degraded, down] }
+        reason:
+          oneOf:
+            - type: string
+              enum: [video_loss, tamper, image_too_dark, image_too_blurry, low_fps, battery_low, edge_overheat, edge_restart, link_degraded, clock_skew]
+            - type: 'null'
+        observedAt: { $ref: '#/components/schemas/isoTime' }
+    telemetry:
+      type: object
+      additionalProperties: false
+      description: Los sensores que faltan se envían como `null`.
+      required: [batteryPct, solarW, loadW, link, edgeTempC, inferenceFps, camerasOnline, queueLength, clockOffsetMs, observedAt]
+      properties:
+        batteryPct: { type: [number, 'null'], minimum: 0, maximum: 100 }
+        solarW: { type: [number, 'null'], minimum: 0, maximum: 100000 }
+        loadW: { type: [number, 'null'], minimum: 0, maximum: 100000 }
+        link:
+          type: object
+          additionalProperties: false
+          required: [type, latencyMs]
+          properties:
+            type: { type: string, enum: [fiber, lte, 5g, radio, satellite, other] }
+            latencyMs: { type: [number, 'null'], minimum: 0, maximum: 600000 }
+        edgeTempC: { type: [number, 'null'], minimum: -60, maximum: 150 }
+        inferenceFps: { type: [number, 'null'], minimum: 0, maximum: 1000 }
+        camerasOnline: { type: integer, minimum: 0, maximum: 8 }
+        queueLength: { type: integer, minimum: 0 }
+        clockOffsetMs: { type: [integer, 'null'], description: Reloj del borde menos reloj de referencia. }
+        observedAt: { $ref: '#/components/schemas/isoTime' }
+        linkTxKb: { type: [number, 'null'], minimum: 0, maximum: 1000000000, description: Opcional (0.2). Kilobytes enviados desde la muestra anterior. }
+        storageUsedPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: Opcional (0.2). }
+        uptimeSec: { type: [integer, 'null'], minimum: 0, description: Opcional (0.2). }
+
+    # ---- inventario y observaciones (0.2)
+    point2d: { type: array, minItems: 2, maxItems: 2, items: { type: number, minimum: -10000, maximum: 10000 }, description: Vértice [x, y] en metros. }
+    range: { type: object, additionalProperties: false, required: [min, max], properties: { min: { type: number }, max: { type: number } } }
+    inventory:
+      type: object
+      additionalProperties: false
+      description: |
+        Inventario del punto. Debe caber en 64 KiB. Redondea las coordenadas a 0.01 m.
+        Un caso máximo realista (4 cámaras, 6 zonas, 60 elementos de plano) ocupa cerca de 32 KiB.
+        `activatedAt` es `null` solo si `activation` es `not_activated`.
+      required: [pointId, name, front, activation, activatedAt, location, softwareVersion, modelVersion, rulesVersion, cameras, zonesVersion, zones]
+      properties:
+        pointId: { $ref: '#/components/schemas/pointId' }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        front: { type: string, minLength: 1, maxLength: 80 }
+        activation: { type: string, enum: [operating, not_activated, maintenance, relocating] }
+        activatedAt: { oneOf: [{ $ref: '#/components/schemas/isoTime' }, { type: 'null' }] }
+        location:
+          type: object
+          additionalProperties: false
+          required: [lat, lon]
+          properties:
+            lat: { type: number, minimum: -90, maximum: 90 }
+            lon: { type: number, minimum: -180, maximum: 180 }
+        softwareVersion: { type: string, maxLength: 40 }
+        modelVersion: { type: string, maxLength: 40 }
+        rulesVersion: { type: string, maxLength: 40 }
+        cameras:
+          type: array
+          minItems: 1
+          maxItems: 8
+          description: Al menos 1 cámara panoramic. El bloque ptz es obligatorio con role ptz y está prohibido con role panoramic.
+          items:
+            type: object
+            additionalProperties: false
+            required: [cameraId, code, role, label, position, panDeg, tiltDeg, hfovDeg, rangeM]
+            properties:
+              cameraId: { $ref: '#/components/schemas/cameraId' }
+              code: { type: string, pattern: '^(PAN|PTZ)-[1-8]$', description: 'PAN-n para panoramic, PTZ-n para ptz. Concuerda con role.' }
+              role: { type: string, enum: [panoramic, ptz] }
+              label: { type: string, minLength: 1, maxLength: 80 }
+              position:
+                type: object
+                additionalProperties: false
+                required: [x, y, heightM]
+                properties:
+                  x: { type: number, minimum: -10000, maximum: 10000 }
+                  y: { type: number, minimum: -10000, maximum: 10000 }
+                  heightM: { type: number, minimum: 0, maximum: 200 }
+              panDeg: { type: number, minimum: -360, maximum: 360 }
+              tiltDeg: { type: number, minimum: -90, maximum: 90, description: Elevación en grados. Positivo sube la vista. }
+              hfovDeg: { type: number, minimum: 1, maximum: 180 }
+              rangeM: { type: number, minimum: 1, maximum: 5000 }
+              ptz:
+                type: object
+                additionalProperties: false
+                required: [panRange, tiltRange, zoomRange, presets, homePreset]
+                properties:
+                  panRange: { $ref: '#/components/schemas/range' }
+                  tiltRange: { $ref: '#/components/schemas/range' }
+                  zoomRange: { $ref: '#/components/schemas/range' }
+                  presets:
+                    type: array
+                    maxItems: 16
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name]
+                      properties:
+                        id: { type: integer, minimum: 1, maximum: 32 }
+                        name: { type: string, minLength: 1, maxLength: 60 }
+                  homePreset: { type: [integer, 'null'], minimum: 1, maximum: 32 }
+        zonesVersion: { type: integer, minimum: 0 }
+        zones:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [zoneId, kind, name, polygon, cameraIds, activeEventTypeIds]
+            properties:
+              zoneId: { $ref: '#/components/schemas/zoneId' }
+              kind: { type: string, enum: [monitoring, restricted, exclusion, operational_limit] }
+              name: { type: string, minLength: 1, maxLength: 80 }
+              polygon: { type: array, minItems: 3, maxItems: 32, items: { $ref: '#/components/schemas/point2d' } }
+              cameraIds: { type: array, maxItems: 8, items: { $ref: '#/components/schemas/cameraId' } }
+              activeEventTypeIds: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/eventTypeId' } }
+        plan:
+          type: object
+          additionalProperties: false
+          required: [extent, features]
+          properties:
+            extent:
+              type: object
+              additionalProperties: false
+              required: [minX, minY, maxX, maxY]
+              properties:
+                minX: { type: number }
+                minY: { type: number }
+                maxX: { type: number }
+                maxY: { type: number }
+            features:
+              type: array
+              maxItems: 80
+              items:
+                type: object
+                additionalProperties: false
+                required: [kind, shape, points]
+                properties:
+                  kind: { type: string, enum: [road, berm, bench, stockpile, structure, parking] }
+                  label: { type: string, minLength: 1, maxLength: 60 }
+                  shape: { type: string, enum: [polygon, polyline] }
+                  points: { type: array, minItems: 2, maxItems: 24, items: { $ref: '#/components/schemas/point2d' }, description: Un polígono necesita 3 puntos o más. }
+    observations:
+      type: object
+      additionalProperties: false
+      description: |
+        Conteos agregados de una zona en un período cerrado de 1 a 60 min (`periodEnd` > `periodStart`).
+        `compliant` <= `observations`. `noHelmet` + `noVest` <= `observations` x 2.
+        PRIVACIDAD: solo conteos. No hay campo para un identificador de persona ni de seguimiento.
+      required: [pointId, zoneId, periodStart, periodEnd, condition, observations, compliant, noHelmet, noVest, dataGap]
+      properties:
+        pointId: { $ref: '#/components/schemas/pointId' }
+        zoneId: { $ref: '#/components/schemas/zoneId' }
+        periodStart: { $ref: '#/components/schemas/isoTime' }
+        periodEnd: { $ref: '#/components/schemas/isoTime' }
+        condition: { $ref: '#/components/schemas/condition' }
+        observations: { type: integer, minimum: 0, maximum: 1000000, description: Número anónimo de observaciones. }
+        compliant: { type: integer, minimum: 0, maximum: 1000000 }
+        noHelmet: { type: integer, minimum: 0, maximum: 1000000 }
+        noVest: { type: integer, minimum: 0, maximum: 1000000 }
+        dataGap: { type: boolean }
+
+    # ---- comandos
+    commandBase:
+      type: object
+      description: Campos de todo comando. `issuedBy` es la persona que inició el comando (auditoría).
+      required: [issuedBy, reason, expiresAt, jti]
+      properties:
+        issuedBy:
+          type: object
+          additionalProperties: false
+          required: [sub, name]
+          properties:
+            sub: { type: string, minLength: 1, maxLength: 128 }
+            name: { type: string, minLength: 1, maxLength: 120 }
+        reason: { type: [string, 'null'], maxLength: 500 }
+        expiresAt: { $ref: '#/components/schemas/isoTime' }
+        jti: { type: string, format: uuid, description: ID único del comando. El borde rechaza un jti repetido. }
+    ptzRequest:
+      description: Misma forma que `ptzCommandSchema` de la aplicación, más `cameraId`.
+      allOf:
+        - $ref: '#/components/schemas/commandBase'
+        - type: object
+          required: [cameraId, action]
+          properties:
+            cameraId: { $ref: '#/components/schemas/cameraId' }
+            action: { type: string, enum: [move, zoom, preset, home] }
+            panDelta: { type: number, minimum: -45, maximum: 45, default: 0 }
+            tiltDelta: { type: number, minimum: -30, maximum: 30, default: 0 }
+            zoomDelta: { type: integer, minimum: -10, maximum: 10 }
+            presetId: { type: integer, minimum: 1, maximum: 32 }
+    liveStartRequest:
+      allOf:
+        - $ref: '#/components/schemas/commandBase'
+        - type: object
+          required: [cameraId, sessionId, publishPath, publishToken, sessionExpiresAt]
+          properties:
+            cameraId: { $ref: '#/components/schemas/cameraId' }
+            sessionId: { type: string, format: uuid }
+            publishPath:
+              type: string
+              pattern: '^live/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              description: Ruta de la sesión en el relé de medios. Siempre `live/<sessionId>`. El host del relé está en la configuración del borde, no en el comando.
+            publishToken:
+              type: string
+              pattern: '^[A-Za-z0-9_-]{32,128}$'
+              description: Credencial de publicación de un solo uso de esta sesión. El relé la valida con la nube. No la registres en logs.
+            sessionExpiresAt: { $ref: '#/components/schemas/isoTime', description: Fin de la sesión. El borde detiene el publicador a esta hora, aunque no reciba `live.stop`. }
+    liveStopRequest:
+      allOf:
+        - $ref: '#/components/schemas/commandBase'
+        - type: object
+          required: [cameraId, sessionId]
+          properties:
+            cameraId: { $ref: '#/components/schemas/cameraId' }
+            sessionId: { type: string, format: uuid }
+    snapshotRequest:
+      allOf:
+        - $ref: '#/components/schemas/commandBase'
+        - type: object
+          required: [cameraId]
+          properties:
+            cameraId: { $ref: '#/components/schemas/cameraId' }
+    configApplyRequest:
+      allOf:
+        - $ref: '#/components/schemas/commandBase'
+        - type: object
+          required: [kind, version]
+          properties:
+            kind: { type: string, enum: [zones, rules] }
+            version: { type: integer, minimum: 1 }
+    evidenceFetchRequest:
+      description: |
+        Evidencia bajo demanda (0.2). El borde responde y sube el archivo por la subida de evidencia (HTTPS).
+        La nube compara el tamaño y la suma de la respuesta con el archivo subido.
+      allOf:
+        - $ref: '#/components/schemas/commandBase'
+        - type: object
+          required: [findingId, kind]
+          properties:
+            findingId: { type: string, format: uuid }
+            kind: { type: string, enum: [thumbnail, clip] }
+    commandResponse:
+      type: object
+      additionalProperties: false
+      description: |
+        `errorCode` existe solo si `status` no es `ok`. `result` existe solo si `status` es `ok`.
+        El resultado de `ptz` es `{ position: { pan, tilt, zoom } }`.
+        El de `live.start` y `live.stop` es `{ sessionId }`.
+        El de `snapshot` es `{ thumbnail: { sha256, bytes }, capturedAt, anonymized: true }`. El borde sube el JPEG después con
+        `PUT /api/edge/v1/snapshots/{requestId}` (HTTP, token bearer). La nube verifica el tamaño y la suma de esta respuesta.
+        El de `config.apply` es `{ kind, version }`.
+        El de `evidence.fetch` es `{ kind, sha256, bytes, durationMs (solo clip), frame: { width, height } }`.
+        Códigos `not_found` (el hallazgo no existe en el borde) y `gone` (la retención venció) se agregan en 0.2.
+      required: [requestId, status, errorCode, completedAt, result]
+      properties:
+        requestId: { type: string, format: uuid, description: '`id` del evento del comando.' }
+        status: { type: string, enum: [ok, rejected, failed] }
+        errorCode:
+          oneOf:
+            - type: string
+              enum: [expired, replayed, bad_signature, unknown_camera, camera_offline, busy, unsupported, internal, not_found, gone]
+            - type: 'null'
+        completedAt: { $ref: '#/components/schemas/isoTime' }
+        result: { type: [object, 'null'] }
+
+    # ---- configuración deseada
+    zonesConfig:
+      type: object
+      additionalProperties: false
+      required: [version, pointId, publishedAt, zones]
+      properties:
+        version: { type: integer, minimum: 1 }
+        pointId: { $ref: '#/components/schemas/pointId' }
+        publishedAt: { $ref: '#/components/schemas/isoTime' }
+        zones:
+          type: array
+          maxItems: 40
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, name, polygon]
+            properties:
+              id: { $ref: '#/components/schemas/zoneId' }
+              kind: { type: string, enum: [monitoring, restricted, exclusion, operational_limit] }
+              name: { type: string, minLength: 1, maxLength: 80 }
+              polygon:
+                type: array
+                minItems: 3
+                maxItems: 64
+                description: Vértices [x, y] en metros.
+                items: { type: array, minItems: 2, maxItems: 2, items: { type: number, minimum: -10000, maximum: 10000 } }
+    rulesConfig:
+      type: object
+      additionalProperties: false
+      required: [version, pointId, publishedAt, rules]
+      properties:
+        version: { type: integer, minimum: 1 }
+        pointId: { $ref: '#/components/schemas/pointId' }
+        publishedAt: { $ref: '#/components/schemas/isoTime' }
+        rules:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            additionalProperties: false
+            required: [eventTypeId, enabled, severity]
+            properties:
+              eventTypeId: { $ref: '#/components/schemas/eventTypeId' }
+              enabled: { type: boolean }
+              severity: { $ref: '#/components/schemas/severity' }
+    cfgAck:
+      type: object
+      additionalProperties: false
+      required: [kind, version, appliedAt, status]
+      properties:
+        kind: { type: string, enum: [zones, rules] }
+        version: { type: integer, minimum: 1 }
+        appliedAt: { $ref: '#/components/schemas/isoTime' }
+        status: { type: string, enum: [applied, rejected, failed] }
+
+    # ---- actualización del borde (revisión 2.1, ADR 0028)
+    releaseArtifact:
+      type: object
+      additionalProperties: false
+      required: [name, sha256, bytes]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        bytes: { type: integer, minimum: 1, maximum: 2147483648 }
+    releasePart:
+      type: object
+      additionalProperties: false
+      required: [version, artifact]
+      properties:
+        version: { type: string, minLength: 1, maxLength: 40 }
+        artifact: { $ref: '#/components/schemas/releaseArtifact' }
+    releaseConfig:
+      type: object
+      additionalProperties: false
+      required: [releaseId, pointId, sequence, publishedAt, software, model, conditions]
+      description: Los 2 artefactos tienen nombres distintos. El borde los descarga por HTTPS de la nube.
+      properties:
+        releaseId: { type: string, format: uuid }
+        pointId: { $ref: '#/components/schemas/pointId' }
+        sequence: { type: integer, minimum: 1, maximum: 1000000000 }
+        publishedAt: { $ref: '#/components/schemas/isoTime' }
+        software: { $ref: '#/components/schemas/releasePart' }
+        model: { $ref: '#/components/schemas/releasePart' }
+        conditions:
+          type: object
+          additionalProperties: false
+          required: [minBatteryPct, notBefore]
+          properties:
+            minBatteryPct: { type: number, minimum: 0, maximum: 100 }
+            notBefore: { oneOf: [{ $ref: '#/components/schemas/isoTime' }, { type: 'null' }] }
+    updateStatus:
+      type: object
+      additionalProperties: false
+      required: [releaseId, sequence, phase, progressPct, errorCode, softwareVersion, modelVersion, at]
+      description: errorCode solo con las fases rolled_back, rejected y failed.
+      properties:
+        releaseId: { type: string, format: uuid }
+        sequence: { type: integer, minimum: 1, maximum: 1000000000 }
+        phase: { type: string, enum: [received, waiting, downloading, verifying, installing, health_check, applied, rolled_back, rejected, failed] }
+        progressPct: { type: [number, 'null'], minimum: 0, maximum: 100 }
+        errorCode: { type: [string, 'null'], enum: [bad_signature, wrong_point, stale_sequence, low_battery, download_failed, hash_mismatch, storage_full, health_check_failed, internal, null] }
+        softwareVersion: { type: string, minLength: 1, maxLength: 40 }
+        modelVersion: { type: string, minLength: 1, maxLength: 40 }
+        at: { $ref: '#/components/schemas/isoTime' }

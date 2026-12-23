@@ -1,0 +1,4 @@
+# Sessions of the test personas (cookies of the dev stack), reports and traces of a run.
+.auth/
+playwright-report/
+test-results/
