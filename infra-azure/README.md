@@ -49,10 +49,10 @@ El pipeline no crea la infraestructura de Azure. Antes del primer despliegue, un
      - `Azure Kubernetes Service Cluster User Role` sobre el AKS.
      - `Azure Kubernetes Service RBAC Writer` solo en el espacio de nombres `gchub-dev`, y lectura de los Services de `app-routing-system`.
      - Lectura del AKS, de sus subredes y del grupo de recursos de los nodos.
-   - Un environment `gchub-aks-dev`. Agrega aprobaciones si las necesitas.
-   - ADVERTENCIA: Azure DevOps usa el YAML de la rama que se ejecuta. Sin estos checks, una persona puede ejecutar a mano otra rama y desplegar código sin revisión. Agrega el check "Branch control" (solo `refs/heads/main`, con "Verify branch protection") a la conexión de servicio, al environment `gchub-aks-dev` y al grupo de variables `gchub-aks-dev`. Un pull request puede cambiar el YAML y pedir el grupo de variables desde `Validate`.
+   - Un environment `gchub-infra-aks` (ya existe en el proyecto `ENC-IA-DCT`). Agrega aprobaciones si las necesitas.
+   - ADVERTENCIA: Azure DevOps usa el YAML de la rama que se ejecuta. Sin estos checks, una persona puede ejecutar a mano otra rama y desplegar código sin revisión. Agrega el check "Branch control" (solo `refs/heads/main`, con "Verify branch protection") a la conexión de servicio, al environment `gchub-infra-aks` y al grupo de variables `gchub-aks-dev`. Un pull request puede cambiar el YAML y pedir el grupo de variables desde `Validate`.
    - ADVERTENCIA: el stage `Validate` ejecuta el código del pull request. No usa la conexión de servicio ni el grupo de variables. En "Triggers" > "Pull request validation" > "Forks", deja desactivado "Make secrets available to builds of forks" y activa "Require a team member's comment before building a pull request".
-   - Un agente con `az`, `kubectl`, `kubelogin`, `jq`, `python3` y Docker. El agente `ubuntu-24.04` de Microsoft ya los tiene. Para un agente propio, pasa su nombre en el parámetro `agentPool`.
+   - Un agente con `az`, `kubectl`, `kubelogin`, `jq`, `python3` y Docker. El agente `ubuntu-24.04` de Microsoft ya los tiene. Para un agente propio, ejecuta el pipeline con el parámetro `agentPool` igual a `name: <pool>`.
    - ADVERTENCIA: un pull request puede cambiar el YAML y ejecutar su código en un agente propio. Después, `Deploy` usa la conexión de servicio en ese agente. Si usas un agente propio, agrega el check "Branch control" (solo `refs/heads/main`) a su pool, o usa agentes efímeros. Los pull requests deben usar el agente de Microsoft.
 
 ## Primer despliegue

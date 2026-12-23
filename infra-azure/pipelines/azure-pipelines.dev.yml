@@ -6,7 +6,7 @@
 #             the manifests with example values and YAML check. Pull request code never reaches Azure.
 #   Build   only on `main`. az acr build of the images `gchub/web` (Dockerfile target `dev`) and `gchub/simulator`. The tag is the
 #           commit; the deployment uses the digest. Grype scans both images in the registry.
-#   Deploy  only on `main`. Environment `gchub-aks-dev` (history and optional approvals). Renders the manifests with the digests and
+#   Deploy  only on `main`. Environment `gchub-infra-aks` (history and optional approvals). Renders the manifests with the digests and
 #           the values of the variable group, then runs infra-azure/scripts/deploy.sh.
 # Setup (once): infra-azure/README.md. Variable group `gchub-aks-dev`:
 #   AZURE_SERVICE_CONNECTION  ARM service connection (Workload identity federation)
@@ -47,10 +47,13 @@ pr:
       - pnpm-workspace.yaml
 
 parameters:
-  # Empty: Microsoft-hosted agent (ubuntu-24.04). Otherwise the name of a self-hosted agent pool.
+  # Agent pool of every job. Default: Microsoft-hosted agent (ubuntu-24.04). For a self-hosted pool, run the pipeline
+  # with `name: <pool>` (infra-azure/README.md). Each job takes the whole pool from this parameter of type object:
+  # template expressions are not allowed in the top-level pool.
   - name: agentPool
-    type: string
-    default: ''
+    type: object
+    default:
+      vmImage: ubuntu-24.04
 
 variables:
   - name: IMAGE_TAG
@@ -59,12 +62,6 @@ variables:
   - name: GRYPE_IMAGE
     value: anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
 
-pool:
-  ${{ if eq(parameters.agentPool, '') }}:
-    vmImage: ubuntu-24.04
-  ${{ else }}:
-    name: ${{ parameters.agentPool }}
-
 stages:
   # No service connection, no variable group and no secret: safe for pull requests, forks included.
   - stage: Validate
@@ -72,6 +69,7 @@ stages:
     jobs:
       - job: render
         displayName: Render tests and manifests
+        pool: ${{ parameters.agentPool }}
         timeoutInMinutes: 15
         steps:
           - checkout: self
@@ -109,6 +107,7 @@ stages:
     jobs:
       - job: images
         displayName: Build and scan web and simulator
+        pool: ${{ parameters.agentPool }}
         timeoutInMinutes: 60
         steps:
           - checkout: self
@@ -178,7 +177,8 @@ stages:
     jobs:
       - deployment: aks
         displayName: Deploy the DEV environment
-        environment: gchub-aks-dev
+        pool: ${{ parameters.agentPool }}
+        environment: gchub-infra-aks
         timeoutInMinutes: 90
         strategy:
           runOnce:
