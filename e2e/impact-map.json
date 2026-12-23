@@ -20,6 +20,7 @@
       "paths": [
         "docs/**",
         ".claude/**",
+        "infra-azure/**",
         "*.md",
         "fixtures/**",
         "scripts/**",

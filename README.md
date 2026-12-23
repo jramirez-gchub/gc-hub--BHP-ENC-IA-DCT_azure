@@ -24,6 +24,7 @@ apps/simulator/      Mundo simulado: 10 puntos, cámaras, borde, historial de 1 
 packages/edge-contract/ Contrato de mensajes entre el borde y la nube (v0.2, ADR 0018 y 0020)
 e2e/                 Pruebas de navegador (Playwright) de las pantallas P1 a P9 (ADR 0031). Ver e2e/README.md
 infra/               Docker Compose local: compose.yaml (Valkey, SQL Server e IdP), compose.sim.yaml (mundo simulado), compose.dev.yaml (app y relé)
+infra-azure/         Ambiente DEV con el mundo simulado en AKS y su pipeline de Azure DevOps (ADR 0032). Ver infra-azure/README.md
 docs/adr/            Decisiones de arquitectura y de seguridad
 docs/dashboards/     Plan de pantallas, indicadores y contrato de API de los dashboards
 docs/requerimientos/ Requerimientos de la Torre de Control HSS y matriz de trazabilidad
@@ -171,6 +172,6 @@ El simulador reemplaza a las cámaras y al borde mientras no hay hardware. Es so
 
 Lee [CONTRIBUTING.md](CONTRIBUTING.md). La guía explica el flujo de trabajo, el tamaño de los pull requests, la validación con evidencia y la revisión entre pares.
 
-ADVERTENCIA: el IdP de `infra/idp` es solo para desarrollo. Acepta cualquier usuario y no valida tokens en el intercambio. No lo uses en otro entorno.
+ADVERTENCIA: el IdP de `infra/idp` es solo para desarrollo. Acepta cualquier usuario y no valida tokens en el intercambio. No lo uses en otro entorno. La única excepción es el ambiente DEV de AKS (ADR 0032), detrás de TLS y de una lista de IP permitidas.
 
 in the folder infra-azure create all necesary code for deploy to

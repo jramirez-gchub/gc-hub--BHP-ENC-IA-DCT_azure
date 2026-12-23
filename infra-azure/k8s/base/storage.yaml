@@ -1,0 +1,18 @@
+# Shared volume of the simulated world (Azure Files NFS, Premium, ReadWriteMany). One share with 4 folders, one per
+# Compose volume: sim-pki, sim-seed, sim-releases and mssql-tls. Each pod mounts only the folders it needs (subPath).
+# NFS keeps the POSIX owner and mode of each file: pki-init and tls-init give each key to the uid that reads it.
+# NoRootSquash: the two root jobs (pki, mssql-tls) must chown the files. Premium file shares start at 100 GiB.
+# The disks of one pod (Valkey, SQL Server, broker, simulator data) are Azure Disks in the StatefulSets.
+# The StorageClass gchub-dev-nfs is in infra-azure/k8s/cluster (cluster resource, applied once by a person).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shared
+  labels:
+    gchub.cl/phase: foundation
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: gchub-dev-nfs
+  resources:
+    requests:
+      storage: 100Gi

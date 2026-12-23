@@ -1,0 +1,20 @@
+[
+  {
+    "name": "mqtt",
+    "listen": "0.0.0.0:8883",
+    "upstream": "cloud-mqtt:8883",
+    "enabled": true
+  },
+  {
+    "name": "web",
+    "listen": "0.0.0.0:3100",
+    "upstream": "cloud-web:3100",
+    "enabled": true
+  },
+  {
+    "name": "relay",
+    "listen": "0.0.0.0:8554",
+    "upstream": "cloud-relay:8554",
+    "enabled": true
+  }
+]

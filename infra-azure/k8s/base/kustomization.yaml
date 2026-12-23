@@ -1,0 +1,64 @@
+# DEV environment with the simulated world on AKS (ADR 0032). Development only: never production.
+# The same services as `make dev` (infra/compose.yaml, compose.sim.yaml, compose.dev.yaml), one namespace.
+# The configuration files of infra/ are reused, not copied: build with
+#   kubectl kustomize --load-restrictor=LoadRestrictionsNone infra-azure/k8s/overlays/dev
+# Values of the environment are placeholders `__NAME__`. infra-azure/scripts/render.py checks and replaces them.
+# Deploy order: label `gchub.cl/phase` (infra-azure/scripts/deploy.sh).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: gchub-dev
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: gchub-dev
+    includeSelectors: false
+
+# The namespace and the StorageClass are in ../cluster: a person applies them once (bootstrap-keyvault.sh).
+resources:
+  - storage.yaml
+  - secrets.yaml
+  - networkpolicies.yaml
+  - valkey.yaml
+  - mssql.yaml
+  - idp.yaml
+  - pki.yaml
+  - mqtt.yaml
+  - link.yaml
+  - simulator.yaml
+  - mediamtx.yaml
+  - media-relay.yaml
+  - web.yaml
+  - ingress.yaml
+
+generatorOptions:
+  disableNameSuffixHash: false
+  labels:
+    gchub.cl/phase: foundation
+
+configMapGenerator:
+  - name: mssql-config
+    files:
+      - mssql.conf=../../../infra/mssql/mssql.conf
+      - tls-init.sh=../../../infra/mssql/tls-init.sh
+      - init-entrypoint.sh=../../../infra/mssql/init-entrypoint.sh
+      - init.sql=../../../infra/mssql/init.sql
+      - init-db.sql=../../../infra/mssql/init-db.sql
+  - name: idp-config
+    files:
+      - config.json=../../../infra/idp/config.json
+      - login.html=../../../infra/idp/login.html
+  - name: mqtt-config
+    files:
+      - mosquitto.conf=../../../infra/sim/mosquitto.conf
+      - acl.conf=../../../infra/sim/mosquitto.acl
+  - name: mediamtx-config
+    files:
+      - mediamtx.yml=../../../infra/sim/mediamtx.yml
+  - name: media-relay-config
+    files:
+      - mediamtx.yml=../../../infra/sim/media-relay.yml
+  # Kubernetes version of infra/sim/toxiproxy.json: listens on every address of the pod, upstreams are cloud-* Services.
+  - name: link-config
+    files:
+      - toxiproxy.json=config/toxiproxy.json

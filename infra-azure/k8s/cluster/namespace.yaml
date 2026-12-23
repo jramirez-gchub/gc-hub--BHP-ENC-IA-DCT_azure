@@ -1,0 +1,12 @@
+# Pod Security: `baseline` is enforced. Two one-shot jobs (pki, mssql-tls) run as root with CHOWN, DAC_OVERRIDE and
+# FOWNER to give each key to the user that reads it, as in infra/compose.*.yaml. Every other pod meets `restricted`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gchub-dev
+  labels:
+    gchub.cl/phase: foundation
+    gchub.cl/environment: dev
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

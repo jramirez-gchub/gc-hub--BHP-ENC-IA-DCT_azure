@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>Datos simulados. El simulador no es evidencia de aceptación del servicio.</p>
 </div>
-<p class="small">Fecha: 2026-11-30. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
+<p class="small">Fecha: 2026-12-23. Une las presentaciones de arquitectura (estado al 12-nov-2026, revisada) y de la conexión con el borde (2026-11-16, revisada). Si un documento y el código difieren, manda el código: <code>docs/presentacion/diferencias-documentos-codigo.md</code> lista las diferencias conocidas.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -524,6 +524,30 @@ abbr.sigla { text-decoration: none; }
   </div>
   <p class="small"><a href="../propuesta-despliegue-pov/index.html">Abrir el reporte para BHP</a>: diagrama con la descripción de cada parte, tamaño propuesto del AKS, reglas de red y temas por resolver.</p>
   <p class="fuente">Fuente: diagrama de BHP «Deployment Viewpoint - Target State - PoV Environment» (2026-11-06), <code>docs/adr/0030-nombres-de-bases-de-datos-y-aks.md</code>, <a href="../propuesta-despliegue-pov/index.html"><code>docs/propuesta-despliegue-pov/index.html</code></a>.</p>
+</section>
+
+<!-- 4b -->
+<section class="slide alto" id="a-dev-aks" data-titulo="Ambiente de desarrollo en AKS">
+  <p class="kicker">Despliegue · ambiente de desarrollo compartido</p>
+  <h2>El mundo simulado en AKS, desplegado por Azure DevOps</h2>
+  <p class="lead">La carpeta <code>infra-azure/</code> despliega en AKS el mismo stack que <code>make dev</code>. Un pipeline de Azure DevOps lo despliega con cada cambio en <code>main</code>. Es solo de desarrollo: no reemplaza el PoV de BHP.</p>
+  <div class="grid g2">
+    <div class="card"><h3>Qué despliega</h3><ul class="small">
+      <li>Espacio de nombres <code>gchub-dev</code>: <code>web</code> (target <code>dev</code>), <code>valkey</code>, <code>mssql</code> (SQL Server 2025 Developer), IdP de desarrollo, <code>mqtt</code>, <code>link</code>, simulador, <code>mediamtx</code> y <code>media-relay</code>.</li>
+      <li>Jobs de un solo uso en cada despliegue: <code>mssql-tls</code>, <code>pki</code>, <code>db-init</code> y <code>db-migrate</code>.</li>
+      <li><code>web</code> usa <code>nuxt dev</code>: <code>tower-guard.ts</code> impide el modo <code>sim</code> en la imagen de producción.</li>
+      <li>Sitio y nube separados por nombres de Service: <code>mqtt</code>, <code>web</code> y <code>media-relay</code> llevan al <code>link</code>; <code>cloud-*</code> lleva a los servicios reales.</li>
+      <li>Volumen compartido en Azure Files NFS. Secretos solo en Key Vault, con el driver CSI y Workload Identity: cada carga recibe solo sus secretos.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span></p></div>
+    <div class="card"><h3>Pipeline y entrada</h3><ul class="small">
+      <li>Build: <code>az acr build</code> de <code>gchub/web</code> y <code>gchub/simulator</code>; escaneo Grype. El despliegue usa el digest.</li>
+      <li>Deploy: <code>render.py</code> valida cada valor; <code>deploy.sh</code> aplica por fases y espera cada Job.</li>
+      <li>Ingress NGINX de App Routing con TLS de Key Vault y lista de IP: aplicación e IdP.</li>
+      <li>Video en vivo: UDP 8190 por un balanceador con IP pública estática y la misma lista de IP.</li>
+      <li>La consola del simulador se abre solo con <code>kubectl port-forward</code>.</li>
+    </ul><p class="card-origin"><span>Origen</span> <span class="ref adr" data-ref="ADR 0032">ADR 0032</span> <span class="ref adr" data-ref="ADR 0019">ADR 0019</span></p></div>
+  </div>
+  <p class="fuente">Fuente: <code>infra-azure/README.md</code>, <code>infra-azure/pipelines/azure-pipelines.dev.yml</code>, <code>docs/adr/0032-ambiente-dev-con-simulacion-en-aks.md</code>.</p>
 </section>
 
 <!-- 5 -->
@@ -1485,6 +1509,9 @@ window.GCDATA = (function () {
 const SIGLAS = {
 'DBML': { expansion: 'Database Markup Language', significado: 'Lenguaje de texto para describir el esquema de una base de datos: tablas, columnas, índices y relaciones.' },
 'SVG': { expansion: 'Scalable Vector Graphics', significado: 'Formato de imagen vectorial. El diagrama del modelo de datos es un archivo SVG.' },
+'CSI': { expansion: 'Container Storage Interface', significado: 'Interfaz de Kubernetes para drivers de almacenamiento. El driver Secrets Store CSI lee los secretos de Key Vault.' },
+'NFS': { expansion: 'Network File System', significado: 'Protocolo de archivos en red. Azure Files NFS da el volumen compartido del ambiente de desarrollo en AKS.' },
+'NGINX': { expansion: 'NGINX (nombre propio, se lee engine-x)', significado: 'Servidor web y proxy inverso. El add-on de App Routing de AKS lo usa como Ingress.' },
 'ACR': { expansion: 'Azure Container Registry', significado: 'Registro privado de imágenes de contenedor de Azure. En el PoV es el de BHP.' },
 'PoV': { expansion: 'Proof of Value', significado: 'Prueba de valor: el primer despliegue en el tenant de BHP, con 1 solo ambiente (poc).' },
 'VM': { expansion: 'Virtual Machine', significado: 'Máquina virtual. En el PoV, BHP tiene una con GPU para entrenar IA y otra para el agente de Azure DevOps.' },
@@ -2056,6 +2083,10 @@ ptz: { panRange: { min: -170, max: 170 }, tiltRange: { min: -70, max: 10 }, zoom
 '… (3 cámaras más)'], zonesVersion: 3, zones: '…' }
 };
 const REFS = {
+"ADR 0032": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Ambiente de desarrollo con el mundo simulado en AKS, desplegado por un pipeline de Azure DevOps con cada cambio en main."
+],
 "ADR 0019": [
 "Decisión del proyecto · docs/adr · Propuesta",
 "Video en vivo por WebRTC con un relé de medios, PTZ y snapshots por comandos firmados."

@@ -1,0 +1,63 @@
+# Entry of the people: AKS application routing add-on (managed NGINX). TLS certificates come from Key Vault
+# (annotation tls-cert-keyvault-uri). Only the allowed IPs reach the hosts (whitelist-source-range): the IPs of the
+# pipeline variable ALLOWED_CIDRS and the addresses of the cluster (web calls the IdP issuer through this Ingress).
+# The console of the simulator is not here: it accepts a local Host only (port-forward, infra-azure/README.md).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    gchub.cl/phase: foundation
+  annotations:
+    kubernetes.azure.com/tls-cert-keyvault-uri: __TLS_CERT_URI__
+    nginx.ingress.kubernetes.io/whitelist-source-range: __INGRESS_ALLOWED_CIDRS__
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    # Server-sent events of the control tower and long reports: no buffering, long reads.
+    nginx.ingress.kubernetes.io/proxy-buffering: 'off'
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-body-size: 2m
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - hosts: [__APP_HOST__]
+      secretName: keyvault-web
+  rules:
+    - host: __APP_HOST__
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cloud-web
+                port: { name: http }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: idp
+  labels:
+    app.kubernetes.io/name: idp
+    gchub.cl/phase: foundation
+  annotations:
+    kubernetes.azure.com/tls-cert-keyvault-uri: __TLS_CERT_URI__
+    nginx.ingress.kubernetes.io/whitelist-source-range: __INGRESS_ALLOWED_CIDRS__
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    nginx.ingress.kubernetes.io/proxy-body-size: 64k
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - hosts: [__IDP_HOST__]
+      secretName: keyvault-idp
+  rules:
+    - host: __IDP_HOST__
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: idp
+                port: { name: http }

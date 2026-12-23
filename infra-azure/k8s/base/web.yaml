@@ -1,0 +1,194 @@
+# The Nuxt app in sim mode (ADR 0020), the same settings as infra/compose.dev.yaml. Development only.
+# Image: target `dev` of apps/web/Dockerfile (nuxt dev). The `runtime` image cannot run here, by design:
+# tower-guard.ts refuses the seed and the live ingestion with NODE_ENV=production (ADR 0020, ADR 0032).
+# 1 replica and strategy Recreate: the in-memory store is the read model (ADR 0025 §6).
+# Services: `cloud-web` (Ingress, link, media-relay). The name `web` belongs to `link` (the edges use it).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  labels:
+    app.kubernetes.io/name: db-migrate
+    gchub.cl/phase: migrate
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db-migrate
+    spec:
+      restartPolicy: Never
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: db-migrate
+          image: __WEB_IMAGE__
+          command: ['pnpm', '--filter', 'web', 'db:migrate']
+          env:
+            - { name: DATABASE_HOST, value: mssql }
+            - { name: DATABASE_PORT, value: '1433' }
+            - { name: DATABASE_NAME, value: gchub }
+            - { name: DATABASE_USER, value: gchub_owner }
+            - name: DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-migrate-secrets, key: MSSQL_OWNER_PASSWORD } }
+            - { name: DATABASE_CA_FILE, value: /mssql-tls/ca.crt }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          # The dev image writes caches under /repo (pnpm, nuxt): the root filesystem stays writable, as in Compose.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: shared, mountPath: /mssql-tls, subPath: mssql-tls/ca, readOnly: true }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: db-migrate-kv }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    gchub.cl/phase: app
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+    spec:
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: web
+          image: __WEB_IMAGE__
+          env:
+            - name: NUXT_APP_SECRET
+              valueFrom: { secretKeyRef: { name: web-secrets, key: NUXT_APP_SECRET } }
+            - name: VALKEY_PASSWORD
+              valueFrom: { secretKeyRef: { name: web-secrets, key: VALKEY_PASSWORD } }
+            - { name: NUXT_VALKEY_URL, value: 'redis://:$(VALKEY_PASSWORD)@valkey:6379/0' }
+            # Development IdP over HTTPS (Ingress). NUXT_OIDC_ALLOW_INSECURE_LOCAL_IDP stays false.
+            - { name: NUXT_OIDC_ISSUER, value: 'https://__IDP_HOST__/gchub' }
+            - { name: NUXT_OIDC_CLIENT_ID, value: gchub-web }
+            - name: NUXT_OIDC_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: web-secrets, key: NUXT_OIDC_CLIENT_SECRET } }
+            - { name: NUXT_OIDC_REDIRECT_URI, value: 'https://__APP_HOST__/auth/callback' }
+            - { name: NUXT_PUBLIC_APP_ORIGIN, value: 'https://__APP_HOST__' }
+            # HTTPS: the session cookie keeps the defaults (Secure, name __Host-gchub-session).
+            - { name: NUXT_DATABASE_HOST, value: mssql }
+            - { name: NUXT_DATABASE_PORT, value: '1433' }
+            - { name: NUXT_DATABASE_NAME, value: gchub }
+            - { name: NUXT_DATABASE_USER, value: gchub_app }
+            - name: NUXT_DATABASE_PASSWORD
+              valueFrom: { secretKeyRef: { name: web-secrets, key: MSSQL_APP_PASSWORD } }
+            - { name: NUXT_DATABASE_CA_FILE, value: /mssql-tls/ca.crt }
+            # Torre de Control HSS in sim mode (ADR 0020): seed of the simulator and live ingestion.
+            - { name: NUXT_TOWER_SEED_DIR, value: /seed }
+            # Test users of the development IdP without a stored scope get every point. Never in production.
+            - { name: NUXT_TOWER_DEFAULT_SCOPE, value: all }
+            - { name: NUXT_TOWER_EDGE_ENABLED, value: 'true' }
+            # Vite accepts only these Host names: the edges (through link), the relay hook and the Ingress host.
+            - { name: NUXT_DEV_ALLOWED_HOSTS, value: 'web,cloud-web,__APP_HOST__' }
+            # The app is on the cloud side: it reaches the broker directly, not through `link`.
+            - { name: NUXT_TOWER_EDGE_MQTT_URL, value: 'mqtts://cloud-mqtt:8883' }
+            - { name: NUXT_TOWER_EDGE_CA_FILE, value: /pki/cloud/ca.crt }
+            - { name: NUXT_TOWER_EDGE_CERT_FILE, value: /pki/cloud/client.crt }
+            - { name: NUXT_TOWER_EDGE_KEY_FILE, value: /pki/cloud/client.key }
+            - { name: NUXT_TOWER_EDGE_CMD_SIGNING_KEY_FILE, value: /pki/cloud/cmd-signing.key }
+            - { name: NUXT_TOWER_EDGE_RELEASE_SIGNING_KEY_FILE, value: /pki/cloud/release-signing.key }
+            - { name: NUXT_TOWER_RELEASE_DIR, value: /releases }
+            - { name: NUXT_TOWER_EDGE_RELAY_WHEP_URL, value: 'http://cloud-relay:8889' }
+            - name: NUXT_TOWER_EDGE_RELAY_HOOK_SECRET
+              valueFrom: { secretKeyRef: { name: web-secrets, key: SIM_RELAY_HOOK_SECRET } }
+            - { name: NUXT_TOWER_EDGE_LIVE_SESSION_SECONDS, value: '300' }
+            - { name: NUXT_TOWER_EDGE_SNAPSHOT_SECONDS, value: '30' }
+            - { name: NUXT_TOWER_EDGE_EVIDENCE_DIR, value: /evidence }
+            # Quota below the size of the memory volume /evidence (512 MiB), as in Compose.
+            - { name: NUXT_TOWER_EDGE_EVIDENCE_QUOTA_BYTES, value: '400000000' }
+            - { name: NUXT_TOWER_EDGE_EVIDENCE_FETCHED_BYTES, value: '200000000' }
+            - name: NUXT_TOWER_EDGE_UPLOAD_TOKEN
+              valueFrom: { secretKeyRef: { name: web-secrets, key: SIM_EDGE_UPLOAD_TOKEN } }
+            - { name: NUXT_TOWER_EDGE_HEARTBEAT_SECONDS, value: '30' }
+            - { name: NUXT_RATE_LIMIT_API, value: '300' }
+            # Shared server behind the Ingress: no Nuxt DevTools (apps/web/nuxt.config.ts).
+            - { name: NUXT_DEVTOOLS, value: 'false' }
+          ports:
+            - { name: http, containerPort: 3100 }
+          # The public /login page answers once the dev server is ready (same check as Compose). The first start
+          # compiles the app: up to 10 min.
+          startupProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          resources:
+            requests: { cpu: 1000m, memory: 1536Mi }
+            limits: { memory: 4Gi }
+          # nuxt dev writes .nuxt and caches under /repo: the root filesystem stays writable, as in Compose.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: shared, mountPath: /pki/cloud, subPath: sim-pki/cloud, readOnly: true }
+            - { name: shared, mountPath: /mssql-tls, subPath: mssql-tls/ca, readOnly: true }
+            - { name: shared, mountPath: /seed, subPath: sim-seed, readOnly: true }
+            - { name: shared, mountPath: /releases, subPath: sim-releases, readOnly: true }
+            - { name: evidence, mountPath: /evidence }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: shared
+          persistentVolumeClaim: { claimName: shared }
+        # Evidence of live findings: memory, lost on restart. The database keeps their rows (ADR 0025).
+        - name: evidence
+          emptyDir: { medium: Memory, sizeLimit: 512Mi }
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: web-kv }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloud-web
+  labels:
+    app.kubernetes.io/name: web
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+    - { name: http, port: 3100, targetPort: http }

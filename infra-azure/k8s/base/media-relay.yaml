@@ -1,0 +1,105 @@
+# Cloud media relay of the live video (ADR 0019), infra/sim/media-relay.yml. Same image and digest as compose.dev.yaml.
+#   RTSP 8554   from the edge, through `link` (Service cloud-relay)
+#   WHEP 8889   from `web` only (Service cloud-relay)
+#   UDP  8190   WebRTC media to the browser: Azure load balancer with a static public IP (__RELAY_PUBLIC_IP__) and
+#               loadBalancerSourceRanges = the allowed IPs. The relay announces that IP as its ICE candidate.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-relay
+  labels:
+    app.kubernetes.io/name: media-relay
+    gchub.cl/phase: app
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-relay
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: media-relay
+    spec:
+      serviceAccountName: gchub-dev-secrets
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: media-relay
+          image: bluenviron/mediamtx:1.21.3-ffmpeg@sha256:208e9f1740a09a5ee63b6308e77ce0d54fce0456462f640e6bd9acfc62ebb5a2
+          command: ['/mediamtx', '/config/mediamtx.yml']
+          env:
+            - name: SIM_RELAY_HOOK_SECRET
+              valueFrom: { secretKeyRef: { name: media-relay-secrets, key: SIM_RELAY_HOOK_SECRET } }
+            # The relay asks the app for every publish and read. Cloud-side name of the app: not through `link`.
+            - name: MTX_AUTHHTTPADDRESS
+              value: 'http://mediamtx:$(SIM_RELAY_HOOK_SECRET)@cloud-web:3100/api/edge/v1/relay/auth'
+            # ICE candidate: the public IP of the UDP load balancer below.
+            - { name: MTX_WEBRTCADDITIONALHOSTS, value: '__RELAY_PUBLIC_IP__' }
+          ports:
+            - { name: rtsp, containerPort: 8554 }
+            - { name: whep, containerPort: 8889 }
+            - { name: webrtc, containerPort: 8190, protocol: UDP }
+          readinessProbe:
+            exec: { command: ['wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9997/v3/paths/list'] }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets-store, mountPath: /mnt/secrets-store, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: media-relay-config }
+        - name: tmp
+          emptyDir: {}
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: { secretProviderClass: media-relay-kv }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloud-relay
+  labels:
+    app.kubernetes.io/name: media-relay
+    gchub.cl/phase: foundation
+spec:
+  selector:
+    app.kubernetes.io/name: media-relay
+  ports:
+    - { name: rtsp, port: 8554, targetPort: rtsp }
+    - { name: whep, port: 8889, targetPort: whep }
+---
+# The public IP is created once by infra-azure/scripts/bootstrap-keyvault.sh in the node resource group of the cluster.
+# externalTrafficPolicy Local keeps the source IP of the browser, so the source ranges and the NetworkPolicy apply.
+apiVersion: v1
+kind: Service
+metadata:
+  name: media-relay-webrtc
+  labels:
+    app.kubernetes.io/name: media-relay
+    gchub.cl/phase: foundation
+  annotations:
+    service.beta.kubernetes.io/azure-pip-name: gchub-dev-relay-pip
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  loadBalancerSourceRanges:
+    - __ALLOWED_CIDRS_LIST__
+  selector:
+    app.kubernetes.io/name: media-relay
+  ports:
+    - { name: webrtc, port: 8190, targetPort: webrtc, protocol: UDP }

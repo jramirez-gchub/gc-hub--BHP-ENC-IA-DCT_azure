@@ -271,7 +271,7 @@ abbr.sigla { text-decoration: none; }
 <div class="card aviso avisos">
 <p>La presentación lista debilidades de un sistema de BHP. No la compartas fuera del equipo del proyecto. No es asesoría legal.</p>
 </div>
-<p class="small">Fecha: 2026-12-04. Estado de la rama <code>test/e2e-playwright</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
+<p class="small">Fecha: 2026-12-23. Estado de la rama <code>feat/infra-aks-dev-simulacion</code>. Fuente principal: el informe <code>docs/seguridad/analisis-de-seguridad.md</code> (5 investigaciones externas y 1 inventario del repositorio). Si la presentación y el código difieren, manda el código.</p>
 <div class="grid g3">
 <div class="card">
 <h3>Cómo navegar</h3>
@@ -465,7 +465,7 @@ abbr.sigla { text-decoration: none; }
 <p class="kicker">Qué falta</p>
 <h2>Las 5 brechas grandes</h2>
 <ol class="hechos">
-<li><b>Producción no existe como código.</b> Sin Terraform, Bicep ni Helm. Sin evidencia de cifrado en reposo, private endpoints, Entra ID ni Key Vault. <span class="ref adr" data-ref="ADR 0030">ADR 0030</span> <span class="ref req" data-ref="SEG-03">SEG-03</span></li>
+<li><b>Producción no existe como código.</b> Sin Terraform, Bicep ni Helm. Sin evidencia de cifrado en reposo, private endpoints, Entra ID ni Key Vault. <span class="ref adr" data-ref="ADR 0030">ADR 0030</span> <span class="ref req" data-ref="SEG-03">SEG-03</span> El ambiente de desarrollo con el mundo simulado sí está en código (<code>infra-azure/</code>). Abre una superficie nueva: la aplicación y el IdP de desarrollo por HTTPS y el video por UDP 8190, los 3 con lista de IP permitidas. Controles: NetworkPolicy con entrada y salida denegadas por defecto, secretos de Key Vault por carga y check de rama en el despliegue. Estado: Parcial. <span class="ref adr" data-ref="ADR 0032">ADR 0032</span></li>
 <li><b>Identidad del borde real.</b> 1 token sirve a todos los puntos y el punto se declara en <code>X-Point-Id</code>. Sin revocación de certificados ni registro de dispositivos. <span class="ref adr" data-ref="ADR 0020">ADR 0020</span></li>
 <li><b>Operación de seguridad.</b> Los logs de seguridad van solo a stdout. Sin alertas, plan de incidentes, modelo de amenazas web ni pentest. <span class="ref req" data-ref="SEG-04">SEG-04</span></li>
 <li><b>Documentos legales y de privacidad.</b> Sin DPIA, contrato de encargado, estándares H0 ni método de anonimización. <span class="ref req" data-ref="PRI-06">PRI-06</span> <span class="ref req" data-ref="SEG-08">SEG-08</span> <span class="ref req" data-ref="TBD-04">TBD-04</span></li>
@@ -633,6 +633,7 @@ abbr.sigla { text-decoration: none; }
 'use strict';
 window.GCDATA = (function () {
 const SIGLAS = {
+'UDP': { expansion: 'User Datagram Protocol', significado: 'Protocolo de transporte sin conexión. WebRTC lo usa para el video en vivo.' },
 'AKS': { expansion: 'Azure Kubernetes Service', significado: 'Servicio de Kubernetes administrado de Azure. Destino propuesto de los contenedores del núcleo GC-HUB en la nube.' },
 'DDL': { expansion: 'Data Definition Language', significado: 'Sentencias SQL que crean o cambian tablas. Solo las migraciones las usan.' },
 'LLM': { expansion: 'Large Language Model', significado: 'Modelo de lenguaje. Hoy el proyecto no usa uno (ADR 0013).' },
@@ -705,6 +706,10 @@ const SIGLAS = {
 };
 const NO_SIGLAS = ["A03", "A10", "ADR 0011", "ADR 0013", "ADR 0018", "ADVERTENCIA", "AGENTS", "AGENTS.md", "ALL", "ASD-STE100", "BE-Energy", "BHP-ENC-IA-DCT", "BHP-ENC-IA-DCT.git", "CHECK", "CODEOWNERS", "CONFIG", "CONNECT", "CU11-ubuntu-24.04", "DELETE", "DENY", "DH-IPC-PDW3849-A180-AS-PV", "DISCONNECT", "ESLint", "EXP-2026-000001", "Ed25519", "FFD8", "GC", "GC-HUB", "GC-Hub-cl", "GET", "GNU", "GX", "H-02900", "H0", "HUB", "IR1800", "KPI-11", "LICENSE", "MS-C5342", "MS-C5342-X25RPG1", "MS-C8477", "MS-C8477-HPG1", "NUXT_APP_SECRET", "NVIDIA", "NX", "OS1-Max", "OpenID", "P-01-PAN-1", "PAN", "PATCH", "PDW3849", "POST", "PRECAUCIÓN", "PTZ-1", "PUT", "README.md", "RESTORE", "S256", "SD8A840", "SIL", "SIM-D5", "SQL", "TSW200", "UNLICENSED", "UPDATE", "US", "X-Content-SHA256", "Z-P01-ACC", "ZED"];
 const REFS = {
+"ADR 0032": [
+"Decisión del proyecto · docs/adr · Propuesta",
+"Ambiente de desarrollo con el mundo simulado en AKS: Ingress con TLS y lista de IP, secretos en Key Vault, NetworkPolicy y Pod Security baseline."
+],
 "ADR 0002": [
 "Decisión del proyecto · docs/adr · Aceptada",
 "Autenticación con BFF OIDC y tokens en el servidor."
